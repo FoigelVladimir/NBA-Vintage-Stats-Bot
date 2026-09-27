@@ -1,0 +1,67 @@
+"""Integration and benchmark tests for the CacheService."""
+import asyncio
+import time
+import pytest
+from bot.services.cache_service import CacheService
+
+
+@pytest.mark.asyncio
+async def test_cache_set_and_get():
+    """Verify basic set and get operations."""
+    cache = CacheService()
+    key = cache.build_key(2544, "bio")
+    await cache.set(key, {"name": "LeBron James"}, ttl=60)
+
+    val = await cache.get(key)
+    assert val == {"name": "LeBron James"}
+
+
+@pytest.mark.asyncio
+async def test_cache_ttl_expiration():
+    """Verify expired cache items return None."""
+    cache = CacheService()
+    key = cache.build_key(2544, "current_season")
+    await cache.set(key, {"season": "2024-25"}, ttl=1)
+
+    # Immediately available
+    assert await cache.get(key) is not None
+
+    # Wait for expiration
+    await asyncio.sleep(1.1)
+    assert await cache.get(key) is None
+
+
+@pytest.mark.asyncio
+async def test_cache_permanent_storage():
+    """Verify items with TTL=None persist indefinitely."""
+    cache = CacheService()
+    key = cache.build_key(893, "career")
+    await cache.set(key, {"career_pts": 32292}, ttl=None)
+
+    assert await cache.get(key) == {"career_pts": 32292}
+
+
+@pytest.mark.asyncio
+async def test_cache_sub_50ms_latency_benchmark():
+    """Verify cache retrieval latency is strictly under 50ms (typically under 1ms)."""
+    cache = CacheService()
+    key = cache.build_key(2544, "benchmark")
+    await cache.set(key, {"data": "test_payload"}, ttl=3600)
+
+    # Measure 100 consecutive lookups
+    t_start = time.perf_counter()
+    for _ in range(100):
+        val = await cache.get(key)
+        assert val is not None
+    t_elapsed = time.perf_counter() - t_start
+
+    avg_latency_ms = (t_elapsed / 100.0) * 1000.0
+    print(f"\nAverage cache latency: {avg_latency_ms:.3f} ms")
+    assert avg_latency_ms < 50.0  # Acceptance Criteria: < 50 ms
+
+
+@pytest.mark.asyncio
+async def test_cache_key_builder():
+    """Verify structured key generation."""
+    assert CacheService.build_key(2544, "bio") == "stats:2544:bio"
+    assert CacheService.build_key(2544, "season_detail", "2012-13") == "stats:2544:season_detail:2012-13"

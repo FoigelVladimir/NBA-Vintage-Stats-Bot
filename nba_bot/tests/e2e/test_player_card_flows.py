@@ -1,0 +1,179 @@
+"""End-to-End (E2E) tests for the 5-branch player card interactive navigation."""
+import pytest
+from aiogram.types import InlineKeyboardMarkup
+from unittest.mock import AsyncMock
+
+from bot.handlers import player as player_module
+from bot.keyboards import PlayerNavCallback
+from bot.services.base_stats_provider import StatsServiceUnavailableError
+from tests.conftest import (
+    MockStatsProvider,
+    create_mock_callback,
+    create_mock_message,
+)
+
+
+@pytest.fixture(autouse=True)
+def inject_mock_stats_provider():
+    """Inject predictable MockStatsProvider into player handler for E2E tests."""
+    original_provider = player_module.stats_provider
+    mock_prov = MockStatsProvider()
+    player_module.stats_provider = mock_prov
+    yield mock_prov
+    player_module.stats_provider = original_provider
+
+
+@pytest.mark.asyncio
+async def test_e2e_player_card_primary_view_active():
+    """E2E Test: Requesting main card for active player (LeBron James, 2544) renders bio and photo."""
+    message = create_mock_message("placeholder")
+
+    await player_module.send_player_card(message, player_id=2544, is_edit=False)
+
+    message.answer_photo.assert_called_once()
+    kwargs = message.answer_photo.call_args.kwargs
+    assert "https://cdn.nba.com/headshots/nba/latest/1040x760/2544.png" in kwargs["photo"]
+    caption = kwargs["caption"]
+    assert "LeBron James" in caption
+    assert "Текущий сезон" in caption
+    assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
+
+
+@pytest.mark.asyncio
+async def test_e2e_player_card_primary_view_retired():
+    """E2E Test: Requesting main card for retired player (Grant Hill, 255) renders career totals."""
+    message = create_mock_message("placeholder")
+
+    await player_module.send_player_card(message, player_id=255, is_edit=False)
+
+    message.answer_photo.assert_called_once()
+    caption = message.answer_photo.call_args.kwargs["caption"]
+    assert "Grant Hill" in caption
+    assert "Завершил карьеру" in caption
+
+
+@pytest.mark.asyncio
+async def test_e2e_branch_1_current_season():
+    """E2E Test: Clicking 'Текущий сезон' renders per-game stats for current year."""
+    chat_msg = create_mock_message("placeholder")
+    cb_data = PlayerNavCallback(player_id=2544, action="current")
+    callback = create_mock_callback(cb_data.pack(), message=chat_msg)
+
+    await player_module.handle_player_nav_callback(callback, cb_data)
+
+    chat_msg.edit_text.assert_called_once()
+    text = chat_msg.edit_text.call_args.kwargs["text"]
+    assert "Сезон 2024-25" in text
+    assert "Очки (PTS): <b>24.8</b>" in text
+    assert "34.5" in text
+
+
+@pytest.mark.asyncio
+async def test_e2e_branch_2_career_totals():
+    """E2E Test: Clicking 'Карьера' renders totals and per-game career averages."""
+    chat_msg = create_mock_message("placeholder")
+    cb_data = PlayerNavCallback(player_id=2544, action="career")
+    callback = create_mock_callback(cb_data.pack(), message=chat_msg)
+
+    await player_module.handle_player_nav_callback(callback, cb_data)
+
+    chat_msg.edit_text.assert_called_once()
+    text = chat_msg.edit_text.call_args.kwargs["text"]
+    assert "Карьера в NBA: LeBron James" in text
+    assert "40,000" in text
+    assert "27.1" in text
+
+
+@pytest.mark.asyncio
+async def test_e2e_branch_3_seasons_list_and_detail():
+    """E2E Test: Clicking 'Сезоны' renders seasons grid, and clicking a season renders detail."""
+    chat_msg = create_mock_message("placeholder")
+    cb_data = PlayerNavCallback(player_id=2544, action="seasons", page=1)
+    callback = create_mock_callback(cb_data.pack(), message=chat_msg)
+
+    # 1. Open seasons menu
+    await player_module.handle_player_nav_callback(callback, cb_data)
+    chat_msg.edit_text.assert_called_once()
+    text = chat_msg.edit_text.call_args.kwargs["text"]
+    kb = chat_msg.edit_text.call_args.kwargs["reply_markup"]
+    assert "Карьерные сезоны" in text
+    assert any("2012-13" in btn.text for row in kb.inline_keyboard for btn in row)
+
+    # 2. Select specific season (2012-13)
+    chat_msg.edit_text.reset_mock()
+    cb_data_detail = PlayerNavCallback(player_id=2544, action="season_detail", sub_key="2012-13")
+    callback_detail = create_mock_callback(cb_data_detail.pack(), message=chat_msg)
+    await player_module.handle_player_nav_callback(callback_detail, cb_data_detail)
+
+    chat_msg.edit_text.assert_called_once()
+    detail_text = chat_msg.edit_text.call_args.kwargs["text"]
+    assert "Сезон 2012-13" in detail_text
+    assert "Очки (PTS): <b>26.0</b>" in detail_text
+
+
+@pytest.mark.asyncio
+async def test_e2e_branch_4_game_log():
+    """E2E Test: Clicking 'Game Log' renders formatted boxscore table of recent matches."""
+    chat_msg = create_mock_message("placeholder")
+    cb_data = PlayerNavCallback(player_id=2544, action="gamelog")
+    callback = create_mock_callback(cb_data.pack(), message=chat_msg)
+
+    await player_module.handle_player_nav_callback(callback, cb_data)
+
+    chat_msg.edit_text.assert_called_once()
+    text = chat_msg.edit_text.call_args.kwargs["text"]
+    assert "Лог последних матчей: LeBron James" in text
+    assert "LAL vs. GSW" in text
+    assert "W (+8)" in text
+    assert "<code>" in text  # Monospace code table
+
+
+@pytest.mark.asyncio
+async def test_e2e_branch_5_advanced_stats():
+    """E2E Test: Clicking 'Advanced' renders True Shooting %, Net Rating, and explanations."""
+    chat_msg = create_mock_message("placeholder")
+    cb_data = PlayerNavCallback(player_id=2544, action="advanced")
+    callback = create_mock_callback(cb_data.pack(), message=chat_msg)
+
+    await player_module.handle_player_nav_callback(callback, cb_data)
+
+    chat_msg.edit_text.assert_called_once()
+    text = chat_msg.edit_text.call_args.kwargs["text"]
+    assert "Продвинутая аналитика" in text
+    assert "61.2%" in text
+    assert "Net Rating" in text
+    assert "TS% (True Shooting)" in text  # Glossary check
+
+
+@pytest.mark.asyncio
+async def test_e2e_back_to_card():
+    """E2E Test: Clicking back to card restores primary bio overview."""
+    chat_msg = create_mock_message("placeholder")
+    chat_msg.photo = ["fake_photo_item"]
+    cb_data = PlayerNavCallback(player_id=2544, action="card")
+    callback = create_mock_callback(cb_data.pack(), message=chat_msg)
+
+    await player_module.handle_player_nav_callback(callback, cb_data)
+
+    chat_msg.edit_caption.assert_called_once()
+    caption = chat_msg.edit_caption.call_args.kwargs["caption"]
+    assert "LeBron James" in caption
+
+
+@pytest.mark.asyncio
+async def test_e2e_service_unavailable_graceful_degradation():
+    """E2E Test: Network failure returns user-friendly warning instead of crashing."""
+    faulty_provider = AsyncMock()
+    faulty_provider.get_player_bio.side_effect = StatsServiceUnavailableError(
+        "Сервер статистики NBA временно перегружен, попробуйте через пару минут."
+    )
+    player_module.stats_provider = faulty_provider
+
+    chat_msg = create_mock_message("placeholder")
+    cb_data = PlayerNavCallback(player_id=2544, action="current")
+    callback = create_mock_callback(cb_data.pack(), message=chat_msg)
+
+    await player_module.handle_player_nav_callback(callback, cb_data)
+
+    callback.message.answer.assert_called_once()
+    assert "Сервер статистики NBA временно перегружен" in callback.message.answer.call_args[0][0]

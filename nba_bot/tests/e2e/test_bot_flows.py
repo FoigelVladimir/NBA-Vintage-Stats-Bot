@@ -2,6 +2,7 @@
 import pytest
 from aiogram.types import InlineKeyboardMarkup, ReplyKeyboardMarkup
 
+from bot.handlers import player as player_module
 from bot.handlers.common import (
     handle_archive_button,
     handle_cmd_help,
@@ -13,6 +14,7 @@ from bot.handlers.common import (
     player_search_service,
 )
 from tests.conftest import (
+    MockStatsProvider,
     SAMPLE_PLAYERS_DATA,
     create_mock_callback,
     create_mock_message,
@@ -20,9 +22,13 @@ from tests.conftest import (
 
 
 @pytest.fixture(autouse=True)
-def setup_search_service():
-    """Ensure player_search_service is initialized with sample data for E2E flows."""
+def setup_test_environment():
+    """Ensure search service and stats provider are mocked for clean, fast E2E flows."""
     player_search_service.set_players(SAMPLE_PLAYERS_DATA)
+    original_provider = player_module.stats_provider
+    player_module.stats_provider = MockStatsProvider()
+    yield
+    player_module.stats_provider = original_provider
 
 
 @pytest.mark.asyncio
@@ -95,7 +101,7 @@ async def test_e2e_search_curry_flow():
 
     inline_buttons = [btn for row in reply_markup.inline_keyboard for btn in row]
     assert any("Stephen Curry" in btn.text for btn in inline_buttons)
-    assert any(btn.callback_data == "player_201939" for btn in inline_buttons)
+    assert any("201939" in btn.callback_data for btn in inline_buttons)
 
 
 @pytest.mark.asyncio
@@ -115,7 +121,7 @@ async def test_e2e_search_lebron_cyrillic_flow():
 
     inline_buttons = [btn for row in reply_markup.inline_keyboard for btn in row]
     assert any("LeBron James" in btn.text for btn in inline_buttons)
-    assert any(btn.callback_data == "player_2544" for btn in inline_buttons)
+    assert any("2544" in btn.callback_data for btn in inline_buttons)
 
 
 @pytest.mark.asyncio
@@ -135,24 +141,27 @@ async def test_e2e_search_jordan_flow():
 
     inline_buttons = [btn for row in reply_markup.inline_keyboard for btn in row]
     assert any("Michael Jordan" in btn.text for btn in inline_buttons)
-    assert any(btn.callback_data == "player_893" for btn in inline_buttons)
+    assert any("893" in btn.callback_data for btn in inline_buttons)
 
 
 @pytest.mark.asyncio
 async def test_e2e_player_callback_details_flow():
-    """E2E Test: User clicks inline button for LeBron James and receives details card."""
+    """E2E Test: User clicks inline button for LeBron James and receives card."""
     chat_msg = create_mock_message("placeholder")
     callback = create_mock_callback("player_2544", message=chat_msg)
 
     await handle_player_callback(callback)
 
     callback.answer.assert_called_once()
-    chat_msg.answer.assert_called_once()
+    assert chat_msg.answer_photo.called or chat_msg.answer.called
 
-    details_text = chat_msg.answer.call_args[0][0]
+    if chat_msg.answer_photo.called:
+        details_text = chat_msg.answer_photo.call_args.kwargs["caption"]
+    else:
+        details_text = chat_msg.answer.call_args.kwargs.get("text", chat_msg.answer.call_args[0][0])
+
     assert "LeBron James" in details_text
-    assert "2544" in details_text
-    assert "🟢 Активен" in details_text
+    assert "Активен" in details_text
 
 
 @pytest.mark.asyncio
@@ -164,12 +173,15 @@ async def test_e2e_player_callback_inactive_details_flow():
     await handle_player_callback(callback)
 
     callback.answer.assert_called_once()
-    chat_msg.answer.assert_called_once()
+    assert chat_msg.answer_photo.called or chat_msg.answer.called
 
-    details_text = chat_msg.answer.call_args[0][0]
+    if chat_msg.answer_photo.called:
+        details_text = chat_msg.answer_photo.call_args.kwargs["caption"]
+    else:
+        details_text = chat_msg.answer.call_args.kwargs.get("text", chat_msg.answer.call_args[0][0])
+
     assert "Michael Jordan" in details_text
-    assert "893" in details_text
-    assert "⚪ Завершил карьеру" in details_text
+    assert "Завершил карьеру" in details_text
 
 
 @pytest.mark.asyncio
