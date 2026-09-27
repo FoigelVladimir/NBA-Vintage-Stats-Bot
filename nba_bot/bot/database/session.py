@@ -1,0 +1,45 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from bot.config import config, BASE_DIR
+from bot.database.base import Base
+
+def get_engine_url(url: str) -> str:
+    """Normalize SQLite URL to absolute path if relative."""
+    if url.startswith("sqlite+aiosqlite:///") and not (url.startswith("sqlite+aiosqlite:////") or ":" in url[19:22]):
+        filename = url.replace("sqlite+aiosqlite:///", "")
+        db_file = BASE_DIR / filename
+        return f"sqlite+aiosqlite:///{db_file.as_posix()}"
+    return url
+
+engine = create_async_engine(
+    get_engine_url(config.database_url),
+    echo=False,
+    future=True
+)
+
+async_session_maker = async_sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+    autoflush=False
+)
+
+@asynccontextmanager
+async def get_session() -> AsyncGenerator[AsyncSession, None]:
+    """Async session context manager."""
+    async with async_session_maker() as session:
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise
+        finally:
+            await session.close()
+
+async def init_db():
+    """Create all database tables."""
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)

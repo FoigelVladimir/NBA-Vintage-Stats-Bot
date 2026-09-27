@@ -1,0 +1,11 @@
+aiogram>=3.4.0
+pydantic>=2.0
+pydantic-settings
+sqlalchemy[asyncio]>=2.0
+greenlet>=3.0.0
+aiosqlite
+nba_api
+rapidfuzz
+python-dotenv
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
