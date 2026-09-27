@@ -15,6 +15,7 @@ from nba_api.stats.endpoints import (
     teamestimatedmetrics,
 )
 
+from bot.config import config
 from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
@@ -99,12 +100,16 @@ def format_draft(year: Any, round_num: Any, pick_num: Any) -> str:
 
 NBA_HEADERS: Final[dict[str, str]] = {
     "Host": "stats.nba.com",
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "en-US,en;q=0.5",
+    "Accept-Encoding": "gzip, deflate, br",
     "Referer": "https://www.nba.com/",
-    "Origin": "https://www.nba.com/",
+    "Origin": "https://www.nba.com",
     "Connection": "keep-alive",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-site",
 }
 
 
@@ -133,9 +138,10 @@ def safe_extract_result_set(raw_data: dict, target_name: Optional[str] = None) -
 class NBAApiAdapter(BaseStatsProvider):
     """Resilient statistics provider adapter integrating nba_api with rate-limiting and caching."""
 
-    def __init__(self, cache_service: Optional[CacheService] = None) -> None:
-        """Initialize adapter with optional caching service and synchronization primitives."""
+    def __init__(self, cache_service: Optional[CacheService] = None, proxy: Optional[str] = None) -> None:
+        """Initialize adapter with optional caching service, proxy and synchronization primitives."""
         self.cache = cache_service or CacheService()
+        self._proxy = proxy or getattr(config, "nba_proxy", None)
         self._semaphore = asyncio.Semaphore(1)
         self._last_request_time: float = 0.0
         self._min_request_interval: float = 1.0  # seconds between requests to prevent 429
@@ -179,7 +185,12 @@ class NBAApiAdapter(BaseStatsProvider):
             return PlayerBioDTO.model_validate(cached)
 
         def _fetch():
-            endpoint = commonplayerinfo.CommonPlayerInfo(player_id=player_id, headers=NBA_HEADERS, timeout=10)
+            endpoint = commonplayerinfo.CommonPlayerInfo(
+                player_id=player_id,
+                headers=NBA_HEADERS,
+                timeout=10,
+                proxy=self._proxy,
+            )
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
@@ -221,7 +232,12 @@ class NBAApiAdapter(BaseStatsProvider):
             return cached
 
         def _fetch():
-            endpoint = playercareerstats.PlayerCareerStats(player_id=player_id, headers=NBA_HEADERS, timeout=10)
+            endpoint = playercareerstats.PlayerCareerStats(
+                player_id=player_id,
+                headers=NBA_HEADERS,
+                timeout=10,
+                proxy=self._proxy,
+            )
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
@@ -442,6 +458,7 @@ class NBAApiAdapter(BaseStatsProvider):
                 season_type_all_star=nba_season_type,
                 headers=NBA_HEADERS,
                 timeout=10,
+                proxy=self._proxy,
             )
             return endpoint.get_dict()
 
@@ -555,7 +572,12 @@ class NBAApiAdapter(BaseStatsProvider):
             return TeamRosterDTO.model_validate(cached)
 
         def _fetch():
-            endpoint = commonteamroster.CommonTeamRoster(team_id=team_id, headers=NBA_HEADERS, timeout=10)
+            endpoint = commonteamroster.CommonTeamRoster(
+                team_id=team_id,
+                headers=NBA_HEADERS,
+                timeout=10,
+                proxy=self._proxy,
+            )
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
@@ -604,7 +626,11 @@ class NBAApiAdapter(BaseStatsProvider):
             return LeagueStandingsDTO.model_validate(cached)
 
         def _fetch():
-            endpoint = leaguestandingsv3.LeagueStandingsV3(headers=NBA_HEADERS, timeout=10)
+            endpoint = leaguestandingsv3.LeagueStandingsV3(
+                headers=NBA_HEADERS,
+                timeout=10,
+                proxy=self._proxy,
+            )
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
@@ -665,7 +691,11 @@ class NBAApiAdapter(BaseStatsProvider):
             return TeamAdvancedStatsDTO.model_validate(cached)
 
         def _fetch():
-            endpoint = teamestimatedmetrics.TeamEstimatedMetrics(headers=NBA_HEADERS, timeout=10)
+            endpoint = teamestimatedmetrics.TeamEstimatedMetrics(
+                headers=NBA_HEADERS,
+                timeout=10,
+                proxy=self._proxy,
+            )
             return endpoint.get_dict()
 
         try:
