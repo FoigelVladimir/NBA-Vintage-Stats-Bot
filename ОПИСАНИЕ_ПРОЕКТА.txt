@@ -6,179 +6,229 @@
 --------------------------------------------------------------------------------
 Асинхронный Telegram-бот на базе aiogram 3.x, предоставляющий мгновенный доступ
 к исторической и актуальной статистике Национальной Баскетбольной Ассоциации (NBA).
-Проект спроектирован с упором на максимальное быстродействие (<150 мс на запрос),
-нулевой риск сетевых блокировок от внешних API (полная предзагрузка справочников 
-в локальную базу данных SQLite), модульность, масштабируемость и строгое 
-следование стандартам PEP 8, Clean Architecture, SOLID, DRY и KISS.
+Архитектура проекта построена на принципах Clean Architecture, SOLID, DRY, KISS,
+PEP 8 и строгой типизации (Pydantic v2 frozen DTO, аннотации типов без Any).
+
+Проект состоит из двух ключевых подсистем:
+1) Локальное хранилище и поисковый движок (Спринт 1):
+   Предзагруженная база данных SQLite (5 103 игрока, 30 клубов) и сервис
+   нечеткого поиска RapidFuzz с поддержкой русской транслитерации (<150 мс).
+2) Интеграция спортивной статистики и карточка игрока (Спринт 2):
+   Адаптер к nba_api с защитой от сбоев (Rate Limiting, Exponential Backoff, 
+   Jitter, Non-blocking I/O в отдельном потоке), двухуровневый кэш со скоростью
+   отклика <50 мс и интерактивная карточка игрока со всеми 5 ветками статистики.
 
 
 2. ТЕХНОЛОГИЧЕСКИЙ СТЕК
 --------------------------------------------------------------------------------
 - Рантайм: Python 3.13 / 3.11+
-- Telegram-фреймворк: aiogram >= 3.4.0 (Router, Filters, Middlewares, FSM, Callbacks)
+- Telegram-фреймворк: aiogram >= 3.4.0 (Router, Filters, Middlewares, FSM, Typed CallbackData)
 - База данных: SQLite + SQLAlchemy >= 2.0 (asyncio) + aiosqlite + greenlet
-- Валидация и DTO: Pydantic >= 2.0, pydantic-settings
-- Внешние данные: nba_api (официальные статические реестры NBA)
-- Поисковый движок: rapidfuzz (алгоритмы WRatio, токенизация, расчет сходства)
-- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23
+- Валидация и DTO: Pydantic >= 2.0 (frozen=True DTOs), pydantic-settings
+- Внешняя статистика: nba_api (CommonPlayerInfo, PlayerCareerStats, PlayerGameLog)
+- Поисковый движок: rapidfuzz (алгоритмы WRatio, токенизация, ранжирование)
+- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (71 тест: Unit, Integration, E2E)
 
 
-3. АРХИТЕКТУРНЫЕ ШАБЛОНЫ И ПАТТЕРНЫ ПРОЕКТИРОВАНИЯ
+3. АРХИТЕКТУРА И ПАТТЕРНЫ ПРОЕКТИРОВАНИЯ (СЛОИ СИСТЕМЫ)
 --------------------------------------------------------------------------------
-Архитектура проекта разделена на независимые слои (Layered Architecture):
+Архитектура строго разделена на слои с соблюдением принципа инверсии зависимостей
+(Dependency Inversion Principle):
 
-A. Слой данных (Data Access Layer / Repository Pattern):
-   - Файл: bot/database/repositories/base.py
-     Обобщенный асинхронный дженерик BaseRepository[ModelType], инкапсулирующий
-     базовые операции: получение по ID, выборка с пагинацией, подсчет строк.
-   - Файл: bot/database/repositories/player.py
-     PlayerRepository — специализированные операции с игроками (bulk_upsert пачками
-     по 500 записей через SQLite ON CONFLICT DO UPDATE, выборка активных игроков,
-     поиск по точному имени).
-   - Файл: bot/database/repositories/team.py
-     TeamRepository — операции с клубами NBA (пакетная вставка, поиск по коду LAL/BOS,
-     фильтрация по конференциям East/West).
+A. Паттерн «Адаптер» (Adapter Pattern & Dependency Inversion):
+   - Файл: bot/services/base_stats_provider.py
+     Абстрактный класс BaseStatsProvider (ABC), определяющий асинхронный контракт:
+     * get_player_bio(player_id) -> PlayerBioDTO
+     * get_current_season_stats(player_id) -> PlayerSeasonStatsDTO
+     * get_career_stats(player_id) -> PlayerCareerStatsDTO
+     * get_seasons_list(player_id) -> list[PlayerSeasonSummaryDTO]
+     * get_season_detail(player_id, season_id) -> PlayerSeasonStatsDTO
+     * get_game_log(player_id, limit=5) -> list[GameLogEntryDTO]
+     * get_advanced_stats(player_id) -> PlayerAdvancedStatsDTO
+   - Файл: bot/services/nba_api_adapter.py
+     Реализация NBAApiAdapter(BaseStatsProvider). Инкапсулирует вызовы nba_api.
+     Хэндлеры и UI зависят только от интерфейса BaseStatsProvider, что позволяет
+     легко заменить провайдер на платное REST API или добавить другие лиги (NHL, KHL).
 
-B. Слой контрактов и DTO (Data Transfer Objects via Pydantic):
-   - Файлы: bot/schemas/player.py, bot/schemas/team.py
-     Схемы PlayerBase, PlayerSearchResult, PlayerDetail, TeamSchema гарантируют
-     строгую валидацию типов на стыке базы данных, поискового сервиса и Telegram.
-     Слой представления не работает с "сырыми" ORM-объектами SQLAlchemy.
+B. Изоляция блокирующего I/O (Non-blocking Concurrency):
+   Библиотека nba_api использует синхронную библиотеку requests. Все сетевые вызовы
+   обернуты в asyncio.to_thread(...), исключая блокировку главного Event Loop бота.
 
-C. Слой внедрения зависимостей (Dependency Injection via Middleware):
+C. Сетевая устойчивость (Resilience: Rate Limiting, Retry, Circuit Breaker):
+   - Global Semaphore + Rate Limiter: не более 1 одновременного запроса к серверам NBA
+     с обязательной паузой >= 1.0–1.5 секунды между сетевыми вызовами.
+   - Exponential Backoff with Jitter: при сбоях (HTTP 429, 504, таймаут) выполняются
+     повторные попытки с нарастающей задержкой (1.5с, 3.0с, максимум 3 попытки).
+   - Graceful Degradation: при отказе API выбрасывается кастомное исключение
+     StatsServiceUnavailableError, перехватываемое в хэндлерах с показом вежливого
+     сообщения пользователю без падения бота.
+
+D. Двухуровневый кэш (Caching Strategy):
+   - Файл: bot/services/cache_service.py
+     In-memory кэш с гранулярными TTL и поддержкой перманентного хранения:
+     * Шаблон ключей: stats:{player_id}:{scope}:{optional_sub_key}
+     * Динамические срезы (текущий сезон, Game Log): TTL = 12 часов.
+     * Статические исторические данные (био, карьера, завершенные сезоны):
+       перманентное хранение (TTL = None).
+     * Время отклика из кэша: < 50 мс (подтверждено бенчмарк-тестом).
+
+E. Строгие неизменяемые DTO (Data Transfer Objects via Pydantic v2):
+   - Файлы: bot/schemas/stats.py, bot/schemas/player.py, bot/schemas/team.py
+     Все схемы объявлены с config = ConfigDict(frozen=True).
+     * PlayerBioDTO: клуб, номер, позиция, рост (см и фут/дюйм), вес (кг и фунты),
+       драфт, колледж/страна, статус активности, CDN фото URL.
+     * PlayerSeasonStatsDTO: сезон, GP, MIN, PTS, REB, AST, STL, BLK, TOV, FG%, 3P%, FT%.
+     * PlayerCareerStatsDTO: карьерные итоги (Totals) и средние за игру (PerGame).
+     * GameLogEntryDTO: дата, соперник (vs/at), результат (W/L + счет), PTS, REB, AST, FG%.
+     * PlayerAdvancedStatsDTO: TS% (True Shooting), USG%, Net Rating, eFG%, +/-.
+     * Формула True Shooting: TS% = PTS / (2 * (FGA + 0.44 * FTA)).
+
+F. Слой данных (Data Access Layer / Repository Pattern):
+   - Файлы: bot/database/repositories/ (base.py, player.py, team.py)
+     Обобщенный дженерик BaseRepository[ModelType], PlayerRepository с пакетным 
+     upsert (ON CONFLICT DO UPDATE) и TeamRepository.
+
+G. Слой внедрения зависимостей (Dependency Injection via Middleware):
    - Файл: bot/middlewares/db.py
-     DatabaseSessionMiddleware перехватывает каждое событие (сообщение или клик 
-     на инлайн-кнопку), открывает изолированную async-сессию, инициализирует 
-     экземпляры репозиториев (player_repo, team_repo) и передает их в виде kwargs 
-     в функцию-хэндлер. Гарантирует автоматический commit или rollback при ошибках.
+     Изолированная async-сессия на каждое событие, транзакционная целостность
+     (commit/rollback) и проброс репозиториев в хэндлеры.
 
-D. Сервисный слой и алгоритм нечеткого поиска (Service Layer):
+H. Сервисный слой нечеткого поиска (Service Layer):
    - Файл: bot/services/player_search.py
-     Класс PlayerSearchService кэширует список игроков в оперативной памяти 
-     и проводит многоуровневый нечеткий поиск:
-     1) Определение алфавита (Cyrillic vs Latin).
-     2) Фонетическая и словарная транслитерация (Леброн -> lebron, Дончич -> doncic).
-     3) Нормализация европейской диакритики (Dončić -> Doncic, Jokić -> Jokic).
-     4) Оценка похожести через rapidfuzz.fuzz.WRatio.
-     5) Бонусы за точное совпадение имени, фамилии или токена.
-     6) Иерархическое ранжирование: similarity score -> статус легенды NBA 
-        (Michael Jordan, Kobe Bryant и др.) -> статус активного игрока -> длина имени.
-     Результат выдачи: топ-5 наиболее релевантных совпадений за ~120 миллисекунд.
-
-E. Слой утилит (Single Responsibility Principle):
-   - Файл: bot/utils/transliteration.py
-     Изолированная логика работы со строками, словарь сопоставления популярных
-     русскоязычных написаний звезд NBA и таблица символьной транслитерации.
-
-F. Слой представления (Presentation Layer):
-   - Файл: bot/handlers/common.py
-     Обработчики команд /start, /help, навигационных кнопок главного меню,
-     поисковых текстовых сообщений и коллбэков инлайн-кнопок (карточка игрока).
-   - Файл: bot/keyboards/__init__.py
-     Генерация постоянных меню (ReplyKeyboardMarkup) и динамических списков 
-     найденных баскетболистов (InlineKeyboardMarkup).
+     Многоуровневый алгоритм поиска: определение языка (кириллица/латиница),
+     словарная и фонетическая транслитерация (Леброн -> lebron, Дончич -> doncic),
+     очистка диакритики (Dončić -> Doncic), rapidfuzz WRatio и взвешенное ранжирование.
 
 
-4. БАЗА ДАННЫХ И СИДИНГ (nba_bot.db)
+4. ПОЛЬЗОВАТЕЛЬСКИЙ ИНТЕРФЕЙС И СОСТОЯНИЯ (КАРТОЧКА ИГРОКА)
 --------------------------------------------------------------------------------
-Локальная база данных SQLite содержит 3 таблицы (SQLAlchemy 2.0 Mapped style):
-- players:
-  id (PK, NBA Person ID), full_name (индексировано), first_name, last_name,
-  is_active (bool), team_id (nullable).
-- teams:
-  id (PK, NBA Team ID), full_name, abbreviation (LAL, BOS, GSW...),
-  conference ("East" / "West"), division ("Pacific", "Atlantic"...).
-- season_archives:
-  season_year (PK), champion_team_id, finals_mvp_player_id, all_star_mvp_id.
+Интерактивная карточка игрока построена на базе строго типизированного CallbackData:
+- Файл: bot/keyboards/player.py -> PlayerNavCallback(player_id, action, page, season_id)
+- Файл: bot/handlers/player.py
 
-Скрипт сидинга (scripts/seed_database.py):
-- Выгружает статический реестр команд из nba_api и сохраняет 30 клубов с дивизионами.
-- Выгружает полный исторический реестр игроков из nba_api и сохраняет 5 103 записи.
-- Вся база данных предзаполнена и хранится локально в nba_bot/nba_bot.db (352 КБ).
+Карточка содержит официальный портрет игрока высокой четкости из NBA CDN:
+https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png
+Если фото недоступно или вызывает сетевую ошибку, система бесшовно переключается 
+на текстовый режим с эмодзи-бейджами.
+
+5 интерактивных веток переключения (без дублирования и спама сообщениями):
+1) 📊 Текущий сезон (Current Season):
+   Доступен для действующих игроков. Показывает статистику текущего сезона 2024-25.
+2) 🏆 Карьера (Career Totals):
+   Суммарные очки, подборы, передачи за всю карьеру + средние показатели за матч.
+3) 🗓 Сезоны с пагинацией (Seasons List & Detail):
+   Вывод годов карьеры сеткой кнопок. Если сезонов > 8 — встроенный пагинатор
+   [ ◀️ Пред. ] [ Стр. X/Y ] [ След. ▶️ ]. Клик на сезон открывает его детализацию.
+4) 📅 Game Log:
+   Лог последних 5 матчей с понятным форматированием таблицы (дата, соперник, W/L, PTS/REB/AST).
+5) 📈 Advanced Stats:
+   Продвинутые аналитические метрики (TS%, USG%, Net Rating, eFG%) с краткими
+   пояснениями терминов для пользователей.
+6) ⬅️ Назад в карточку:
+   Возврат к первичному экрану с сохранением контекста игрока.
 
 
-5. АВТОМАТИЗИРОВАННОЕ ТЕСТИРОВАНИЕ (50 ТЕСТОВ)
+5. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (71 ТЕСТ — 100% PASS)
 --------------------------------------------------------------------------------
-Настроен тестовый фреймворк Pytest со 100% прохождением:
+Все тесты запускаются локально через pytest и проходят без внешних зависимостей:
 
-1) Unit-тесты (38 тестов):
+1) Unit-тесты (45 тестов):
    - tests/unit/test_transliteration.py (30 тестов):
-     Проверка словарной транслитерации ("Леброн" -> "lebron", "Карри" -> "curry", 
-     "Дончич" -> "doncic", "Йокич" -> "jokic", "Яннис" -> "giannis"), очистка 
-     акцентов (Dončić -> Doncic), пограничные случаи.
+     Словарный перевод звезд ("Леброн" -> "lebron", "Карри" -> "curry", "Йокич" -> "jokic"),
+     нормализация европейских фамилий (Dončić -> Doncic), граничные случаи.
    - tests/unit/test_player_search.py (8 тестов):
-     Проверка точности ранжирования, лимитов выборки, валидации DTO, пустых запросов,
-     отсечения мусорных строк (score_cutoff=60.0).
+     Точность поиска, лимиты выдачи, отсечение шума, пустые строки.
+   - tests/unit/test_stats_adapter.py (7 тестов):
+     Конвертация роста (футы/дюймы в см) и веса (фунты в кг), форматирование драфта,
+     расчет формулы True Shooting (TS%), логика пагинации сезонов (1 сезон, 20 сезонов),
+     проверка иммутабельности Pydantic DTO (frozen=True).
 
-2) Integration-тесты (3 теста):
-   - tests/integration/test_repositories.py:
-     Проверка PlayerRepository и TeamRepository на изолированной SQLite in-memory 
-     базе данных: пакетный upsert, выборки, фильтрация по конференциям, подсчеты,
-     интеграция репозитория с кэшем PlayerSearchService.
+2) Integration-тесты (8 тестов):
+   - tests/integration/test_repositories.py (3 теста):
+     CRUD-операции PlayerRepository и TeamRepository на изолированной SQLite in-memory БД.
+   - tests/integration/test_cache_service.py (5 тестов):
+     Запись и чтение кэша, истечение срока жизни (TTL), вечное хранение статических данных,
+     генератор ключей кэша и бенчмарк времени отклика (< 50 мс, реальный результат ~0.1 мс).
 
-3) End-to-End (E2E) тесты (9 тестов):
-   - tests/e2e/test_bot_flows.py:
-     Полная симуляция пользовательского сценария в Telegram:
-     - Отправка команды /start -> получение приветствия и Reply-кнопок.
-     - Отправка /help -> инструкции по использованию.
-     - Клик по кнопке "🔍 Поиск игрока" -> приглашение к вводу.
-     - Поиск "Curry" -> инлайн-кнопка со Stephen Curry (id=201939).
-     - Поиск "Леброн" -> инлайн-кнопка с LeBron James (id=2544).
-     - Поиск "Jordan" -> инлайн-кнопка с Michael Jordan (id=893, is_active=False).
-     - Клик по инлайн-кнопке -> отображение карточки игрока с бейджем статуса.
-     - Несуществующий запрос -> уведомление об отсутствии результатов.
+3) End-to-End (E2E) тесты (18 тестов):
+   - tests/e2e/test_bot_flows.py (9 тестов):
+     Полная эмуляция диалога: /start, /help, навигационные кнопки, текстовый поиск.
+   - tests/e2e/test_player_card_flows.py (9 тестов):
+     Сквозное тестирование карточки игрока для активного баскетболиста (LeBron James)
+     и завершившего карьеру ветерана (Grant Hill):
+     * Первичный экран карточки с фото и био.
+     * Ветка 1: просмотр статистики текущего сезона.
+     * Ветка 2: просмотр карьерных итогов (Career Totals).
+     * Ветка 3: открытие списка сезонов, переход по пагинации и детализация сезона.
+     * Ветка 4: просмотр лога последних матчей (Game Log).
+     * Ветка 5: просмотр продвинутых метрик (Advanced Stats).
+     * Навигация назад в карточку игрока.
+     * Обработка недоступности внешнего сервиса (Graceful Degradation).
 
 
-6. СТРУКТУРА ФАЙЛОВ ПРОЕКТА
+6. СТРУКТУРА КАТАЛОГА ПРОЕКТА (test/nba_bot)
 --------------------------------------------------------------------------------
-i:\Пет проект\
-├── .venv/                         # Виртуальное окружение Python со всеми пакетами
-├── tgbot.py                       # Удобный стартовый скрипт-шорткат
-├── ОПИСАНИЕ_ПРОЕКТА.txt           # Данный подробный отчет
-└── nba_bot/                       # Основной каталог сервиса
+i:\Пет проект\test\
+├── .gitignore                     # Исключение .env, *.db, .venv, кэшей
+├── LICENSE                        # MIT License
+├── tgbot.py                       # Удобный стартовый скрипт
+├── ОПИСАНИЕ_ПРОЕКТА.txt           # Данная техническая спецификация
+└── nba_bot/                       # Модуль бота
     ├── bot/
-    │   ├── database/              # Слой базы данных
-    │   │   ├── repositories/      # Репозитории (Base, Player, Team)
+    │   ├── database/              # Слой доступа к данным
+    │   │   ├── repositories/      # Репозитории (base.py, player.py, team.py)
     │   │   ├── base.py            # DeclarativeBase SQLAlchemy
     │   │   ├── models.py          # ORM-модели (Player, Team, SeasonArchive)
     │   │   └── session.py         # AsyncEngine, sessionmaker
-    │   ├── handlers/              # Хэндлеры Aiogram 3 (common.py)
-    │   ├── keyboards/             # Клавиатуры (Reply, Inline)
-    │   ├── middlewares/           # Внедрение зависимостей (db.py)
-    │   ├── schemas/               # Pydantic DTO (PlayerBase, TeamSchema...)
-    │   ├── services/              # Сервис поиска игроков (player_search.py)
+    │   ├── handlers/              # Обработчики событий Aiogram
+    │   │   ├── common.py          # /start, /help, текстовый поиск
+    │   │   └── player.py          # 5 интерактивных веток карточки игрока
+    │   ├── keyboards/             # Клавиатуры бота
+    │   │   ├── common.py          # Главное меню (ReplyKeyboard)
+    │   │   └── player.py          # Карточка, пагинатор сезонов, PlayerNavCallback
+    │   ├── middlewares/           # Внедрение зависимостей сессии БД
+    │   ├── schemas/               # Строгие Pydantic v2 DTO
+    │   │   ├── player.py          # Схемы игрока и результатов поиска
+    │   │   ├── team.py            # Схемы команд
+    │   │   └── stats.py           # DTO статистики: био, сезоны, карьера, gamelog, advanced
+    │   ├── services/              # Бизнес-логика сервисов
+    │   │   ├── base_stats_provider.py # ABC контракт провайдера статистики
+    │   │   ├── nba_api_adapter.py # Адаптер к nba_api с защитой от сбоев
+    │   │   ├── cache_service.py   # Двухуровневый кэш (TTL + Permanent)
+    │   │   └── player_search.py   # Сервис нечеткого поиска игроков
     │   ├── utils/                 # Утилиты транслитерации и нормализации
-    │   ├── config.py              # Валидация настроек (pydantic-settings)
-    │   └── loader.py              # Экземпляры Bot и Dispatcher
+    │   ├── config.py              # Настройки и валидация через Pydantic Settings
+    │   └── loader.py              # Инициализация Bot и Dispatcher
     ├── scripts/
-    │   └── seed_database.py       # Скрипт наполнения БД из nba_api
-    ├── tests/
-    │   ├── conftest.py            # Фикстуры SQLite in-memory и моки Aiogram
-    │   ├── unit/                  # Модульные тесты
-    │   ├── integration/           # Интеграционные тесты
-    │   └── e2e/                   # Сквозные тесты пользовательских сценариев
-    ├── .env                       # Конфигурация с токеном бота
-    ├── .env.example               # Шаблон переменных окружения
-    ├── nba_bot.db                 # Локальная база SQLite с 5 103 игроками
-    ├── pytest.ini                 # Конфигурация тестового раннера
-    ├── requirements.txt           # Список библиотек
-    ├── test_search.py             # Скрипт консольной верификации критериев приемки
-    └── main.py                    # Главная точка входа Telegram-бота
+    │   └── seed_database.py       # Сидинг 5 103 игроков и 30 команд из nba_api
+    ├── tests/                     # 71 тест (Unit, Integration, E2E)
+    │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
+    │   ├── unit/                  # Модульные тесты (адаптер, формулы, поиск)
+    │   ├── integration/           # Интеграционные тесты (кэш, репозитории)
+    │   └── e2e/                   # Сквозные E2E сценарии бота
+    ├── .env.example               # Шаблон конфигурации
+    ├── nba_bot.db                 # Локальная база SQLite (не коммитится в Git)
+    ├── pytest.ini                 # Конфигурация запуска тестов
+    ├── requirements.txt           # Зависимости проекта
+    ├── test_search.py             # Скрипт проверки нечеткого поиска
+    └── main.py                    # Главная точка входа приложения
 
 
 7. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ПРОВЕРКЕ
 --------------------------------------------------------------------------------
-Команды выполняются из папки "I:\Пет проект" в терминале PowerShell:
+Все команды выполняются из корневой папки репозитория "I:\Пет проект\test" 
+в терминале PowerShell:
 
-1. Запуск полного набора из 50 тестов:
-   & ".\.venv\Scripts\pytest.exe" ".\nba_bot"
+1. Запуск полного набора из 71 теста (Unit + Integration + E2E):
+   & "..\.venv\Scripts\pytest.exe" ".\nba_bot"
 
-2. Запуск консольной проверки поиска по реальной базе (5 103 игрока):
-   & ".\.venv\Scripts\python.exe" ".\nba_bot\test_search.py"
+2. Проверка бенчмарка и поиска по 5 103 игрокам:
+   & "..\.venv\Scripts\python.exe" ".\nba_bot\test_search.py"
 
-3. Запуск живого Telegram-бота:
-   - Вставьте токен от @BotFather в файл "nba_bot\.env" (строка BOT_TOKEN=...)
+3. Запуск Telegram-бота:
+   - Создайте файл "nba_bot\.env" на основе "nba_bot\.env.example":
+     BOT_TOKEN=ваш_токен_от_BotFather
    - Запустите команду:
-     & ".\.venv\Scripts\python.exe" ".\tgbot.py"
-     (или & ".\.venv\Scripts\python.exe" ".\nba_bot\main.py")
+     & "..\.venv\Scripts\python.exe" ".\tgbot.py"
+     (или & "..\.venv\Scripts\python.exe" ".\nba_bot\main.py")
 ================================================================================
