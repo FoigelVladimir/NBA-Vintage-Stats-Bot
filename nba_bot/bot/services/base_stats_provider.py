@@ -1,5 +1,6 @@
 """Abstract interface defining the contract for sports statistics providers."""
 from abc import ABC, abstractmethod
+from typing import Optional
 
 from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO
 from bot.schemas.stats import (
@@ -105,12 +106,20 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_game_log(self, player_id: int, limit: int = 5) -> list[GameLogEntryDTO]:
+    async def get_game_log(
+        self,
+        player_id: int,
+        limit: int = 5,
+        season: Optional[str] = None,
+        season_type: str = "Regular Season",
+    ) -> list[GameLogEntryDTO]:
         """Retrieve box score entries for the player's most recent games.
 
         Args:
             player_id: Unique NBA Person ID.
             limit: Maximum count of recent games (default 5).
+            season: Optional specific season label (e.g. '2023-24').
+            season_type: Competition slice ('Regular Season' or 'Playoffs').
 
         Returns:
             List of GameLogEntryDTO items.

@@ -389,3 +389,71 @@ i:\Пет проект\test\
 - [x] Полный набор тестов проекта достигает 110 тестов со 100% успехом (pytest).
 ================================================================================
 
+================================================================================
+СПРИНТ 5: РЕФАКТОРИНГ UI/UX (ADAPTIVE MONOSPACE GRID), СЕГМЕНТАЦИЯ REGULAR/PLAYOFFS И РАСШИРЕННЫЙ ADVANCED-ПРОФИЛЬ
+================================================================================
+Статус: Завершен успешно.
+Пирамида тестов: 127 тестов (100% pass, Unit, Integration, E2E).
+
+1. Архитектура Адаптивной Моноширинной Сетки (bot/presentation/grid_formatter.py):
+- Hard Limit <= 30 символов: полное устранение горизонтальных переносов и "лесенок" на смартфонах iOS/Android.
+- Эталонная таблица Standings Grid шириной ровно 29 символов:
+  Формула: 2 (#) + 1 + 3 (КОМ) + 1 + 5 (W-L) + 1 + 5 (WIN%) + 1 + 4 (GB) + 1 + 5 (STRK) = 29 символов.
+  Разделитель: 29 символов '─'. При нулевом отставании отображается дефис '-'.
+  Метрика L10 аккуратно вынесена в подвал сообщения и индивидуальную карточку команды.
+- pad_cell(text, width, align) с поддержкой left, right, center и автоматическим усечением.
+- render_table(headers, rows, col_widths, col_align, delimiter) с автоматической валидацией (ValueError при > 30 символов).
+- render_bar(val, length, fill_char, empty_char, max_val) для псевдографических индикаторов и прогресс-баров.
+
+2. Сегментация матчей: Регулярный чемпионат vs Плей-офф (Regular Season vs Playoffs):
+- Расширен GameLogEntryDTO: season_type ("Regular Season" | "Playoffs" | "Play-In"), game_badge ("🏀 РЕГ" | "🏆 ПО" | "⚡️ PLAY-IN"), series_status ("Серия: 2-1").
+- Сигнатура get_game_log расширена параметром season_type:
+  async def get_game_log(self, player_id: int, limit: int = 5, season: Optional[str] = None, season_type: str = "Regular Season") -> list[GameLogEntryDTO]
+- Инлайн-переключатель в клавиатуре Game Log (bot/keyboards/player.py):
+  [ 🏀 Регулярный чемпионат ] | [ 🏆 Плей-офф ] с подсветкой активного среза и кнопкой возврата в карточку.
+- Двухстрочный иерархический рендеринг последних матчей без горизонтального переполнения экрана:
+  • 12.05 vs DEN (L 105-112)
+  └ 🏆 ПО | 26 PTS • 8 REB • 12 AST │ FG 52%
+- Изолированное двухуровневое кэширование:
+  stats:{id}:gamelog:regular и stats:{id}:gamelog:playoffs (TTL = 12ч) исключают перекрестное загрязнение кэша.
+
+3. Глубокий аналитический срез (Deep Advanced Stats Profile):
+- Расширен PlayerAdvancedStatsDTO новыми метриками:
+  * pie: float (Player Impact Estimate, доля импакта матча)
+  * true_usage: float (True USG% с учетом ассистов и потерь)
+  * ast_to_tov: float (Assist-to-Turnover Ratio с защитой от деления на 0)
+  * paint_pts_pct: float (% очков из краски)
+  * mid_range_pct: float (% очков со средней дистанции)
+  * corner_3p_pct: float (% очков из углов дуги)
+  * def_box_plus_minus: float (оборонительный рейтинг DBPM)
+  * on_court_diff: float (Net On/Off differential)
+- Интерактивный экран [ 📈 Advanced Stats ] с графическими индикаторами и зонами набора очков:
+  🎯 Эффективность атаки (TS% и eFG% с прогресс-барами [████████░░], True Usage, AST/TOV)
+  🛡 Влияние на паркете (PIE с лига-квартилем, Net Rating, On-Court Differential)
+  🏀 Карта набора очков (% Paint / % Mid-Range / % 3PT)
+
+4. Пирамида тестирования (17 новых тестов, итого 127):
+- Unit (tests/unit/test_ui_grid.py):
+  * Тесты паддингов pad_cell и усечения.
+  * Валидация render_table (исключение ValueError при ширине > 30).
+  * Тест таблицы Standings для всех 30 клубов лиги: строго 29 символов, <= 30 символов.
+  * Тесты графического рендеринга прогресс-баров render_bar.
+  * Защита от деления на ноль для AST/TOV ratio.
+  * Тесты иммутабельности (frozen=True) новых DTO.
+- Integration (tests/integration/test_advanced_stats_cache.py):
+  * Изоляция кэша Game Log отдельно для Regular Season и Playoffs без коллизий.
+  * Валидация TTL (12ч / 43200с) и десериализации Advanced Stats DTO.
+- E2E (tests/e2e/test_ui_and_playoffs_flows.py):
+  * E2E турнирной таблицы в блоке <pre>: гарантия <= 30 символов на строку.
+  * E2E переключения Game Log Регулярка / Плей-офф с инлайн-клавиатурой и бейджами.
+  * E2E отображения расширенного Advanced-профиля с ASCII-шкалами и картой бросков.
+  * Graceful degradation при пустых логах матчей.
+
+Критерии приемки (Acceptance Criteria) Спринта 5 выполнены на 100%:
+- [x] Линейка Standings и моноширинные таблицы строго <= 29-30 символов, 0 переносов на iOS/Android.
+- [x] Контекстная сегментация Game Log: Regular Season vs Playoffs с бейджами 🏀 РЕГ / 🏆 ПО.
+- [x] Продвинутый профиль с PIE, True Usage, AST/TOV и распределением зон очков (Paint/Mid/3P).
+- [x] Пирамида тестов превысила планку: 127 тестов со 100% успехом (pytest).
+================================================================================
+
+

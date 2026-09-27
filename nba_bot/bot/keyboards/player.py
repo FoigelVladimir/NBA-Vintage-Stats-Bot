@@ -246,3 +246,49 @@ def get_back_to_card_kb(player_id: int, back_to: str = "") -> InlineKeyboardMark
             ]
         ]
     )
+
+
+def get_gamelog_kb(
+    player_id: int,
+    season_type: str = "Regular Season",
+    back_to: str = "",
+) -> InlineKeyboardMarkup:
+    """Build keyboard for Game Log screen with Regular / Playoffs toggle."""
+    is_playoffs = "playoff" in season_type.lower()
+
+    reg_text = "🔹 Регулярка" if not is_playoffs else "🏀 Регулярный чемпионат"
+    po_text = "🔹 Плей-офф" if is_playoffs else "🏆 Плей-офф"
+
+    reg_cb = PlayerNavCallback(
+        player_id=player_id,
+        action="gamelog",
+        sub_key="regular",
+        back_to=back_to,
+    ).pack()
+
+    po_cb = PlayerNavCallback(
+        player_id=player_id,
+        action="gamelog",
+        sub_key="playoffs",
+        back_to=back_to,
+    ).pack()
+
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text=reg_text, callback_data=reg_cb),
+                InlineKeyboardButton(text=po_text, callback_data=po_cb),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="⬅️ Назад в карточку игрока",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="card",
+                        back_to=back_to,
+                    ).pack()
+                )
+            ],
+        ]
+    )
+

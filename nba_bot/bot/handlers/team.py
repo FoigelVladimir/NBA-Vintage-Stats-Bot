@@ -113,32 +113,24 @@ def format_team_stats_text(team_name: str, stats: TeamAdvancedStatsDTO) -> str:
 
 
 def format_standings_text(conference: str, standings: LeagueStandingsDTO) -> str:
-    """Format conference standings into readable monospace table."""
+    """Format conference standings into strict 29-character monospace table."""
     conf_key = conference.lower()
     teams_list = standings.east if conf_key == "east" else standings.west
     conf_ru = "Восточная" if conf_key == "east" else "Западная"
 
+    from bot.presentation.grid_formatter import format_standings_grid
+    grid_str = format_standings_grid(teams_list)
+
     lines = [
         f"🏆 <b>Турнирная таблица NBA ({conf_ru} конференция)</b>",
         "",
-        "<code>#   КОМАНДА     W-L    WIN%   GB    L10   СТР</code>",
-        "<code>------------------------------------------</code>",
+        f"<pre>{grid_str}</pre>",
+        "",
+        "💡 <i>GB — отставание, STRK — текущая победная/проигрышная серия. "
+        "Срез L10 доступен в индивидуальной карточке команды.</i>",
     ]
-
-    for t in teams_list:
-        rank_str = str(t.rank).rjust(2)
-        abbr_str = t.abbreviation.ljust(4)
-        rec_str = f"{t.wins}-{t.losses}".rjust(6)
-        pct_str = f"{t.win_pct:.3f}".rjust(6)
-        gb_str = str(t.games_back).rjust(5)
-        l10_str = t.l10.rjust(5)
-        strk_str = t.streak.rjust(5)
-
-        lines.append(f"<code>{rank_str}  {abbr_str} {rec_str} {pct_str} {gb_str} {l10_str} {strk_str}</code>")
-
-    lines.append("")
-    lines.append("💡 <i>GB — отставание от 1-го места, L10 — последние 10 игр.</i>")
     return "\n".join(lines)
+
 
 
 # 1. Main Teams Hub Entry Points

@@ -122,10 +122,10 @@ async def test_e2e_branch_4_game_log():
 
     chat_msg.edit_text.assert_called_once()
     text = chat_msg.edit_text.call_args.kwargs["text"]
-    assert "Лог последних матчей: LeBron James" in text
-    assert "LAL vs. GSW" in text
+    assert "ПОСЛЕДНИЕ МАТЧИ: LeBron James" in text
+    assert "vs GSW" in text
     assert "W (+8)" in text
-    assert "<code>" in text  # Monospace code table
+    assert "🏀 РЕГ" in text
 
 
 @pytest.mark.asyncio
@@ -139,10 +139,12 @@ async def test_e2e_branch_5_advanced_stats():
 
     chat_msg.edit_text.assert_called_once()
     text = chat_msg.edit_text.call_args.kwargs["text"]
-    assert "Продвинутая аналитика" in text
+    assert "ПРОДВИНУТЫЙ ПРОФИЛЬ: LeBron James" in text
     assert "61.2%" in text
     assert "Net Rating" in text
-    assert "TS% (True Shooting)" in text  # Glossary check
+    assert "True Shooting (TS%)" in text
+    assert "True Usage" in text
+    assert "Карта набора очков" in text
 
 
 @pytest.mark.asyncio

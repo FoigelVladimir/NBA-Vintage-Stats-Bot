@@ -1,0 +1,148 @@
+"""Monospace grid formatter and layout engine complying with Telegram mobile screen width constraints."""
+from typing import Optional, Sequence
+
+from bot.schemas.team import TeamStandingEntryDTO
+
+MAX_GRID_WIDTH = 30  # Hard mobile Telegram limit (iOS/Android)
+
+
+def pad_cell(text: str, width: int, align: str = "left") -> str:
+    """Pad or truncate a table cell string to the exact specified width.
+
+    Args:
+        text: Input cell text.
+        width: Desired character width.
+        align: Alignment mode: 'left', 'right', or 'center'.
+
+    Returns:
+        String exactly `width` characters long.
+    """
+    clean_text = str(text)
+    if len(clean_text) > width:
+        clean_text = clean_text[:width]
+
+    if align == "right":
+        return clean_text.rjust(width)
+    elif align == "center":
+        return clean_text.center(width)
+    return clean_text.ljust(width)
+
+
+def render_table(
+    headers: list[str],
+    rows: list[list[str]],
+    col_widths: list[int],
+    col_align: Optional[list[str]] = None,
+    delimiter: str = " ",
+) -> str:
+    """Render a strict monospace table adhering to the Telegram mobile width limit.
+
+    Args:
+        headers: List of column header titles.
+        rows: Matrix of row cell values.
+        col_widths: Exact widths for each column.
+        col_align: Alignment per column ('left', 'right', 'center').
+        delimiter: Column separation character (default single space).
+
+    Returns:
+        Formatted multi-line monospace string.
+
+    Raises:
+        ValueError: If total line width exceeds MAX_GRID_WIDTH (30 characters).
+    """
+    total_cols = len(col_widths)
+    num_delims = max(0, total_cols - 1)
+    total_line_width = sum(col_widths) + (len(delimiter) * num_delims)
+
+    if total_line_width > MAX_GRID_WIDTH:
+        raise ValueError(
+            f"Table line width ({total_line_width}) exceeds hard Telegram limit of {MAX_GRID_WIDTH} characters!"
+        )
+
+    alignments = col_align or ["left"] * total_cols
+
+    # Format Header Row
+    header_cells = [
+        pad_cell(h, col_widths[i], alignments[i]) for i, h in enumerate(headers)
+    ]
+    header_line = delimiter.join(header_cells)
+
+    # Format Divider
+    divider_line = "─" * total_line_width
+
+    # Format Data Rows
+    data_lines: list[str] = []
+    for r in rows:
+        cells = [
+            pad_cell(r[i] if i < len(r) else "", col_widths[i], alignments[i])
+            for i in range(total_cols)
+        ]
+        row_str = delimiter.join(cells)
+        if len(row_str) > MAX_GRID_WIDTH:
+            raise ValueError(f"Rendered row '{row_str}' length ({len(row_str)}) exceeds {MAX_GRID_WIDTH} limit!")
+        data_lines.append(row_str)
+
+    return "\n".join([header_line, divider_line] + data_lines)
+
+
+def format_standings_grid(teams: Sequence[TeamStandingEntryDTO]) -> str:
+    """Render the standard 29-character NBA conference standings grid.
+
+    Columns:
+        1. Rank (#): 2 chars (right)
+        2. Team Code (КОМ): 3 chars (left)
+        3. Record (W-L): 5 chars (right)
+        4. Win % (WIN%): 5 chars (right, e.g. .780)
+        5. Games Back (GB): 4 chars (right)
+        6. Streak (STRK): 5 chars (right)
+    Delimiters: 5 single spaces.
+    Total width: 2 + 1 + 3 + 1 + 5 + 1 + 5 + 1 + 4 + 1 + 5 = 29 characters (<= 30).
+    """
+    headers = ["#", "КОМ", "W-L", "WIN%", "GB", "STRK"]
+    col_widths = [2, 3, 5, 5, 4, 5]
+    col_align = ["right", "left", "right", "right", "right", "right"]
+
+    rows: list[list[str]] = []
+    for t in teams:
+        rank_s = str(t.rank)
+        abbr_s = t.abbreviation[:3]
+        rec_s = f"{t.wins}-{t.losses}"
+        # Format .780 instead of 0.780 to save space
+        pct_val = f"{t.win_pct:.3f}".lstrip("0")
+        pct_s = pct_val if pct_val.startswith(".") else f".{int(t.win_pct * 1000):03d}"
+        gb_s = str(t.games_back)
+        strk_s = str(t.streak)
+
+        rows.append([rank_s, abbr_s, rec_s, pct_s, gb_s, strk_s])
+
+    return render_table(headers, rows, col_widths, col_align=col_align, delimiter=" ")
+
+
+def render_bar(
+    pct: float,
+    length: int = 10,
+    fill_char: str = "█",
+    empty_char: str = "░",
+    max_val: Optional[float] = None,
+) -> str:
+    """Render a graphical progress bar for percentage or gauge values.
+
+    Args:
+        pct: Value to render (e.g. 0.0-1.0, 0-100, or raw value).
+        length: Total character count of the bar.
+        fill_char: Glyph for filled portion.
+        empty_char: Glyph for empty portion.
+        max_val: Optional maximum value for scale normalization.
+
+    Returns:
+        String enclosed in brackets e.g. '[██████░░░░]'.
+    """
+    if max_val is not None and max_val > 0:
+        val = pct / max_val
+    else:
+        val = pct if pct <= 1.0 else (pct / 100.0)
+
+    clamped = max(0.0, min(1.0, val))
+    filled_count = int(round(clamped * length))
+    empty_count = max(0, length - filled_count)
+    return f"[{fill_char * filled_count}{empty_char * empty_count}]"

@@ -13,6 +13,7 @@ from bot.keyboards.archive import (
 from bot.keyboards.player import (
     PlayerNavCallback,
     get_back_to_card_kb,
+    get_gamelog_kb,
     get_player_card_kb,
     get_seasons_paginator_kb,
 )
@@ -74,6 +75,7 @@ __all__ = [
     "get_player_card_kb",
     "get_seasons_paginator_kb",
     "get_back_to_card_kb",
+    "get_gamelog_kb",
     "TeamNavCallback",
     "TEAM_EMOJIS",
     "get_teams_hub_kb",

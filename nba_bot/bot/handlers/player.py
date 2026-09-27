@@ -10,9 +10,11 @@ from bot.database.repositories.player import PlayerRepository
 from bot.keyboards import (
     PlayerNavCallback,
     get_back_to_card_kb,
+    get_gamelog_kb,
     get_player_card_kb,
     get_seasons_paginator_kb,
 )
+from bot.presentation import render_bar
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -125,52 +127,132 @@ def format_season_detail(bio: PlayerBioDTO, season: PlayerSeasonStatsDTO) -> str
     return "\n".join(lines)
 
 
-def format_game_log(bio: PlayerBioDTO, entries: list[GameLogEntryDTO]) -> str:
-    """Format boxscores of the last 5 games into readable monospace table."""
+def _format_log_date(raw_date: str) -> str:
+    """Format raw game date into compact DD.MM format."""
+    if not raw_date:
+        return "--.--"
+    if len(raw_date) >= 10 and raw_date[4] == "-" and raw_date[7] == "-":
+        parts = raw_date.split("-")
+        return f"{parts[2][:2]}.{parts[1]}"
+    months = {
+        "JAN": "01", "FEB": "02", "MAR": "03", "APR": "04",
+        "MAY": "05", "JUN": "06", "JUL": "07", "AUG": "08",
+        "SEP": "09", "OCT": "10", "NOV": "11", "DEC": "12",
+    }
+    tokens = raw_date.replace(",", "").split()
+    if len(tokens) >= 2 and tokens[0].upper() in months:
+        month = months[tokens[0].upper()]
+        day = tokens[1].zfill(2)
+        return f"{day}.{month}"
+    return raw_date[:5]
+
+
+def format_game_log(
+    bio: PlayerBioDTO,
+    entries: list[GameLogEntryDTO],
+    season_type: str = "Regular Season",
+) -> str:
+    """Format game logs into 2-line hierarchical cards with contextual badges."""
+    is_po = "playoff" in season_type.lower()
+    slice_badge = "🏆 Матчи Плей-офф" if is_po else "🏀 Регулярный чемпионат"
+
     lines = [
-        f"📅 <b>Лог последних матчей: {bio.name}</b>",
+        f"📅 <b>ПОСЛЕДНИЕ МАТЧИ: {bio.name}</b>",
+        f"Срез: <b>{slice_badge}</b>",
         "",
     ]
     if not entries:
-        lines.append("<i>Данные лога матчей за текущий сезон отсутствуют.</i>")
+        lines.append("<i>Матчи не найдены для выбранного типа турнира.</i>")
         return "\n".join(lines)
 
-    lines.append("<code>ДАТА       МАТЧ        ИТОГ    PTS REB AST</code>")
-    lines.append("<code>------------------------------------------</code>")
     for e in entries:
-        date_short = e.game_date[:10].ljust(10)
-        matchup_short = e.matchup[:11].ljust(11)
-        wl_short = e.wl[:7].ljust(7)
-        pts_s = str(e.pts).rjust(3)
-        reb_s = str(e.reb).rjust(3)
-        ast_s = str(e.ast).rjust(3)
-        lines.append(f"<code>{date_short} {matchup_short} {wl_short} {pts_s} {reb_s} {ast_s}</code>")
+        dt = _format_log_date(e.game_date)
+        matchup = e.matchup
+        tokens = matchup.split()
+        if len(tokens) == 3 and ("vs" in tokens[1].lower() or "@" in tokens[1]):
+            matchup_clean = f"{tokens[1].replace('.', '')} {tokens[2]}"
+        else:
+            matchup_clean = matchup
+
+        wl_str = f" ({e.wl})" if e.wl else ""
+        badge = e.game_badge or ("🏆 ПО" if is_po else "🏀 РЕГ")
+        fg_str = f"{int(round(e.fg_pct * 100))}%" if e.fg_pct else "0%"
+
+        lines.append(f"• <b>{dt} {matchup_clean}{wl_str}</b>")
+        lines.append(f"└ {badge} | {e.pts} PTS • {e.reb} REB • {e.ast} AST │ FG {fg_str}")
+        if e.series_status:
+            lines.append(f"  └ <i>{e.series_status}</i>")
 
     return "\n".join(lines)
 
 
 def format_advanced_stats(bio: PlayerBioDTO, adv: PlayerAdvancedStatsDTO) -> str:
-    """Format advanced analytics with definitions."""
+    """Format deep advanced analytics profile with visual gauges and zone distribution."""
+    ts_pct = adv.ts_pct * 100
+    efg_pct = adv.efg_pct * 100
+    ts_bar = render_bar(ts_pct, max_val=80.0, length=10)
+    efg_bar = render_bar(efg_pct, max_val=80.0, length=10)
+
+    usg_val = adv.true_usage if adv.true_usage > 0 else (adv.usg_pct if adv.usg_pct else 0.0)
+    if usg_val >= 30.0:
+        usg_tag = "(Элитный объем)"
+    elif usg_val >= 25.0:
+        usg_tag = "(Высокий объем)"
+    elif usg_val >= 20.0:
+        usg_tag = "(Основная опция)"
+    else:
+        usg_tag = "(Ролевой объем)"
+
+    if adv.ast_to_tov >= 2.5:
+        ast_tag = "(Высокая надежность)"
+    elif adv.ast_to_tov >= 1.8:
+        ast_tag = "(Хороший баланс)"
+    elif adv.ast_to_tov >= 1.2:
+        ast_tag = "(Средний уровень)"
+    else:
+        ast_tag = "(Повышенный риск)"
+
+    pie_val = adv.pie if adv.pie > 0 else (adv.pie_pct if adv.pie_pct else 0.0)
+    if pie_val >= 15.0:
+        pie_tag = "(Топ-5% лиги)"
+    elif pie_val >= 12.0:
+        pie_tag = "(Топ-15% лиги)"
+    elif pie_val >= 8.0:
+        pie_tag = "(Средний уровень)"
+    else:
+        pie_tag = "(Ниже среднего)"
+
+    net_str = f"+{adv.net_rating:.1f}" if adv.net_rating > 0 else f"{adv.net_rating:.1f}"
+    diff_val = adv.on_court_diff if adv.on_court_diff != 0.0 else adv.plus_minus_per_game
+    diff_str = f"+{diff_val:.1f}" if diff_val > 0 else f"{diff_val:.1f}"
+
+    paint = adv.paint_pts_pct
+    mid = adv.mid_range_pct
+    three = max(0.0, 100.0 - paint - mid) if (paint > 0 or mid > 0) else (adv.fg3_pct * 100 if adv.fg3_pct else 0.0)
+
+    season_display = "2024/25"
+
     lines = [
-        f"📈 <b>Продвинутая аналитика (Advanced): {bio.name}</b>",
+        f"📈 <b>ПРОДВИНУТЫЙ ПРОФИЛЬ: {bio.name}</b>",
+        f"Сезон {season_display} (Regular)",
         "",
-        "🎯 <b>Эффективность бросков:</b>",
-        f"• <b>True Shooting (TS%):</b> <b>{adv.ts_pct * 100:.1f}%</b>",
-        f"• <b>Effective Field Goal (eFG%):</b> <b>{adv.efg_pct * 100:.1f}%</b>",
+        "🎯 <b>Эффективность атаки:</b>",
+        f"├ True Shooting (TS%):   {ts_pct:.1f}% {ts_bar}",
+        f"├ Effective FG (eFG%):   {efg_pct:.1f}% {efg_bar}",
+        f"├ True Usage:            {usg_val:.1f}% {usg_tag}",
+        f"└ AST/TOV Ratio:         {adv.ast_to_tov:.2f} {ast_tag}",
         "",
-        "⚙️ <b>Влияние на игру:</b>",
-        f"• <b>Usage Rate (USG%):</b> <b>~{adv.usg_pct:.1f}%</b>" if adv.usg_pct else "",
-        f"• <b>Player Impact Estimate (PIE):</b> <b>{adv.pie_pct:.1f}%</b>" if adv.pie_pct else "",
-        f"• <b>Net Rating:</b> <b>+{adv.net_rating:.1f}</b>" if adv.net_rating and adv.net_rating > 0 else (f"• <b>Net Rating:</b> <b>{adv.net_rating:.1f}</b>" if adv.net_rating else ""),
-        f"• <b>+/- за игру:</b> <b>+{adv.plus_minus_per_game:.1f}</b>" if adv.plus_minus_per_game and adv.plus_minus_per_game > 0 else (f"• <b>+/- за игру:</b> <b>{adv.plus_minus_per_game:.1f}</b>" if adv.plus_minus_per_game else ""),
-        f"• <b>Передачи к потерям (AST/TOV):</b> <b>{adv.ast_to_tov:.2f}</b>" if adv.ast_to_tov else "",
+        "🛡 <b>Влияние на паркете:</b>",
+        f"├ Player Impact (PIE):   {pie_val:.1f}% {pie_tag}",
+        f"├ Net Rating:            {net_str} очков / 100 влад.",
+        f"└ On-Court Differential: {diff_str} (с ним vs без него)",
         "",
-        "ℹ️ <b>Справка по терминам:</b>",
-        "• <b>TS% (True Shooting)</b> — метрика эффективности всех бросков с игры и со штрафной линии.",
-        "• <b>eFG% (Effective FG)</b> — процент попаданий с повышенным весом 3-очковых попаданий (1.5x).",
-        "• <b>Net Rating</b> — разница набранных и пропущенных очков команды на 100 владений с игроком.",
+        "🏀 <b>Карта набора очков:</b>",
+        f"├ Из краски (Paint):     {paint:.0f}%",
+        f"├ Средняя дистанция:     {mid:.0f}%",
+        f"└ Из-за дуги (3PT):      {three:.0f}%",
     ]
-    return "\n".join([line for line in lines if line])
+    return "\n".join(lines)
 
 
 async def safe_edit_content(
@@ -312,10 +394,13 @@ async def handle_player_nav_callback(
             await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
 
         elif action == "gamelog":
+            season_sub = callback_data.sub_key or "regular"
+            season_type = "Playoffs" if "playoff" in season_sub.lower() else "Regular Season"
             bio = await stats_provider.get_player_bio(player_id)
-            gamelog = await stats_provider.get_game_log(player_id, limit=5)
-            text = format_game_log(bio, gamelog)
-            await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
+            gamelog = await stats_provider.get_game_log(player_id, limit=5, season_type=season_type)
+            text = format_game_log(bio, gamelog, season_type=season_type)
+            kb = get_gamelog_kb(player_id, season_type=season_type, back_to=back_to)
+            await safe_edit_content(callback, text, kb)
 
         elif action == "advanced":
             bio = await stats_provider.get_player_bio(player_id)

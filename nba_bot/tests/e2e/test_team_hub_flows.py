@@ -255,7 +255,7 @@ async def test_e2e_team_hub_graceful_degradation(test_session_maker):
             raise StatsServiceUnavailableError()
         async def get_season_detail(self, player_id: int, season_id: str):
             raise StatsServiceUnavailableError()
-        async def get_game_log(self, player_id: int, limit: int = 5):
+        async def get_game_log(self, player_id: int, limit: int = 5, *args, **kwargs):
             raise StatsServiceUnavailableError()
         async def get_advanced_stats(self, player_id: int):
             raise StatsServiceUnavailableError()

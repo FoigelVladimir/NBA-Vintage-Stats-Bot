@@ -85,7 +85,7 @@ class PlayerCareerStatsDTO(BaseModel):
 
 
 class GameLogEntryDTO(BaseModel):
-    """Single game log boxscore entry."""
+    """Single game log boxscore entry with tournament context."""
     model_config = ConfigDict(frozen=True)
 
     game_date: str = Field(..., description="Formatted game date (e.g. Nov 15, 2024)")
@@ -98,10 +98,13 @@ class GameLogEntryDTO(BaseModel):
     stl: int = Field(default=0, description="Steals")
     blk: int = Field(default=0, description="Blocks")
     fg_pct: float = Field(default=0.0, description="Field goal percentage in game")
+    season_type: str = Field(default="Regular Season", description="Regular Season | Playoffs | Play-In")
+    game_badge: str = Field(default="🏀 РЕГ", description="🏀 РЕГ | 🏆 ПО | ⚡️ PLAY-IN")
+    series_status: Optional[str] = Field(default=None, description="Playoff series status (e.g. Серия: 2-1)")
 
 
 class PlayerAdvancedStatsDTO(BaseModel):
-    """Advanced and analytical basketball metrics."""
+    """Advanced and deep analytical basketball metrics."""
     model_config = ConfigDict(frozen=True)
 
     ts_pct: float = Field(default=0.0, description="True Shooting Percentage (0.0 - 1.0)")
@@ -113,3 +116,13 @@ class PlayerAdvancedStatsDTO(BaseModel):
     net_rating: Optional[float] = Field(default=None, description="Net Rating")
     plus_minus_per_game: Optional[float] = Field(default=None, description="Average +/- per game")
     ast_to_tov: Optional[float] = Field(default=None, description="Assist to Turnover Ratio")
+
+    # Sprint 5 Deep Advanced Profile
+    pie: float = Field(default=0.0, description="Player Impact Estimate (PIE %)")
+    true_usage: float = Field(default=0.0, description="True USG% taking TOV and AST into account")
+    paint_pts_pct: float = Field(default=0.0, description="Share of points in the paint (% PTS Paint)")
+    mid_range_pct: float = Field(default=0.0, description="Share of mid-range points (% PTS Mid-Range)")
+    corner_3p_pct: float = Field(default=0.0, description="Corner 3-point percentage / efficiency")
+    def_box_plus_minus: float = Field(default=0.0, description="Defensive Box Plus-Minus (DBPM)")
+    on_court_diff: float = Field(default=0.0, description="On-Court Differential (with vs without player)")
+

@@ -349,14 +349,26 @@ class MockStatsProvider(BaseStatsProvider):
             ft_pct=0.750
         )
 
-    async def get_game_log(self, player_id: int, limit: int = 5) -> list[GameLogEntryDTO]:
+    async def get_game_log(
+        self,
+        player_id: int,
+        limit: int = 5,
+        season: Optional[str] = None,
+        season_type: str = "Regular Season",
+    ) -> list[GameLogEntryDTO]:
+        if "playoff" in season_type.lower():
+            return [
+                GameLogEntryDTO(game_date="May 12, 2024", matchup="LAL vs. DEN", wl="L (-7)", min=40, pts=26, reb=8, ast=12, stl=2, blk=1, fg_pct=0.520, season_type="Playoffs", game_badge="🏆 ПО", series_status="Серия: 1-3"),
+                GameLogEntryDTO(game_date="May 10, 2024", matchup="LAL @ DEN", wl="W (+4)", min=39, pts=30, reb=9, ast=11, stl=1, blk=2, fg_pct=0.550, season_type="Playoffs", game_badge="🏆 ПО", series_status="Серия: 1-2"),
+                GameLogEntryDTO(game_date="May 08, 2024", matchup="LAL vs. DEN", wl="L (-10)", min=41, pts=28, reb=10, ast=9, stl=0, blk=1, fg_pct=0.485, season_type="Playoffs", game_badge="🏆 ПО", series_status="Серия: 0-2"),
+            ][:limit]
         return [
-            GameLogEntryDTO(game_date="Nov 20, 2024", matchup="LAL vs. GSW", wl="W (+8)", min=36, pts=28, reb=8, ast=10, stl=2, blk=1, fg_pct=0.525),
-            GameLogEntryDTO(game_date="Nov 18, 2024", matchup="LAL @ SAC", wl="L (-4)", min=34, pts=24, reb=6, ast=7, stl=1, blk=0, fg_pct=0.480),
-            GameLogEntryDTO(game_date="Nov 15, 2024", matchup="LAL vs. DEN", wl="W (+12)", min=37, pts=32, reb=11, ast=9, stl=1, blk=2, fg_pct=0.560),
-            GameLogEntryDTO(game_date="Nov 12, 2024", matchup="LAL @ PHX", wl="W (+5)", min=35, pts=22, reb=5, ast=8, stl=2, blk=0, fg_pct=0.450),
-            GameLogEntryDTO(game_date="Nov 10, 2024", matchup="LAL vs. DAL", wl="L (-2)", min=38, pts=26, reb=7, ast=6, stl=0, blk=1, fg_pct=0.500),
-        ]
+            GameLogEntryDTO(game_date="Nov 20, 2024", matchup="LAL vs. GSW", wl="W (+8)", min=36, pts=28, reb=8, ast=10, stl=2, blk=1, fg_pct=0.525, season_type="Regular Season", game_badge="🏀 РЕГ"),
+            GameLogEntryDTO(game_date="Nov 18, 2024", matchup="LAL @ SAC", wl="L (-4)", min=34, pts=24, reb=6, ast=7, stl=1, blk=0, fg_pct=0.480, season_type="Regular Season", game_badge="🏀 РЕГ"),
+            GameLogEntryDTO(game_date="Nov 15, 2024", matchup="LAL vs. DEN", wl="W (+12)", min=37, pts=32, reb=11, ast=9, stl=1, blk=2, fg_pct=0.560, season_type="Regular Season", game_badge="🏀 РЕГ"),
+            GameLogEntryDTO(game_date="Nov 12, 2024", matchup="LAL @ PHX", wl="W (+5)", min=35, pts=22, reb=5, ast=8, stl=2, blk=0, fg_pct=0.450, season_type="Regular Season", game_badge="🏀 РЕГ"),
+            GameLogEntryDTO(game_date="Nov 10, 2024", matchup="LAL vs. DAL", wl="L (-2)", min=38, pts=26, reb=7, ast=6, stl=0, blk=1, fg_pct=0.500, season_type="Regular Season", game_badge="🏀 РЕГ"),
+        ][:limit]
 
     async def get_advanced_stats(self, player_id: int) -> PlayerAdvancedStatsDTO:
         return PlayerAdvancedStatsDTO(
@@ -368,7 +380,14 @@ class MockStatsProvider(BaseStatsProvider):
             def_rating=108.4,
             net_rating=7.8,
             plus_minus_per_game=5.4,
-            ast_to_tov=2.53
+            ast_to_tov=2.53,
+            pie=16.8,
+            true_usage=31.4,
+            paint_pts_pct=18.0,
+            mid_range_pct=22.0,
+            corner_3p_pct=42.0,
+            def_box_plus_minus=1.8,
+            on_court_diff=11.2,
         )
 
     async def get_team_roster(self, team_id: int) -> TeamRosterDTO:
