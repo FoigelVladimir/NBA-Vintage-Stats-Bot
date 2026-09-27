@@ -92,6 +92,24 @@ def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> In
                 conference=conf,
             ).pack(),
         )
+    elif back_to.startswith("allnba_") or back_to.startswith("all_nba"):
+        from bot.keyboards.archive import ArchiveNavCallback
+        clean = back_to.replace("all_nba:", "allnba_")
+        parts = clean.split("_")
+        if len(parts) >= 3:
+            season_id = f"{parts[1]}-{parts[2]}"
+            decade = parts[3] if len(parts) > 3 else "1990s"
+        else:
+            season_id = "1995-96"
+            decade = "1990s"
+        back_btn = InlineKeyboardButton(
+            text="⬅️ В сборные All-NBA",
+            callback_data=ArchiveNavCallback(
+                action="all_nba",
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        )
     else:
         back_btn = InlineKeyboardButton(
             text="⬅️ Назад к поиску",

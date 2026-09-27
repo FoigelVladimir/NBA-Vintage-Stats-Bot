@@ -48,7 +48,7 @@ async def test_e2e_cmd_start():
     button_texts = [btn.text for row in reply_markup.keyboard for btn in row]
     assert "🔍 Поиск игрока" in button_texts
     assert "🏀 Команды" in button_texts
-    assert "📜 Архив сезонов" in button_texts
+    assert any("Архив сезонов" in b for b in button_texts)
 
 
 @pytest.mark.asyncio
@@ -81,9 +81,11 @@ async def test_e2e_navigation_buttons():
     assert "Хаб" in sent_text
 
     # Archive button
-    archive_msg = create_mock_message("📜 Архив сезонов")
+    archive_msg = create_mock_message("📦 Архив сезонов")
     await handle_archive_button(archive_msg)
-    assert "Хаб «Архив сезонов»" in archive_msg.answer.call_args[0][0]
+    call_args_arch = archive_msg.answer.call_args
+    sent_text_arch = call_args_arch[0][0] if call_args_arch[0] else call_args_arch.kwargs.get("text", "")
+    assert "Архив" in sent_text_arch
 
 
 @pytest.mark.asyncio

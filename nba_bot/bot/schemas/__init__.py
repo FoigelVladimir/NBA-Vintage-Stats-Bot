@@ -1,13 +1,17 @@
-"""Schemas package exposing domain DTOs."""
-from bot.schemas.player import PlayerBase, PlayerSearchResult, PlayerDetail
-from bot.schemas.team import (
-    LeagueStandingsDTO,
-    RosterPlayerDTO,
-    TeamAdvancedStatsDTO,
-    TeamRosterDTO,
-    TeamSchema,
-    TeamStandingEntryDTO,
+from bot.schemas.archive import (
+    AllNBAPlayerDTO,
+    AllNBATeamDTO,
+    AllStarGameSummaryDTO,
+    AllStarPlayerDTO,
+    SeasonArchiveDTO,
 )
+from bot.schemas.ml_features import (
+    DefensiveFeaturesDTO,
+    MLInferenceResultDTO,
+    OffensiveFeaturesDTO,
+    PlayerFeatureVectorDTO,
+)
+from bot.schemas.player import PlayerBase, PlayerDetail, PlayerSearchResult
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -15,6 +19,14 @@ from bot.schemas.stats import (
     PlayerCareerStatsDTO,
     PlayerSeasonStatsDTO,
     PlayerSeasonSummaryDTO,
+)
+from bot.schemas.team import (
+    LeagueStandingsDTO,
+    RosterPlayerDTO,
+    TeamAdvancedStatsDTO,
+    TeamRosterDTO,
+    TeamSchema,
+    TeamStandingEntryDTO,
 )
 
 __all__ = [
@@ -33,4 +45,13 @@ __all__ = [
     "PlayerCareerStatsDTO",
     "GameLogEntryDTO",
     "PlayerAdvancedStatsDTO",
+    "OffensiveFeaturesDTO",
+    "DefensiveFeaturesDTO",
+    "PlayerFeatureVectorDTO",
+    "MLInferenceResultDTO",
+    "AllNBAPlayerDTO",
+    "AllNBATeamDTO",
+    "AllStarPlayerDTO",
+    "AllStarGameSummaryDTO",
+    "SeasonArchiveDTO",
 ]

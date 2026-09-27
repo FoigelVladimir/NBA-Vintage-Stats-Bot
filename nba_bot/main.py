@@ -25,10 +25,24 @@ from bot.loader import bot, dp
 from bot.middlewares.db import DatabaseSessionMiddleware
 
 
+from bot.database.repositories.archive import ArchiveRepository
+from bot.database.seed_archive_data import HISTORICAL_SEASONS
+
+
 async def on_startup() -> None:
     """Execute startup procedures: initialize DB schema and pre-populate search cache."""
     logging.info("Initializing database schema...")
     await init_db()
+
+    logging.info("Checking and seeding historical NBA seasons archive...")
+    async with get_session() as session:
+        archive_repo = ArchiveRepository(session)
+        arch_count = await archive_repo.count()
+        if arch_count == 0:
+            saved = await archive_repo.bulk_upsert(HISTORICAL_SEASONS)
+            logging.info(f"Successfully seeded {saved} historical NBA seasons into database.")
+        else:
+            logging.info(f"Historical seasons archive verified: {arch_count} records present.")
 
     logging.info("Pre-loading players into PlayerSearchService memory cache...")
     async with get_session() as session:
@@ -56,9 +70,10 @@ async def main() -> None:
     dp.callback_query.middleware(db_middleware)
 
     # Register Routers
-    from bot.handlers import common_router, player_router, team_router
+    from bot.handlers import archive_router, common_router, player_router, team_router
     dp.include_router(player_router)
     dp.include_router(team_router)
+    dp.include_router(archive_router)
     dp.include_router(common_router)
 
     # Execute startup hook

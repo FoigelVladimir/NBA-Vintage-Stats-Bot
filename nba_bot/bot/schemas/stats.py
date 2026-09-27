@@ -19,12 +19,22 @@ class PlayerBioDTO(BaseModel):
     is_active: bool = Field(default=False, description="Whether player is currently active")
     photo_url: str = Field(..., description="Official NBA CDN headshot image URL")
 
+    @property
+    def full_name(self) -> str:
+        """Alias for name for cross-compatibility across services."""
+        return self.name
+
 
 class PlayerSeasonStatsDTO(BaseModel):
     """Statistics for a single regular season."""
     model_config = ConfigDict(frozen=True)
 
     season: str = Field(..., description="Season label (e.g. 2024-25)")
+
+    @property
+    def season_id(self) -> str:
+        """Alias for season for cross-compatibility."""
+        return self.season
     team_abbreviation: str = Field(default="TOT", description="Team abbreviation")
     gp: int = Field(default=0, description="Games played")
     min_per_game: float = Field(default=0.0, description="Minutes per game")

@@ -2,6 +2,14 @@
 from typing import Any, Sequence
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
 
+from bot.keyboards.archive import (
+    ArchiveNavCallback,
+    get_all_nba_kb,
+    get_all_star_kb,
+    get_decade_seasons_kb,
+    get_decades_kb,
+    get_season_card_kb,
+)
 from bot.keyboards.player import (
     PlayerNavCallback,
     get_back_to_card_kb,
@@ -26,7 +34,7 @@ def get_main_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🔍 Поиск игрока")],
-            [KeyboardButton(text="🏀 Команды"), KeyboardButton(text="📜 Архив сезонов")],
+            [KeyboardButton(text="🏀 Команды"), KeyboardButton(text="📦 Архив сезонов")],
         ],
         resize_keyboard=True
     )
@@ -74,4 +82,10 @@ __all__ = [
     "get_team_roster_kb",
     "get_team_stats_kb",
     "get_standings_kb",
+    "ArchiveNavCallback",
+    "get_decades_kb",
+    "get_decade_seasons_kb",
+    "get_season_card_kb",
+    "get_all_nba_kb",
+    "get_all_star_kb",
 ]

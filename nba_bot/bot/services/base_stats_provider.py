@@ -1,6 +1,7 @@
 """Abstract interface defining the contract for sports statistics providers."""
 from abc import ABC, abstractmethod
 
+from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -170,6 +171,36 @@ class BaseStatsProvider(ABC):
 
         Returns:
             TeamAdvancedStatsDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
+        """Retrieve All-NBA 1st, 2nd, and 3rd symbolic teams for a specific historical season.
+
+        Args:
+            season: Season label (e.g. '1995-96', '2023-24').
+
+        Returns:
+            List of AllNBATeamDTO instances.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_all_star_game_summary(self, season: str) -> AllStarGameSummaryDTO:
+        """Retrieve All-Star Game boxscore summary, MVP, and rosters.
+
+        Args:
+            season: Season label (e.g. '1995-96', '2023-24').
+
+        Returns:
+            AllStarGameSummaryDTO instance.
 
         Raises:
             StatsServiceUnavailableError: On external network failure or rate limits.

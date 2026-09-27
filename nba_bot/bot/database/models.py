@@ -35,13 +35,18 @@ class Team(Base):
 
 
 class SeasonArchive(Base):
-    """Model representing NBA historical season archive data."""
+    """Model representing NBA historical season archive data (1946–2025)."""
     __tablename__ = "season_archives"
 
-    season_year: Mapped[str] = mapped_column(String(20), primary_key=True)
+    season_id: Mapped[str] = mapped_column(String(20), primary_key=True)  # e.g. "1995-96", "2023-24"
+    decade: Mapped[str] = mapped_column(String(20), index=True, nullable=False)  # e.g. "1990s", "2020s"
+    champion_name: Mapped[str] = mapped_column(String(100), nullable=False)  # "Chicago Bulls"
     champion_team_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    finals_mvp_player_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    all_star_mvp_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    runner_up_name: Mapped[str] = mapped_column(String(100), nullable=False)  # "Seattle SuperSonics"
+    finals_score: Mapped[str] = mapped_column(String(20), nullable=False)  # "4-2"
+    finals_mvp: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # "Michael Jordan"
+    season_mvp: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # "Michael Jordan"
+    scoring_leader: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # "Michael Jordan (30.4)"
 
     def __repr__(self) -> str:
-        return f"<SeasonArchive(season_year='{self.season_year}', champion_team_id={self.champion_team_id})>"
+        return f"<SeasonArchive(season_id='{self.season_id}', champion='{self.champion_name}')>"

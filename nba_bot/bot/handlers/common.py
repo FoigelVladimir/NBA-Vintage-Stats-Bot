@@ -70,14 +70,11 @@ async def handle_teams_button(message: Message) -> None:
     await cmd_teams_hub(message)
 
 
-@router.message(F.text == "📜 Архив сезонов")
+@router.message(F.text.in_({"📦 Архив сезонов", "📜 Архив сезонов"}))
 async def handle_archive_button(message: Message) -> None:
-    """Placeholder response for Season Archive Hub.
-
-    Args:
-        message: Incoming aiogram Message object.
-    """
-    await message.answer("📜 <b>Хаб «Архив сезонов»</b> находится в разработке (Спринт 2).")
+    """Delegate to Historical Archive Hub handler."""
+    from bot.handlers.archive import cmd_archive_menu
+    await cmd_archive_menu(message)
 
 
 @router.callback_query(F.data.startswith("player_"))

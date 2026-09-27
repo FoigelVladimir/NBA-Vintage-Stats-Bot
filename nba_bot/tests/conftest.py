@@ -94,6 +94,42 @@ SAMPLE_TEAMS_DATA = [
     },
 ]
 
+SAMPLE_SEASONS_DATA = [
+    {
+        "season_id": "1995-96",
+        "decade": "1990s",
+        "champion_name": "Chicago Bulls",
+        "champion_team_id": 1610612741,
+        "runner_up_name": "Seattle SuperSonics",
+        "finals_score": "4-2",
+        "finals_mvp": "Michael Jordan",
+        "season_mvp": "Michael Jordan",
+        "scoring_leader": "Michael Jordan (30.4)",
+    },
+    {
+        "season_id": "1996-97",
+        "decade": "1990s",
+        "champion_name": "Chicago Bulls",
+        "champion_team_id": 1610612741,
+        "runner_up_name": "Utah Jazz",
+        "finals_score": "4-2",
+        "finals_mvp": "Michael Jordan",
+        "season_mvp": "Karl Malone",
+        "scoring_leader": "Michael Jordan (29.6)",
+    },
+    {
+        "season_id": "2023-24",
+        "decade": "2020s",
+        "champion_name": "Boston Celtics",
+        "champion_team_id": 1610612738,
+        "runner_up_name": "Dallas Mavericks",
+        "finals_score": "4-1",
+        "finals_mvp": "Jaylen Brown",
+        "season_mvp": "Nikola Jokic",
+        "scoring_leader": "Luka Doncic (33.9)",
+    },
+]
+
 
 @pytest_asyncio.fixture(scope="function")
 async def test_engine():
@@ -205,6 +241,13 @@ def create_mock_callback(data: str, message: Optional[Message] = None, user_id: 
     return cb
 
 
+from bot.schemas.archive import (
+    AllNBAPlayerDTO,
+    AllNBATeamDTO,
+    AllStarGameSummaryDTO,
+    AllStarPlayerDTO,
+    SeasonArchiveDTO,
+)
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -371,4 +414,59 @@ class MockStatsProvider(BaseStatsProvider):
             pts_per_game=120.6,
             opp_pts_per_game=109.2,
         )
+
+    async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
+        return [
+            AllNBATeamDTO(
+                season=season,
+                team_number=1,
+                players=[
+                    AllNBAPlayerDTO(player_id=893, full_name="Michael Jordan", position="G", team_abbreviation="CHI"),
+                    AllNBAPlayerDTO(player_id=201939, full_name="Penny Hardaway", position="G", team_abbreviation="ORL"),
+                    AllNBAPlayerDTO(player_id=255, full_name="Scottie Pippen", position="F", team_abbreviation="CHI"),
+                    AllNBAPlayerDTO(player_id=2544, full_name="Karl Malone", position="F", team_abbreviation="UTA"),
+                    AllNBAPlayerDTO(player_id=76003, full_name="David Robinson", position="C", team_abbreviation="SAS"),
+                ],
+            ),
+            AllNBATeamDTO(
+                season=season,
+                team_number=2,
+                players=[
+                    AllNBAPlayerDTO(player_id=947, full_name="John Stockton", position="G", team_abbreviation="UTA"),
+                    AllNBAPlayerDTO(player_id=948, full_name="Gary Payton", position="G", team_abbreviation="SEA"),
+                    AllNBAPlayerDTO(player_id=949, full_name="Shawn Kemp", position="F", team_abbreviation="SEA"),
+                    AllNBAPlayerDTO(player_id=950, full_name="Grant Hill", position="F", team_abbreviation="DET"),
+                    AllNBAPlayerDTO(player_id=951, full_name="Hakeem Olajuwon", position="C", team_abbreviation="HOU"),
+                ],
+            ),
+        ]
+
+    async def get_all_star_game_summary(self, season: str) -> AllStarGameSummaryDTO:
+        return AllStarGameSummaryDTO(
+            season=season,
+            team_1_name="Восток (All-Stars)",
+            team_1_score=129,
+            team_2_name="Запад (All-Stars)",
+            team_2_score=118,
+            mvp_name="Michael Jordan",
+            mvp_player_id=893,
+            rosters={
+                "Восток": [
+                    AllStarPlayerDTO(player_id=893, full_name="Michael Jordan", team_name="CHI"),
+                    AllStarPlayerDTO(player_id=201939, full_name="Penny Hardaway", team_name="ORL"),
+                    AllStarPlayerDTO(player_id=255, full_name="Grant Hill", team_name="DET"),
+                    AllStarPlayerDTO(player_id=2544, full_name="Scottie Pippen", team_name="CHI"),
+                    AllStarPlayerDTO(player_id=76003, full_name="Shaquille O'Neal", team_name="ORL"),
+                ],
+                "Запад": [
+                    AllStarPlayerDTO(player_id=948, full_name="Gary Payton", team_name="SEA"),
+                    AllStarPlayerDTO(player_id=952, full_name="Jason Kidd", team_name="DAL"),
+                    AllStarPlayerDTO(player_id=949, full_name="Shawn Kemp", team_name="SEA"),
+                    AllStarPlayerDTO(player_id=953, full_name="Charles Barkley", team_name="PHX"),
+                    AllStarPlayerDTO(player_id=951, full_name="Hakeem Olajuwon", team_name="HOU"),
+                ],
+            },
+        )
+
+
 

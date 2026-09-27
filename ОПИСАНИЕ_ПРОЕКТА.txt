@@ -25,6 +25,11 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   между ростером команды и карточкой игрока с возвратом), турнирные таблицы
   Восточной и Западной конференций, командная расширенная аналитика (Pace, ORTG,
   DRTG, Net Rating, ранги) и расширение тестовой пирамиды до 89 тестов.
+- СПРИНТ 4 (Завершен): Хаб «Архив и история» (1946–2024), витрина признаков 
+  (Feature Store) и Baseline-сервис оценки силы игрока (Power/Impact Rating) 
+  как фундамент для интеграции собственной LLM/нейросети в Спринте 6, расширение 
+  контракта статистики (All-NBA символические сборные, All-Star Games), сквозной 
+  Cross-Linking и расширение тестовой пирамиды до 110 тестов (100% pass).
 
 
 2. ТЕХНОЛОГИЧЕСКИЙ СТЕК
@@ -36,7 +41,10 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
 - Внешняя спортивная статистика: nba_api (CommonPlayerInfo, PlayerCareerStats, 
   PlayerGameLog, CommonTeamRoster, LeagueStandingsV3, TeamEstimatedMetrics)
 - Поисковый алгоритмический движок: rapidfuzz (WRatio, токенизация, очистка диакритики)
-- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (89 тестов: Unit, Integration, E2E)
+- Интеллектуальный слой (Feature Store): bot/analytics/ (FeatureExtractor, TS%, USG%, 
+  Playmaking Factor, Defensive/Offensive Impact, BaselinePowerService)
+- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (110 тестов: Unit, Integration, E2E)
+
 
 
 3. РЕЗУЛЬТАТЫ И АРХИТЕКТУРА СПРИНТА 1 (ФУНДАМЕНТ ДАННЫХ И ПОИСК)
@@ -175,42 +183,126 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
    - Кнопка: [ ⬅️ В меню команд ] | [ 🏠 Главное меню ].
 
 
-6. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (89 ТЕСТОВ — 100% PASS)
+6. РЕЗУЛЬТАТЫ И АРХИТЕКТУРА СПРИНТА 4 (ХАБ «АРХИВ И ИСТОРИЯ» И FEATURE STORE ДЛЯ ML/LLM)
 --------------------------------------------------------------------------------
-Все 89 тестов выполняются локально через pytest за 2.31 секунды:
+1) Слой данных и хранилище исторических сезонов:
+   - bot/database/models.py — ORM-модель SeasonArchive (season_id, decade, 
+     champion_name, champion_team_id, runner_up_name, finals_score, finals_mvp, 
+     season_mvp, scoring_leader).
+   - bot/database/repositories/archive.py — ArchiveRepository(BaseRepository[SeasonArchive]):
+     * get_by_decade(decade) — выборка сезонов эпохи с гарантированной сортировкой 
+       по убыванию года.
+     * get_season(season_id) — детальная запись конкретного исторического сезона.
+     * bulk_upsert(seasons) — идемпотентная пакетная вставка данных.
+   - bot/database/seed_archive_data.py — предзагруженная база из 78 исторических 
+     сезонов ассоциации (с 1946 по 2024 год) по всем 8 декадам.
+   - Моментальная локальная отдача исторических карточек (< 1 мс).
 
-1) Unit-тесты (51 тест):
+2) Интеллектуальный слой: Feature Store для ML/LLM (bot/analytics/, bot/schemas/ml_features.py):
+   - Строгие и иммутабельные Pydantic v2 DTO (ConfigDict(frozen=True)):
+     * OffensiveFeaturesDTO: scoring_volume (PPG), true_shooting_pct (TS%), usage_rate (USG%), 
+       playmaking_factor (APG / (TOV + 0.1)), scoring_efficiency_score (0.0–100.0).
+     * DefensiveFeaturesDTO: stocks_per_game (STL + BLK), defensive_rebound_share (DREB), 
+       defensive_impact_score (0.0–100.0).
+     * PlayerFeatureVectorDTO: player_id, player_name, season, position, offense, defense, 
+       team_pace, team_win_pct.
+     * MLInferenceResultDTO: overall_power_rating (0.0–100.0), offense_rating, defense_rating, 
+       archetype, analytical_conclusion.
+   - Математические формулы Baseline-модели (bot/analytics/feature_extractor.py):
+     * TS% = PTS / (2 * (FGA + 0.44 * FTA))
+     * Playmaking Factor = AST / (TOV + 0.1)
+     * Offense Score = min(100.0, (PTS * 1.8) + (TS_PCT * 40.0) + (AST * 2.2) - (TOV * 2.0))
+     * Defense Score = min(100.0, (DREB * 2.5) + (BLK * 8.0) + (STL * 9.0) + (Team_Win_PCT * 20.0))
+     * Overall Power = 0.6 * Offense Score + 0.4 * Defense Score
+   - Тактическая классификация архетипов (BaselinePowerService.classify_archetype):
+     * "Elite Two-Way Guard / Big / Wing" (доминирование на обоих концах площадки).
+     * "Offensive Engine & Playmaker" / "Offensive Engine" (атакующий локомотив).
+     * "All-Around Impact Player" (комплексное влияние на игру).
+     * "Rim Protecting Big" / "Perimeter Lockdown Stopper" (элитные защитники).
+     * "Floor General" / "Solid Contributor" (ролевые и диспетчерские профили).
+   - Генератор структурированных аналитических вердиктов:
+     * Формирует готовый текст с указанием игрока, сезона, рейтинга силы (0-100), атакующих 
+       и оборонительных метрик и тира влияния.
+     * Полностью подготовлен к бесшовной замене на инференс собственной LLM/нейросети 
+       в Спринте 6 без изменения интерфейсов и БД.
+   - Архитектурный контракт сервиса (bot/services/base_ai_analytics.py):
+     * class BaseAIAnalyticsService(ABC) с методами extract_features и calculate_power_rating.
+     * Реализация BaselinePowerService(BaseAIAnalyticsService) внедряется через DI.
+
+3) Расширение контракта статистики (Archive Stats Provider):
+   - bot/services/base_stats_provider.py & bot/services/nba_api_adapter.py:
+     * get_historical_all_nba(season: str) -> list[AllNBATeamDTO] — составы 1-й, 2-й и 3-й 
+       символических сборных сезона (G, F, C).
+     * get_all_star_game_summary(season: str) -> AllStarGameSummaryDTO — составы команд, 
+       MVP матча звезд и счет.
+   - Перманентное кэширование в CacheService: все исторические сезоны, сборные All-NBA 
+     и All-Star кэшируются без ограничения срока жизни (ttl=None).
+
+4) Пользовательский интерфейс и навигация (bot/keyboards/archive.py, bot/handlers/archive.py):
+   - Экран 1: Выбор эпохи (archive_menu):
+     * Инлайн-кнопки по 8 декадам: [ 2020-е ] [ 2010-е ] [ 2000-е ] [ 1990-е ] [ 1980-е ] 
+       [ 1970-е ] [ 1960-е ] [ 1950-е и 40-е ] + [ 🏠 Главное меню ].
+   - Экран 2: Сетка сезонов декады (archive_decade:{decade}):
+     * Сетка из сезонов по 3 в ряд ([ 1990-91 ], [ 1991-92 ] ...), кнопки «⬅️ К эпохам» 
+       и «🏠 Главное меню».
+   - Экран 3: Карточка исторического сезона (archive_season:{season_id}):
+     * Чемпион, финалист, счет финальной серии, MVP финала, MVP сезона, лидер по очкам.
+     * Кнопки: [ 🎖 Сборные All-NBA ] | [ ⭐ All-Star Game ], [ ⬅️ К списку сезонов ], 
+       [ 🏠 Главное меню ].
+   - Экран 4: Символические сборные All-NBA (archive_all_nba:{season_id}):
+     * Составы 1-й и 2-й сборных года.
+     * Каждый игрок оформлен интерактивной инлайн-кнопкой (например, [ 🟢 Michael Jordan (G) ]).
+     * Клик открывает стандартную карточку игрока с параметром back_to="allnba_{season}_{decade}".
+     * В карточке игрока динамически отображается кнопка «⬅️ В сборные All-NBA», 
+       обеспечивая бесшовный возврат пользователя!
+   - Экран 5: Матч Всех Звезд (archive_all_star:{season_id}):
+     * Итоговый счет матча звезд, MVP матча и составы сборных Востока и Запада.
+
+
+7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (110 ТЕСТОВ — 100% PASS)
+--------------------------------------------------------------------------------
+Все 110 тестов выполняются локально через pytest за 2.7 секунды:
+
+1) Unit-тесты (58 тестов):
    - tests/unit/test_transliteration.py (30 тестов): транслитерация и диакритика.
    - tests/unit/test_player_search.py (8 тестов): ранжирование и лимиты поиска.
    - tests/unit/test_stats_adapter.py (7 тестов): формулы TS%, рост/вес, пагинация сезонов.
-   - tests/unit/test_team_schemas.py (6 тестов):
-     * Иммутабельность RosterPlayerDTO, TeamRosterDTO, TeamStandingEntryDTO, LeagueStandingsDTO, TeamAdvancedStatsDTO.
-     * Валидация TeamSchema из ORM-моделей.
+   - tests/unit/test_team_schemas.py (6 тестов): иммутабельность DTO команд и схемы.
+   - tests/unit/test_archive_and_features.py (7 тестов):
+     * Иммутабельность Pydantic v2 DTO архива и ML признаков (frozen=True).
+     * Проверка формул TS% и Playmaking Factor с защитой от деления на ноль.
+     * Точность математических формул Offense Score, Defense Score, Overall Power Rating.
+     * Классификация тактических архетипов (Elite Two-Way, Offensive Engine, Rim Protector и др.).
+     * Генерация структурированных аналитических вердиктов.
+     * Корректность и полнота категоризации 78 исторических сезонов по декадам.
 
-2) Integration-тесты (12 тестов):
+2) Integration-тесты (17 тестов):
    - tests/integration/test_repositories.py (3 теста): CRUD игроков и клубов.
    - tests/integration/test_cache_service.py (5 тестов): TTL, перманентный кэш, бенчмарк < 50 мс.
-   - tests/integration/test_team_features.py (4 теста):
-     * Кэширование ростеров команд (TTL = 12ч).
-     * Кэширование турнирной таблицы (TTL = 2ч).
-     * Кэширование расширенной статистики клубов.
-     * Фильтрация команд по конференциям в TeamRepository.
+   - tests/integration/test_team_features.py (4 теста): кэширование ростеров, таблиц, статов клубов.
+   - tests/integration/test_archive_repository.py (5 тестов):
+     * Идемпотентный bulk_upsert и подсчет записей в ArchiveRepository.
+     * Выборка сезонов декады с сортировкой по убыванию года (get_by_decade).
+     * Получение детальной записи сезона (get_season).
+     * Перманентная запись и чтение исторических данных в CacheService (ttl=None).
+     * Бенчмарк чтения исторических карточек из SQLite: < 1 мс (< 5 мс порог).
 
-3) End-to-End (E2E) тесты (26 тестов):
-   - tests/e2e/test_bot_flows.py (9 тестов): /start, /help, поиск игроков, кнопки меню.
+3) End-to-End (E2E) тесты (35 тестов):
+   - tests/e2e/test_bot_flows.py (9 тестов): /start, /help, поиск игроков, кнопки главного меню.
    - tests/e2e/test_player_card_flows.py (9 тестов): все 5 веток карточки игрока.
-   - tests/e2e/test_team_hub_flows.py (8 тестов):
-     * Открытие Хаба «Команды» (/teams и кнопка меню).
-     * Выбор конференции (сетка 15 команд).
-     * Просмотр карточки команды с результатом и серией.
-     * Просмотр ростера команды.
-     * Сквозной переход из ростера в карточку игрока и возврат обратно в ростер (Cross-Linking).
-     * Просмотр расширенной статистики команды.
-     * Просмотр турнирной таблицы и переключение Восток/Запад.
-     * Graceful Degradation при отказе внешнего сервиса.
+   - tests/e2e/test_team_hub_flows.py (9 тестов): Хаб команд, ростеры, таблица, cross-linking, degradation.
+   - tests/e2e/test_archive_flows.py (8 тестов):
+     * Главное меню -> команда /archive и кнопка «📦 Архив сезонов» -> выбор эпохи.
+     * Эпоха -> сетка сезонов 1990-х -> карточка сезона 1995-96 (Bulls, Jordan).
+     * Карточка сезона -> «Сборные All-NBA» -> клик по игроку (Jordan) -> карточка игрока 
+       -> кнопка «⬅️ В сборные All-NBA» -> возврат в All-NBA.
+     * Карточка сезона -> «⭐ All-Star Game» -> экран Матча Звезд -> возврат в сезон.
+     * Кнопка «🏠 Главное меню» из любого исторического экрана.
+     * Пайплайн Feature Store: сборка PlayerFeatureVectorDTO и расчет MLInferenceResultDTO 
+       через BaselinePowerService.
 
 
-7. СТРУКТУРА КАТАЛОГА ПРОЕКТА
+8. СТРУКТУРА КАТАЛОГА ПРОЕКТА
 --------------------------------------------------------------------------------
 i:\Пет проект\test\
 ├── .gitignore                     # Исключение .env, *.db, .venv, кэшей
@@ -219,39 +311,50 @@ i:\Пет проект\test\
 ├── ОПИСАНИЕ_ПРОЕКТА.txt           # Данная подробная техническая спецификация
 └── nba_bot/                       # Модуль бота
     ├── bot/
+    │   ├── analytics/             # Интеллектуальный слой и Feature Store
+    │   │   ├── __init__.py        # Экспорт FeatureExtractor
+    │   │   └── feature_extractor.py # Расчет признаков TS%, USG%, Offense/Defense impact
     │   ├── database/              # Слой базы данных SQLite / SQLAlchemy
-    │   │   ├── repositories/      # Репозитории (base.py, player.py, team.py)
+    │   │   ├── repositories/      # Репозитории (base.py, player.py, team.py, archive.py)
     │   │   ├── base.py            # DeclarativeBase SQLAlchemy
     │   │   ├── models.py          # ORM-модели (Player, Team, SeasonArchive)
-    │   │   └── session.py         # AsyncEngine, sessionmaker
+    │   │   ├── session.py         # AsyncEngine, sessionmaker
+    │   │   ├── seed_archive_data.py # 78 исторических сезонов NBA (1946–2024)
+    │   │   └── seed_all_nba_data.py # Исторические составы сборных All-NBA и All-Star
     │   ├── handlers/              # Обработчики событий Aiogram 3
     │   │   ├── common.py          # /start, /help, навигация, поиск игроков
-    │   │   ├── player.py          # 5 интерактивных веток карточки игрока
-    │   │   └── team.py            # Хаб «Команды», ростеры, таблица, статистика
+    │   │   ├── player.py          # 5 интерактивных веток карточки игрока, возврат в ростер/архив
+    │   │   ├── team.py            # Хаб «Команды», ростеры, таблица, статистика
+    │   │   └── archive.py         # Хаб «Архив сезонов», декады, сезоны, All-NBA, All-Star
     │   ├── keyboards/             # Клавиатуры бота
     │   │   ├── common.py          # Главное меню (ReplyKeyboard)
-    │   │   ├── player.py          # Карточка игрока, пагинатор сезонов
-    │   │   └── team.py            # Хаб команд, сетка 15 команд, ростер, таблица
+    │   │   ├── player.py          # Карточка игрока, пагинатор сезонов, динамический back_to
+    │   │   ├── team.py            # Хаб команд, сетка 15 команд, ростер, таблица
+    │   │   └── archive.py         # Сетка декад, сетка сезонов 3 в ряд, All-NBA, All-Star
     │   ├── middlewares/           # Внедрение зависимостей сессии БД
     │   ├── schemas/               # Строгие Pydantic v2 frozen DTO
     │   │   ├── player.py          # Схемы игрока и результатов поиска
     │   │   ├── team.py            # Схемы команд: Roster, Standings, AdvancedStats
-    │   │   └── stats.py           # DTO статистики: био, сезоны, карьера, gamelog, advanced
+    │   │   ├── stats.py           # DTO статистики: био, сезоны, карьера, gamelog, advanced
+    │   │   ├── archive.py         # DTO архива: SeasonArchiveDTO, AllNBATeamDTO, AllStarGameSummaryDTO
+    │   │   └── ml_features.py     # DTO Feature Store: Offensive, Defensive, PlayerVector, MLInference
     │   ├── services/              # Бизнес-логика сервисов
-    │   │   ├── base_stats_provider.py # ABC контракт провайдера статистики
+    │   │   ├── base_stats_provider.py # ABC контракт провайдера статистики (+All-NBA, +All-Star)
     │   │   ├── nba_api_adapter.py # Адаптер nba_api с Rate Limiting и Backoff
-    │   │   ├── cache_service.py   # Двухуровневый кэш (TTL 2-12ч + Permanent)
-    │   │   └── player_search.py   # Сервис нечеткого поиска игроков
+    │   │   ├── cache_service.py   # Двухуровневый кэш (TTL 2-12ч + Permanent ttl=None)
+    │   │   ├── player_search.py   # Сервис нечеткого поиска игроков
+    │   │   ├── base_ai_analytics.py # ABC контракт AI аналитического сервиса
+    │   │   └── baseline_power_service.py # Baseline-модель рейтинга силы игрока (ML Extension Point)
     │   ├── utils/                 # Утилиты транслитерации и нормализации
     │   ├── config.py              # Настройки бота (Pydantic Settings)
     │   └── loader.py              # Экземпляры Bot и Dispatcher
     ├── scripts/
-    │   └── seed_database.py       # Сидинг 5 103 игроков и 30 команд из nba_api
-    ├── tests/                     # 91 тест (Unit, Integration, E2E)
+    │   └── seed_database.py       # Сидинг игроков, команд и исторических сезонов
+    ├── tests/                     # 110 тестов (Unit, Integration, E2E)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
-    │   ├── unit/                  # Модульные тесты (адаптер, формулы, поиск, схемы)
-    │   ├── integration/           # Интеграционные тесты (кэш, репозитории, команды)
-    │   └── e2e/                   # Сквозные сценарии взаимодействия бота
+    │   ├── unit/                  # Модульные тесты (адаптер, формулы, поиск, схемы, ML DTO)
+    │   ├── integration/           # Интеграционные тесты (кэш, репозитории, команды, архив)
+    │   └── e2e/                   # Сквозные сценарии взаимодействия бота (боты, игроки, команды, архив)
     ├── .env.example               # Шаблон конфигурации
     ├── nba_bot.db                 # Локальная база SQLite (352 КБ)
     ├── pytest.ini                 # Конфигурация запуска тестов
@@ -260,11 +363,11 @@ i:\Пет проект\test\
     └── main.py                    # Главная точка входа приложения
 
 
-8. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ЧЕКЛИСТ ПРОВЕРКИ
+9. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ЧЕКЛИСТ ПРОВЕРКИ
 --------------------------------------------------------------------------------
 Все команды выполняются в терминале PowerShell из папки "I:\Пет проект\test":
 
-1. Запуск полного набора из 91 теста (Unit + Integration + E2E):
+1. Запуск полного набора из 110 тестов (Unit + Integration + E2E):
    & "..\.venv\Scripts\pytest.exe" ".\nba_bot"
 
 2. Проверка нечеткого поиска по 5 103 игрокам:
@@ -273,15 +376,16 @@ i:\Пет проект\test\
 3. Запуск живого Telegram-бота:
    & "..\.venv\Scripts\python.exe" ".\tgbot.py"
 
-Чеклист функциональной проверки Спринта 3 в Telegram:
-- [x] Клик по кнопке «🏀 Команды» открывает главное меню Хаба команд.
-- [x] Выбор «🏀 Восточная конференция» открывает сетку 15 команд Востока (BOS, NYK, MIL...).
-- [x] Выбор «🏀 Западная конференция» открывает сетку 15 команд Запада (LAL, GSW, OKC...).
-- [x] Клик по команде (напр., ☘️ BOS) открывает карточку с положением, W-L, серией и L10.
-- [x] Клик «👥 Состав команды» открывает ростер с номерами, позициями и пагинатором.
-- [x] Клик по игроку ростера (напр. Jayson Tatum) открывает его карточку игрока.
-- [x] Кнопка «⬅️ В ростер команды» бесшовно возвращает пользователя обратно в состав команды!
-- [x] Клик «📊 Статистика команды» выводит Pace, ORTG, DRTG, Net Rating и ранги в лиге.
-- [x] Клик «📊 Общая турнирная таблица» выводит таблицу конференций с переключателем Восток/Запад.
-- [x] Защита от падений внешнего API с выводом дружелюбного уведомления.
+Чеклист функциональной проверки Спринта 4 в Telegram:
+- [x] Клик по кнопке «📦 Архив сезонов» или /archive открывает меню выбора эпох (8 декад).
+- [x] Выбор эпохи (напр., «1990-е») открывает сетку сезонов по 3 в ряд (1990-91 ... 1998-99).
+- [x] Клик по сезону (напр., «1995-96») мгновенно (<1 мс) выводит карточку чемпионата: 
+      Чемпион (Chicago Bulls), Финалист (Seattle SuperSonics), счет (4-2), MVP Jordan.
+- [x] Клик «🎖 Сборные All-NBA» выводит 1-ю и 2-ю символические сборные сезона с инлайн-кнопками игроков.
+- [x] Клик по игроку (напр., Michael Jordan) открывает его интерактивную карточку игрока.
+- [x] Кнопка «⬅️ В сборные All-NBA» бесшовно возвращает пользователя обратно в сборные этого сезона!
+- [x] Клик «⭐ All-Star Game» выводит счет матча звезд, MVP и составы сборных.
+- [x] Пакет bot/analytics/ и Feature Store вычисляют PlayerFeatureVectorDTO и baseline-оценку MLInferenceResultDTO.
+- [x] Полный набор тестов проекта достигает 110 тестов со 100% успехом (pytest).
 ================================================================================
+

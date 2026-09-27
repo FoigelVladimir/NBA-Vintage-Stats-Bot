@@ -4,6 +4,7 @@ from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from bot.database.repositories.archive import ArchiveRepository
 from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.team import TeamRepository
 
@@ -31,6 +32,7 @@ class DatabaseSessionMiddleware(BaseMiddleware):
             data["session"] = session
             data["player_repo"] = PlayerRepository(session)
             data["team_repo"] = TeamRepository(session)
+            data["archive_repo"] = ArchiveRepository(session)
             try:
                 result = await handler(event, data)
                 await session.commit()

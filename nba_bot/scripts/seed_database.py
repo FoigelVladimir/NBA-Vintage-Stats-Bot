@@ -125,6 +125,19 @@ async def seed_players(player_repo: PlayerRepository) -> int:
     return count
 
 
+from bot.database.repositories.archive import ArchiveRepository
+from bot.database.seed_archive_data import HISTORICAL_SEASONS
+
+
+async def seed_archive(archive_repo: ArchiveRepository) -> int:
+    """Seed historical seasons archive (1946–2024)."""
+    print("⏳ Заполнение таблицы season_archives историческими данными...")
+    await archive_repo.bulk_upsert(HISTORICAL_SEASONS)
+    count = await archive_repo.count()
+    print(f"✅ Таблица season_archives успешно заполнена: {count} записей.")
+    return count
+
+
 async def main() -> None:
     """Initialize DB schema and run seeding."""
     print("🚀 Старт инициализации базы данных NBA...")
@@ -134,12 +147,14 @@ async def main() -> None:
     async with get_session() as session:
         team_repo = TeamRepository(session)
         player_repo = PlayerRepository(session)
+        archive_repo = ArchiveRepository(session)
 
         teams_count = await seed_teams(team_repo)
         players_count = await seed_players(player_repo)
+        archive_count = await seed_archive(archive_repo)
 
     print("\n🎉 Сидинг базы данных успешно завершен!")
-    print(f"📊 Итоговая статистика:\n - Команд (teams): {teams_count}\n - Игроков (players): {players_count}")
+    print(f"📊 Итоговая статистика:\n - Команд (teams): {teams_count}\n - Игроков (players): {players_count}\n - Исторических сезонов (archives): {archive_count}")
 
 
 if __name__ == "__main__":

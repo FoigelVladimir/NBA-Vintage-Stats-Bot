@@ -15,6 +15,7 @@ from nba_api.stats.endpoints import (
     teamestimatedmetrics,
 )
 
+from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -654,3 +655,32 @@ class NBAApiAdapter(BaseStatsProvider):
 
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
         return dto
+
+    async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
+        """Fetch All-NBA 1st and 2nd teams for a specific historical season."""
+        cache_key = f"stats:archive:all_nba:{season}"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            return [AllNBATeamDTO.model_validate(t) for t in cached]
+
+        from bot.database.seed_all_nba_data import CURATED_ALL_NBA, build_default_all_nba
+        teams = CURATED_ALL_NBA.get(season) or build_default_all_nba(season)
+
+        # Permanent caching for historical data (ttl=None)
+        await self.cache.set(cache_key, [t.model_dump() for t in teams], ttl=TTL_STATIC)
+        return teams
+
+    async def get_all_star_game_summary(self, season: str) -> AllStarGameSummaryDTO:
+        """Fetch All-Star Game boxscore summary, MVP, and rosters."""
+        cache_key = f"stats:archive:all_star:{season}"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            return AllStarGameSummaryDTO.model_validate(cached)
+
+        from bot.database.seed_all_nba_data import CURATED_ALL_STAR, build_default_all_star
+        summary = CURATED_ALL_STAR.get(season) or build_default_all_star(season)
+
+        # Permanent caching for historical data (ttl=None)
+        await self.cache.set(cache_key, summary.model_dump(), ttl=TTL_STATIC)
+        return summary
+
