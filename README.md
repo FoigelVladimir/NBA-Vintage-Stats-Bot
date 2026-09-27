@@ -2,32 +2,33 @@
 
 Высокопроизводительный асинхронный Telegram-бот на Python 3.13 и `aiogram 3.x`, предоставляющий мгновенный доступ к исторической и актуальной статистике Национальной Баскетбольной Ассоциации (NBA).
 
-Проект спроектирован по канонам **Clean Architecture**, **SOLID**, **DRY** и **KISS** с расчетом на B2B-модель (кобрендинг для спортивных каналов и медиа) и нулевую задержку интерфейса за счет локального реестра и двухуровневого кэша.
+Архитектура системы спроектирована по канонам **Clean Architecture**, **SOLID**, **DRY** и **KISS** с расчетом на B2B-модель (кобрендинг для спортивных медиа и каналов), научные исследования и интеграцию собственной ML/LLM-модели оценки силы игроков (Power & Impact Rating).
 
 ---
 
 ## 🚀 Ключевые особенности
 
-* **Локальный мгновенный поиск (<150 мс):** Предзагруженная база данных SQLite содержит 5 103 игрока и 30 клубов NBA. Поиск не зависит от доступности внешних серверов.
-* **Интеллектуальный Fuzzy Matching:** Движок `rapidfuzz` поддерживает транслитерацию («Леброн» $\to$ «LeBron»), очистку европейской диакритики (Dončić $\to$ Doncic) и ранжирование звезд лиги.
-* **Архитектурный паттерн «Адаптер» (DIP):** Бизнес-логика абстрагирована от библиотеки `nba_api` контрактом `BaseStatsProvider`. Это позволяет быстро подключить альтернативные API (Sportradar, RapidAPI) или другие лиги.
-* **Сетевая устойчивость (Resilience):** Глобальный Rate Limiter (семафор на 1 поток, пауза $\ge$ 1.0–1.5 с), Exponential Backoff с Jitter при кодах 429/504 и мягкая деградация сервиса (Graceful Degradation).
-* **Двухуровневое кэширование:** Отклик из памяти занимает **<1 мс**. Динамика (сезон, логи, ростеры) кэшируется на 2–12 часов, архивы — перманентно.
-* **Сквозное связывание сущностей (Cross-Linking):** Переход в один клик из состава команды в профиль игрока и контекстный возврат обратно в ростер без сброса меню.
-* **Плавный кроссплатформенный UI:** Верстка карточек псевдографикой с анти-спам стратегией обновления сообщений (`edit_message_caption` / `edit_message_text`).
-* **Пирамида тестирования:** 89 автоматических тестов (Unit, Integration, E2E) выполняются за ~2.3 секунды со 100% покрытием бизнес-сценариев.
+* **Локальный мгновенный доступ (<150 мс для поиска, <1 мс для архивов):** База данных SQLite хранит полный реестр (5 103 игрока, 30 франшиз) и историческую летопись из 78 сезонов NBA (1946–2024). 
+* **Интеллектуальный Fuzzy Matching:** Алгоритмический движок `rapidfuzz` поддерживает транслитерацию («Леброн» $\to$ «LeBron»), очистку европейской диакритики (Dončić $\to$ Doncic) и ранжирование суперзвезд.
+* **Архитектурный паттерн «Адаптер» (DIP):** Бизнес-логика абстрагирована от `nba_api` контрактом `BaseStatsProvider`, что обеспечивает нулевую связность со сторонними библиотеками.
+* **Сетевая устойчивость (Resilience):** Защита от блокировок серверов NBA через глобальный Rate Limiter (семафор на 1 поток, пауза $\ge$ 1.0–1.5 с), Exponential Backoff с Jitter при кодах 429/504 и Graceful Degradation.
+* **Интеллектуальный слой (Feature Store для ML/LLM):** Модуль `bot/analytics/` вычисляет векторы признаков (`PlayerFeatureVectorDTO`), математический скор атаки/защиты и классифицирует тактические архетипы («Elite Two-Way», «Offensive Engine», «Rim Protector»). Архитектурный контракт `BaseAIAnalyticsService` полностью готов к интеграции собственной обученной LLM в Спринте 6.
+* **Двухуровневое кэширование:** Отклик из памяти занимает **<1 мс**. Динамические данные (сезон, ростеры, логи) кэшируются на 2–12 часов, статика и исторические сезоны — перманентно (`ttl=None`).
+* **Сквозное связывание сущностей (Cross-Linking):** Бесшовный переход в профиль игрока из ростера команды или символической сборной All-NBA с контекстным возвратом назад в 1 клик без сброса меню.
+* **Автоматизированное тестирование:** 110 тестов (Unit, Integration, E2E) со 100% успешным прохождением за ~2.7 секунды.
 
 ---
 
 ## 🛠 Технологический стек
 
 * **Рантайм:** Python 3.13 / 3.11+
-* **Фреймворк:** `aiogram` >= 3.4.0 (Router, Filters, Middlewares, FSM, Typed CallbackData)
-* **Слой данных:** SQLite + `SQLAlchemy 2.0` (asyncio) + `aiosqlite` + `greenlet`
-* **Валидация:** `Pydantic v2` (`ConfigDict(frozen=True)`), `pydantic-settings`
-* **Провайдер данных:** `nba_api` (официальные эндпоинты статистики)[cite: 4]
-* **Поисковый движок:** `rapidfuzz` (WRatio, токенизация)[cite: 4]
-* **Тестирование:** `pytest` >= 8.0, `pytest-asyncio`[cite: 4]
+* **Фреймворк бота:** `aiogram` >= 3.4.0 (Router, Filters, Middlewares, FSM, Typed CallbackData)
+* **Слой базы данных:** SQLite + `SQLAlchemy 2.0` (asyncio) + `aiosqlite` + `greenlet`
+* **Валидация и DTO:** `Pydantic v2` (`ConfigDict(frozen=True)`), `pydantic-settings`
+* **Интеллектуальный слой (Feature Store):** `bot/analytics/` (FeatureExtractor, TS%, USG%, BaselinePowerService)
+* **Внешняя статистика:** `nba_api` (официальные эндпоинты статистики)
+* **Поисковый движок:** `rapidfuzz` (WRatio, токенизация)
+* **Тестирование:** `pytest` >= 8.0, `pytest-asyncio`
 
 ---
 
@@ -36,22 +37,34 @@
 ```text
 nba_bot/
 ├── bot/
-│   ├── database/          # Слой базы данных: SQLAlchemy 2.0[cite: 4]
-│   │   ├── repositories/  # BaseRepository, PlayerRepository, TeamRepository[cite: 4]
-│   │   ├── models.py      # Модели: Player, Team, SeasonArchive[cite: 4]
-│   │   └── session.py     # Асинхронные сессии[cite: 4]
-│   ├── schemas/           # Pydantic v2 DTO (player, team, stats)[cite: 4]
-│   ├── services/          # Бизнес-логика и изоляция I/O[cite: 4]
-│   │   ├── base_stats_provider.py  # Абстрактный контракт провайдера[cite: 4]
-│   │   ├── nba_api_adapter.py      # Адаптер nba_api с защитой от сбоев[cite: 4]
-│   │   ├── cache_service.py        # Двухуровневый кэш (TTL 2-12ч + Permanent)[cite: 4]
-│   │   └── player_search.py        # Нечеткий поиск игроков[cite: 4]
-│   ├── handlers/          # Обработчики Aiogram: common.py, player.py, team.py[cite: 4]
-│   ├── keyboards/         # Клавиатуры, пагинаторы и CallbackData[cite: 4]
-│   ├── middlewares/       # Внедрение сессий базы данных[cite: 4]
-│   ├── utils/             # Транслитерация, нормализация диакритики, конвертеры[cite: 4]
-│   └── config.py          # Валидация переменных окружения[cite: 4]
-├── scripts/               # Сидинг базы (seed_database.py)[cite: 4]
-├── tests/                 # 89 тестов: unit (51), integration (12), e2e (26)[cite: 4]
-├── nba_bot.db             # Локальная база SQLite (352 КБ)[cite: 4]
-└── main.py                # Точка входа в приложение[cite: 4]
+│   ├── analytics/             # Интеллектуальный слой и Feature Store
+│   │   ├── __init__.py        # Экспорт FeatureExtractor
+│   │   └── feature_extractor.py # Расчет фичей TS%, USG%, Playmaking, Impact Score[cite: 5]
+│   ├── database/              # Слой базы данных SQLite / SQLAlchemy[cite: 5]
+│   │   ├── repositories/      # BaseRepository, PlayerRepository, TeamRepository, ArchiveRepository[cite: 5]
+│   │   ├── models.py          # ORM-модели: Player, Team, SeasonArchive[cite: 5]
+│   │   ├── session.py         # AsyncEngine, sessionmaker[cite: 5]
+│   │   ├── seed_archive_data.py # 78 исторических сезонов NBA (1946–2024)[cite: 5]
+│   │   └── seed_all_nba_data.py # Составы сборных All-NBA и All-Star[cite: 5]
+│   ├── schemas/               # Строгие Pydantic v2 frozen DTO[cite: 5]
+│   │   ├── player.py          # DTO игроков и результатов поиска[cite: 5]
+│   │   ├── team.py            # DTO команд: Roster, Standings, AdvancedStats[cite: 5]
+│   │   ├── stats.py           # DTO статистики: био, сезоны, карьера, gamelog, advanced[cite: 5]
+│   │   ├── archive.py         # DTO архива: SeasonArchiveDTO, AllNBATeamDTO, AllStarGameSummaryDTO[cite: 5]
+│   │   └── ml_features.py     # DTO Feature Store: Offensive, Defensive, PlayerVector, MLInference[cite: 5]
+│   ├── services/              # Бизнес-логика и изоляция I/O[cite: 5]
+│   │   ├── base_stats_provider.py  # Абстрактный контракт провайдера статистики[cite: 5]
+│   │   ├── nba_api_adapter.py      # Адаптер nba_api с защитой от сбоев[cite: 5]
+│   │   ├── cache_service.py        # Двухуровневый кэш (TTL 2-12ч + Permanent)[cite: 5]
+│   │   ├── player_search.py        # Сервис нечеткого поиска игроков[cite: 5]
+│   │   ├── base_ai_analytics.py    # ABC контракт AI аналитического сервиса[cite: 5]
+│   │   └── baseline_power_service.py # Baseline-модель рейтинга силы игрока (ML Extension Point)[cite: 5]
+│   ├── handlers/              # Обработчики Aiogram: common.py, player.py, team.py, archive.py[cite: 5]
+│   ├── keyboards/             # Клавиатуры, пагинаторы и CallbackData[cite: 5]
+│   ├── middlewares/           # Внедрение сессий базы данных[cite: 5]
+│   ├── utils/                 # Транслитерация, нормализация диакритики, конвертеры[cite: 5]
+│   └── config.py              # Валидация переменных окружения[cite: 5]
+├── scripts/                   # Сидинг базы (seed_database.py)[cite: 5]
+├── tests/                     # 110 тестов: unit (58), integration (17), e2e (35)[cite: 5]
+├── nba_bot.db                 # Локальная база SQLite (352 КБ)[cite: 5]
+└── main.py                    # Точка входа в приложение[cite: 5]
