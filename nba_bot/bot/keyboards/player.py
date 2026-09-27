@@ -1,0 +1,390 @@
+"""Keyboard builders and typed CallbackData for player card navigation."""
+from typing import Any, Sequence
+from aiogram.filters.callback_data import CallbackData
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+from bot.schemas.stats import PlayerSeasonSummaryDTO
+
+
+class PlayerNavCallback(CallbackData, prefix="pnav"):
+    """Typed callback payload for player interactive card transitions."""
+    player_id: int
+    action: str  # "card", "current", "career", "seasons", "season_detail", "gamelog", "advanced", "back_search", "menu"
+    sub_key: str = ""  # Optional season_id or sub-context
+    page: int = 1
+    back_to: str = ""  # Context for seamless cross-linking (e.g. "team_roster:1610612738:East")
+
+
+def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> InlineKeyboardMarkup:
+    """Build the primary 5-branch interactive navigation keyboard for a player's card."""
+    buttons: list[list[InlineKeyboardButton]] = []
+
+    # Row 1: Current Season (if active) and Career Totals
+    row_1: list[InlineKeyboardButton] = []
+    if is_active:
+        row_1.append(
+            InlineKeyboardButton(
+                text="📊 Текущий сезон",
+                callback_data=PlayerNavCallback(
+                    player_id=player_id,
+                    action="current",
+                    back_to=back_to,
+                ).pack()
+            )
+        )
+    row_1.append(
+        InlineKeyboardButton(
+            text="🏆 Карьера",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="career",
+                back_to=back_to,
+            ).pack()
+        )
+    )
+    buttons.append(row_1)
+
+    # Row 2: Seasons List and Game Log
+    buttons.append([
+        InlineKeyboardButton(
+            text="🗓 Сезоны",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="seasons",
+                page=1,
+                back_to=back_to,
+            ).pack()
+        ),
+        InlineKeyboardButton(
+            text="📅 Game Log",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="gamelog",
+                back_to=back_to,
+            ).pack()
+        ),
+    ])
+
+    # Row 3: Official Advanced Stats & AI Lab
+    buttons.append([
+        InlineKeyboardButton(
+            text="📈 Advanced Stats",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="advanced",
+                back_to=back_to,
+            ).pack()
+        ),
+        InlineKeyboardButton(
+            text="🧠 AI Аналитика",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="ai_insight",
+                back_to=back_to,
+            ).pack()
+        ),
+    ])
+
+    # Row 4: Head-to-Head Comparison
+    buttons.append([
+        InlineKeyboardButton(
+            text="⚖️ Сравнить с другим игроком",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="compare",
+                back_to=back_to,
+            ).pack()
+        )
+    ])
+
+    # Row 5: Navigation Back / Main Menu
+    if back_to.startswith("troster_") or back_to.startswith("team_roster:"):
+        from bot.keyboards.team import TeamNavCallback
+        clean_back = back_to.replace(":", "_").replace("team_roster_", "troster_")
+        parts = clean_back.split("_")
+        team_id = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        conf = parts[2] if len(parts) > 2 else "East"
+        back_btn = InlineKeyboardButton(
+            text="⬅️ В ростер команды",
+            callback_data=TeamNavCallback(
+                action="roster",
+                team_id=team_id,
+                conference=conf,
+            ).pack(),
+        )
+    elif back_to.startswith("allnba_") or back_to.startswith("all_nba"):
+        from bot.keyboards.archive import ArchiveNavCallback
+        clean = back_to.replace("all_nba:", "allnba_")
+        parts = clean.split("_")
+        if len(parts) >= 3:
+            season_id = f"{parts[1]}-{parts[2]}"
+            decade = parts[3] if len(parts) > 3 else "1990s"
+        else:
+            season_id = "1995-96"
+            decade = "1990s"
+        back_btn = InlineKeyboardButton(
+            text="⬅️ В сборные All-NBA",
+            callback_data=ArchiveNavCallback(
+                action="all_nba",
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        )
+    else:
+        back_btn = InlineKeyboardButton(
+            text="⬅️ Назад к поиску",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="back_search",
+                back_to=back_to,
+            ).pack(),
+        )
+
+    buttons.append([
+        back_btn,
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="menu",
+            ).pack(),
+        ),
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def get_seasons_paginator_kb(
+    player_id: int,
+    seasons: Sequence[PlayerSeasonSummaryDTO],
+    page: int = 1,
+    page_size: int = 8,
+    back_to: str = "",
+) -> InlineKeyboardMarkup:
+    """Build a paginated grid keyboard for browsing career seasons."""
+    total_seasons = len(seasons)
+    total_pages = max(1, (total_seasons + page_size - 1) // page_size)
+    current_page = max(1, min(page, total_pages))
+
+    start_idx = (current_page - 1) * page_size
+    end_idx = start_idx + page_size
+    page_seasons = seasons[start_idx:end_idx]
+
+    buttons: list[list[InlineKeyboardButton]] = []
+
+    # Grid of seasons (2 buttons per row for clear labels)
+    grid_row: list[InlineKeyboardButton] = []
+    for s in page_seasons:
+        button_text = f"{s.season_id} ({s.team_abbreviation})"
+        grid_row.append(
+            InlineKeyboardButton(
+                text=button_text,
+                callback_data=PlayerNavCallback(
+                    player_id=player_id,
+                    action="season_detail",
+                    sub_key=s.season_id,
+                    page=current_page,
+                    back_to=back_to,
+                ).pack()
+            )
+        )
+        if len(grid_row) == 2:
+            buttons.append(grid_row)
+            grid_row = []
+
+    if grid_row:
+        buttons.append(grid_row)
+
+    # Pagination navigation row (only if more than 1 page)
+    if total_pages > 1:
+        nav_row: list[InlineKeyboardButton] = []
+        if current_page > 1:
+            nav_row.append(
+                InlineKeyboardButton(
+                    text="◀️ Пред.",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="seasons",
+                        page=current_page - 1,
+                        back_to=back_to,
+                    ).pack()
+                )
+            )
+        nav_row.append(
+            InlineKeyboardButton(
+                text=f"Стр. {current_page}/{total_pages}",
+                callback_data=PlayerNavCallback(
+                    player_id=player_id,
+                    action="seasons",
+                    page=current_page,
+                    back_to=back_to,
+                ).pack()
+            )
+        )
+        if current_page < total_pages:
+            nav_row.append(
+                InlineKeyboardButton(
+                    text="След. ▶️",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="seasons",
+                        page=current_page + 1,
+                        back_to=back_to,
+                    ).pack()
+                )
+            )
+        buttons.append(nav_row)
+
+    # Return to main player card
+    buttons.append([
+        InlineKeyboardButton(
+            text="⬅️ Назад в карточку игрока",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="card",
+                back_to=back_to,
+            ).pack()
+        )
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def get_back_to_card_kb(player_id: int, back_to: str = "") -> InlineKeyboardMarkup:
+    """Build a simple back button returning to the main player card."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="⬅️ Назад в карточку игрока",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="card",
+                        back_to=back_to,
+                    ).pack()
+                )
+            ]
+        ]
+    )
+
+
+def get_gamelog_kb(
+    player_id: int,
+    season_type: str = "Regular Season",
+    back_to: str = "",
+) -> InlineKeyboardMarkup:
+    """Build keyboard for Game Log screen with Regular / Playoffs toggle."""
+    is_playoffs = "playoff" in season_type.lower()
+
+    reg_text = "🔹 Регулярка" if not is_playoffs else "🏀 Регулярный чемпионат"
+    po_text = "🔹 Плей-офф" if is_playoffs else "🏆 Плей-офф"
+
+    reg_cb = PlayerNavCallback(
+        player_id=player_id,
+        action="gamelog",
+        sub_key="regular",
+        back_to=back_to,
+    ).pack()
+
+    po_cb = PlayerNavCallback(
+        player_id=player_id,
+        action="gamelog",
+        sub_key="playoffs",
+        back_to=back_to,
+    ).pack()
+
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text=reg_text, callback_data=reg_cb),
+                InlineKeyboardButton(text=po_text, callback_data=po_cb),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="⬅️ Назад в карточку игрока",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="card",
+                        back_to=back_to,
+                    ).pack()
+                )
+            ],
+        ]
+    )
+
+
+class CompareNavCallback(CallbackData, prefix="cmp"):
+    """Typed callback payload for Head-to-Head comparison flows."""
+    action: str  # "start", "pick", "retry", "cancel"
+    p1: int
+    p2: int = 0
+
+
+def get_compare_cancel_kb(player1_id: int) -> InlineKeyboardMarkup:
+    """Build cancel button keyboard for comparison FSM input prompt."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="❌ Отмена",
+                    callback_data=CompareNavCallback(action="cancel", p1=player1_id).pack(),
+                )
+            ]
+        ]
+    )
+
+
+def get_compare_candidates_kb(player1_id: int, candidates: Sequence[Any]) -> InlineKeyboardMarkup:
+    """Build selection keyboard when search returns multiple second player candidates."""
+    rows: list[list[InlineKeyboardButton]] = []
+    for c in candidates[:5]:
+        if isinstance(c, dict):
+            c_id = int(c.get("id") or 0)
+            name = str(c.get("full_name") or "Player")
+            team = str(c.get("team") or c.get("team_name") or "")
+        else:
+            c_id = int(getattr(c, "id", getattr(c, "player_id", 0)))
+            name = str(getattr(c, "full_name", getattr(c, "name", "Player")))
+            team = str(getattr(c, "team", getattr(c, "team_name", "")))
+
+        label = f"{name} ({team})" if team else name
+        rows.append([
+            InlineKeyboardButton(
+                text=label,
+                callback_data=CompareNavCallback(action="pick", p1=player1_id, p2=c_id).pack(),
+            )
+        ])
+    rows.append([
+        InlineKeyboardButton(
+            text="❌ Отмена",
+            callback_data=CompareNavCallback(action="cancel", p1=player1_id).pack(),
+        )
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def get_compare_screen_kb(player1_id: int, player2_id: int) -> InlineKeyboardMarkup:
+    """Build action buttons below the Head-to-Head comparison screen."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🔄 Сменить второго игрока",
+                    callback_data=CompareNavCallback(action="retry", p1=player1_id, p2=player2_id).pack(),
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="⬅️ Назад в карточку первого игрока",
+                    callback_data=PlayerNavCallback(player_id=player1_id, action="card").pack(),
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🏠 Главное меню",
+                    callback_data=PlayerNavCallback(player_id=player1_id, action="menu").pack(),
+                )
+            ],
+        ]
+    )
+
