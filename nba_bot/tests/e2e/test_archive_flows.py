@@ -17,8 +17,13 @@ from bot.handlers.archive import (
 from bot.handlers.player import handle_player_nav_callback, set_stats_provider
 from bot.keyboards.archive import ArchiveNavCallback
 from bot.keyboards.player import PlayerNavCallback
-from bot.schemas.ml_features import MLInferenceResultDTO, PlayerFeatureVectorDTO
-from bot.services.baseline_power_service import BaselinePowerService
+from bot.schemas.ml_features import (
+    AIAnalyticsPayloadDTO,
+    OfficialMetricsDTO,
+    PlayerFeatureVectorDTO,
+)
+from bot.services.official_analytics_service import OfficialAnalyticsService
+from bot.services.stub_ai_analytics_service import StubAIAnalyticsService
 from tests.conftest import (
     MockStatsProvider,
     SAMPLE_SEASONS_DATA,
@@ -205,25 +210,24 @@ async def test_e2e_archive_global_menu_button():
 
 
 @pytest.mark.asyncio
-async def test_e2e_baseline_power_service_pipeline():
-    """E2E Test: Feature Store pipeline extracts features and calculates power rating for a player."""
+async def test_e2e_official_analytics_and_stub_ai_pipeline():
+    """E2E Test: Feature Store pipeline extracts official NBA metrics and stub AI returns pending status."""
     mock_provider = MockStatsProvider()
-    service = BaselinePowerService(stats_provider=mock_provider)
+    official_service = OfficialAnalyticsService(stats_provider=mock_provider)
+    ai_service = StubAIAnalyticsService(stats_provider=mock_provider, official_service=official_service)
 
-    # 1. Feature extraction
-    feature_vector = await service.extract_features(player_id=2544, season="2024-25")
+    # 1. Official Feature extraction
+    feature_vector = await official_service.assemble_feature_vector(player_id=2544, season="2024-25")
     assert isinstance(feature_vector, PlayerFeatureVectorDTO)
     assert feature_vector.player_id == 2544
     assert feature_vector.season == "2024-25"
-    assert feature_vector.offense.scoring_volume > 0
-    assert feature_vector.offense.true_shooting_pct > 0
-    assert feature_vector.defense.defensive_impact_score > 0
+    assert feature_vector.metrics.game_score > 0.0
+    assert feature_vector.metrics.true_shooting_pct > 0.0
+    assert feature_vector.metrics.stocks_per_game > 0.0
 
-    # 2. Power rating inference
-    inference_result = await service.calculate_power_rating(player_id=2544, season="2024-25")
-    assert isinstance(inference_result, MLInferenceResultDTO)
-    assert 0.0 <= inference_result.overall_power_rating <= 100.0
-    assert 0.0 <= inference_result.offense_rating <= 100.0
-    assert 0.0 <= inference_result.defense_rating <= 100.0
-    assert len(inference_result.archetype) > 0
-    assert "LeBron James" in inference_result.analytical_conclusion
+    # 2. Stub AI Analytics extension point
+    ai_payload = await ai_service.get_ai_insight(player_id=2544, season="2024-25")
+    assert isinstance(ai_payload, AIAnalyticsPayloadDTO)
+    assert ai_payload.is_ai_available is False
+    assert ai_payload.ai_power_rating is None
+    assert "НЕЙРОСЕТЕВОЙ АНАЛИТИКИ (AI LAB)" in ai_payload.ai_tactical_summary

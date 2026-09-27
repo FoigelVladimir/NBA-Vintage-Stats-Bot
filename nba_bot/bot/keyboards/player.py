@@ -65,16 +65,24 @@ def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> In
         ),
     ])
 
-    # Row 3: Advanced Analytics
+    # Row 3: Official Advanced Stats & AI Lab
     buttons.append([
         InlineKeyboardButton(
-            text="📈 Advanced метрики",
+            text="📈 Advanced Stats",
             callback_data=PlayerNavCallback(
                 player_id=player_id,
                 action="advanced",
                 back_to=back_to,
             ).pack()
-        )
+        ),
+        InlineKeyboardButton(
+            text="🧠 AI Аналитика",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="ai_insight",
+                back_to=back_to,
+            ).pack()
+        ),
     ])
 
     # Row 4: Navigation Back / Main Menu

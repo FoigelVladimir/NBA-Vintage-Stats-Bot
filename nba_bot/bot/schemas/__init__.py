@@ -6,9 +6,9 @@ from bot.schemas.archive import (
     SeasonArchiveDTO,
 )
 from bot.schemas.ml_features import (
-    DefensiveFeaturesDTO,
+    AIAnalyticsPayloadDTO,
     MLInferenceResultDTO,
-    OffensiveFeaturesDTO,
+    OfficialMetricsDTO,
     PlayerFeatureVectorDTO,
 )
 from bot.schemas.player import PlayerBase, PlayerDetail, PlayerSearchResult
@@ -45,9 +45,9 @@ __all__ = [
     "PlayerCareerStatsDTO",
     "GameLogEntryDTO",
     "PlayerAdvancedStatsDTO",
-    "OffensiveFeaturesDTO",
-    "DefensiveFeaturesDTO",
+    "OfficialMetricsDTO",
     "PlayerFeatureVectorDTO",
+    "AIAnalyticsPayloadDTO",
     "MLInferenceResultDTO",
     "AllNBAPlayerDTO",
     "AllNBATeamDTO",

@@ -1,47 +1,62 @@
-"""Data Transfer Objects for ML/LLM Feature Store and Inference Results."""
+"""Data Transfer Objects for Official NBA Metrics and AI/LLM Extension Points."""
+from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class OffensiveFeaturesDTO(BaseModel):
-    """Immutable normalized offensive feature vector for ML/LLM pipelines."""
+class OfficialMetricsDTO(BaseModel):
+    """Immutable official league-recognized metrics based on NBA and Basketball-Reference standards."""
     model_config = ConfigDict(frozen=True)
 
-    scoring_volume: float = Field(..., description="Points per game (PPG)")
-    true_shooting_pct: float = Field(..., description="True Shooting Percentage (TS% as 0.0-1.0)")
-    usage_rate: float = Field(..., description="Usage percentage estimate (USG% as 0.0-100.0)")
-    playmaking_factor: float = Field(..., description="Assist-to-turnover playmaking metric: APG / (TOV + 0.1)")
-    scoring_efficiency_score: float = Field(..., description="Normalized offensive rating score (0.0-100.0)")
-
-
-class DefensiveFeaturesDTO(BaseModel):
-    """Immutable normalized defensive feature vector for ML/LLM pipelines."""
-    model_config = ConfigDict(frozen=True)
-
-    stocks_per_game: float = Field(..., description="Combined steals and blocks per game (STL + BLK)")
-    defensive_rebound_share: float = Field(..., description="Defensive rebounds per game (DREB / GP)")
-    defensive_impact_score: float = Field(..., description="Normalized defensive rating score (0.0-100.0)")
+    game_score: float = Field(..., description="John Hollinger's Game Score productivity index")
+    true_shooting_pct: float = Field(..., description="True Shooting Percentage (TS%)")
+    effective_fg_pct: float = Field(..., description="Effective Field Goal Percentage (eFG%)")
+    ast_to_tov_ratio: float = Field(..., description="Assist-to-Turnover ratio")
+    three_point_attempt_rate: float = Field(..., description="3P Attempt Rate (3PAr: FG3A / FGA)")
+    free_throw_attempt_rate: float = Field(..., description="FT Attempt Rate (FTr: FTA / FGA)")
+    stocks_per_game: float = Field(..., description="Stocks per game (STL + BLK)")
 
 
 class PlayerFeatureVectorDTO(BaseModel):
-    """Structured feature vector ready for ML scoring model or LLM context embedding."""
+    """Structured feature vector ready for future ML/LLM model inference and dataset preparation."""
     model_config = ConfigDict(frozen=True)
 
     player_id: int = Field(..., description="NBA Person ID")
     player_name: str = Field(..., description="Full player name")
-    season: str = Field(..., description="Season label (e.g. 2023-24)")
+    season: str = Field(..., description="Season label (e.g. 2024-25)")
     position: str = Field(default="N/A", description="Player primary position")
-    offense: OffensiveFeaturesDTO = Field(..., description="Extracted offensive feature vector")
-    defense: DefensiveFeaturesDTO = Field(..., description="Extracted defensive feature vector")
-    pace: float = Field(default=100.0, description="Team estimated Pace factor")
-    team_win_pct: float = Field(default=0.500, description="Team winning percentage (0.0-1.0)")
+    metrics: OfficialMetricsDTO = Field(..., description="Computed official NBA metrics")
+    raw_box_score: dict[str, float] = Field(
+        ...,
+        description="Raw average per game metrics (PTS, REB, AST, STL, BLK, FG%, FT%)"
+    )
+    team_context: dict[str, float | str] = Field(
+        ...,
+        description="Team environmental context (Pace, Win%)"
+    )
 
 
-class MLInferenceResultDTO(BaseModel):
-    """Normalized scoring output produced by baseline model or future neural network."""
+class AIAnalyticsPayloadDTO(BaseModel):
+    """Payload model for the future trained neural network / LLM inference module."""
     model_config = ConfigDict(frozen=True)
 
-    overall_power_rating: float = Field(..., description="Composite power score (0.0-100.0)")
-    offense_rating: float = Field(..., description="Isolated offense rating (0.0-100.0)")
-    defense_rating: float = Field(..., description="Isolated defense rating (0.0-100.0)")
-    archetype: str = Field(..., description="Categorized playstyle archetype (e.g. Elite Two-Way Guard)")
-    analytical_conclusion: str = Field(..., description="Structured text verdict ready for LLM generation")
+    player_id: int
+    season: str
+    is_ai_available: bool = False
+    ai_power_rating: Optional[float] = None
+    ai_tactical_summary: str = (
+        "🧠 МОДУЛЬ НЕЙРОСЕТЕВОЙ АНАЛИТИКИ (AI LAB)\n"
+        "Инференс собственной LLM-модели находится на этапе проектирования и сбора обучающего датасета. "
+        "Разработка запланирована на следующий этап."
+    )
+
+
+# Legacy compatibility alias
+class MLInferenceResultDTO(BaseModel):
+    """Legacy inference DTO preserved for backward compatibility during transition."""
+    model_config = ConfigDict(frozen=True)
+
+    overall_power_rating: float = 0.0
+    offense_rating: float = 0.0
+    defense_rating: float = 0.0
+    archetype: str = "Official NBA Profile"
+    analytical_conclusion: str = "Официальные метрики рассчитаны по методике NBA."

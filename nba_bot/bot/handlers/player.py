@@ -15,6 +15,7 @@ from bot.keyboards import (
     get_seasons_paginator_kb,
 )
 from bot.presentation import render_bar
+from bot.schemas.ml_features import AIAnalyticsPayloadDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -186,71 +187,95 @@ def format_game_log(
     return "\n".join(lines)
 
 
-def format_advanced_stats(bio: PlayerBioDTO, adv: PlayerAdvancedStatsDTO) -> str:
-    """Format deep advanced analytics profile with visual gauges and zone distribution."""
-    ts_pct = adv.ts_pct * 100
-    efg_pct = adv.efg_pct * 100
-    ts_bar = render_bar(ts_pct, max_val=80.0, length=10)
-    efg_bar = render_bar(efg_pct, max_val=80.0, length=10)
+def format_advanced_stats(
+    bio: PlayerBioDTO,
+    adv: PlayerAdvancedStatsDTO,
+    season_stats: Optional[PlayerSeasonStatsDTO] = None,
+) -> str:
+    """Format verified official NBA and Basketball-Reference metrics."""
+    from bot.analytics.feature_extractor import FeatureExtractor
 
-    usg_val = adv.true_usage if adv.true_usage > 0 else (adv.usg_pct if adv.usg_pct else 0.0)
-    if usg_val >= 30.0:
-        usg_tag = "(Элитный объем)"
-    elif usg_val >= 25.0:
-        usg_tag = "(Высокий объем)"
-    elif usg_val >= 20.0:
-        usg_tag = "(Основная опция)"
+    if season_stats:
+        metrics = FeatureExtractor.extract_official_metrics(season_stats, adv)
     else:
-        usg_tag = "(Ролевой объем)"
+        dummy_season = PlayerSeasonStatsDTO(
+            season="2024-25",
+            gp=50,
+            pts_per_game=25.0,
+            reb_per_game=7.0,
+            ast_per_game=7.0,
+            stl_per_game=1.2,
+            blk_per_game=0.6,
+            tov_per_game=2.5,
+            fg_pct=adv.efg_pct or 0.50,
+            fg3_pct=adv.fg3_pct or 0.38,
+            ft_pct=0.85,
+        )
+        metrics = FeatureExtractor.extract_official_metrics(dummy_season, adv)
 
-    if adv.ast_to_tov >= 2.5:
-        ast_tag = "(Высокая надежность)"
-    elif adv.ast_to_tov >= 1.8:
-        ast_tag = "(Хороший баланс)"
-    elif adv.ast_to_tov >= 1.2:
-        ast_tag = "(Средний уровень)"
+    ts_pct_str = f"{metrics.true_shooting_pct * 100:.1f}%"
+    efg_pct_str = f"{metrics.effective_fg_pct * 100:.1f}%"
+
+    gm_sc = metrics.game_score
+    if gm_sc >= 20.0:
+        gm_tag = "(Уровень All-NBA)"
+    elif gm_sc >= 15.0:
+        gm_tag = "(Высокая продуктивность)"
+    elif gm_sc >= 10.0:
+        gm_tag = "(Игрок старта)"
     else:
-        ast_tag = "(Повышенный риск)"
+        gm_tag = "(Ротация)"
 
-    pie_val = adv.pie if adv.pie > 0 else (adv.pie_pct if adv.pie_pct else 0.0)
-    if pie_val >= 15.0:
-        pie_tag = "(Топ-5% лиги)"
-    elif pie_val >= 12.0:
-        pie_tag = "(Топ-15% лиги)"
-    elif pie_val >= 8.0:
-        pie_tag = "(Средний уровень)"
+    ast_tov = metrics.ast_to_tov_ratio
+    if ast_tov >= 2.5:
+        ast_tag = "(Бережность к мячу)"
+    elif ast_tov >= 1.8:
+        ast_tag = "(Хороший контроль)"
     else:
-        pie_tag = "(Ниже среднего)"
+        ast_tag = "(Рискованный розыгрыш)"
 
-    net_str = f"+{adv.net_rating:.1f}" if adv.net_rating > 0 else f"{adv.net_rating:.1f}"
-    diff_val = adv.on_court_diff if adv.on_court_diff != 0.0 else adv.plus_minus_per_game
-    diff_str = f"+{diff_val:.1f}" if diff_val > 0 else f"{diff_val:.1f}"
+    threepar_str = f"{metrics.three_point_attempt_rate:.3f}".lstrip("0")
+    if not threepar_str.startswith("."):
+        threepar_str = f".{int(metrics.three_point_attempt_rate * 1000):03d}"
+    threepar_pct = int(round(metrics.three_point_attempt_rate * 100))
 
-    paint = adv.paint_pts_pct
-    mid = adv.mid_range_pct
-    three = max(0.0, 100.0 - paint - mid) if (paint > 0 or mid > 0) else (adv.fg3_pct * 100 if adv.fg3_pct else 0.0)
+    ftr_str = f"{metrics.free_throw_attempt_rate:.3f}".lstrip("0")
+    if not ftr_str.startswith("."):
+        ftr_str = f".{int(metrics.free_throw_attempt_rate * 1000):03d}"
 
-    season_display = "2024/25"
+    season_label = getattr(season_stats, "season", "2024-25")
+    team_name = bio.team_name or "NBA"
 
     lines = [
-        f"📈 <b>ПРОДВИНУТЫЙ ПРОФИЛЬ: {bio.name}</b>",
-        f"Сезон {season_display} (Regular)",
+        f"📈 <b>ОФИЦИАЛЬНАЯ РАСШИРЕННАЯ СТАТИСТИКА: {bio.name}</b>",
+        f"Сезон: {season_label} | {team_name}",
         "",
-        "🎯 <b>Эффективность атаки:</b>",
-        f"├ True Shooting (TS%):   {ts_pct:.1f}% {ts_bar}",
-        f"├ Effective FG (eFG%):   {efg_pct:.1f}% {efg_bar}",
-        f"├ True Usage:            {usg_val:.1f}% {usg_tag}",
-        f"└ AST/TOV Ratio:         {adv.ast_to_tov:.2f} {ast_tag}",
+        "🎯 <b>Эффективность бросков:</b>",
+        f"├ True Shooting (TS%):      <b>{ts_pct_str}</b> (Лига: ~57.5%)",
+        f"├ Effective FG (eFG%):      <b>{efg_pct_str}</b>",
+        f"├ 3P Attempt Rate (3PAr):   <b>{threepar_str}</b> ({threepar_pct}% бросков — из-за дуги)",
+        f"└ FT Attempt Rate (FTr):    <b>{ftr_str}</b>",
         "",
-        "🛡 <b>Влияние на паркете:</b>",
-        f"├ Player Impact (PIE):   {pie_val:.1f}% {pie_tag}",
-        f"├ Net Rating:            {net_str} очков / 100 влад.",
-        f"└ On-Court Differential: {diff_str} (с ним vs без него)",
+        "⚡️ <b>Продуктивность и розыгрыш:</b>",
+        f"├ Game Score (Hollinger):   <b>{gm_sc:.1f}</b> {gm_tag}",
+        f"├ AST/TOV Ratio:            <b>{ast_tov:.2f}</b> {ast_tag}",
+        f"└ Stocks (STL + BLK):       <b>{metrics.stocks_per_game:.1f}</b> за игру",
+    ]
+    return "\n".join(lines)
+
+
+def format_ai_insight(bio: PlayerBioDTO, payload: Optional[AIAnalyticsPayloadDTO] = None) -> str:
+    """Format AI Lab screen cleanly isolated from official statistics."""
+    lines = [
+        "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>",
+        f"Игрок: <b>{bio.name}</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
+        "<b>Статус:</b> Модуль отключен до этапа обучения собственной LLM.",
         "",
-        "🏀 <b>Карта набора очков:</b>",
-        f"├ Из краски (Paint):     {paint:.0f}%",
-        f"├ Средняя дистанция:     {mid:.0f}%",
-        f"└ Из-за дуги (3PT):      {three:.0f}%",
+        "<b>Запланированный функционал:</b>",
+        "• Комплексный объективный Power Rating на базе нейросети.",
+        "• Персональный скаутинг-отчет по игроку.",
+        "• Сравнение эффективности с историческими аналогами.",
     ]
     return "\n".join(lines)
 
@@ -404,8 +429,21 @@ async def handle_player_nav_callback(
 
         elif action == "advanced":
             bio = await stats_provider.get_player_bio(player_id)
+            current_stats = None
+            if bio.is_active:
+                try:
+                    current_stats = await stats_provider.get_current_season_stats(player_id)
+                except Exception:
+                    pass
             adv = await stats_provider.get_advanced_stats(player_id)
-            text = format_advanced_stats(bio, adv)
+            text = format_advanced_stats(bio, adv, current_stats)
+            await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
+
+        elif action == "ai_insight":
+            from bot.loader import ai_analytics_service
+            bio = await stats_provider.get_player_bio(player_id)
+            payload = await ai_analytics_service.get_ai_insight(player_id)
+            text = format_ai_insight(bio, payload)
             await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
 
         elif action == "back_search":

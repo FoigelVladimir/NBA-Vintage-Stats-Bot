@@ -139,12 +139,30 @@ async def test_e2e_branch_5_advanced_stats():
 
     chat_msg.edit_text.assert_called_once()
     text = chat_msg.edit_text.call_args.kwargs["text"]
-    assert "ПРОДВИНУТЫЙ ПРОФИЛЬ: LeBron James" in text
-    assert "61.2%" in text
-    assert "Net Rating" in text
+    assert "ОФИЦИАЛЬНАЯ РАСШИРЕННАЯ СТАТИСТИКА: LeBron James" in text
     assert "True Shooting (TS%)" in text
-    assert "True Usage" in text
-    assert "Карта набора очков" in text
+    assert "Effective FG (eFG%)" in text
+    assert "3P Attempt Rate (3PAr)" in text
+    assert "Game Score (Hollinger)" in text
+    assert "AST/TOV Ratio" in text
+    assert "Stocks (STL + BLK)" in text
+
+
+@pytest.mark.asyncio
+async def test_e2e_branch_6_ai_insight():
+    """E2E Test: Clicking 'AI Аналитика' renders dedicated AI Lab screen."""
+    chat_msg = create_mock_message("placeholder")
+    cb_data = PlayerNavCallback(player_id=2544, action="ai_insight")
+    callback = create_mock_callback(cb_data.pack(), message=chat_msg)
+
+    await player_module.handle_player_nav_callback(callback, cb_data)
+
+    chat_msg.edit_text.assert_called_once()
+    text = chat_msg.edit_text.call_args.kwargs["text"]
+    assert "НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)" in text
+    assert "LeBron James" in text
+    assert "Модуль отключен до этапа обучения собственной LLM" in text
+    assert "Запланированный функционал" in text
 
 
 @pytest.mark.asyncio

@@ -456,4 +456,59 @@ i:\Пет проект\test\
 - [x] Пирамида тестов превысила планку: 127 тестов со 100% успехом (pytest).
 ================================================================================
 
+================================================================================
+ПОДСПРИНТ 5.1: РЕФАКТОРИНГ АНАЛИТИЧЕСКОГО МОДУЛЯ — ПОЛНОЕ УДАЛЕНИЕ АВТОРСКОЙ ЭВРИСТИКИ, ПЕРЕХОД НА 100% ОФИЦИАЛЬНЫЕ МЕТРИКИ NBA И СТРОГАЯ ИЗОЛЯЦИЯ БУДУЩЕЙ LLM
+================================================================================
+Статус: Завершен успешно.
+Пирамида тестов: 131 тест (100% pass, Unit, Integration, E2E).
+
+1. Полное удаление авторской эвристики и переход на стандарты NBA:
+- Полностью удален класс BaselinePowerService и вырезаны эмпирические формулы с субъективными весами:
+  * Offense Score = min(100.0, (PTS * 1.8) + (TS_PCT * 40.0) + (AST * 2.2) - (TOV * 2.0))
+  * Defense Score = min(100.0, (DREB * 2.5) + (BLK * 8.0) + (STL * 9.0) + (Team_Win_PCT * 20.0))
+  * Overall Power = 0.6 * Offense + 0.4 * Defense
+  * Субъективные ярлыки ("Elite Two-Way", "Offensive Engine").
+- В bot/analytics/feature_extractor.py реализованы чистые, документированные формулы ассоциации:
+  * John Hollinger's Game Score (GmSc):
+    PTS + 0.4*FGM - 0.7*FGA - 0.4*(FTA - FTM) + 0.7*OREB + 0.3*DREB + STL + 0.7*AST + 0.7*BLK - 0.4*PF - TOV.
+    Бенчмарки: 10.0 — игрок старта, 20.0+ — All-Star/All-NBA, 30.0+ — уровень суперзвезды.
+  * True Shooting Percentage (TS% = PTS / (2 * (FGA + 0.44 * FTA))).
+  * Effective Field Goal Percentage (eFG% = (FGM + 0.5 * FG3M) / FGA).
+  * Assist-to-Turnover Ratio (AST/TOV = AST / TOV, при TOV==0 -> float(AST)).
+  * 3P Attempt Rate (3PAr = FG3A / FGA).
+  * Free Throw Attempt Rate (FTr = FTA / FGA).
+  * Stocks = STL + BLK за матч.
+
+2. Схемы данных и DTO (bot/schemas/ml_features.py):
+- Все DTO строго иммутабельны (model_config = ConfigDict(frozen=True)):
+  * OfficialMetricsDTO: game_score, true_shooting_pct, effective_fg_pct, ast_to_tov_ratio, three_point_attempt_rate, free_throw_attempt_rate, stocks_per_game.
+  * PlayerFeatureVectorDTO: player_id, player_name, season, position, metrics (OfficialMetricsDTO), raw_box_score, team_context.
+  * AIAnalyticsPayloadDTO: player_id, season, is_ai_available (False), ai_power_rating (None), ai_tactical_summary.
+
+3. Рефакторинг слоя сервисов (bot/services/):
+- Создан OfficialAnalyticsService (bot/services/official_analytics_service.py):
+  Отвечает строго за расчет OfficialMetricsDTO и агрегацию PlayerFeatureVectorDTO без субъективных текстов.
+- Обновлен контракт BaseAIAnalyticsService (bot/services/base_ai_analytics.py):
+  * extract_feature_vector(player_id, season) -> PlayerFeatureVectorDTO
+  * get_ai_insight(player_id, season) -> AIAnalyticsPayloadDTO
+- Создан StubAIAnalyticsService(BaseAIAnalyticsService) (bot/services/stub_ai_analytics_service.py), возвращающий AIAnalyticsPayloadDTO со статусом подготовки датасета.
+- Зарегистрирован в bot/loader.py через Dependency Injection (official_analytics_service, ai_analytics_service).
+
+4. UI/UX: Разделение экранов в bot/handlers/player.py:
+- Экран [ 📈 Advanced Stats ]: выводит только официальную расширенную статистику NBA:
+  TS% (с лигой ~57.5%), eFG%, 3PAr, FTr, Hollinger Game Score, AST/TOV Ratio, Stocks.
+- Экран [ 🧠 AI Аналитика ]: полностью обособленный экран с описанием статуса AI Lab (обучение собственной LLM) и запланированного функционала.
+
+5. Валидация и пирамида тестирования (131 тест, 100% pass):
+- Unit (tests/unit/test_archive_and_features.py):
+  * Точность Hollinger Game Score на матче Майкла Джордана (28.03.1990, 69 очков) = ровно 64.6.
+  * Точность Hollinger Game Score на матче Кобе Брайанта (22.01.2006, 81 очко) = ровно 63.5.
+  * Защита от деления на ноль для 3PAr, FTr, TS%, eFG%, AST/TOV.
+  * Валидация иммутабельности OfficialMetricsDTO, PlayerFeatureVectorDTO, AIAnalyticsPayloadDTO.
+- E2E (tests/e2e/test_archive_flows.py, tests/e2e/test_player_card_flows.py):
+  * E2E пайплайн фичей через OfficialAnalyticsService и StubAIAnalyticsService.
+  * E2E навигация по кнопкам [ 📈 Advanced Stats ] и [ 🧠 AI Аналитика ].
+================================================================================
+
+
 

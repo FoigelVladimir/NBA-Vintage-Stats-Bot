@@ -101,8 +101,8 @@ async def test_e2e_player_gamelog_playoffs_toggle():
 
 
 @pytest.mark.asyncio
-async def test_e2e_player_deep_advanced_profile_view():
-    """E2E Test: Clicking Advanced renders full deep profile with ASCII gauges and shot breakdown."""
+async def test_e2e_player_official_advanced_profile_view():
+    """E2E Test: Clicking Advanced renders official NBA metrics: TS%, eFG%, 3PAr, FTr, GmSc, AST/TOV, Stocks."""
     chat_msg = create_mock_message("placeholder")
     cb_data = PlayerNavCallback(player_id=2544, action="advanced")
     callback = create_mock_callback(cb_data.pack(), message=chat_msg)
@@ -113,27 +113,20 @@ async def test_e2e_player_deep_advanced_profile_view():
     text = chat_msg.edit_text.call_args.kwargs["text"]
 
     # Verify Header
-    assert "ПРОДВИНУТЫЙ ПРОФИЛЬ: LeBron James" in text
+    assert "ОФИЦИАЛЬНАЯ РАСШИРЕННАЯ СТАТИСТИКА: LeBron James" in text
 
-    # Verify Attack Efficiency & Gauges
-    assert "Эффективность атаки:" in text
+    # Verify Attack Efficiency
+    assert "Эффективность бросков:" in text
     assert "True Shooting (TS%):" in text
     assert "Effective FG (eFG%):" in text
-    assert "[" in text and "]" in text  # Visual gauge block
-    assert "True Usage:" in text
+    assert "3P Attempt Rate (3PAr):" in text
+    assert "FT Attempt Rate (FTr):" in text
+
+    # Verify Productivity & Playmaking
+    assert "Продуктивность и розыгрыш:" in text
+    assert "Game Score (Hollinger):" in text
     assert "AST/TOV Ratio:" in text
-
-    # Verify Court Impact
-    assert "Влияние на паркете:" in text
-    assert "Player Impact (PIE):" in text
-    assert "Net Rating:" in text
-    assert "On-Court Differential:" in text
-
-    # Verify Shot Distribution
-    assert "Карта набора очков:" in text
-    assert "Из краски (Paint):" in text
-    assert "Средняя дистанция:" in text
-    assert "Из-за дуги (3PT):" in text
+    assert "Stocks (STL + BLK):" in text
 
 
 @pytest.mark.asyncio
