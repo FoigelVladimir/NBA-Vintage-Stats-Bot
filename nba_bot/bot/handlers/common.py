@@ -88,7 +88,7 @@ async def handle_player_callback(
     callback: CallbackQuery,
     player_repo: Optional[PlayerRepository] = None
 ) -> None:
-    """Handle user click on a player inline button and display player summary.
+    """Handle user click on a player inline button and display interactive card.
 
     Args:
         callback: Incoming aiogram CallbackQuery object.
@@ -104,36 +104,9 @@ async def handle_player_callback(
         await callback.answer("Некорректный ID игрока.", show_alert=True)
         return
 
-    # Try finding in memory cache first, or fetch from repo
-    player_data = next((p for p in player_search_service.players if p["id"] == player_id), None)
-
-    if not player_data and player_repo:
-        db_player = await player_repo.get_by_id(player_id)
-        if db_player:
-            player_data = {
-                "id": db_player.id,
-                "full_name": db_player.full_name,
-                "first_name": db_player.first_name,
-                "last_name": db_player.last_name,
-                "is_active": db_player.is_active,
-                "team_id": db_player.team_id,
-            }
-
-    if not player_data:
-        await callback.answer("Игрок не найден в базе данных.", show_alert=True)
-        return
-
-    detail = PlayerDetail.model_validate(player_data)
-    response_text = (
-        f"👤 <b>{detail.full_name}</b>\n"
-        f"🆔 NBA ID: <code>{detail.id}</code>\n"
-        f"📊 Статус: {detail.status_label}\n\n"
-        f"<i>Подробная статистика матчей и сезонов будет доступна в следующем обновлении.</i>"
-    )
-
-    if callback.message:
-        await callback.message.answer(response_text)
     await callback.answer()
+    from bot.handlers.player import send_player_card
+    await send_player_card(callback.message, player_id=player_id, is_edit=False)
 
 
 @router.message(F.text)

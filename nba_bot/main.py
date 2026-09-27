@@ -56,6 +56,8 @@ async def main() -> None:
     dp.callback_query.middleware(db_middleware)
 
     # Register Routers
+    from bot.handlers import common_router, player_router
+    dp.include_router(player_router)
     dp.include_router(common_router)
 
     # Execute startup hook
