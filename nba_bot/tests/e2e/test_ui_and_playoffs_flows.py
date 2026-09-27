@@ -43,12 +43,12 @@ async def test_e2e_standings_screen_adaptive_grid_width():
         assert len(line) <= MAX_GRID_WIDTH, (
             f"Line {i} ('{line}') length ({len(line)}) exceeds mobile limit of {MAX_GRID_WIDTH}!"
         )
-        assert len(line) == 29, (
-            f"Line {i} ('{line}') expected standard width 29, got {len(line)}"
+        assert len(line) == 28, (
+            f"Line {i} ('{line}') expected standard width 28, got {len(line)}"
         )
 
     # Verify column headers
-    assert "КОМ" in lines[0]
+    assert "KOM" in lines[0] or "КОМ" in lines[0]
     assert "W-L" in lines[0]
     assert "WIN%" in lines[0]
     assert "GB" in lines[0]

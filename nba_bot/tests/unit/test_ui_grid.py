@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from bot.presentation.grid_formatter import (
     MAX_GRID_WIDTH,
     format_standings_grid,
+    format_standings_table,
     pad_cell,
     render_bar,
     render_table,
@@ -110,11 +111,11 @@ def test_standings_grid_length_under_30_all_30_teams():
         assert len(line) <= MAX_GRID_WIDTH, (
             f"Line {i} ('{line}') exceeds 30 chars (actual: {len(line)})"
         )
-        assert len(line) == 29, f"Line {i} ('{line}') should be exactly 29 chars (formula standard)"
+        assert len(line) == 28, f"Line {i} ('{line}') should be exactly 28 chars (formula standard)"
 
 
 def test_standings_grid_columns_alignment():
-    """Verify vertical column alignment remains intact with negative / decimal values."""
+    """Verify vertical column alignment remains intact with percentage, streak, and games back."""
     teams = [
         TeamStandingEntryDTO(
             rank=1, team_id=1, team_name="Oklahoma City Thunder", abbreviation="OKC",
@@ -128,11 +129,70 @@ def test_standings_grid_columns_alignment():
 
     grid = format_standings_grid(teams)
     lines = grid.split("\n")
-    # Header: # КОМ W-L WIN% GB STRK
-    assert lines[0] == " # КОМ   W-L  WIN%   GB  STRK"
-    assert lines[1] == "─" * 29
-    assert lines[2] == " 1 OKC 64-18  .780    -   W12"
-    assert lines[3] == "15 UTA 22-60  .268 42.0    L1"
+    # Header: # KOM W-L WIN% GB STRK (28 chars)
+    assert lines[0] == " # KOM   W-L  WIN%   GB STRK"
+    assert lines[1] == "─" * 28
+    assert lines[2] == " 1 OKC 64-18 78.0%    -  W12"
+    assert lines[3] == "15 UTA 22-60 26.8% 42.0   L1"
+    for l in lines:
+        assert len(l) == 28
+
+
+def test_standings_win_pct_conversion():
+    """Verify WIN% column properly converts float 0.0-1.0 into right-aligned percentage string."""
+    rows = [
+        {"rank": 1, "team": "DET", "w_l": "60-22", "win_pct": 0.732, "gb": "-", "strk": "W3"},
+        {"rank": 2, "team": "BOS", "w_l": "41-41", "win_pct": 0.5, "gb": "19.0", "strk": "L1"},
+        {"rank": 3, "team": "WAS", "w_l": "7-75", "win_pct": 0.08, "gb": "53.0", "strk": "L10"},
+    ]
+    table = format_standings_table(rows)
+    lines = table.split("\n")
+
+    # Verify conversions in data lines: 0.732 -> 73.2%, 0.5 -> 50.0%, 0.08 -> 8.0%
+    assert "73.2%" in lines[2]
+    assert "50.0%" in lines[3]
+    assert " 8.0%" in lines[4]
+
+    # Verify presence of '%' character in every data line
+    for data_line in lines[2:]:
+        assert "%" in data_line
+
+
+def test_standings_row_length_is_exact_28():
+    """Generate 15-team conference table with edge values and verify every line is strictly 28 characters."""
+    rows = []
+    for rank in range(1, 16):
+        streak_val = "W  1" if rank % 2 == 1 else "L 10"
+        gb_val = "-" if rank == 1 else "43.0"
+        pct_val = 0.732 if rank == 1 else 0.207
+        rows.append(
+            {
+                "rank": rank,
+                "team": "DET" if rank == 1 else "WAS",
+                "w_l": "60-22" if rank == 1 else "17-65",
+                "win_pct": pct_val,
+                "gb": gb_val,
+                "strk": streak_val,
+            }
+        )
+
+    table = format_standings_table(rows)
+    lines = table.split("\n")
+
+    # 1 header + 1 divider + 15 rows = 17 lines
+    assert len(lines) == 17
+
+    # Every single line (including header and divider) must be strictly 28 characters
+    for i, line in enumerate(lines):
+        assert len(line) == 28, f"Line {i} ('{line}') expected length 28, got {len(line)}"
+
+    # Check absence of internal double spaces in STRK column in data lines
+    for data_line in lines[2:]:
+        assert "W 1" not in data_line
+        assert "W  1" not in data_line
+        assert "L 10" not in data_line
+        assert "L  10" not in data_line
+        assert data_line.endswith("  W1") or data_line.endswith(" L10")
 
 
 def test_game_log_entry_dto_immutability_and_badges():

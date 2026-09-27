@@ -86,37 +86,74 @@ def render_table(
     return "\n".join([header_line, divider_line] + data_lines)
 
 
-def format_standings_grid(teams: Sequence[TeamStandingEntryDTO]) -> str:
-    """Render the standard 29-character NBA conference standings grid.
+def format_standings_table(rows: list[dict]) -> str:
+    """Format conference standings into strict 28-character monospace table.
 
     Columns:
         1. Rank (#): 2 chars (right)
-        2. Team Code (КОМ): 3 chars (left)
+        2. Team Code (KOM): 3 chars (left)
         3. Record (W-L): 5 chars (right)
-        4. Win % (WIN%): 5 chars (right, e.g. .780)
-        5. Games Back (GB): 4 chars (right)
-        6. Streak (STRK): 5 chars (right)
+        4. Win % (WIN%): 5 chars (right, e.g. 73.2%)
+        5. Games Back (GB): 4 chars (right, e.g. '-' or ' 4.0')
+        6. Streak (STRK): 4 chars (right, e.g. '  W3', ' L10')
     Delimiters: 5 single spaces.
-    Total width: 2 + 1 + 3 + 1 + 5 + 1 + 5 + 1 + 4 + 1 + 5 = 29 characters (<= 30).
+    Total width: 2 + 1 + 3 + 1 + 5 + 1 + 5 + 1 + 4 + 1 + 4 = 28 characters.
     """
-    headers = ["#", "КОМ", "W-L", "WIN%", "GB", "STRK"]
-    col_widths = [2, 3, 5, 5, 4, 5]
-    col_align = ["right", "left", "right", "right", "right", "right"]
+    headers = f"{'#':>2} {'KOM':<3} {'W-L':>5} {'WIN%':>5} {'GB':>4} {'STRK':>4}"
+    divider = "─" * 28
+    assert len(headers) == 28, f"Header length mismatch: {len(headers)} != 28"
+    assert len(divider) == 28, f"Divider length mismatch: {len(divider)} != 28"
 
-    rows: list[list[str]] = []
-    for t in teams:
-        rank_s = str(t.rank)
-        abbr_s = t.abbreviation[:3]
-        rec_s = f"{t.wins}-{t.losses}"
-        # Format .780 instead of 0.780 to save space
-        pct_val = f"{t.win_pct:.3f}".lstrip("0")
-        pct_s = pct_val if pct_val.startswith(".") else f".{int(t.win_pct * 1000):03d}"
-        gb_s = str(t.games_back)
-        strk_s = str(t.streak)
+    lines = [headers, divider]
+    for r in rows:
+        rank_str = f"{r['rank']:>2}"
+        team_str = f"{r['team']:<3}"
+        wl_str = f"{r['w_l']:>5}"
 
-        rows.append([rank_s, abbr_s, rec_s, pct_s, gb_s, strk_s])
+        pct_val = r["win_pct"] * 100
+        if pct_val >= 100.0:
+            win_pct_str = " 100%"
+        else:
+            win_pct_str = f"{pct_val:>4.1f}%"
 
-    return render_table(headers, rows, col_widths, col_align=col_align, delimiter=" ")
+        gb_val = "-" if r["gb"] in (0, 0.0, "0", "0.0") else r["gb"]
+        gb_str = f"{gb_val:>4}"
+
+        raw_strk = str(r["strk"]).replace(" ", "")
+        strk_str = f"{raw_strk:>4}"
+
+        row_line = f"{rank_str} {team_str} {wl_str} {win_pct_str} {gb_str} {strk_str}"
+        assert len(row_line) == 28, f"Row length mismatch: {len(row_line)} != 28"
+        lines.append(row_line)
+
+    return "\n".join(lines)
+
+
+def format_standings_grid(teams: Sequence[TeamStandingEntryDTO]) -> str:
+    """Render the standard 28-character NBA conference standings grid.
+
+    Columns:
+        1. Rank (#): 2 chars (right)
+        2. Team Code (KOM): 3 chars (left)
+        3. Record (W-L): 5 chars (right)
+        4. Win % (WIN%): 5 chars (right, e.g. 78.0%)
+        5. Games Back (GB): 4 chars (right)
+        6. Streak (STRK): 4 chars (right)
+    Delimiters: 5 single spaces.
+    Total width: 2 + 1 + 3 + 1 + 5 + 1 + 5 + 1 + 4 + 1 + 4 = 28 characters (<= 30).
+    """
+    rows = [
+        {
+            "rank": t.rank,
+            "team": t.abbreviation[:3],
+            "w_l": f"{t.wins}-{t.losses}",
+            "win_pct": t.win_pct,
+            "gb": str(t.games_back),
+            "strk": t.streak,
+        }
+        for t in teams
+    ]
+    return format_standings_table(rows)
 
 
 def render_bar(

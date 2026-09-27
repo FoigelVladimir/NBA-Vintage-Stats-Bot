@@ -113,13 +113,24 @@ def format_team_stats_text(team_name: str, stats: TeamAdvancedStatsDTO) -> str:
 
 
 def format_standings_text(conference: str, standings: LeagueStandingsDTO) -> str:
-    """Format conference standings into strict 29-character monospace table."""
+    """Format conference standings into strict 28-character monospace table."""
     conf_key = conference.lower()
     teams_list = standings.east if conf_key == "east" else standings.west
     conf_ru = "Восточная" if conf_key == "east" else "Западная"
 
-    from bot.presentation.grid_formatter import format_standings_grid
-    grid_str = format_standings_grid(teams_list)
+    from bot.presentation.grid_formatter import format_standings_table
+    standings_data = [
+        {
+            "rank": t.rank,
+            "team": t.abbreviation[:3],
+            "w_l": f"{t.wins}-{t.losses}",
+            "win_pct": t.win_pct,
+            "gb": str(t.games_back),
+            "strk": t.streak,
+        }
+        for t in teams_list
+    ]
+    grid_str = format_standings_table(standings_data)
 
     lines = [
         f"🏆 <b>Турнирная таблица NBA ({conf_ru} конференция)</b>",

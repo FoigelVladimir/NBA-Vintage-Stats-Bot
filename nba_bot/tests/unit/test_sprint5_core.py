@@ -233,7 +233,7 @@ def test_advantage_indicator_logic():
 # 6. Monospace Table Width Hard Limit (<= 30 Chars)
 # ---------------------------------------------------------------------------
 def test_standings_grid_width_strict_limit():
-    """Verify standings table lines are exactly 29 characters and <= 30."""
+    """Verify standings table lines are exactly 28 characters and <= 30."""
     teams = [
         TeamStandingEntryDTO(
             team_id=1,
@@ -263,7 +263,7 @@ def test_standings_grid_width_strict_limit():
     grid = format_standings_grid(teams)
     for line in grid.split("\n"):
         assert len(line) <= MAX_GRID_WIDTH
-        assert len(line) == 29
+        assert len(line) == 28
 
 
 def test_comparison_table_width_strict_limit():
