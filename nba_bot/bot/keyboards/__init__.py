@@ -1,13 +1,24 @@
 """Keyboards package exposing all navigation layouts."""
+from typing import Any, Sequence
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+
 from bot.keyboards.player import (
     PlayerNavCallback,
     get_back_to_card_kb,
     get_player_card_kb,
     get_seasons_paginator_kb,
 )
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+from bot.keyboards.team import (
+    TEAM_EMOJIS,
+    TeamNavCallback,
+    get_conference_teams_kb,
+    get_standings_kb,
+    get_team_card_kb,
+    get_team_roster_kb,
+    get_team_stats_kb,
+    get_teams_hub_kb,
+)
 from bot.schemas.player import PlayerSearchResult
-from typing import Any, Sequence
 
 
 def get_main_keyboard() -> ReplyKeyboardMarkup:
@@ -38,7 +49,6 @@ def get_players_inline_keyboard(
 
         badge = "🟢" if is_active else "⚪"
         button_text = f"{badge} {name}"
-        # Compatible with both legacy and new callback structures
         buttons.append([
             InlineKeyboardButton(
                 text=button_text,
@@ -56,4 +66,12 @@ __all__ = [
     "get_player_card_kb",
     "get_seasons_paginator_kb",
     "get_back_to_card_kb",
+    "TeamNavCallback",
+    "TEAM_EMOJIS",
+    "get_teams_hub_kb",
+    "get_conference_teams_kb",
+    "get_team_card_kb",
+    "get_team_roster_kb",
+    "get_team_stats_kb",
+    "get_standings_kb",
 ]

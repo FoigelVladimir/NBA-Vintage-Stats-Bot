@@ -29,6 +29,12 @@ router = Router(name="player_router")
 stats_provider: BaseStatsProvider = NBAApiAdapter()
 
 
+def set_stats_provider(provider: BaseStatsProvider) -> None:
+    """Allow injecting a mock or custom stats provider (useful for tests)."""
+    global stats_provider
+    stats_provider = provider
+
+
 def format_bio_summary(
     bio: PlayerBioDTO,
     season_stats: Optional[PlayerSeasonStatsDTO] = None,
@@ -199,9 +205,10 @@ async def safe_edit_content(
 async def send_player_card(
     target_message,
     player_id: int,
-    is_edit: bool = False
+    is_edit: bool = False,
+    back_to: str = ""
 ) -> None:
-    """Fetch player data and render primary card."""
+    """Fetch player data and render primary card with back_to support."""
     bio = await stats_provider.get_player_bio(player_id)
 
     season_stats = None
@@ -217,7 +224,7 @@ async def send_player_card(
         pass
 
     text = format_bio_summary(bio, season_stats=season_stats, career_stats=career_stats)
-    keyboard = get_player_card_kb(player_id=player_id, is_active=bio.is_active)
+    keyboard = get_player_card_kb(player_id=player_id, is_active=bio.is_active, back_to=back_to)
 
     if is_edit and hasattr(target_message, "edit_caption"):
         try:
@@ -270,30 +277,31 @@ async def handle_player_nav_callback(
     """Handle 5-branch navigation interactions within player card."""
     player_id = callback_data.player_id
     action = callback_data.action
+    back_to = callback_data.back_to
 
     await callback.answer()
 
     try:
         if action == "card":
-            await send_player_card(callback.message, player_id=player_id, is_edit=True)
+            await send_player_card(callback.message, player_id=player_id, is_edit=True, back_to=back_to)
 
         elif action == "current":
             bio = await stats_provider.get_player_bio(player_id)
             current_stats = await stats_provider.get_current_season_stats(player_id)
             text = format_season_detail(bio, current_stats)
-            await safe_edit_content(callback, text, get_back_to_card_kb(player_id))
+            await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
 
         elif action == "career":
             bio = await stats_provider.get_player_bio(player_id)
             career_stats = await stats_provider.get_career_stats(player_id)
             text = format_career_view(bio, career_stats)
-            await safe_edit_content(callback, text, get_back_to_card_kb(player_id))
+            await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
 
         elif action == "seasons":
             bio = await stats_provider.get_player_bio(player_id)
             seasons = await stats_provider.get_seasons_list(player_id)
             text = f"🗓 <b>Карьерные сезоны: {bio.name}</b>\nВыберите сезон для подробностей:"
-            kb = get_seasons_paginator_kb(player_id, seasons, page=callback_data.page)
+            kb = get_seasons_paginator_kb(player_id, seasons, page=callback_data.page, back_to=back_to)
             await safe_edit_content(callback, text, kb)
 
         elif action == "season_detail":
@@ -301,19 +309,19 @@ async def handle_player_nav_callback(
             bio = await stats_provider.get_player_bio(player_id)
             season_detail = await stats_provider.get_season_detail(player_id, season_id)
             text = format_season_detail(bio, season_detail)
-            await safe_edit_content(callback, text, get_back_to_card_kb(player_id))
+            await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
 
         elif action == "gamelog":
             bio = await stats_provider.get_player_bio(player_id)
             gamelog = await stats_provider.get_game_log(player_id, limit=5)
             text = format_game_log(bio, gamelog)
-            await safe_edit_content(callback, text, get_back_to_card_kb(player_id))
+            await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
 
         elif action == "advanced":
             bio = await stats_provider.get_player_bio(player_id)
             adv = await stats_provider.get_advanced_stats(player_id)
             text = format_advanced_stats(bio, adv)
-            await safe_edit_content(callback, text, get_back_to_card_kb(player_id))
+            await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
 
         elif action == "back_search":
             if callback.message:

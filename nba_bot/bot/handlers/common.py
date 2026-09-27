@@ -65,12 +65,9 @@ async def handle_search_button(message: Message) -> None:
 
 @router.message(F.text == "🏀 Команды")
 async def handle_teams_button(message: Message) -> None:
-    """Placeholder response for Teams Hub.
-
-    Args:
-        message: Incoming aiogram Message object.
-    """
-    await message.answer("🏀 <b>Хаб «Команды»</b> находится в разработке (Спринт 2).")
+    """Delegate to Teams Hub handler."""
+    from bot.handlers.team import cmd_teams_hub
+    await cmd_teams_hub(message)
 
 
 @router.message(F.text == "📜 Архив сезонов")

@@ -1,0 +1,351 @@
+"""Handlers for the Teams Hub, rosters, standings, and team statistics."""
+import logging
+from typing import Optional
+
+from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command
+from aiogram.types import CallbackQuery, Message
+
+from bot.database.repositories.team import TeamRepository
+from bot.keyboards import (
+    TEAM_EMOJIS,
+    TeamNavCallback,
+    get_conference_teams_kb,
+    get_main_keyboard,
+    get_standings_kb,
+    get_team_card_kb,
+    get_team_roster_kb,
+    get_team_stats_kb,
+    get_teams_hub_kb,
+)
+from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO
+from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
+from bot.services.nba_api_adapter import NBAApiAdapter
+
+logger = logging.getLogger(__name__)
+
+router = Router(name="team_router")
+stats_provider: BaseStatsProvider = NBAApiAdapter()
+
+
+def set_team_stats_provider(provider: BaseStatsProvider) -> None:
+    """Allow injecting a mock or alternate stats provider (useful for tests)."""
+    global stats_provider
+    stats_provider = provider
+
+
+async def safe_edit_content(
+    callback: CallbackQuery,
+    text: str,
+    reply_markup=None
+) -> None:
+    """Safely edit message caption or text without throwing if unmodified."""
+    if not callback.message:
+        return
+    try:
+        if callback.message.photo:
+            await callback.message.edit_caption(
+                caption=text,
+                reply_markup=reply_markup,
+            )
+        else:
+            await callback.message.edit_text(
+                text=text,
+                reply_markup=reply_markup,
+            )
+    except TelegramBadRequest as e:
+        if "message is not modified" in str(e).lower():
+            pass
+        else:
+            logger.warning(f"Error editing message content: {e}")
+            await callback.message.answer(text=text, reply_markup=reply_markup)
+
+
+def format_team_card_text(
+    team_name: str,
+    abbreviation: str,
+    conference: str,
+    division: str,
+    rank: int = 1,
+    wins: int = 0,
+    losses: int = 0,
+    streak: str = "N/A",
+    l10: str = "N/A",
+) -> str:
+    """Format team primary card view matching technical specifications."""
+    emoji = TEAM_EMOJIS.get(abbreviation, "🏀")
+    conf_ru = "Восточная" if conference.lower() == "east" else "Западная"
+    conf_prep = "Востоке" if conference.lower() == "east" else "Западе"
+
+    lines = [
+        f"{emoji} <b>{team_name.upper()} ({abbreviation})</b>",
+        f"{conf_ru} конференция | {division} Division",
+        "",
+        f"🏆 <b>Текущее положение:</b> #{rank} на {conf_prep} ({wins}-{losses})",
+        f"🔥 <b>Серия:</b> {streak} | <b>Последние 10 матчей:</b> {l10}",
+    ]
+    return "\n".join(lines)
+
+
+def format_team_stats_text(team_name: str, stats: TeamAdvancedStatsDTO) -> str:
+    """Format team advanced and baseline performance metrics."""
+    net_prefix = "+" if stats.net_rating > 0 else ""
+    pace_rank = f" (#{stats.pace_rank})" if stats.pace_rank else ""
+    ortg_rank = f" (#{stats.ortg_rank})" if stats.ortg_rank else ""
+    drtg_rank = f" (#{stats.drtg_rank})" if stats.drtg_rank else ""
+
+    lines = [
+        f"📊 <b>Статистика команды: {team_name}</b>",
+        "",
+        f"⚡️ <b>Темп игры (Pace):</b> <b>{stats.pace}</b> влад/48мин{pace_rank}",
+        f"🎯 <b>Offensive Rating (ORTG):</b> <b>{stats.ortg}</b>{ortg_rank}",
+        f"🛡 <b>Defensive Rating (DRTG):</b> <b>{stats.drtg}</b>{drtg_rank}",
+        f"⚖️ <b>Net Rating:</b> <b>{net_prefix}{stats.net_rating}</b>",
+        "",
+        "🏀 <b>Результативность:</b>",
+        f"• Забивают в среднем: <b>{stats.pts_per_game}</b> очков",
+        f"• Пропускают в среднем: <b>{stats.opp_pts_per_game}</b> очков",
+        "",
+        "💡 <i>ORTG / DRTG — количество набранных / пропущенных очков в пересчете на 100 владений.</i>",
+    ]
+    return "\n".join(lines)
+
+
+def format_standings_text(conference: str, standings: LeagueStandingsDTO) -> str:
+    """Format conference standings into readable monospace table."""
+    conf_key = conference.lower()
+    teams_list = standings.east if conf_key == "east" else standings.west
+    conf_ru = "Восточная" if conf_key == "east" else "Западная"
+
+    lines = [
+        f"🏆 <b>Турнирная таблица NBA ({conf_ru} конференция)</b>",
+        "",
+        "<code>#   КОМАНДА     W-L    WIN%   GB    L10   СТР</code>",
+        "<code>------------------------------------------</code>",
+    ]
+
+    for t in teams_list:
+        rank_str = str(t.rank).rjust(2)
+        abbr_str = t.abbreviation.ljust(4)
+        rec_str = f"{t.wins}-{t.losses}".rjust(6)
+        pct_str = f"{t.win_pct:.3f}".rjust(6)
+        gb_str = ("-" if t.games_back == 0.0 else str(t.games_back)).rjust(5)
+        l10_str = t.l10.rjust(5)
+        strk_str = t.streak.rjust(5)
+
+        lines.append(f"<code>{rank_str}  {abbr_str} {rec_str} {pct_str} {gb_str} {l10_str} {strk_str}</code>")
+
+    lines.append("")
+    lines.append("💡 <i>GB — отставание от 1-го места, L10 — последние 10 игр.</i>")
+    return "\n".join(lines)
+
+
+# 1. Main Teams Hub Entry Points
+@router.message(F.text == "🏀 Команды")
+@router.message(Command("teams"))
+async def cmd_teams_hub(message: Message) -> None:
+    """Open the Teams Hub menu from reply button or /teams command."""
+    text = (
+        "🏀 <b>Хаб команд NBA</b>\n\n"
+        "Выберите интересующую вас конференцию или перейдите к турнирной таблице регулярного сезона:"
+    )
+    await message.answer(text, reply_markup=get_teams_hub_kb())
+
+
+@router.callback_query(TeamNavCallback.filter(F.action == "hub"))
+async def callback_teams_hub(callback: CallbackQuery) -> None:
+    """Return to the primary Teams Hub screen."""
+    await callback.answer()
+    text = (
+        "🏀 <b>Хаб команд NBA</b>\n\n"
+        "Выберите интересующую вас конференцию или перейдите к турнирной таблице регулярного сезона:"
+    )
+    await safe_edit_content(callback, text=text, reply_markup=get_teams_hub_kb())
+
+
+# 2. Conference Selection
+@router.callback_query(TeamNavCallback.filter(F.action == "conf"))
+async def callback_conference_teams(
+    callback: CallbackQuery,
+    callback_data: TeamNavCallback,
+    team_repo: TeamRepository,
+) -> None:
+    """Display 3-per-row grid of 15 teams for selected conference."""
+    await callback.answer()
+    conf = callback_data.conference or "East"
+    conf_ru = "Восточная" if conf.lower() == "east" else "Западная"
+
+    teams = await team_repo.get_by_conference(conf)
+    if not teams:
+        teams = await team_repo.get_all()
+        teams = [t for t in teams if t.conference.lower() == conf.lower()]
+
+    # Sort alphabetically by full_name or division
+    teams = sorted(teams, key=lambda t: t.full_name)
+
+    text = (
+        f"🏀 <b>{conf_ru} конференция NBA</b>\n\n"
+        f"Выберите команду из списка (всего 15 клубов):"
+    )
+    kb = get_conference_teams_kb(conference=conf, teams=teams)
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+# 3. Team Card
+@router.callback_query(TeamNavCallback.filter(F.action == "card"))
+async def callback_team_card(
+    callback: CallbackQuery,
+    callback_data: TeamNavCallback,
+    team_repo: TeamRepository,
+) -> None:
+    """Display primary team card with standing summary and actions."""
+    await callback.answer()
+    team_id = callback_data.team_id
+
+    team = await team_repo.get_by_id(team_id)
+    if not team:
+        await callback.message.answer("⚠️ Команда не найдена.")
+        return
+
+    # Default standing stats
+    rank = 1
+    wins = 0
+    losses = 0
+    streak = "N/A"
+    l10 = "N/A"
+
+    try:
+        standings = await stats_provider.get_standings()
+        all_teams = standings.east + standings.west
+        entry = next((e for e in all_teams if e.team_id == team_id), None)
+        if entry:
+            rank = entry.rank
+            wins = entry.wins
+            losses = entry.losses
+            streak = entry.streak
+            l10 = entry.l10
+    except Exception as exc:
+        logger.warning(f"Could not load standings for team {team_id}: {exc}")
+
+    text = format_team_card_text(
+        team_name=team.full_name,
+        abbreviation=team.abbreviation,
+        conference=team.conference,
+        division=team.division,
+        rank=rank,
+        wins=wins,
+        losses=losses,
+        streak=streak,
+        l10=l10,
+    )
+    kb = get_team_card_kb(team_id=team_id, conference=team.conference)
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+# 4. Team Roster
+@router.callback_query(TeamNavCallback.filter(F.action == "roster"))
+async def callback_team_roster(
+    callback: CallbackQuery,
+    callback_data: TeamNavCallback,
+    team_repo: TeamRepository,
+) -> None:
+    """Display active roster with buttons linking to player cards."""
+    await callback.answer()
+    team_id = callback_data.team_id
+
+    team = await team_repo.get_by_id(team_id)
+    team_name = team.full_name if team else "Команда"
+    conf = team.conference if team else callback_data.conference
+
+    try:
+        roster = await stats_provider.get_team_roster(team_id)
+        players = roster.players
+    except StatsServiceUnavailableError as exc:
+        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        return
+    except Exception as exc:
+        logger.error(f"Failed to fetch team roster: {exc}", exc_info=True)
+        await callback.message.answer("⚠️ Ошибка при загрузке состава команды.")
+        return
+
+    season_label = roster.season if hasattr(roster, "season") else "2024-25"
+    text = (
+        f"👥 <b>Состав команды: {team_name} ({season_label})</b>\n"
+        f"Всего игроков в заявке: <b>{len(players)}</b>\n\n"
+        f"<i>Нажмите на игрока ниже, чтобы открыть его карточку и детальную статистику:</i>"
+    )
+    kb = get_team_roster_kb(
+        team_id=team_id,
+        players=players,
+        page=callback_data.page,
+        conference=conf,
+    )
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+# 5. Team Advanced Stats
+@router.callback_query(TeamNavCallback.filter(F.action == "stats"))
+async def callback_team_stats(
+    callback: CallbackQuery,
+    callback_data: TeamNavCallback,
+    team_repo: TeamRepository,
+) -> None:
+    """Display team advanced and baseline performance metrics."""
+    await callback.answer()
+    team_id = callback_data.team_id
+
+    team = await team_repo.get_by_id(team_id)
+    team_name = team.full_name if team else "Команда"
+    conf = team.conference if team else callback_data.conference
+
+    try:
+        stats = await stats_provider.get_team_stats(team_id)
+    except StatsServiceUnavailableError as exc:
+        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        return
+    except Exception as exc:
+        logger.error(f"Failed to fetch team stats: {exc}", exc_info=True)
+        await callback.message.answer("⚠️ Ошибка при загрузке статистики команды.")
+        return
+
+    text = format_team_stats_text(team_name=team_name, stats=stats)
+    kb = get_team_stats_kb(team_id=team_id, conference=conf)
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+# 6. League Standings
+@router.callback_query(TeamNavCallback.filter(F.action == "standings"))
+async def callback_standings(
+    callback: CallbackQuery,
+    callback_data: TeamNavCallback,
+) -> None:
+    """Display conference standings table."""
+    await callback.answer()
+    conf = callback_data.conference or "East"
+
+    try:
+        standings = await stats_provider.get_standings()
+    except StatsServiceUnavailableError as exc:
+        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        return
+    except Exception as exc:
+        logger.error(f"Failed to fetch standings: {exc}", exc_info=True)
+        await callback.message.answer("⚠️ Ошибка при загрузке турнирной таблицы.")
+        return
+
+    text = format_standings_text(conference=conf, standings=standings)
+    kb = get_standings_kb(active_conf=conf)
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+# 7. Main Menu Shortcut
+@router.callback_query(TeamNavCallback.filter(F.action == "menu"))
+async def callback_main_menu(callback: CallbackQuery) -> None:
+    """Return to the global bot menu."""
+    await callback.answer()
+    if callback.message:
+        await callback.message.answer(
+            "🏠 Главное меню NBA Stats Bot:",
+            reply_markup=get_main_keyboard(),
+        )
