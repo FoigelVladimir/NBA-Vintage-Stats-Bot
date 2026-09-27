@@ -1,0 +1,75 @@
+"""High-performance in-memory caching service for statistics slices."""
+import asyncio
+import time
+from typing import Any, Optional
+
+
+class CacheEntry:
+    """Container for cached value with optional expiration timestamp."""
+
+    __slots__ = ("value", "expires_at")
+
+    def __init__(self, value: Any, expires_at: Optional[float] = None) -> None:
+        self.value = value
+        self.expires_at = expires_at
+
+    @property
+    def is_expired(self) -> bool:
+        """Check if cache entry has expired."""
+        if self.expires_at is None:
+            return False
+        return time.time() > self.expires_at
+
+
+class CacheService:
+    """Async-compatible in-memory caching service with TTL support."""
+
+    def __init__(self) -> None:
+        self._cache: dict[str, CacheEntry] = {}
+        self._lock = asyncio.Lock()
+
+    @staticmethod
+    def build_key(player_id: int, scope: str, sub_key: Optional[str] = None) -> str:
+        """Construct structured cache key following the stats:{player_id}:{scope}:{sub_key} convention."""
+        if sub_key:
+            return f"stats:{player_id}:{scope}:{sub_key}"
+        return f"stats:{player_id}:{scope}"
+
+    async def get(self, key: str) -> Optional[Any]:
+        """Retrieve value from cache if present and not expired."""
+        async with self._lock:
+            entry = self._cache.get(key)
+            if not entry:
+                return None
+
+            if entry.is_expired:
+                del self._cache[key]
+                return None
+
+            return entry.value
+
+    async def set(self, key: str, value: Any, ttl: Optional[int] = None) -> None:
+        """Store value in cache with optional TTL in seconds."""
+        expires_at = (time.time() + ttl) if ttl is not None else None
+        async with self._lock:
+            self._cache[key] = CacheEntry(value=value, expires_at=expires_at)
+
+    async def delete(self, key: str) -> None:
+        """Evict a specific key from cache."""
+        async with self._lock:
+            self._cache.pop(key, None)
+
+    async def clear(self) -> None:
+        """Purge all entries from cache."""
+        async with self._lock:
+            self._cache.clear()
+
+    async def size(self) -> int:
+        """Return total number of non-expired cached items."""
+        async with self._lock:
+            # Clean expired items on size check
+            now = time.time()
+            expired_keys = [k for k, v in self._cache.items() if v.expires_at and now > v.expires_at]
+            for k in expired_keys:
+                del self._cache[k]
+            return len(self._cache)

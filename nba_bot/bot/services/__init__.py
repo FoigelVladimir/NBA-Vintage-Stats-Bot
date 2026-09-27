@@ -1,3 +1,13 @@
+"""Services package exposing business logic, search, caching, and stats adapters."""
+from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
+from bot.services.cache_service import CacheService
+from bot.services.nba_api_adapter import NBAApiAdapter
 from bot.services.player_search import PlayerSearchService
 
-__all__ = ["PlayerSearchService"]
+__all__ = [
+    "BaseStatsProvider",
+    "StatsServiceUnavailableError",
+    "CacheService",
+    "NBAApiAdapter",
+    "PlayerSearchService",
+]

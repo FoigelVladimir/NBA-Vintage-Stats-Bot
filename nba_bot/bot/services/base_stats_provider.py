@@ -1,0 +1,130 @@
+"""Abstract interface defining the contract for sports statistics providers."""
+from abc import ABC, abstractmethod
+
+from bot.schemas.stats import (
+    GameLogEntryDTO,
+    PlayerAdvancedStatsDTO,
+    PlayerBioDTO,
+    PlayerCareerStatsDTO,
+    PlayerSeasonStatsDTO,
+    PlayerSeasonSummaryDTO,
+)
+
+
+class StatsServiceUnavailableError(Exception):
+    """Exception raised when stats provider fails due to rate-limiting, network timeout, or server error."""
+
+    def __init__(self, message: str = "Сервер статистики NBA временно перегружен, попробуйте через пару минут.") -> None:
+        super().__init__(message)
+        self.user_friendly_message = message
+
+
+class BaseStatsProvider(ABC):
+    """Abstract base class establishing the async API contract for statistics providers (Adapter Pattern)."""
+
+    @abstractmethod
+    async def get_player_bio(self, player_id: int) -> PlayerBioDTO:
+        """Retrieve biographical and physical attributes for a player.
+
+        Args:
+            player_id: Unique NBA Person ID.
+
+        Returns:
+            PlayerBioDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_current_season_stats(self, player_id: int) -> PlayerSeasonStatsDTO:
+        """Retrieve regular season statistics for the player's most recent active season.
+
+        Args:
+            player_id: Unique NBA Person ID.
+
+        Returns:
+            PlayerSeasonStatsDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_career_stats(self, player_id: int) -> PlayerCareerStatsDTO:
+        """Retrieve aggregated career totals and per-game averages.
+
+        Args:
+            player_id: Unique NBA Person ID.
+
+        Returns:
+            PlayerCareerStatsDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_seasons_list(self, player_id: int) -> list[PlayerSeasonSummaryDTO]:
+        """Retrieve list of all distinct career seasons played by the athlete.
+
+        Args:
+            player_id: Unique NBA Person ID.
+
+        Returns:
+            List of PlayerSeasonSummaryDTO instances in chronological or reverse-chronological order.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_season_detail(self, player_id: int, season_id: str) -> PlayerSeasonStatsDTO:
+        """Retrieve granular per-game and shooting metrics for a specific historical season.
+
+        Args:
+            player_id: Unique NBA Person ID.
+            season_id: Season label string (e.g. '2012-13', '1995-96').
+
+        Returns:
+            PlayerSeasonStatsDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_game_log(self, player_id: int, limit: int = 5) -> list[GameLogEntryDTO]:
+        """Retrieve box score entries for the player's most recent games.
+
+        Args:
+            player_id: Unique NBA Person ID.
+            limit: Maximum count of recent games (default 5).
+
+        Returns:
+            List of GameLogEntryDTO items.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_advanced_stats(self, player_id: int) -> PlayerAdvancedStatsDTO:
+        """Retrieve advanced analytical indicators including TS%, eFG%, Net Rating, and +/-.
+
+        Args:
+            player_id: Unique NBA Person ID.
+
+        Returns:
+            PlayerAdvancedStatsDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
