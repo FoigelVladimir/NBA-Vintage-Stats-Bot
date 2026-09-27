@@ -271,13 +271,23 @@ class MockStatsProvider(BaseStatsProvider):
 
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO:
         is_active = (player_id in (2544, 201939, 1629029))
-        name = "LeBron James" if player_id == 2544 else ("Grant Hill" if player_id == 255 else "Michael Jordan")
+        if player_id == 2544:
+            name, team, num, pos = "LeBron James", "Lakers", "23", "Forward"
+        elif player_id == 201939:
+            name, team, num, pos = "Stephen Curry", "Warriors", "30", "Guard"
+        elif player_id == 1629029:
+            name, team, num, pos = "Luka Doncic", "Mavericks", "77", "Guard"
+        elif player_id == 255:
+            name, team, num, pos = "Grant Hill", "Pistons", "33", "Forward"
+        else:
+            name, team, num, pos = "Michael Jordan", "Bulls", "23", "Guard"
+
         return PlayerBioDTO(
             player_id=player_id,
             name=name,
-            position="Forward",
-            jersey_number="23" if player_id in (2544, 893) else "33",
-            team_name="Lakers" if is_active else "Pistons",
+            position=pos,
+            jersey_number=num,
+            team_name=team if is_active else "Retired",
             height="2.06 м (6'9\")",
             weight="113 кг (250 lbs)",
             draft="2003 г., Раунд 1, Пик 1",
@@ -287,6 +297,38 @@ class MockStatsProvider(BaseStatsProvider):
         )
 
     async def get_current_season_stats(self, player_id: int) -> PlayerSeasonStatsDTO:
+        if player_id == 201939:
+            return PlayerSeasonStatsDTO(
+                season="2024-25",
+                team_abbreviation="GSW",
+                gp=50,
+                min_per_game=32.4,
+                pts_per_game=26.4,
+                reb_per_game=4.5,
+                ast_per_game=5.1,
+                stl_per_game=0.7,
+                blk_per_game=0.4,
+                tov_per_game=2.2,
+                fg_pct=0.485,
+                fg3_pct=0.412,
+                ft_pct=0.915,
+            )
+        elif player_id == 1629029:
+            return PlayerSeasonStatsDTO(
+                season="2024-25",
+                team_abbreviation="DAL",
+                gp=48,
+                min_per_game=37.1,
+                pts_per_game=33.9,
+                reb_per_game=9.2,
+                ast_per_game=9.8,
+                stl_per_game=1.4,
+                blk_per_game=0.5,
+                tov_per_game=3.1,
+                fg_pct=0.462,
+                fg3_pct=0.380,
+                ft_pct=0.782,
+            )
         return PlayerSeasonStatsDTO(
             season="2024-25",
             team_abbreviation="LAL",

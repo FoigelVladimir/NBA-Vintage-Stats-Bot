@@ -1,5 +1,5 @@
 """Keyboard builders and typed CallbackData for player card navigation."""
-from typing import Sequence
+from typing import Any, Sequence
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -85,7 +85,19 @@ def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> In
         ),
     ])
 
-    # Row 4: Navigation Back / Main Menu
+    # Row 4: Head-to-Head Comparison
+    buttons.append([
+        InlineKeyboardButton(
+            text="⚖️ Сравнить с другим игроком",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="compare",
+                back_to=back_to,
+            ).pack()
+        )
+    ])
+
+    # Row 5: Navigation Back / Main Menu
     if back_to.startswith("troster_") or back_to.startswith("team_roster:"):
         from bot.keyboards.team import TeamNavCallback
         clean_back = back_to.replace(":", "_").replace("team_roster_", "troster_")
@@ -295,6 +307,82 @@ def get_gamelog_kb(
                         action="card",
                         back_to=back_to,
                     ).pack()
+                )
+            ],
+        ]
+    )
+
+
+class CompareNavCallback(CallbackData, prefix="cmp"):
+    """Typed callback payload for Head-to-Head comparison flows."""
+    action: str  # "start", "pick", "retry", "cancel"
+    p1: int
+    p2: int = 0
+
+
+def get_compare_cancel_kb(player1_id: int) -> InlineKeyboardMarkup:
+    """Build cancel button keyboard for comparison FSM input prompt."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="❌ Отмена",
+                    callback_data=CompareNavCallback(action="cancel", p1=player1_id).pack(),
+                )
+            ]
+        ]
+    )
+
+
+def get_compare_candidates_kb(player1_id: int, candidates: Sequence[Any]) -> InlineKeyboardMarkup:
+    """Build selection keyboard when search returns multiple second player candidates."""
+    rows: list[list[InlineKeyboardButton]] = []
+    for c in candidates[:5]:
+        if isinstance(c, dict):
+            c_id = int(c.get("id") or 0)
+            name = str(c.get("full_name") or "Player")
+            team = str(c.get("team") or c.get("team_name") or "")
+        else:
+            c_id = int(getattr(c, "id", getattr(c, "player_id", 0)))
+            name = str(getattr(c, "full_name", getattr(c, "name", "Player")))
+            team = str(getattr(c, "team", getattr(c, "team_name", "")))
+
+        label = f"{name} ({team})" if team else name
+        rows.append([
+            InlineKeyboardButton(
+                text=label,
+                callback_data=CompareNavCallback(action="pick", p1=player1_id, p2=c_id).pack(),
+            )
+        ])
+    rows.append([
+        InlineKeyboardButton(
+            text="❌ Отмена",
+            callback_data=CompareNavCallback(action="cancel", p1=player1_id).pack(),
+        )
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def get_compare_screen_kb(player1_id: int, player2_id: int) -> InlineKeyboardMarkup:
+    """Build action buttons below the Head-to-Head comparison screen."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🔄 Сменить второго игрока",
+                    callback_data=CompareNavCallback(action="retry", p1=player1_id, p2=player2_id).pack(),
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="⬅️ Назад в карточку первого игрока",
+                    callback_data=PlayerNavCallback(player_id=player1_id, action="card").pack(),
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🏠 Главное меню",
+                    callback_data=PlayerNavCallback(player_id=player1_id, action="menu").pack(),
                 )
             ],
         ]

@@ -97,6 +97,39 @@ def format_draft(year: Any, round_num: Any, pick_num: Any) -> str:
         return f"{year} г."
 
 
+NBA_HEADERS: Final[dict[str, str]] = {
+    "Host": "stats.nba.com",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.5",
+    "Referer": "https://www.nba.com/",
+    "Origin": "https://www.nba.com/",
+    "Connection": "keep-alive",
+}
+
+
+def safe_extract_result_set(raw_data: dict, target_name: Optional[str] = None) -> dict:
+    """Safely extract target result set from heterogeneous NBA API responses (resultSet vs resultSets)."""
+    if not isinstance(raw_data, dict):
+        raise StatsServiceUnavailableError("Неизвестная структура ответа NBA API")
+    if "resultSet" in raw_data:
+        rs = raw_data["resultSet"]
+        return rs if isinstance(rs, dict) else {}
+    if "resultSets" in raw_data:
+        sets = raw_data["resultSets"]
+        if not isinstance(sets, list):
+            return {}
+        if target_name:
+            for s in sets:
+                if isinstance(s, dict) and s.get("name") == target_name:
+                    return s
+            if len(sets) == 1 and isinstance(sets[0], dict):
+                return sets[0]
+            return {}
+        return sets[0] if (sets and isinstance(sets[0], dict)) else {}
+    raise StatsServiceUnavailableError("Неизвестная структура ответа NBA API")
+
+
 class NBAApiAdapter(BaseStatsProvider):
     """Resilient statistics provider adapter integrating nba_api with rate-limiting and caching."""
 
@@ -146,14 +179,14 @@ class NBAApiAdapter(BaseStatsProvider):
             return PlayerBioDTO.model_validate(cached)
 
         def _fetch():
-            endpoint = commonplayerinfo.CommonPlayerInfo(player_id=player_id)
+            endpoint = commonplayerinfo.CommonPlayerInfo(player_id=player_id, headers=NBA_HEADERS, timeout=10)
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
         try:
-            rs = data["resultSets"][0]
+            rs = safe_extract_result_set(data, target_name="CommonPlayerInfo")
             row_dict = dict(zip(rs["headers"], rs["rowSet"][0]))
-        except (IndexError, KeyError) as e:
+        except (IndexError, KeyError, TypeError) as e:
             raise StatsServiceUnavailableError("Не удалось разобрать данные биографии игрока.") from e
 
         is_active = str(row_dict.get("ROSTERSTATUS", "")).lower() == "active"
@@ -188,7 +221,7 @@ class NBAApiAdapter(BaseStatsProvider):
             return cached
 
         def _fetch():
-            endpoint = playercareerstats.PlayerCareerStats(player_id=player_id)
+            endpoint = playercareerstats.PlayerCareerStats(player_id=player_id, headers=NBA_HEADERS, timeout=10)
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
@@ -203,9 +236,9 @@ class NBAApiAdapter(BaseStatsProvider):
             return PlayerSeasonStatsDTO.model_validate(cached)
 
         data = await self._fetch_career_stats_dict(player_id)
-        seasons_rs = next((rs for rs in data.get("resultSets", []) if rs["name"] == "SeasonTotalsRegularSeason"), None)
+        seasons_rs = safe_extract_result_set(data, target_name="SeasonTotalsRegularSeason")
 
-        if not seasons_rs or not seasons_rs["rowSet"]:
+        if not seasons_rs or not seasons_rs.get("rowSet"):
             dto = PlayerSeasonStatsDTO(season="N/A")
             await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
             return dto
@@ -258,9 +291,9 @@ class NBAApiAdapter(BaseStatsProvider):
             return PlayerCareerStatsDTO.model_validate(cached)
 
         data = await self._fetch_career_stats_dict(player_id)
-        totals_rs = next((rs for rs in data.get("resultSets", []) if rs["name"] == "CareerTotalsRegularSeason"), None)
+        totals_rs = safe_extract_result_set(data, target_name="CareerTotalsRegularSeason")
 
-        if not totals_rs or not totals_rs["rowSet"]:
+        if not totals_rs or not totals_rs.get("rowSet"):
             dto = PlayerCareerStatsDTO()
             await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
             return dto
@@ -304,9 +337,9 @@ class NBAApiAdapter(BaseStatsProvider):
             return [PlayerSeasonSummaryDTO.model_validate(item) for item in cached]
 
         data = await self._fetch_career_stats_dict(player_id)
-        seasons_rs = next((rs for rs in data.get("resultSets", []) if rs["name"] == "SeasonTotalsRegularSeason"), None)
+        seasons_rs = safe_extract_result_set(data, target_name="SeasonTotalsRegularSeason")
 
-        if not seasons_rs or not seasons_rs["rowSet"]:
+        if not seasons_rs or not seasons_rs.get("rowSet"):
             return []
 
         headers = seasons_rs["headers"]
@@ -342,9 +375,9 @@ class NBAApiAdapter(BaseStatsProvider):
             return PlayerSeasonStatsDTO.model_validate(cached)
 
         data = await self._fetch_career_stats_dict(player_id)
-        seasons_rs = next((rs for rs in data.get("resultSets", []) if rs["name"] == "SeasonTotalsRegularSeason"), None)
+        seasons_rs = safe_extract_result_set(data, target_name="SeasonTotalsRegularSeason")
 
-        if not seasons_rs or not seasons_rs["rowSet"]:
+        if not seasons_rs or not seasons_rs.get("rowSet"):
             return PlayerSeasonStatsDTO(season=season_id)
 
         headers = seasons_rs["headers"]
@@ -407,12 +440,14 @@ class NBAApiAdapter(BaseStatsProvider):
             endpoint = playergamelog.PlayerGameLog(
                 player_id=player_id,
                 season_type_all_star=nba_season_type,
+                headers=NBA_HEADERS,
+                timeout=10,
             )
             return endpoint.get_dict()
 
         try:
             data = await self._execute_with_resilience(_fetch)
-            rs = data.get("resultSets", [{}])[0]
+            rs = safe_extract_result_set(data, target_name="PlayerGameLog")
             rows = rs.get("rowSet", [])
             headers = rs.get("headers", [])
         except Exception as exc:
@@ -451,9 +486,9 @@ class NBAApiAdapter(BaseStatsProvider):
             return PlayerAdvancedStatsDTO.model_validate(cached)
 
         data = await self._fetch_career_stats_dict(player_id)
-        seasons_rs = next((rs for rs in data.get("resultSets", []) if rs["name"] == "SeasonTotalsRegularSeason"), None)
+        seasons_rs = safe_extract_result_set(data, target_name="SeasonTotalsRegularSeason")
 
-        if not seasons_rs or not seasons_rs["rowSet"]:
+        if not seasons_rs or not seasons_rs.get("rowSet"):
             dto = PlayerAdvancedStatsDTO()
             await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
             return dto
@@ -520,11 +555,11 @@ class NBAApiAdapter(BaseStatsProvider):
             return TeamRosterDTO.model_validate(cached)
 
         def _fetch():
-            endpoint = commonteamroster.CommonTeamRoster(team_id=team_id)
+            endpoint = commonteamroster.CommonTeamRoster(team_id=team_id, headers=NBA_HEADERS, timeout=10)
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
-        rs = next((s for s in data.get("resultSets", []) if s.get("name") == "CommonTeamRoster"), None)
+        rs = safe_extract_result_set(data, target_name="CommonTeamRoster")
 
         if not rs or not rs.get("rowSet"):
             abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
@@ -569,11 +604,11 @@ class NBAApiAdapter(BaseStatsProvider):
             return LeagueStandingsDTO.model_validate(cached)
 
         def _fetch():
-            endpoint = leaguestandingsv3.LeagueStandingsV3()
+            endpoint = leaguestandingsv3.LeagueStandingsV3(headers=NBA_HEADERS, timeout=10)
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
-        rs = next((s for s in data.get("resultSets", []) if s.get("name") == "Standings"), None)
+        rs = safe_extract_result_set(data, target_name="Standings")
 
         if not rs or not rs.get("rowSet"):
             dto = LeagueStandingsDTO()
@@ -630,12 +665,12 @@ class NBAApiAdapter(BaseStatsProvider):
             return TeamAdvancedStatsDTO.model_validate(cached)
 
         def _fetch():
-            endpoint = teamestimatedmetrics.TeamEstimatedMetrics()
+            endpoint = teamestimatedmetrics.TeamEstimatedMetrics(headers=NBA_HEADERS, timeout=10)
             return endpoint.get_dict()
 
         try:
             data = await self._execute_with_resilience(_fetch)
-            rs = data.get("resultSet", {})
+            rs = safe_extract_result_set(data, target_name="TeamEstimatedMetrics")
             headers = rs.get("headers", [])
             rows = rs.get("rowSet", [])
             target_row = None

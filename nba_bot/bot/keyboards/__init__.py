@@ -11,8 +11,12 @@ from bot.keyboards.archive import (
     get_season_card_kb,
 )
 from bot.keyboards.player import (
+    CompareNavCallback,
     PlayerNavCallback,
     get_back_to_card_kb,
+    get_compare_cancel_kb,
+    get_compare_candidates_kb,
+    get_compare_screen_kb,
     get_gamelog_kb,
     get_player_card_kb,
     get_seasons_paginator_kb,
@@ -90,4 +94,8 @@ __all__ = [
     "get_season_card_kb",
     "get_all_nba_kb",
     "get_all_star_kb",
+    "CompareNavCallback",
+    "get_compare_cancel_kb",
+    "get_compare_candidates_kb",
+    "get_compare_screen_kb",
 ]

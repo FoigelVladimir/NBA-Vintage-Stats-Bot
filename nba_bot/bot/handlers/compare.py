@@ -1,0 +1,219 @@
+"""Handler router for Head-to-Head player comparison flow and FSM state machine."""
+import logging
+from typing import Optional
+
+from aiogram import F, Router
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import CallbackQuery, Message
+
+from bot.database.repositories.player import PlayerRepository
+from bot.database.session import get_session
+from bot.keyboards.player import (
+    CompareNavCallback,
+    PlayerNavCallback,
+    get_compare_cancel_kb,
+    get_compare_candidates_kb,
+    get_compare_screen_kb,
+)
+from bot.presentation.grid_formatter import format_head_to_head_screen
+from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
+from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.services.official_analytics_service import OfficialAnalyticsService
+from bot.services.player_search import PlayerSearchService
+
+logger = logging.getLogger(__name__)
+
+router = Router(name="compare_router")
+
+
+class ComparisonState(StatesGroup):
+    """FSM states for interactive Head-to-Head player comparison."""
+    waiting_for_second_player = State()
+
+
+# Injected services (defaults instantiated, overridable in tests)
+_stats_provider: BaseStatsProvider = NBAApiAdapter()
+_analytics_service: OfficialAnalyticsService = OfficialAnalyticsService(_stats_provider)
+_search_service: PlayerSearchService = PlayerSearchService()
+_player_repo: Optional[PlayerRepository] = None
+
+
+def set_stats_provider(provider: BaseStatsProvider) -> None:
+    """Set custom stats provider (for testing and DI)."""
+    global _stats_provider, _analytics_service
+    _stats_provider = provider
+    _analytics_service = OfficialAnalyticsService(_stats_provider)
+
+
+def set_analytics_service(service: OfficialAnalyticsService) -> None:
+    """Set custom analytics service (for testing and DI)."""
+    global _analytics_service
+    _analytics_service = service
+
+
+def set_player_search_service(service: PlayerSearchService) -> None:
+    """Set custom player search service (for testing and DI)."""
+    global _search_service
+    _search_service = service
+
+
+def set_player_repository(repo: PlayerRepository) -> None:
+    """Set custom player repository (for testing and DI)."""
+    global _player_repo
+    _player_repo = repo
+
+
+async def render_and_send_comparison(
+    target_message: Message,
+    p1_id: int,
+    p2_id: int,
+    is_edit: bool = False,
+) -> None:
+    """Build and display Head-to-Head comparison screen."""
+    try:
+        compare_payload = await _analytics_service.build_compare_payload(p1_id, p2_id)
+        text = format_head_to_head_screen(compare_payload)
+        kb = get_compare_screen_kb(player1_id=p1_id, player2_id=p2_id)
+
+        if is_edit:
+            await target_message.edit_text(text=text, reply_markup=kb)
+        else:
+            await target_message.answer(text=text, reply_markup=kb)
+    except StatsServiceUnavailableError as exc:
+        err_text = f"⚠️ {exc.user_friendly_message}"
+        kb = get_compare_cancel_kb(player1_id=p1_id)
+        if is_edit:
+            await target_message.edit_text(text=err_text, reply_markup=kb)
+        else:
+            await target_message.answer(text=err_text, reply_markup=kb)
+    except Exception as exc:
+        logger.error(f"Error rendering comparison ({p1_id} vs {p2_id}): {exc}", exc_info=True)
+        err_text = "⚠️ Не удалось загрузить данные для сравнения. Попробуйте позже."
+        kb = get_compare_cancel_kb(player1_id=p1_id)
+        if is_edit:
+            await target_message.edit_text(text=err_text, reply_markup=kb)
+        else:
+            await target_message.answer(text=err_text, reply_markup=kb)
+
+
+@router.callback_query(PlayerNavCallback.filter(F.action == "compare"))
+@router.callback_query(CompareNavCallback.filter(F.action.in_({"start", "retry"})))
+async def handle_start_compare(
+    callback: CallbackQuery,
+    state: FSMContext,
+) -> None:
+    """Start comparison flow: prompt user for second player's name and transition to FSM state."""
+    await callback.answer()
+
+    p1_id = 0
+    if callback.data:
+        if callback.data.startswith("pnav:"):
+            cb_nav = PlayerNavCallback.unpack(callback.data)
+            p1_id = cb_nav.player_id
+        elif callback.data.startswith("cmp:"):
+            cb_cmp = CompareNavCallback.unpack(callback.data)
+            p1_id = cb_cmp.p1
+
+    await state.update_data(player1_id=p1_id)
+    await state.set_state(ComparisonState.waiting_for_second_player)
+
+    prompt_text = (
+        "⚖️ <b>Сравнение игроков (Head-to-Head)</b>\n\n"
+        "Введите имя или фамилию второго игрока для сравнения\n"
+        "(например, <i>Curry</i>, <i>Леброн</i> или <i>Дончич</i>):"
+    )
+    kb = get_compare_cancel_kb(player1_id=p1_id)
+    if callback.message:
+        await callback.message.edit_text(text=prompt_text, reply_markup=kb)
+
+
+@router.callback_query(CompareNavCallback.filter(F.action == "cancel"))
+async def handle_cancel_compare(
+    callback: CallbackQuery,
+    callback_data: CompareNavCallback,
+    state: FSMContext,
+) -> None:
+    """Cancel comparison flow and return to primary player card."""
+    await callback.answer()
+    await state.clear()
+    from bot.handlers.player import send_player_card
+    p1_id = callback_data.p1
+    if callback.message and p1_id:
+        await send_player_card(callback.message, player_id=p1_id, is_edit=True)
+
+
+@router.callback_query(CompareNavCallback.filter(F.action == "pick"))
+async def handle_candidate_pick(
+    callback: CallbackQuery,
+    callback_data: CompareNavCallback,
+    state: FSMContext,
+) -> None:
+    """Handle candidate button selection and render Head-to-Head comparison screen."""
+    await callback.answer()
+    await state.clear()
+    p1_id = callback_data.p1
+    p2_id = callback_data.p2
+    if callback.message:
+        await render_and_send_comparison(callback.message, p1_id, p2_id, is_edit=True)
+
+
+@router.message(ComparisonState.waiting_for_second_player, F.text)
+async def handle_second_player_input(
+    message: Message,
+    state: FSMContext,
+    player_repo: Optional[PlayerRepository] = None,
+) -> None:
+    """Process user text input with RapidFuzz and resolve candidates or direct comparison."""
+    query = (message.text or "").strip()
+    if not query:
+        return
+
+    data = await state.get_data()
+    p1_id = int(data.get("player1_id") or 0)
+
+    # Ensure search service has dataset
+    repo = player_repo or _player_repo
+    if not _search_service.players:
+        if repo:
+            await _search_service.load_from_repository(repo)
+        else:
+            async with get_session() as session:
+                tmp_repo = PlayerRepository(session)
+                await _search_service.load_from_repository(tmp_repo)
+
+    results = _search_service.search(query, limit=6)
+    valid_candidates = []
+    for c in results:
+        cid = int(c.get("id") if isinstance(c, dict) else getattr(c, "id", 0))
+        if cid != p1_id:
+            valid_candidates.append(c)
+
+    if not results:
+        await message.answer(
+            text=f"❌ Игрок по запросу «<b>{query}</b>» не найден в базе данных.\n"
+                 "Попробуйте ввести другое имя или фамилию:",
+            reply_markup=get_compare_cancel_kb(player1_id=p1_id),
+        )
+        return
+
+    if not valid_candidates:
+        # User entered the same player's name
+        await message.answer(
+            text="⚠️ Нельзя сравнивать игрока с самим собой!\n"
+                 "Введите имя или фамилию <b>другого</b> игрока:",
+            reply_markup=get_compare_cancel_kb(player1_id=p1_id),
+        )
+        return
+
+    if len(valid_candidates) == 1:
+        first = valid_candidates[0]
+        p2_id = int(first.get("id") if isinstance(first, dict) else getattr(first, "id", 0))
+        await state.clear()
+        await render_and_send_comparison(message, p1_id, p2_id, is_edit=False)
+    else:
+        await message.answer(
+            text="🔍 <b>Найдено несколько кандидатов.</b>\n"
+                 "Выберите второго игрока для сравнения:",
+            reply_markup=get_compare_candidates_kb(player1_id=p1_id, candidates=valid_candidates[:5]),
+        )

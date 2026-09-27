@@ -1,6 +1,7 @@
 """Monospace grid formatter and layout engine complying with Telegram mobile screen width constraints."""
 from typing import Optional, Sequence
 
+from bot.schemas.compare import HeadToHeadCompareDTO
 from bot.schemas.team import TeamStandingEntryDTO
 
 MAX_GRID_WIDTH = 30  # Hard mobile Telegram limit (iOS/Android)
@@ -146,3 +147,126 @@ def render_bar(
     filled_count = int(round(clamped * length))
     empty_count = max(0, length - filled_count)
     return f"[{fill_char * filled_count}{empty_char * empty_count}]"
+
+
+def _format_stat_pair(
+    val1: float,
+    val2: float,
+    is_pct: bool = False,
+    is_rate: bool = False,
+    is_ratio: bool = False,
+    lower_is_better: bool = False,
+) -> tuple[str, str]:
+    """Format numeric stats and assign green advantage indicator 🟢.
+
+    For TOV, lower values are better. For all other stats, higher values are better.
+    Tied values receive no advantage indicator.
+    """
+    p1_better = (val1 < val2) if lower_is_better else (val1 > val2)
+    p2_better = (val2 < val1) if lower_is_better else (val2 > val1)
+
+    if is_pct:
+        s1 = f"{val1 * 100:.1f}%" if val1 <= 1.0 else f"{val1:.1f}%"
+        s2 = f"{val2 * 100:.1f}%" if val2 <= 1.0 else f"{val2:.1f}%"
+    elif is_rate:
+        s1 = f"{val1:.3f}".lstrip("0") if f"{val1:.3f}".startswith("0") else f"{val1:.3f}"
+        s2 = f"{val2:.3f}".lstrip("0") if f"{val2:.3f}".startswith("0") else f"{val2:.3f}"
+    elif is_ratio:
+        s1 = f"{val1:.2f}"
+        s2 = f"{val2:.2f}"
+    else:
+        s1 = f"{val1:.1f}"
+        s2 = f"{val2:.1f}"
+
+    if p1_better:
+        s1 = f"{s1} 🟢"
+    elif p2_better:
+        s2 = f"{s2} 🟢"
+
+    return s1, s2
+
+
+def _get_short_label(name: str) -> str:
+    """Extract a compact surname/code for player column headers."""
+    parts = name.strip().split()
+    last = parts[-1] if parts else name
+    return last[:6].upper()
+
+
+def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, str]:
+    """Generate strictly validated monospace tables (<= 30 chars/line) for basic and official efficiency stats.
+
+    Returns:
+        tuple[str, str]: (basic_stats_grid, official_efficiency_grid).
+    """
+    p1 = compare_dto.player_1
+    p2 = compare_dto.player_2
+
+    col_widths = [10, 9, 9]
+    col_align = ["left", "right", "right"]
+
+    p1_lbl = _get_short_label(p1.player_name)
+    p2_lbl = _get_short_label(p2.player_name)
+    headers = ["МЕТРИКА", p1_lbl, p2_lbl]
+
+    # 1. Basic Boxscore Table
+    basic_rows: list[list[str]] = [
+        ["PTS", *_format_stat_pair(p1.pts, p2.pts)],
+        ["REB", *_format_stat_pair(p1.reb, p2.reb)],
+        ["AST", *_format_stat_pair(p1.ast, p2.ast)],
+        ["STL", *_format_stat_pair(p1.stl, p2.stl)],
+        ["BLK", *_format_stat_pair(p1.blk, p2.blk)],
+        ["TOV", *_format_stat_pair(p1.tov, p2.tov, lower_is_better=True)],
+        ["FG%", *_format_stat_pair(p1.fg_pct, p2.fg_pct, is_pct=True)],
+        ["3P%", *_format_stat_pair(p1.fg3_pct, p2.fg3_pct, is_pct=True)],
+        ["FT%", *_format_stat_pair(p1.ft_pct, p2.ft_pct, is_pct=True)],
+    ]
+    basic_grid = render_table(headers, basic_rows, col_widths, col_align=col_align, delimiter=" ")
+
+    # 2. Official Efficiency Table
+    m1 = p1.official_metrics
+    m2 = p2.official_metrics
+    adv_rows: list[list[str]] = [
+        ["TS%", *_format_stat_pair(m1.true_shooting_pct, m2.true_shooting_pct, is_pct=True)],
+        ["eFG%", *_format_stat_pair(m1.effective_fg_pct, m2.effective_fg_pct, is_pct=True)],
+        ["Game Score", *_format_stat_pair(m1.game_score, m2.game_score)],
+        ["AST/TOV", *_format_stat_pair(m1.ast_to_tov_ratio, m2.ast_to_tov_ratio, is_ratio=True)],
+        ["3PAr", *_format_stat_pair(m1.three_point_attempt_rate, m2.three_point_attempt_rate, is_rate=True)],
+        ["FTr", *_format_stat_pair(m1.free_throw_attempt_rate, m2.free_throw_attempt_rate, is_rate=True)],
+        ["Stocks", *_format_stat_pair(m1.stocks_per_game, m2.stocks_per_game)],
+    ]
+    adv_grid = render_table(headers, adv_rows, col_widths, col_align=col_align, delimiter=" ")
+
+    return basic_grid, adv_grid
+
+
+def format_head_to_head_grid(compare_dto: HeadToHeadCompareDTO) -> str:
+    """Render combined monospace head-to-head grid."""
+    basic_table, advanced_table = format_head_to_head_tables(compare_dto)
+    return f"{basic_table}\n\n{advanced_table}"
+
+
+def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
+    """Render complete Telegram-ready Head-to-Head comparison screen with strict <= 30 monospace tables."""
+    p1 = compare_dto.player_1
+    p2 = compare_dto.player_2
+    season = p1.season
+
+    basic_table, advanced_table = format_head_to_head_tables(compare_dto)
+
+    lines = [
+        f"⚖️ <b>СРАВНЕНИЕ ИГРОКОВ ({season})</b>",
+        f"<b>{p1.player_name}</b> vs <b>{p2.player_name}</b>",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "📊 <b>Базовая статистика:</b>",
+        f"<pre>{basic_table}</pre>",
+        "",
+        "🎯 <b>Официальная эффективность:</b>",
+        f"<pre>{advanced_table}</pre>",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "<b>Статус:</b> В разработке (Спринт 6)",
+        "<i>Инференс собственной LLM-модели для глубокого скаутинга будет подключен после этапа обучения.</i>",
+    ]
+    return "\n".join(lines)

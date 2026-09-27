@@ -5,6 +5,7 @@ from bot.schemas.archive import (
     AllStarPlayerDTO,
     SeasonArchiveDTO,
 )
+from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
 from bot.schemas.ml_features import (
     AIAnalyticsPayloadDTO,
     MLInferenceResultDTO,
@@ -54,4 +55,6 @@ __all__ = [
     "AllStarPlayerDTO",
     "AllStarGameSummaryDTO",
     "SeasonArchiveDTO",
+    "PlayerCompareItemDTO",
+    "HeadToHeadCompareDTO",
 ]

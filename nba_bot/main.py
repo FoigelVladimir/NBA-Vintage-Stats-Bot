@@ -70,7 +70,14 @@ async def main() -> None:
     dp.callback_query.middleware(db_middleware)
 
     # Register Routers
-    from bot.handlers import archive_router, common_router, player_router, team_router
+    from bot.handlers import (
+        archive_router,
+        common_router,
+        compare_router,
+        player_router,
+        team_router,
+    )
+    dp.include_router(compare_router)
     dp.include_router(player_router)
     dp.include_router(team_router)
     dp.include_router(archive_router)
