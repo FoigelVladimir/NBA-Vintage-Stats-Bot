@@ -58,13 +58,14 @@ def test_team_standing_entry_dto():
         wins=52,
         losses=14,
         win_pct=0.788,
-        games_back=0.0,
+        games_back="-",
         streak="W5",
         l10="8-2",
     )
     assert entry.rank == 1
     assert entry.win_pct == 0.788
     assert entry.streak == "W5"
+    assert entry.games_back == "-"
 
     with pytest.raises(ValidationError):
         entry.wins = 53
@@ -74,11 +75,11 @@ def test_league_standings_dto():
     """Verify LeagueStandingsDTO separating East and West conferences."""
     e1 = TeamStandingEntryDTO(
         team_id=1, team_name="Celtics", abbreviation="BOS", conference="East",
-        rank=1, wins=50, losses=15, win_pct=0.769, games_back=0.0, streak="W3", l10="7-3"
+        rank=1, wins=50, losses=15, win_pct=0.769, games_back="-", streak="W3", l10="7-3"
     )
     w1 = TeamStandingEntryDTO(
         team_id=2, team_name="Thunder", abbreviation="OKC", conference="West",
-        rank=1, wins=49, losses=16, win_pct=0.754, games_back=0.0, streak="W2", l10="8-2"
+        rank=1, wins=49, losses=16, win_pct=0.754, games_back="-", streak="W2", l10="8-2"
     )
     standings = LeagueStandingsDTO(east=[e1], west=[w1], season="2024-25")
 

@@ -565,7 +565,7 @@ class NBAApiAdapter(BaseStatsProvider):
                 wins=int(row.get("WINS") or 0),
                 losses=int(row.get("LOSSES") or 0),
                 win_pct=round(float(row.get("WinPCT") or 0.0), 3),
-                games_back=float(row.get("ConferenceGamesBack") or 0.0),
+                games_back=str(row.get("ConferenceGamesBack") or "-"),
                 streak=str(row.get("strCurrentStreak") or row.get("CurrentStreak") or "N/A"),
                 l10=str(row.get("L10") or "N/A"),
             )

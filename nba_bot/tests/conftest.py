@@ -345,14 +345,14 @@ class MockStatsProvider(BaseStatsProvider):
 
     async def get_standings(self) -> LeagueStandingsDTO:
         east = [
-            TeamStandingEntryDTO(team_id=1610612738, team_name="Boston Celtics", abbreviation="BOS", conference="East", rank=1, wins=52, losses=14, win_pct=0.788, games_back=0.0, streak="W5", l10="8-2"),
-            TeamStandingEntryDTO(team_id=1610612749, team_name="Milwaukee Bucks", abbreviation="MIL", conference="East", rank=2, wins=45, losses=21, win_pct=0.682, games_back=7.0, streak="W2", l10="6-4"),
-            TeamStandingEntryDTO(team_id=1610612752, team_name="New York Knicks", abbreviation="NYK", conference="East", rank=3, wins=42, losses=24, win_pct=0.636, games_back=10.0, streak="L1", l10="7-3"),
+            TeamStandingEntryDTO(team_id=1610612738, team_name="Boston Celtics", abbreviation="BOS", conference="East", rank=1, wins=52, losses=14, win_pct=0.788, games_back="-", streak="W5", l10="8-2"),
+            TeamStandingEntryDTO(team_id=1610612749, team_name="Milwaukee Bucks", abbreviation="MIL", conference="East", rank=2, wins=45, losses=21, win_pct=0.682, games_back="7.0", streak="W2", l10="6-4"),
+            TeamStandingEntryDTO(team_id=1610612752, team_name="New York Knicks", abbreviation="NYK", conference="East", rank=3, wins=42, losses=24, win_pct=0.636, games_back="10.0", streak="L1", l10="7-3"),
         ]
         west = [
-            TeamStandingEntryDTO(team_id=1610612760, team_name="Oklahoma City Thunder", abbreviation="OKC", conference="West", rank=1, wins=50, losses=16, win_pct=0.758, games_back=0.0, streak="W4", l10="8-2"),
-            TeamStandingEntryDTO(team_id=1610612743, team_name="Denver Nuggets", abbreviation="DEN", conference="West", rank=2, wins=48, losses=18, win_pct=0.727, games_back=2.0, streak="W3", l10="7-3"),
-            TeamStandingEntryDTO(team_id=1610612747, team_name="Los Angeles Lakers", abbreviation="LAL", conference="West", rank=3, wins=40, losses=26, win_pct=0.606, games_back=10.0, streak="W2", l10="6-4"),
+            TeamStandingEntryDTO(team_id=1610612760, team_name="Oklahoma City Thunder", abbreviation="OKC", conference="West", rank=1, wins=50, losses=16, win_pct=0.758, games_back="-", streak="W4", l10="8-2"),
+            TeamStandingEntryDTO(team_id=1610612743, team_name="Denver Nuggets", abbreviation="DEN", conference="West", rank=2, wins=48, losses=18, win_pct=0.727, games_back="2.0", streak="W3", l10="7-3"),
+            TeamStandingEntryDTO(team_id=1610612747, team_name="Los Angeles Lakers", abbreviation="LAL", conference="West", rank=3, wins=40, losses=26, win_pct=0.606, games_back="10.0", streak="W2", l10="6-4"),
         ]
         return LeagueStandingsDTO(east=east, west=west, season="2024-25")
 

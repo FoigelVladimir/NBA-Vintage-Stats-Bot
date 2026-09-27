@@ -247,7 +247,7 @@ i:\Пет проект\test\
     │   └── loader.py              # Экземпляры Bot и Dispatcher
     ├── scripts/
     │   └── seed_database.py       # Сидинг 5 103 игроков и 30 команд из nba_api
-    ├── tests/                     # 89 тестов (Unit, Integration, E2E)
+    ├── tests/                     # 91 тест (Unit, Integration, E2E)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
     │   ├── unit/                  # Модульные тесты (адаптер, формулы, поиск, схемы)
     │   ├── integration/           # Интеграционные тесты (кэш, репозитории, команды)
@@ -264,7 +264,7 @@ i:\Пет проект\test\
 --------------------------------------------------------------------------------
 Все команды выполняются в терминале PowerShell из папки "I:\Пет проект\test":
 
-1. Запуск полного набора из 89 тестов (Unit + Integration + E2E):
+1. Запуск полного набора из 91 теста (Unit + Integration + E2E):
    & "..\.venv\Scripts\pytest.exe" ".\nba_bot"
 
 2. Проверка нечеткого поиска по 5 103 игрокам:

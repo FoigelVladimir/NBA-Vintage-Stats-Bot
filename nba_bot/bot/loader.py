@@ -1,11 +1,15 @@
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
 
 from bot.config import config
 
+session = AiohttpSession(proxy=config.telegram_proxy) if config.telegram_proxy else None
+
 bot = Bot(
     token=config.bot_token,
+    session=session,
     default=DefaultBotProperties(parse_mode=ParseMode.HTML)
 )
 dp = Dispatcher()

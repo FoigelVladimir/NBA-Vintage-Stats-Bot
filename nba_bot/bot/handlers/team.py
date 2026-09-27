@@ -130,7 +130,7 @@ def format_standings_text(conference: str, standings: LeagueStandingsDTO) -> str
         abbr_str = t.abbreviation.ljust(4)
         rec_str = f"{t.wins}-{t.losses}".rjust(6)
         pct_str = f"{t.win_pct:.3f}".rjust(6)
-        gb_str = ("-" if t.games_back == 0.0 else str(t.games_back)).rjust(5)
+        gb_str = str(t.games_back).rjust(5)
         l10_str = t.l10.rjust(5)
         strk_str = t.streak.rjust(5)
 
@@ -270,10 +270,25 @@ async def callback_team_roster(
         return
 
     season_label = roster.season if hasattr(roster, "season") else "2024-25"
+    page_size = 6
+    total_players = len(players)
+    total_pages = max(1, (total_players + page_size - 1) // page_size)
+    curr_page = max(1, min(callback_data.page, total_pages))
+    start_idx = (curr_page - 1) * page_size
+    page_players = players[start_idx : start_idx + page_size]
+
+    player_items = []
+    for p in page_players:
+        jersey = f"#{p.jersey_number} " if p.jersey_number and p.jersey_number != "N/A" else ""
+        player_items.append(f"• {jersey}<b>{p.full_name}</b> ({p.position})")
+
+    players_block = "\n".join(player_items) if player_items else "<i>Нет данных</i>"
+
     text = (
         f"👥 <b>Состав команды: {team_name} ({season_label})</b>\n"
-        f"Всего игроков в заявке: <b>{len(players)}</b>\n\n"
-        f"<i>Нажмите на игрока ниже, чтобы открыть его карточку и детальную статистику:</i>"
+        f"Всего игроков в заявке: <b>{total_players}</b> (Стр. {curr_page}/{total_pages})\n\n"
+        f"{players_block}\n\n"
+        f"<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>"
     )
     kb = get_team_roster_kb(
         team_id=team_id,

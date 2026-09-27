@@ -15,11 +15,11 @@ TEAM_EMOJIS: Final[dict[str, str]] = {
 }
 
 
-class TeamNavCallback(CallbackData, prefix="tnav"):
+class TeamNavCallback(CallbackData, prefix="team"):
     """Typed callback payload for Teams Hub transitions."""
     action: str  # "hub", "conf", "card", "roster", "stats", "standings", "menu"
-    conference: str = ""  # "East", "West"
-    team_id: int = 0
+    team_id: Optional[int] = None
+    conference: Optional[str] = None
     page: int = 1
 
 

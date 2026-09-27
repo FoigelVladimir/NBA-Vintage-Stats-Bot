@@ -1,6 +1,6 @@
 """Data Transfer Objects (DTO) and schemas for Team entities."""
-from typing import Optional
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Any, Optional
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class TeamSchema(BaseModel):
@@ -49,9 +49,16 @@ class TeamStandingEntryDTO(BaseModel):
     wins: int = Field(default=0, description="Total season wins")
     losses: int = Field(default=0, description="Total season losses")
     win_pct: float = Field(default=0.0, description="Win percentage (0.0 - 1.0)")
-    games_back: float = Field(default=0.0, description="Games back from conference leader")
+    games_back: str = Field(default="-", description="Games back from conference leader (e.g. '-' or '2.5')")
     streak: str = Field(default="N/A", description="Current winning/losing streak (e.g. W5, L2)")
     l10: str = Field(default="N/A", description="Record over last 10 games (e.g. 8-2)")
+
+    @field_validator("games_back", mode="before")
+    @classmethod
+    def _coerce_games_back(cls, v: Any) -> str:
+        if v is None or v == 0 or v == 0.0 or str(v) in ("0", "0.0"):
+            return "-"
+        return str(v)
 
 
 class LeagueStandingsDTO(BaseModel):
@@ -73,8 +80,8 @@ class TeamAdvancedStatsDTO(BaseModel):
     ortg: float = Field(default=0.0, description="Offensive Rating (points scored per 100 poss)")
     drtg: float = Field(default=0.0, description="Defensive Rating (points allowed per 100 poss)")
     net_rating: float = Field(default=0.0, description="Net Rating (ORTG - DRTG)")
-    pace_rank: Optional[int] = Field(default=None, description="League rank in Pace (1-30)")
-    ortg_rank: Optional[int] = Field(default=None, description="League rank in Offensive Rating (1-30)")
-    drtg_rank: Optional[int] = Field(default=None, description="League rank in Defensive Rating (1-30)")
+    pace_rank: int = Field(default=15, description="League rank in Pace (1-30)")
+    ortg_rank: int = Field(default=15, description="League rank in Offensive Rating (1-30)")
+    drtg_rank: int = Field(default=15, description="League rank in Defensive Rating (1-30)")
     pts_per_game: float = Field(default=0.0, description="Points scored per game")
     opp_pts_per_game: float = Field(default=0.0, description="Points conceded per game")
