@@ -26,10 +26,15 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   Восточной и Западной конференций, командная расширенная аналитика (Pace, ORTG,
   DRTG, Net Rating, ранги) и расширение тестовой пирамиды до 89 тестов.
 - СПРИНТ 4 (Завершен): Хаб «Архив и история» (1946–2024), витрина признаков 
-  (Feature Store) и Baseline-сервис оценки силы игрока (Power/Impact Rating) 
-  как фундамент для интеграции собственной LLM/нейросети в Спринте 6, расширение 
+  (Feature Store) и Baseline-сервис оценки силы игрока как временная фаза 
+  (в Спринте 5 полностью переведен на 100% официальные метрики NBA), расширение 
   контракта статистики (All-NBA символические сборные, All-Star Games), сквозной 
   Cross-Linking и расширение тестовой пирамиды до 110 тестов (100% pass).
+- СПРИНТ 5 (Завершен): Адаптивная мобильная дизайн-система (строго <= 28-30 знаков),
+  сегментация матчей Regular/Playoffs, устранение сбоя адаптера KeyError: 'resultSet',
+  модуль прямого сравнения игроков (Head-to-Head), полное удаление авторской
+  эвристики и изоляция точки расширения под LLM (AI Lab). Тестовая база расширена
+  до 155 тестов (100% pass).
 
 
 2. ТЕХНОЛОГИЧЕСКИЙ СТЕК
@@ -41,9 +46,11 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
 - Внешняя спортивная статистика: nba_api (CommonPlayerInfo, PlayerCareerStats, 
   PlayerGameLog, CommonTeamRoster, LeagueStandingsV3, TeamEstimatedMetrics)
 - Поисковый алгоритмический движок: rapidfuzz (WRatio, токенизация, очистка диакритики)
-- Интеллектуальный слой (Feature Store): bot/analytics/ (FeatureExtractor, TS%, USG%, 
-  Playmaking Factor, Defensive/Offensive Impact, BaselinePowerService)
-- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (110 тестов: Unit, Integration, E2E)
+- Интеллектуальный слой (Feature Store): bot/analytics/ и bot/services/ 
+  (OfficialAnalyticsService, StubAIAnalyticsService, Game Score Холлинджера, 
+  TS%, eFG%, AST/TOV, Shot Selection Rates, витрина признаков PlayerFeatureVectorDTO 
+  для будущей нейросети)
+- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (155 тестов: Unit, Integration, E2E, 100% pass)
 
 
 
@@ -199,35 +206,33 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
    - Моментальная локальная отдача исторических карточек (< 1 мс).
 
 2) Интеллектуальный слой: Feature Store для ML/LLM (bot/analytics/, bot/schemas/ml_features.py):
+   [Архитектурная эволюция: заложенный в Спринте 4 временный Baseline-сервис оценки силы 
+   был полностью переработан в Спринте 5: субъективная эвристика удалена, заменена на 
+   OfficialAnalyticsService со 100% официальными метриками ассоциации и изолированную 
+   точку расширения под LLM — StubAIAnalyticsService].
    - Строгие и иммутабельные Pydantic v2 DTO (ConfigDict(frozen=True)):
-     * OffensiveFeaturesDTO: scoring_volume (PPG), true_shooting_pct (TS%), usage_rate (USG%), 
-       playmaking_factor (APG / (TOV + 0.1)), scoring_efficiency_score (0.0–100.0).
-     * DefensiveFeaturesDTO: stocks_per_game (STL + BLK), defensive_rebound_share (DREB), 
-       defensive_impact_score (0.0–100.0).
-     * PlayerFeatureVectorDTO: player_id, player_name, season, position, offense, defense, 
-       team_pace, team_win_pct.
-     * MLInferenceResultDTO: overall_power_rating (0.0–100.0), offense_rating, defense_rating, 
-       archetype, analytical_conclusion.
-   - Математические формулы Baseline-модели (bot/analytics/feature_extractor.py):
-     * TS% = PTS / (2 * (FGA + 0.44 * FTA))
-     * Playmaking Factor = AST / (TOV + 0.1)
-     * Offense Score = min(100.0, (PTS * 1.8) + (TS_PCT * 40.0) + (AST * 2.2) - (TOV * 2.0))
-     * Defense Score = min(100.0, (DREB * 2.5) + (BLK * 8.0) + (STL * 9.0) + (Team_Win_PCT * 20.0))
-     * Overall Power = 0.6 * Offense Score + 0.4 * Defense Score
-   - Тактическая классификация архетипов (BaselinePowerService.classify_archetype):
-     * "Elite Two-Way Guard / Big / Wing" (доминирование на обоих концах площадки).
-     * "Offensive Engine & Playmaker" / "Offensive Engine" (атакующий локомотив).
-     * "All-Around Impact Player" (комплексное влияние на игру).
-     * "Rim Protecting Big" / "Perimeter Lockdown Stopper" (элитные защитники).
-     * "Floor General" / "Solid Contributor" (ролевые и диспетчерские профили).
-   - Генератор структурированных аналитических вердиктов:
-     * Формирует готовый текст с указанием игрока, сезона, рейтинга силы (0-100), атакующих 
-       и оборонительных метрик и тира влияния.
-     * Полностью подготовлен к бесшовной замене на инференс собственной LLM/нейросети 
-       в Спринте 6 без изменения интерфейсов и БД.
-   - Архитектурный контракт сервиса (bot/services/base_ai_analytics.py):
-     * class BaseAIAnalyticsService(ABC) с методами extract_features и calculate_power_rating.
-     * Реализация BaselinePowerService(BaseAIAnalyticsService) внедряется через DI.
+     * OfficialMetricsDTO: game_score, true_shooting_pct, effective_fg_pct, 
+       ast_to_tov_ratio, three_point_attempt_rate, free_throw_attempt_rate, stocks_per_game.
+     * PlayerFeatureVectorDTO: player_id, player_name, season, position, metrics, 
+       raw_box_score, team_context.
+     * AIAnalyticsPayloadDTO: player_id, season, is_ai_available, ai_power_rating, 
+       ai_tactical_summary.
+   - Официальные математические формулы ассоциации (bot/analytics/feature_extractor.py):
+     * John Hollinger's Game Score (GmSc):
+       PTS + 0.4*FGM - 0.7*FGA - 0.4*(FTA - FTM) + 0.7*OREB + 0.3*DREB + STL + 0.7*AST + 0.7*BLK - 0.4*PF - TOV.
+       Бенчмарки: 10.0 — игрок старта, 20.0+ — All-Star/All-NBA, 30.0+ — уровень суперзвезды.
+     * True Shooting Percentage: TS% = PTS / (2 * (FGA + 0.44 * FTA)).
+     * Effective Field Goal Percentage: eFG% = (FGM + 0.5 * FG3M) / FGA.
+     * Assist-to-Turnover Ratio: AST/TOV = AST / TOV (при TOV==0 -> float(AST)).
+     * Shot Selection Rates: 3P Attempt Rate (3PAr) и Free Throw Attempt Rate (FTr).
+     * Stocks = STL + BLK за матч.
+   - Сервисный слой и точка расширения под нейросеть (bot/services/):
+     * OfficialAnalyticsService (bot/services/official_analytics_service.py) — 
+       расчет официальных метрик и сборка PlayerFeatureVectorDTO.
+     * StubAIAnalyticsService (bot/services/stub_ai_analytics_service.py) — 
+       изолированная заглушка, возвращающая AIAnalyticsPayloadDTO со статусом подготовки датасета.
+     * BaseAIAnalyticsService (bot/services/base_ai_analytics.py) — 
+       строгий ABC-контракт сервиса для подключения инференса собственной LLM в Спринте 6.
 
 3) Расширение контракта статистики (Archive Stats Provider):
    - bot/services/base_stats_provider.py & bot/services/nba_api_adapter.py:
@@ -259,24 +264,36 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Итоговый счет матча звезд, MVP матча и составы сборных Востока и Запада.
 
 
-7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (110 ТЕСТОВ — 100% PASS)
+7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (155 ТЕСТОВ — 100% PASS)
 --------------------------------------------------------------------------------
-Все 110 тестов выполняются локально через pytest за 2.7 секунды:
+Все 155 тестов выполняются локально через pytest за ~3.5 секунды со 100% успехом:
 
-1) Unit-тесты (58 тестов):
+1) Unit-тесты (89 тестов):
    - tests/unit/test_transliteration.py (30 тестов): транслитерация и диакритика.
    - tests/unit/test_player_search.py (8 тестов): ранжирование и лимиты поиска.
    - tests/unit/test_stats_adapter.py (7 тестов): формулы TS%, рост/вес, пагинация сезонов.
    - tests/unit/test_team_schemas.py (6 тестов): иммутабельность DTO команд и схемы.
-   - tests/unit/test_archive_and_features.py (7 тестов):
-     * Иммутабельность Pydantic v2 DTO архива и ML признаков (frozen=True).
-     * Проверка формул TS% и Playmaking Factor с защитой от деления на ноль.
-     * Точность математических формул Offense Score, Defense Score, Overall Power Rating.
-     * Классификация тактических архетипов (Elite Two-Way, Offensive Engine, Rim Protector и др.).
-     * Генерация структурированных аналитических вердиктов.
+   - tests/unit/test_archive_and_features.py (10 тестов):
+     * Иммутабельность Pydantic v2 DTO архива и официальных метрик (frozen=True).
+     * Проверка формул TS%, eFG%, AST/TOV, 3PAr, FTr, Stocks с защитой от деления на ноль.
+     * Точность Hollinger Game Score на бенчмарках Джордана (64.6) и Кобе (63.5).
+     * Пайплайн извлечения официальных признаков OfficialAnalyticsService.
      * Корректность и полнота категоризации 78 исторических сезонов по декадам.
+   - tests/unit/test_ui_grid.py (14 тестов):
+     * Тесты паддингов pad_cell, выравнивания и усечения.
+     * Валидация render_table (лимит <= 30 символов).
+     * Калибровка Standings Grid: строго 28 символов на строку для всех 30 клубов лиги.
+     * Конвертация WIN% в строгий процентный формат (напр., 73.2%, 50.0%, 8.0%).
+     * Нормализация серий STRK без внутренних пробелов (напр., '  W3', ' L10').
+     * Графические шкалы прогресс-баров render_bar.
+     * Иммутабельность DTO и защита от деления на ноль.
+   - tests/unit/test_sprint5_core.py (14 тестов):
+     * Безопасная обработка структуры ответов nba_api (resultSet vs resultSets).
+     * Граничные условия расчетных метрик (0 бросков, деление на ноль).
+     * Лимиты моноширинных сеток Standings (28 знаков) и Head-to-Head (30 знаков).
+     * Логика индикатора преимущества 🟢 (PTS: больше=лучше, TOV: меньше=лучше).
 
-2) Integration-тесты (17 тестов):
+2) Integration-тесты (21 тест):
    - tests/integration/test_repositories.py (3 теста): CRUD игроков и клубов.
    - tests/integration/test_cache_service.py (5 тестов): TTL, перманентный кэш, бенчмарк < 50 мс.
    - tests/integration/test_team_features.py (4 теста): кэширование ростеров, таблиц, статов клубов.
@@ -286,20 +303,33 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Получение детальной записи сезона (get_season).
      * Перманентная запись и чтение исторических данных в CacheService (ttl=None).
      * Бенчмарк чтения исторических карточек из SQLite: < 1 мс (< 5 мс порог).
+   - tests/integration/test_advanced_stats_cache.py (2 теста):
+     * Изоляция кэша Game Log отдельно для Regular Season и Playoffs без коллизий.
+     * Валидация TTL (12ч / 43200с) и десериализации Advanced Stats DTO.
+   - tests/integration/test_comparison_and_cache.py (2 теста):
+     * Партиционирование кэша логов матчей по типам сезонов.
+     * Сборка HeadToHeadCompareDTO через OfficialAnalyticsService с параллельной загрузкой.
 
-3) End-to-End (E2E) тесты (35 тестов):
+3) End-to-End (E2E) тесты (45 тестов):
    - tests/e2e/test_bot_flows.py (9 тестов): /start, /help, поиск игроков, кнопки главного меню.
    - tests/e2e/test_player_card_flows.py (9 тестов): все 5 веток карточки игрока.
    - tests/e2e/test_team_hub_flows.py (9 тестов): Хаб команд, ростеры, таблица, cross-linking, degradation.
    - tests/e2e/test_archive_flows.py (8 тестов):
-     * Главное меню -> команда /archive и кнопка «📦 Архив сезонов» -> выбор эпохи.
+     * Главное меню -> /archive и кнопка «📦 Архив сезонов» -> выбор эпохи.
      * Эпоха -> сетка сезонов 1990-х -> карточка сезона 1995-96 (Bulls, Jordan).
-     * Карточка сезона -> «Сборные All-NBA» -> клик по игроку (Jordan) -> карточка игрока 
-       -> кнопка «⬅️ В сборные All-NBA» -> возврат в All-NBA.
+     * Карточка сезона -> «Сборные All-NBA» -> клик по игроку -> возврат.
      * Карточка сезона -> «⭐ All-Star Game» -> экран Матча Звезд -> возврат в сезон.
      * Кнопка «🏠 Главное меню» из любого исторического экрана.
-     * Пайплайн Feature Store: сборка PlayerFeatureVectorDTO и расчет MLInferenceResultDTO 
-       через BaselinePowerService.
+     * Пайплайн Feature Store: сборка PlayerFeatureVectorDTO через OfficialAnalyticsService.
+   - tests/e2e/test_ui_and_playoffs_flows.py (5 тестов):
+     * Моноширинный рендеринг таблицы Standings: строго 28 символов без переноса.
+     * Переключение срезов Regular / Playoffs в логах матчей с бейджами 🏀 РЕГ / 🏆 ПО.
+     * Отображение официального Advanced-профиля игрока.
+     * Graceful degradation при пустых логах матчей.
+   - tests/e2e/test_sprint5_flows.py (5 тестов):
+     * UX Flow прямого сравнения Head-to-Head: FSM, кнопка «Отмена», RapidFuzz выбор.
+     * Отображение таблицы сравнения со строгим лимитом 30 знаков и индикатором 🟢.
+     * Валидация защиты от сравнения игрока с самим собой.
 
 
 8. СТРУКТУРА КАТАЛОГА ПРОЕКТА
@@ -312,8 +342,11 @@ i:\Пет проект\test\
 └── nba_bot/                       # Модуль бота
     ├── bot/
     │   ├── analytics/             # Интеллектуальный слой и Feature Store
-    │   │   ├── __init__.py        # Экспорт FeatureExtractor
-    │   │   └── feature_extractor.py # Расчет признаков TS%, USG%, Offense/Defense impact
+    │   │   ├── __init__.py        # Экспорт официальных метрик
+    │   │   └── feature_extractor.py # Официальные метрики лиги (Game Score, TS%, eFG%, AST/TOV)
+    │   ├── presentation/          # Модуль верстки моноширинных таблиц и дизайн-система
+    │   │   ├── __init__.py        # Экспорт компонентов верстки
+    │   │   └── grid_formatter.py  # Адаптивная моноширинная сетка <= 30 знаков, pad_cell, render_table, format_standings_table
     │   ├── database/              # Слой базы данных SQLite / SQLAlchemy
     │   │   ├── repositories/      # Репозитории (base.py, player.py, team.py, archive.py)
     │   │   ├── base.py            # DeclarativeBase SQLAlchemy
@@ -323,38 +356,42 @@ i:\Пет проект\test\
     │   │   └── seed_all_nba_data.py # Исторические составы сборных All-NBA и All-Star
     │   ├── handlers/              # Обработчики событий Aiogram 3
     │   │   ├── common.py          # /start, /help, навигация, поиск игроков
-    │   │   ├── player.py          # 5 интерактивных веток карточки игрока, возврат в ростер/архив
-    │   │   ├── team.py            # Хаб «Команды», ростеры, таблица, статистика
-    │   │   └── archive.py         # Хаб «Архив сезонов», декады, сезоны, All-NBA, All-Star
+    │   │   ├── player.py          # Карточка игрока (5 веток), официальный Advanced-профиль
+    │   │   ├── team.py            # Хаб «Команды», ростеры, таблица Standings, статистика
+    │   │   ├── archive.py         # Хаб «Архив сезонов», декады, сезоны, All-NBA, All-Star
+    │   │   └── compare.py         # Модуль сравнения двух игроков Head-to-Head
     │   ├── keyboards/             # Клавиатуры бота
     │   │   ├── common.py          # Главное меню (ReplyKeyboard)
     │   │   ├── player.py          # Карточка игрока, пагинатор сезонов, динамический back_to
     │   │   ├── team.py            # Хаб команд, сетка 15 команд, ростер, таблица
-    │   │   └── archive.py         # Сетка декад, сетка сезонов 3 в ряд, All-NBA, All-Star
+    │   │   ├── archive.py         # Сетка декад, сетка сезонов 3 в ряд, All-NBA, All-Star
+    │   │   └── compare.py         # Клавиатуры отмены и выбора кандидата сравнения
     │   ├── middlewares/           # Внедрение зависимостей сессии БД
     │   ├── schemas/               # Строгие Pydantic v2 frozen DTO
     │   │   ├── player.py          # Схемы игрока и результатов поиска
     │   │   ├── team.py            # Схемы команд: Roster, Standings, AdvancedStats
-    │   │   ├── stats.py           # DTO статистики: био, сезоны, карьера, gamelog, advanced
+    │   │   ├── stats.py           # DTO статистики (с поддержкой season_type, game_badge)
     │   │   ├── archive.py         # DTO архива: SeasonArchiveDTO, AllNBATeamDTO, AllStarGameSummaryDTO
-    │   │   └── ml_features.py     # DTO Feature Store: Offensive, Defensive, PlayerVector, MLInference
+    │   │   ├── ml_features.py     # DTO метрик: OfficialMetricsDTO, PlayerFeatureVectorDTO, AIAnalyticsPayloadDTO
+    │   │   └── compare.py         # DTO сравнения: PlayerCompareItemDTO, HeadToHeadCompareDTO
     │   ├── services/              # Бизнес-логика сервисов
     │   │   ├── base_stats_provider.py # ABC контракт провайдера статистики (+All-NBA, +All-Star)
-    │   │   ├── nba_api_adapter.py # Адаптер nba_api с Rate Limiting и Backoff
+    │   │   ├── nba_api_adapter.py # Адаптер nba_api с safe_extract_result_set и заголовками NBA_HEADERS
     │   │   ├── cache_service.py   # Двухуровневый кэш (TTL 2-12ч + Permanent ttl=None)
     │   │   ├── player_search.py   # Сервис нечеткого поиска игроков
-    │   │   ├── base_ai_analytics.py # ABC контракт AI аналитического сервиса
-    │   │   └── baseline_power_service.py # Baseline-модель рейтинга силы игрока (ML Extension Point)
+    │   │   ├── base_ai_analytics.py # ABC контракт аналитического сервиса
+    │   │   ├── official_analytics_service.py # Официальный аналитический расчет
+    │   │   └── stub_ai_analytics_service.py # Изолированная заглушка под LLM
     │   ├── utils/                 # Утилиты транслитерации и нормализации
     │   ├── config.py              # Настройки бота (Pydantic Settings)
-    │   └── loader.py              # Экземпляры Bot и Dispatcher
+    │   └── loader.py              # Экземпляры Bot, Dispatcher и Dependency Injection
     ├── scripts/
     │   └── seed_database.py       # Сидинг игроков, команд и исторических сезонов
-    ├── tests/                     # 110 тестов (Unit, Integration, E2E)
+    ├── tests/                     # 155 тестов (Unit, Integration, E2E, 100% pass)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
-    │   ├── unit/                  # Модульные тесты (адаптер, формулы, поиск, схемы, ML DTO)
-    │   ├── integration/           # Интеграционные тесты (кэш, репозитории, команды, архив)
-    │   └── e2e/                   # Сквозные сценарии взаимодействия бота (боты, игроки, команды, архив)
+    │   ├── unit/                  # Модульные тесты (test_transliteration, test_player_search, test_stats_adapter, test_team_schemas, test_archive_and_features, test_ui_grid, test_sprint5_core)
+    │   ├── integration/           # Интеграционные тесты (test_repositories, test_cache_service, test_team_features, test_archive_repository, test_advanced_stats_cache, test_comparison_and_cache)
+    │   └── e2e/                   # Сквозные сценарии (test_bot_flows, test_player_card_flows, test_team_hub_flows, test_archive_flows, test_ui_and_playoffs_flows, test_sprint5_flows)
     ├── .env.example               # Шаблон конфигурации
     ├── nba_bot.db                 # Локальная база SQLite (352 КБ)
     ├── pytest.ini                 # Конфигурация запуска тестов
@@ -367,7 +404,7 @@ i:\Пет проект\test\
 --------------------------------------------------------------------------------
 Все команды выполняются в терминале PowerShell из папки "I:\Пет проект\test":
 
-1. Запуск полного набора из 110 тестов (Unit + Integration + E2E):
+1. Запуск полного набора из 155 тестов (Unit + Integration + E2E):
    & "..\.venv\Scripts\pytest.exe" ".\nba_bot"
 
 2. Проверка нечеткого поиска по 5 103 игрокам:
@@ -376,7 +413,7 @@ i:\Пет проект\test\
 3. Запуск живого Telegram-бота:
    & "..\.venv\Scripts\python.exe" ".\tgbot.py"
 
-Чеклист функциональной проверки Спринта 4 в Telegram:
+Чеклист функциональной проверки проекта в Telegram:
 - [x] Клик по кнопке «📦 Архив сезонов» или /archive открывает меню выбора эпох (8 декад).
 - [x] Выбор эпохи (напр., «1990-е») открывает сетку сезонов по 3 в ряд (1990-91 ... 1998-99).
 - [x] Клик по сезону (напр., «1995-96») мгновенно (<1 мс) выводит карточку чемпионата: 
@@ -385,21 +422,26 @@ i:\Пет проект\test\
 - [x] Клик по игроку (напр., Michael Jordan) открывает его интерактивную карточку игрока.
 - [x] Кнопка «⬅️ В сборные All-NBA» бесшовно возвращает пользователя обратно в сборные этого сезона!
 - [x] Клик «⭐ All-Star Game» выводит счет матча звезд, MVP и составы сборных.
-- [x] Пакет bot/analytics/ и Feature Store вычисляют PlayerFeatureVectorDTO и baseline-оценку MLInferenceResultDTO.
-- [x] Полный набор тестов проекта достигает 110 тестов со 100% успехом (pytest).
+- [x] Турнирная таблица отображается в моноширинном блоке строго по 28 знаков на строку без горизонтального переноса.
+- [x] Колонка WIN% выводит процент со знаком % (напр., 73.2%), колонка STRK выровнена вправо без внутренних пробелов.
+- [x] В логах матчей разделены и маркированы регулярка и плей-офф (🏀 РЕГ / 🏆 ПО).
+- [x] Из проекта полностью удалены субъективные коэффициенты скоринга, расчет базируется на официальных формулах NBA.
+- [x] Реализовано прямое сравнение игроков Head-to-Head с индикатором 🟢 и заглушкой AI Lab.
+- [x] Ошибка KeyError: 'resultSet' устранена, все эндпоинты nba_api отдают валидные DTO.
+- [x] Полный набор тестов проекта достигает 155 тестов со 100% успехом (pytest).
 ================================================================================
 
 ================================================================================
-СПРИНТ 5: РЕФАКТОРИНГ UI/UX (ADAPTIVE MONOSPACE GRID), СЕГМЕНТАЦИЯ REGULAR/PLAYOFFS И РАСШИРЕННЫЙ ADVANCED-ПРОФИЛЬ
+СПРИНТ 5.0: РЕФАКТОРИНГ UI/UX (ADAPTIVE MONOSPACE GRID) И СЕГМЕНТАЦИЯ REGULAR/PLAYOFFS
 ================================================================================
 Статус: Завершен успешно.
 Пирамида тестов: 127 тестов (100% pass, Unit, Integration, E2E).
 
 1. Архитектура Адаптивной Моноширинной Сетки (bot/presentation/grid_formatter.py):
 - Hard Limit <= 30 символов: полное устранение горизонтальных переносов и "лесенок" на смартфонах iOS/Android.
-- Эталонная таблица Standings Grid шириной ровно 29 символов:
-  Формула: 2 (#) + 1 + 3 (КОМ) + 1 + 5 (W-L) + 1 + 5 (WIN%) + 1 + 4 (GB) + 1 + 5 (STRK) = 29 символов.
-  Разделитель: 29 символов '─'. При нулевом отставании отображается дефис '-'.
+- Эталонная таблица Standings Grid шириной ровно 28 символов (в подспринте 5.3 калибрована с 29 до ровно 28 знаков):
+  Формула: 2 (#) + 1 + 3 (KOM) + 1 + 5 (W-L) + 1 + 5 (WIN%) + 1 + 4 (GB) + 1 + 4 (STRK) = 28 символов.
+  Разделитель: 28 символов '─'. При нулевом отставании отображается дефис '-'.
   Метрика L10 аккуратно вынесена в подвал сообщения и индивидуальную карточку команды.
 - pad_cell(text, width, align) с поддержкой left, right, center и автоматическим усечением.
 - render_table(headers, rows, col_widths, col_align, delimiter) с автоматической валидацией (ValueError при > 30 символов).
@@ -436,7 +478,7 @@ i:\Пет проект\test\
 - Unit (tests/unit/test_ui_grid.py):
   * Тесты паддингов pad_cell и усечения.
   * Валидация render_table (исключение ValueError при ширине > 30).
-  * Тест таблицы Standings для всех 30 клубов лиги: строго 29 символов, <= 30 символов.
+  * Тест таблицы Standings для всех 30 клубов лиги: строго <= 30 символов.
   * Тесты графического рендеринга прогресс-баров render_bar.
   * Защита от деления на ноль для AST/TOV ratio.
   * Тесты иммутабельности (frozen=True) новых DTO.
@@ -449,84 +491,15 @@ i:\Пет проект\test\
   * E2E отображения расширенного Advanced-профиля с ASCII-шкалами и картой бросков.
   * Graceful degradation при пустых логах матчей.
 
-- [x] Критерии приемки (Acceptance Criteria) Спринта 5 выполнены на 100%:
-- [x] Линейка Standings и моноширинные таблицы строго <= 29-30 символов, 0 переносов на iOS/Android.
+Критерии приемки (Acceptance Criteria) Спринта 5.0 выполнены на 100%:
+- [x] Линейка Standings и моноширинные таблицы строго <= 28-30 символов, 0 переносов на iOS/Android.
 - [x] Контекстная сегментация Game Log: Regular Season vs Playoffs с бейджами 🏀 РЕГ / 🏆 ПО.
 - [x] Продвинутый профиль с PIE, True Usage, AST/TOV и распределением зон очков (Paint/Mid/3P).
 - [x] Пирамида тестов превысила планку: 127 тестов со 100% успехом (pytest).
 ================================================================================
 
 ================================================================================
-ПОДСПРИНТ 5.2: ПАТЧ СЕТЕВОГО АДАПТЕРА (KeyError: 'resultSet'), HEAD-TO-HEAD СРАВНЕНИЕ И МОНОШИРИННАЯ СЕТКА С ИЗОЛЯЦИЕЙ AI LAB
-================================================================================
-Статус: Завершен успешно.
-Пирамида тестов: 153 теста (100% pass, Unit, Integration, E2E).
-
-1. Устранение сетевого сбоя KeyError: 'resultSet' (bot/services/nba_api_adapter.py):
-- Причина сбоя: Эндпоинты stats.nba.com возвращают гетерогенную структуру — устаревшие эндпоинты возвращают объект "resultSet", а современные (LeagueStandingsV3, CommonPlayerInfo, TeamEstimatedMetrics, CommonTeamRoster) возвращают массив объектов "resultSets".
-- Реализован универсальный отказоустойчивый метод safe_extract_result_set(raw_data: dict, target_name: Optional[str] = None) -> dict:
-  * Проверяет наличие ключа "resultSet" и возвращает соответствующий словарь;
-  * Проверяет наличие массива "resultSets", ищет совпадение по name == target_name, либо безопасно отдает sets[0] при одиночной таблице;
-  * Выбрасывает типизированный StatsServiceUnavailableError при неизвестной структуре данных вместо необработанного KeyError.
-- Внедрены стандартные заголовки NBA_HEADERS (User-Agent Chrome, Referer/Origin nba.com) и timeout=10 во все запросы адаптера для защиты от троттлинга со стороны stats.nba.com.
-- Обновлены вызовы во всех методах адаптера: get_player_bio, _fetch_career_stats_dict, get_current_season_stats, get_career_stats, get_seasons_list, get_season_detail, get_game_log, get_advanced_stats, get_team_roster, get_standings, get_team_stats.
-
-2. Модуль прямого сравнения игроков Head-to-Head (bot/schemas/compare.py, bot/handlers/compare.py):
-- Схемы данных строго через Pydantic v2 с ConfigDict(frozen=True):
-  * PlayerCompareItemDTO: player_id, player_name, team_abbreviation, position, season, pts, reb, ast, stl, blk, tov, fg_pct, fg3_pct, ft_pct, official_metrics (OfficialMetricsDTO).
-  * HeadToHeadCompareDTO: player_1 (PlayerCompareItemDTO), player_2 (PlayerCompareItemDTO), llm_ai_verdict (AIAnalyticsPayloadDTO).
-- Пользовательский UX Flow:
-  * В карточке игрока добавлена кнопка: [ ⚖️ Сравнить с другим игроком ].
-  * Активация FSM-состояния ComparisonState.waiting_for_second_player с инлайн-кнопкой [ ❌ Отмена ].
-  * Текстовый ввод пользователя обрабатывается через локальный нечеткий поиск RapidFuzz по базе SQLite.
-  * При нахождении нескольких кандидатов выдается список инлайн-кнопок выбора с ограничением до 5 записей.
-  * При подтверждении выбора бот параллельно (через asyncio.gather) собирает метрики обоих игроков через OfficialAnalyticsService.build_compare_payload.
-  * Защита от попытки сравнить игрока с самим собой (валидация c.id != player1_id).
-
-3. Адаптивная моноширинная верстка экрана сравнения (bot/presentation/grid_formatter.py):
-- Строгий лимит ширины строк: суммарная длина каждой строки таблицы <= 30 символов (гарантия отсутствия переноса строк на экранах любых мобильных устройств).
-- Столбцы: МЕТРИКА (10 знаков, left) + ' ' + ИГРОК 1 (9 знаков, right) + ' ' + ИГРОК 2 (9 знаков, right) = ровно 30 символов.
-- Индикатор преимущества 🟢 выставляется игроку с лучшим показателем:
-  * Для всех атакующих и защитных метрик (PTS, REB, AST, STL, BLK, FG%, 3P%, FT%, TS%, eFG%, Game Score, AST/TOV, 3PAr, FTr, Stocks) — больше = лучше (зеленый кружок у большего значения).
-  * Для показателя потерь (TOV) — меньше = лучше (зеленый кружок у меньшего значения потерь).
-  * При равных значениях индикатор не выставляется ни одному игроку.
-- Изолированная текстовая плашка модуля нейросетевой аналитики (AI LAB) в подвале экрана:
-  * Статус: В разработке (Спринт 6).
-  * Инференс собственной LLM-модели для глубокого скаутинга будет подключен после этапа обучения.
-- Инлайн-навигация под таблицей: [ 🔄 Сменить второго игрока ], [ ⬅️ Назад в карточку первого игрока ], [ 🏠 Главное меню ].
-
-4. Пирамида тестирования (22 новых теста, итого 153 теста, 100% pass):
-- Unit (tests/unit/test_sprint5_core.py):
-  * Безопасная обработка ответов nba_api со структурой "resultSets" вместо "resultSet" без падений.
-  * Обработка ответов со структурой "resultSet" без падений.
-  * Обработка некорректных структур с генерацией StatsServiceUnavailableError.
-  * Гарантия длины строк <= 30 символов для Standings (29 знаков) и Head-to-Head таблиц (30 знаков).
-  * Расчет Game Score Холлинджера на исторических матчах: Майкл Джордан 69 очков (GmSc = 64.6) и Кобе Брайант 81 очко (GmSc = 63.5).
-  * Граничные условия TS%, eFG%, AST/TOV, 3PAr, FTr (0 бросков, деление на ноль, отрицательные очки).
-  * Иммутабельность Pydantic DTO (PlayerCompareItemDTO, HeadToHeadCompareDTO, OfficialMetricsDTO).
-  * Логика расстановки индикатора 🟢: PTS (больше = лучше), TOV (меньше = лучше), равенство (без индикатора).
-- Integration (tests/integration/test_comparison_and_cache.py):
-  * Изоляция кэша игровых логов по раздельным ключам stats:{id}:gamelog:regular и stats:{id}:gamelog:playoffs.
-  * Сборка HeadToHeadCompareDTO через OfficialAnalyticsService.build_compare_payload с параллельной загрузкой.
-  * Проверка валидности заглушки AI Analytics Payload со статусом релиза в Спринте 6.
-- E2E (tests/e2e/test_sprint5_flows.py):
-  * Клик «⚖️ Сравнить» -> переход в FSM ComparisonState -> отображение инлайн-кнопки «Отмена».
-  * Клик «Отмена» -> очистка FSM -> возврат в исходную карточку первого игрока.
-  * Ввод имени второго игрока -> RapidFuzz поиск -> отображение моноширинной сетки сравнения с индикаторами 🟢 и баннером AI Lab.
-  * Ввод имени с несколькими кандидатами -> отображение инлайн-кнопок выбора кандидата -> выбор игрока -> экран сравнения.
-  * Попытка сравнения игрока с самим собой -> предупреждение пользователю без падения диалога.
-
-Критерии приемки (Acceptance Criteria) Подспринта 5.2 выполнены на 100%:
-- [x] Ошибка KeyError: 'resultSet' устранена, все эндпоинты Standings, Team Metrics и Player Stats отрабатывают без сетевых сбоев.
-- [x] Ни на одном мобильном устройстве (iOS / Android) строки турнирной таблицы, логов и таблицы сравнения не переносятся (длина строк строго <= 30 знаков).
-- [x] В кодовой базе отсутствуют субъективные коэффициенты скоринга, произвольные ярлыки и шкала силы 0-100.
-- [x] Раздел Advanced Stats и модуль сравнения игроков оперируют исключительно официальными метриками NBA и Basketball Reference.
-- [x] Реализовано прямое сравнение двух игроков с индикатором преимущества 🟢 и изолированной заглушкой под будущую модель AI Lab.
-- [x] Пирамида тестов проекта успешно проходит 100% тестов через pytest (общее количество тестов: 153 >= 125).
-================================================================================
-
-================================================================================
-ПОДСПРИНТ 5.1: РЕФАКТОРИНГ АНАЛИТИЧЕСКОГО МОДУЛЯ — ПОЛНОЕ УДАЛЕНИЕ АВТОРСКОЙ ЭВРИСТИКИ, ПЕРЕХОД НА 100% ОФИЦИАЛЬНЫЕ МЕТРИКИ NBA И СТРОГАЯ ИЗОЛЯЦИЯ БУДУЩЕЙ LLM
+СПРИНТ 5.1: ОЧИСТКА ОТ АВТОРСКОЙ ЭВРИСТИКИ, ПЕРЕХОД НА 100% ОФИЦИАЛЬНЫЕ МЕТРИКИ NBA И ИЗОЛЯЦИЯ AI LAB
 ================================================================================
 Статус: Завершен успешно.
 Пирамида тестов: 131 тест (100% pass, Unit, Integration, E2E).
@@ -580,7 +553,76 @@ i:\Пет проект\test\
 ================================================================================
 
 ================================================================================
-ФИНАЛЬНЫЙ ПОДСПРИНТ: ИСПРАВЛЕНИЕ ОТОБРАЖЕНИЯ ПРОЦЕНТА ПОБЕД (WIN%), СЕРИЙ (STRK) И ВЫРАВНИВАНИЯ ТУРНИРНОЙ ТАБЛИЦЫ
+СПРИНТ 5.2: ПАТЧ СЕТЕВОГО АДАПТЕРА (KeyError: 'resultSet'), HEAD-TO-HEAD СРАВНЕНИЕ И МОНОШИРИННАЯ СЕТКА С ИЗОЛЯЦИЕЙ AI LAB
+================================================================================
+Статус: Завершен успешно.
+Пирамида тестов: 153 теста (100% pass, Unit, Integration, E2E).
+
+1. Устранение сетевого сбоя KeyError: 'resultSet' (bot/services/nba_api_adapter.py):
+- Причина сбоя: Эндпоинты stats.nba.com возвращают гетерогенную структуру — устаревшие эндпоинты возвращают объект "resultSet", а современные (LeagueStandingsV3, CommonPlayerInfo, TeamEstimatedMetrics, CommonTeamRoster) возвращают массив объектов "resultSets".
+- Реализован универсальный отказоустойчивый метод safe_extract_result_set(raw_data: dict, target_name: Optional[str] = None) -> dict:
+  * Проверяет наличие ключа "resultSet" и возвращает соответствующий словарь;
+  * Проверяет наличие массива "resultSets", ищет совпадение по name == target_name, либо безопасно отдает sets[0] при одиночной таблице;
+  * Выбрасывает типизированный StatsServiceUnavailableError при неизвестной структуре данных вместо необработанного KeyError.
+- Внедрены стандартные заголовки NBA_HEADERS (User-Agent, Referer/Origin nba.com) и timeout=10 во все запросы адаптера для защиты от троттлинга со стороны stats.nba.com.
+- Обновлены вызовы во всех методах адаптера: get_player_bio, _fetch_career_stats_dict, get_current_season_stats, get_career_stats, get_seasons_list, get_season_detail, get_game_log, get_advanced_stats, get_team_roster, get_standings, get_team_stats.
+
+2. Модуль прямого сравнения игроков Head-to-Head (bot/schemas/compare.py, bot/handlers/compare.py):
+- Схемы данных строго через Pydantic v2 с ConfigDict(frozen=True):
+  * PlayerCompareItemDTO: player_id, player_name, team_abbreviation, position, season, pts, reb, ast, stl, blk, tov, fg_pct, fg3_pct, ft_pct, official_metrics (OfficialMetricsDTO).
+  * HeadToHeadCompareDTO: player_1 (PlayerCompareItemDTO), player_2 (PlayerCompareItemDTO), llm_ai_verdict (AIAnalyticsPayloadDTO).
+- Пользовательский UX Flow:
+  * В карточке игрока добавлена кнопка: [ ⚖️ Сравнить с другим игроком ].
+  * Активация FSM-состояния ComparisonState.waiting_for_second_player с инлайн-кнопкой [ ❌ Отмена ].
+  * Текстовый ввод пользователя обрабатывается через локальный нечеткий поиск RapidFuzz по базе SQLite.
+  * При нахождении нескольких кандидатов выдается список инлайн-кнопок выбора с ограничением до 5 записей.
+  * При подтверждении выбора бот параллельно (через asyncio.gather) собирает метрики обоих игроков через OfficialAnalyticsService.build_compare_payload.
+  * Защита от попытки сравнить игрока с самим собой (валидация c.id != player1_id).
+
+3. Адаптивная моноширинная верстка экрана сравнения (bot/presentation/grid_formatter.py):
+- Строгий лимит ширины строк: суммарная длина каждой строки таблицы <= 30 символов (гарантия отсутствия переноса строк на экранах любых мобильных устройств).
+- Столбцы: МЕТРИКА (10 знаков, left) + ' ' + ИГРОК 1 (9 знаков, right) + ' ' + ИГРОК 2 (9 знаков, right) = ровно 30 символов.
+- Индикатор преимущества 🟢 выставляется игроку с лучшим показателем:
+  * Для всех атакующих и защитных метрик (PTS, REB, AST, STL, BLK, FG%, 3P%, FT%, TS%, eFG%, Game Score, AST/TOV, 3PAr, FTr, Stocks) — больше = лучше (зеленый кружок у большего значения).
+  * Для показателя потерь (TOV) — меньше = лучше (зеленый кружок у меньшего значения потерь).
+  * При равных значениях индикатор не выставляется ни одному игроку.
+- Изолированная текстовая плашка модуля нейросетевой аналитики (AI LAB) в подвале экрана:
+  * Статус: В разработке (Спринт 6).
+  * Инференс собственной LLM-модели для глубокого скаутинга будет подключен после этапа обучения.
+- Инлайн-навигация под таблицей: [ 🔄 Сменить второго игрока ], [ ⬅️ Назад в карточку первого игрока ], [ 🏠 Главное меню ].
+
+4. Пирамида тестирования (22 новых теста, итого 153 теста, 100% pass):
+- Unit (tests/unit/test_sprint5_core.py):
+  * Безопасная обработка ответов nba_api со структурой "resultSets" вместо "resultSet" без падений.
+  * Обработка ответов со структурой "resultSet" без падений.
+  * Обработка некорректных структур с генерацией StatsServiceUnavailableError.
+  * Гарантия длины строк <= 30 символов для Standings (28 знаков) и Head-to-Head таблиц (30 знаков).
+  * Расчет Game Score Холлинджера на исторических матчах: Майкл Джордан 69 очков (GmSc = 64.6) и Кобе Брайант 81 очко (GmSc = 63.5).
+  * Граничные условия TS%, eFG%, AST/TOV, 3PAr, FTr (0 бросков, деление на ноль, отрицательные очки).
+  * Иммутабельность Pydantic DTO (PlayerCompareItemDTO, HeadToHeadCompareDTO, OfficialMetricsDTO).
+  * Логика расстановки индикатора 🟢: PTS (больше = лучше), TOV (меньше = лучше), равенство (без индикатора).
+- Integration (tests/integration/test_comparison_and_cache.py):
+  * Изоляция кэша игровых логов по раздельным ключам stats:{id}:gamelog:regular и stats:{id}:gamelog:playoffs.
+  * Сборка HeadToHeadCompareDTO через OfficialAnalyticsService.build_compare_payload с параллельной загрузкой.
+  * Проверка валидности заглушки AI Analytics Payload со статусом релиза в Спринте 6.
+- E2E (tests/e2e/test_sprint5_flows.py):
+  * Клик «⚖️ Сравнить» -> переход в FSM ComparisonState -> отображение инлайн-кнопки «Отмена».
+  * Клик «Отмена» -> очистка FSM -> возврат в исходную карточку первого игрока.
+  * Ввод имени второго игрока -> RapidFuzz поиск -> отображение моноширинной сетки сравнения с индикаторами 🟢 и баннером AI Lab.
+  * Ввод имени с несколькими кандидатами -> отображение инлайн-кнопок выбора кандидата -> выбор игрока -> экран сравнения.
+  * Попытка сравнения игрока с самим собой -> предупреждение пользователю без падения диалога.
+
+Критерии приемки (Acceptance Criteria) Подспринта 5.2 выполнены на 100%:
+- [x] Ошибка KeyError: 'resultSet' устранена, все эндпоинты Standings, Team Metrics и Player Stats отрабатывают без сетевых сбоев.
+- [x] Ни на одном мобильном устройстве (iOS / Android) строки турнирной таблицы, логов и таблицы сравнения не переносятся (длина строк строго <= 28-30 знаков).
+- [x] В кодовой базе отсутствуют субъективные коэффициенты скоринга, произвольные ярлыки и шкала силы 0-100.
+- [x] Раздел Advanced Stats и модуль сравнения игроков оперируют исключительно официальными метриками NBA и Basketball Reference.
+- [x] Реализовано прямое сравнение двух игроков с индикатором преимущества 🟢 и изолированной заглушкой под будущую модель AI Lab.
+- [x] Пирамида тестов проекта успешно проходит 100% тестов через pytest (общее количество тестов: 153 >= 125).
+================================================================================
+
+================================================================================
+СПРИНТ 5.3 (ФИНАЛ): НОРМАЛИЗАЦИЯ WIN%, СЕРИЙ STRK И КАЛИБРОВКА СЕТКИ НА 28 СИМВОЛОВ
 ================================================================================
 Статус: Завершен успешно.
 Пирамида тестов: 155 тестов (100% pass, Unit, Integration, E2E).
@@ -609,6 +651,7 @@ E. Обновлен обработчик format_standings_text в bot/handlers/t
 - test_standings_row_length_is_exact_28: проверка полной таблицы из 15 команд с граничными значениями (ранги 1-15, серии 'W1', 'L10', GB '-' и '43.0'), строгая длина 28 символов для всех строк включая заголовок и разделитель, отсутствие внутренних двойных пробелов.
 - Все 155 тестов (Unit, Integration, E2E) пройдены со 100% успехом.
 ================================================================================
+
 
 
 
