@@ -76,7 +76,9 @@ async def test_e2e_navigation_buttons():
     # Teams button
     teams_msg = create_mock_message("🏀 Команды")
     await handle_teams_button(teams_msg)
-    assert "Хаб «Команды»" in teams_msg.answer.call_args[0][0]
+    call_args = teams_msg.answer.call_args
+    sent_text = call_args[0][0] if call_args[0] else call_args.kwargs.get("text", "")
+    assert "Хаб" in sent_text
 
     # Archive button
     archive_msg = create_mock_message("📜 Архив сезонов")

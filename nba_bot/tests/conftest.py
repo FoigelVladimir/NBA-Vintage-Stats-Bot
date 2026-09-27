@@ -1,7 +1,7 @@
 """Pytest shared fixtures for unit, integration, and E2E tests."""
 import asyncio
 from datetime import datetime
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Optional
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -192,14 +192,14 @@ def create_mock_message(text: str, user_id: int = 123456) -> Message:
     return msg
 
 
-def create_mock_callback(data: str, message: Message, user_id: int = 123456) -> CallbackQuery:
+def create_mock_callback(data: str, message: Optional[Message] = None, user_id: int = 123456) -> CallbackQuery:
     """Factory creating a mock aiogram CallbackQuery object for testing."""
     cb = MagicMock(spec=CallbackQuery)
     user = User(id=user_id, is_bot=False, first_name="TestUser", username="tester")
     cb.id = "cb_test_id_123"
     cb.from_user = user
     cb.chat_instance = "chat_instance_123"
-    cb.message = message
+    cb.message = message if message is not None else create_mock_message("dummy")
     cb.data = data
     cb.answer = AsyncMock()
     return cb
@@ -212,6 +212,13 @@ from bot.schemas.stats import (
     PlayerCareerStatsDTO,
     PlayerSeasonStatsDTO,
     PlayerSeasonSummaryDTO,
+)
+from bot.schemas.team import (
+    LeagueStandingsDTO,
+    RosterPlayerDTO,
+    TeamAdvancedStatsDTO,
+    TeamRosterDTO,
+    TeamStandingEntryDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider
 
@@ -319,5 +326,49 @@ class MockStatsProvider(BaseStatsProvider):
             net_rating=7.8,
             plus_minus_per_game=5.4,
             ast_to_tov=2.53
+        )
+
+    async def get_team_roster(self, team_id: int) -> TeamRosterDTO:
+        players = [
+            RosterPlayerDTO(player_id=1628369, full_name="Jayson Tatum", jersey_number="0", position="F-G", height="2.03 м (6'8\")", weight="95 кг (210 lbs)", experience="7"),
+            RosterPlayerDTO(player_id=1627759, full_name="Jaylen Brown", jersey_number="7", position="G-F", height="1.98 м (6'6\")", weight="101 кг (223 lbs)", experience="8"),
+            RosterPlayerDTO(player_id=201939, full_name="Stephen Curry", jersey_number="30", position="G", height="1.88 м (6'2\")", weight="84 кг (185 lbs)", experience="15"),
+            RosterPlayerDTO(player_id=2544, full_name="LeBron James", jersey_number="23", position="F", height="2.06 м (6'9\")", weight="113 кг (250 lbs)", experience="21"),
+        ]
+        team_name = "Boston Celtics" if team_id == 1610612738 else "Los Angeles Lakers"
+        return TeamRosterDTO(
+            team_id=team_id,
+            team_name=team_name,
+            season="2024-25",
+            players=players,
+        )
+
+    async def get_standings(self) -> LeagueStandingsDTO:
+        east = [
+            TeamStandingEntryDTO(team_id=1610612738, team_name="Boston Celtics", abbreviation="BOS", conference="East", rank=1, wins=52, losses=14, win_pct=0.788, games_back=0.0, streak="W5", l10="8-2"),
+            TeamStandingEntryDTO(team_id=1610612749, team_name="Milwaukee Bucks", abbreviation="MIL", conference="East", rank=2, wins=45, losses=21, win_pct=0.682, games_back=7.0, streak="W2", l10="6-4"),
+            TeamStandingEntryDTO(team_id=1610612752, team_name="New York Knicks", abbreviation="NYK", conference="East", rank=3, wins=42, losses=24, win_pct=0.636, games_back=10.0, streak="L1", l10="7-3"),
+        ]
+        west = [
+            TeamStandingEntryDTO(team_id=1610612760, team_name="Oklahoma City Thunder", abbreviation="OKC", conference="West", rank=1, wins=50, losses=16, win_pct=0.758, games_back=0.0, streak="W4", l10="8-2"),
+            TeamStandingEntryDTO(team_id=1610612743, team_name="Denver Nuggets", abbreviation="DEN", conference="West", rank=2, wins=48, losses=18, win_pct=0.727, games_back=2.0, streak="W3", l10="7-3"),
+            TeamStandingEntryDTO(team_id=1610612747, team_name="Los Angeles Lakers", abbreviation="LAL", conference="West", rank=3, wins=40, losses=26, win_pct=0.606, games_back=10.0, streak="W2", l10="6-4"),
+        ]
+        return LeagueStandingsDTO(east=east, west=west, season="2024-25")
+
+    async def get_team_stats(self, team_id: int) -> TeamAdvancedStatsDTO:
+        team_name = "Boston Celtics" if team_id == 1610612738 else "Los Angeles Lakers"
+        return TeamAdvancedStatsDTO(
+            team_id=team_id,
+            team_name=team_name,
+            pace=99.8,
+            ortg=122.4,
+            drtg=110.8,
+            net_rating=11.6,
+            pace_rank=18,
+            ortg_rank=1,
+            drtg_rank=3,
+            pts_per_game=120.6,
+            opp_pts_per_game=109.2,
         )
 
