@@ -9,6 +9,11 @@ from bot.schemas.stats import (
     PlayerSeasonStatsDTO,
     PlayerSeasonSummaryDTO,
 )
+from bot.schemas.team import (
+    LeagueStandingsDTO,
+    TeamAdvancedStatsDTO,
+    TeamRosterDTO,
+)
 
 
 class StatsServiceUnavailableError(Exception):
@@ -123,6 +128,48 @@ class BaseStatsProvider(ABC):
 
         Returns:
             PlayerAdvancedStatsDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_team_roster(self, team_id: int) -> TeamRosterDTO:
+        """Retrieve current active roster of players for a specific NBA team.
+
+        Args:
+            team_id: Unique NBA Team ID.
+
+        Returns:
+            TeamRosterDTO instance containing list of players with positions and jersey numbers.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_standings(self) -> LeagueStandingsDTO:
+        """Retrieve current league standings for Eastern and Western conferences.
+
+        Returns:
+            LeagueStandingsDTO instance with sorted team standings entries.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_team_stats(self, team_id: int) -> TeamAdvancedStatsDTO:
+        """Retrieve advanced and baseline team metrics (Pace, ORTG, DRTG, Net Rating, ranks).
+
+        Args:
+            team_id: Unique NBA Team ID.
+
+        Returns:
+            TeamAdvancedStatsDTO instance.
 
         Raises:
             StatsServiceUnavailableError: On external network failure or rate limits.

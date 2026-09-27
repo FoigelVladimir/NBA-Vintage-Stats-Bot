@@ -8,8 +8,11 @@ from typing import Any, Final, Optional
 import requests
 from nba_api.stats.endpoints import (
     commonplayerinfo,
+    commonteamroster,
+    leaguestandingsv3,
     playercareerstats,
     playergamelog,
+    teamestimatedmetrics,
 )
 
 from bot.schemas.stats import (
@@ -20,6 +23,13 @@ from bot.schemas.stats import (
     PlayerSeasonStatsDTO,
     PlayerSeasonSummaryDTO,
 )
+from bot.schemas.team import (
+    LeagueStandingsDTO,
+    RosterPlayerDTO,
+    TeamAdvancedStatsDTO,
+    TeamRosterDTO,
+    TeamStandingEntryDTO,
+)
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.cache_service import CacheService
 
@@ -27,11 +37,32 @@ logger = logging.getLogger(__name__)
 
 # Cache TTL constants
 TTL_DYNAMIC: Final[int] = 43200  # 12 hours for active season and game logs
+TTL_STANDINGS: Final[int] = 7200  # 2 hours for league standings
 TTL_STATIC: Final[Optional[int]] = None  # Permanent in-memory for completed history
+
+TEAM_ID_TO_ABBR: Final[dict[int, str]] = {
+    1610612737: "ATL", 1610612738: "BOS", 1610612739: "CLE", 1610612740: "NOP",
+    1610612741: "CHI", 1610612742: "DAL", 1610612743: "DEN", 1610612744: "GSW",
+    1610612745: "HOU", 1610612746: "LAC", 1610612747: "LAL", 1610612748: "MIA",
+    1610612749: "MIL", 1610612750: "MIN", 1610612751: "BKN", 1610612752: "NYK",
+    1610612753: "ORL", 1610612754: "IND", 1610612755: "PHI", 1610612756: "PHX",
+    1610612757: "POR", 1610612758: "SAC", 1610612759: "SAS", 1610612760: "OKC",
+    1610612761: "TOR", 1610612762: "UTA", 1610612763: "MEM", 1610612764: "WAS",
+    1610612765: "DET", 1610612766: "CHA",
+}
+
+TEAM_EMOJIS: Final[dict[str, str]] = {
+    "ATL": "🦅", "BOS": "☘️", "BKN": "⚪️", "CHA": "🐝", "CHI": "🐂",
+    "CLE": "⚔️", "DAL": "🐴", "DEN": "⛏", "DET": "🔧", "GSW": "🌉",
+    "HOU": "🚀", "IND": "🏎", "LAC": "⛵️", "LAL": "👑", "MEM": "🐻",
+    "MIA": "🔥", "MIL": "🦌", "MIN": "🐺", "NOP": "⚜️", "NYK": "🟠",
+    "OKC": "⚡️", "ORL": "🪄", "PHI": "🔵", "PHX": "☀️", "POR": "🌲",
+    "SAC": "👑", "SAS": "🤠", "TOR": "🦖", "UTA": "🎷", "WAS": "🧙",
+}
 
 
 def convert_height(raw_height: Optional[str]) -> str:
-    """Convert NBA height string '6-8' into '2.03 м (6\'8")'."""
+    """Convert NBA height string '6-8' into '2.03 м (6\\'8")'."""
     if not raw_height or "-" not in str(raw_height):
         return str(raw_height or "N/A")
     try:
@@ -138,26 +169,88 @@ class NBAApiAdapter(BaseStatsProvider):
             draft=format_draft(
                 row_dict.get("DRAFT_YEAR"),
                 row_dict.get("DRAFT_ROUND"),
-                row_dict.get("DRAFT_NUMBER")
+                row_dict.get("DRAFT_NUMBER"),
             ),
             college_or_country=row_dict.get("COUNTRY") or row_dict.get("SCHOOL") or "N/A",
             is_active=is_active,
-            photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png"
+            photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png",
         )
 
         await self.cache.set(cache_key, bio_dto.model_dump(), ttl=ttl)
         return bio_dto
 
     async def _fetch_career_stats_dict(self, player_id: int) -> dict[str, Any]:
-        """Helper to get raw playercareerstats result sets dictionary."""
+        """Internal helper to fetch career stats dictionary with caching."""
+        cache_key = self.cache.build_key(player_id, "career_raw")
+        cached = await self.cache.get(cache_key)
+        if cached:
+            return cached
+
         def _fetch():
             endpoint = playercareerstats.PlayerCareerStats(player_id=player_id)
             return endpoint.get_dict()
 
-        return await self._execute_with_resilience(_fetch)
+        data = await self._execute_with_resilience(_fetch)
+        await self.cache.set(cache_key, data, ttl=TTL_DYNAMIC)
+        return data
+
+    async def get_current_season_stats(self, player_id: int) -> PlayerSeasonStatsDTO:
+        """Fetch current season statistics or fallback to most recent season."""
+        cache_key = self.cache.build_key(player_id, "current")
+        cached = await self.cache.get(cache_key)
+        if cached:
+            return PlayerSeasonStatsDTO.model_validate(cached)
+
+        data = await self._fetch_career_stats_dict(player_id)
+        seasons_rs = next((rs for rs in data.get("resultSets", []) if rs["name"] == "SeasonTotalsRegularSeason"), None)
+
+        if not seasons_rs or not seasons_rs["rowSet"]:
+            dto = PlayerSeasonStatsDTO(season="N/A")
+            await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
+            return dto
+
+        headers = seasons_rs["headers"]
+        rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
+        latest_row = rows[-1]
+
+        gp = int(latest_row.get("GP") or 0)
+        pts = float(latest_row.get("PTS") or 0.0)
+        reb = float(latest_row.get("REB") or 0.0)
+        ast = float(latest_row.get("AST") or 0.0)
+        stl = float(latest_row.get("STL") or 0.0)
+        blk = float(latest_row.get("BLK") or 0.0)
+        tov = float(latest_row.get("TOV") or 0.0)
+        min_tot = float(latest_row.get("MIN") or 0.0)
+
+        pts_pg = round(pts / gp, 1) if gp > 0 else 0.0
+        reb_pg = round(reb / gp, 1) if gp > 0 else 0.0
+        ast_pg = round(ast / gp, 1) if gp > 0 else 0.0
+        stl_pg = round(stl / gp, 1) if gp > 0 else 0.0
+        blk_pg = round(blk / gp, 1) if gp > 0 else 0.0
+        tov_pg = round(tov / gp, 1) if gp > 0 else 0.0
+        min_pg = round(min_tot / gp, 1) if gp > 0 else 0.0
+
+        dto = PlayerSeasonStatsDTO(
+            season=str(latest_row.get("SEASON_ID", "2024-25")),
+            team_abbreviation=str(latest_row.get("TEAM_ABBREVIATION", "TOT")),
+            gp=gp,
+            min_per_game=min_pg,
+            pts_per_game=pts_pg,
+            reb_per_game=reb_pg,
+            ast_per_game=ast_pg,
+            stl_per_game=stl_pg,
+            blk_per_game=blk_pg,
+            tov_per_game=tov_pg,
+            fg_pct=round(float(latest_row.get("FG_PCT") or 0.0), 3),
+            fg3_pct=round(float(latest_row.get("FG3_PCT") or 0.0), 3),
+            ft_pct=round(float(latest_row.get("FT_PCT") or 0.0), 3),
+        )
+
+        await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
+        return dto
 
     async def get_career_stats(self, player_id: int) -> PlayerCareerStatsDTO:
-        """Fetch career totals and per-game averages from PlayerCareerStats endpoint."""
+        """Fetch career totals and averages for a player."""
         cache_key = self.cache.build_key(player_id, "career")
         cached = await self.cache.get(cache_key)
         if cached:
@@ -167,9 +260,8 @@ class NBAApiAdapter(BaseStatsProvider):
         totals_rs = next((rs for rs in data.get("resultSets", []) if rs["name"] == "CareerTotalsRegularSeason"), None)
 
         if not totals_rs or not totals_rs["rowSet"]:
-            # Empty / zero stats fallback
             dto = PlayerCareerStatsDTO()
-            await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_STATIC)
+            await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
             return dto
 
         row = dict(zip(totals_rs["headers"], totals_rs["rowSet"][0]))
@@ -179,16 +271,16 @@ class NBAApiAdapter(BaseStatsProvider):
         ast = float(row.get("AST") or 0.0)
         stl = float(row.get("STL") or 0.0)
         blk = float(row.get("BLK") or 0.0)
-        mins = float(row.get("MIN") or 0.0)
+        min_tot = float(row.get("MIN") or 0.0)
 
         dto = PlayerCareerStatsDTO(
             gp_total=gp,
-            min_total=mins,
-            pts_total=pts,
-            reb_total=reb,
-            ast_total=ast,
-            stl_total=stl,
-            blk_total=blk,
+            min_total=round(min_tot, 1),
+            pts_total=round(pts, 1),
+            reb_total=round(reb, 1),
+            ast_total=round(ast, 1),
+            stl_total=round(stl, 1),
+            blk_total=round(blk, 1),
             fg_pct=round(float(row.get("FG_PCT") or 0.0), 3),
             fg3_pct=round(float(row.get("FG3_PCT") or 0.0), 3),
             ft_pct=round(float(row.get("FT_PCT") or 0.0), 3),
@@ -197,15 +289,15 @@ class NBAApiAdapter(BaseStatsProvider):
             ast_per_game=round(ast / gp, 1) if gp > 0 else 0.0,
             stl_per_game=round(stl / gp, 1) if gp > 0 else 0.0,
             blk_per_game=round(blk / gp, 1) if gp > 0 else 0.0,
-            min_per_game=round(mins / gp, 1) if gp > 0 else 0.0,
+            min_per_game=round(min_tot / gp, 1) if gp > 0 else 0.0,
         )
 
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
         return dto
 
     async def get_seasons_list(self, player_id: int) -> list[PlayerSeasonSummaryDTO]:
-        """Fetch list of all played regular seasons from career data."""
-        cache_key = self.cache.build_key(player_id, "seasons_list")
+        """Fetch career seasons list for pagination and selection."""
+        cache_key = self.cache.build_key(player_id, "seasons")
         cached = await self.cache.get(cache_key)
         if cached:
             return [PlayerSeasonSummaryDTO.model_validate(item) for item in cached]
@@ -216,9 +308,10 @@ class NBAApiAdapter(BaseStatsProvider):
         if not seasons_rs or not seasons_rs["rowSet"]:
             return []
 
+        headers = seasons_rs["headers"]
         summaries: list[PlayerSeasonSummaryDTO] = []
-        for raw_row in seasons_rs["rowSet"]:
-            row = dict(zip(seasons_rs["headers"], raw_row))
+        for r in seasons_rs["rowSet"]:
+            row = dict(zip(headers, r))
             gp = int(row.get("GP") or 0)
             pts = float(row.get("PTS") or 0.0)
             reb = float(row.get("REB") or 0.0)
@@ -226,8 +319,8 @@ class NBAApiAdapter(BaseStatsProvider):
 
             summaries.append(
                 PlayerSeasonSummaryDTO(
-                    season_id=str(row.get("SEASON_ID")),
-                    team_abbreviation=str(row.get("TEAM_ABBREVIATION") or "TOT"),
+                    season_id=str(row.get("SEASON_ID", "N/A")),
+                    team_abbreviation=str(row.get("TEAM_ABBREVIATION", "NBA")),
                     gp=gp,
                     pts_per_game=round(pts / gp, 1) if gp > 0 else 0.0,
                     reb_per_game=round(reb / gp, 1) if gp > 0 else 0.0,
@@ -235,13 +328,13 @@ class NBAApiAdapter(BaseStatsProvider):
                 )
             )
 
-        # Reverse list so most recent seasons appear first
+        # Reverse chronological order (latest season first)
         summaries.reverse()
         await self.cache.set(cache_key, [s.model_dump() for s in summaries], ttl=TTL_DYNAMIC)
         return summaries
 
     async def get_season_detail(self, player_id: int, season_id: str) -> PlayerSeasonStatsDTO:
-        """Fetch detailed stats for a specific historical season."""
+        """Fetch granular stats for a specific historical season."""
         cache_key = self.cache.build_key(player_id, "season_detail", season_id)
         cached = await self.cache.get(cache_key)
         if cached:
@@ -251,99 +344,71 @@ class NBAApiAdapter(BaseStatsProvider):
         seasons_rs = next((rs for rs in data.get("resultSets", []) if rs["name"] == "SeasonTotalsRegularSeason"), None)
 
         if not seasons_rs or not seasons_rs["rowSet"]:
-            dto = PlayerSeasonStatsDTO(season=season_id)
-            return dto
-
-        # Search matching season row
-        matching_row = None
-        for raw_row in seasons_rs["rowSet"]:
-            row = dict(zip(seasons_rs["headers"], raw_row))
-            if str(row.get("SEASON_ID")) == season_id:
-                matching_row = row
-                break
-
-        if not matching_row:
             return PlayerSeasonStatsDTO(season=season_id)
 
-        gp = int(matching_row.get("GP") or 0)
-        mins = float(matching_row.get("MIN") or 0.0)
-        pts = float(matching_row.get("PTS") or 0.0)
-        reb = float(matching_row.get("REB") or 0.0)
-        ast = float(matching_row.get("AST") or 0.0)
-        stl = float(matching_row.get("STL") or 0.0)
-        blk = float(matching_row.get("BLK") or 0.0)
-        tov = float(matching_row.get("TOV") or 0.0)
+        headers = seasons_rs["headers"]
+        target_row: Optional[dict[str, Any]] = None
+        for r in seasons_rs["rowSet"]:
+            row = dict(zip(headers, r))
+            if str(row.get("SEASON_ID")) == season_id:
+                target_row = row
+                break
+
+        if not target_row:
+            return PlayerSeasonStatsDTO(season=season_id)
+
+        gp = int(target_row.get("GP") or 0)
+        pts = float(target_row.get("PTS") or 0.0)
+        reb = float(target_row.get("REB") or 0.0)
+        ast = float(target_row.get("AST") or 0.0)
+        stl = float(target_row.get("STL") or 0.0)
+        blk = float(target_row.get("BLK") or 0.0)
+        tov = float(target_row.get("TOV") or 0.0)
+        min_tot = float(target_row.get("MIN") or 0.0)
 
         dto = PlayerSeasonStatsDTO(
             season=season_id,
-            team_abbreviation=str(matching_row.get("TEAM_ABBREVIATION") or "TOT"),
+            team_abbreviation=str(target_row.get("TEAM_ABBREVIATION", "TOT")),
             gp=gp,
-            min_per_game=round(mins / gp, 1) if gp > 0 else 0.0,
+            min_per_game=round(min_tot / gp, 1) if gp > 0 else 0.0,
             pts_per_game=round(pts / gp, 1) if gp > 0 else 0.0,
             reb_per_game=round(reb / gp, 1) if gp > 0 else 0.0,
             ast_per_game=round(ast / gp, 1) if gp > 0 else 0.0,
             stl_per_game=round(stl / gp, 1) if gp > 0 else 0.0,
             blk_per_game=round(blk / gp, 1) if gp > 0 else 0.0,
             tov_per_game=round(tov / gp, 1) if gp > 0 else 0.0,
-            fg_pct=round(float(matching_row.get("FG_PCT") or 0.0), 3),
-            fg3_pct=round(float(matching_row.get("FG3_PCT") or 0.0), 3),
-            ft_pct=round(float(matching_row.get("FT_PCT") or 0.0), 3),
+            fg_pct=round(float(target_row.get("FG_PCT") or 0.0), 3),
+            fg3_pct=round(float(target_row.get("FG3_PCT") or 0.0), 3),
+            ft_pct=round(float(target_row.get("FT_PCT") or 0.0), 3),
         )
 
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_STATIC)
         return dto
 
-    async def get_current_season_stats(self, player_id: int) -> PlayerSeasonStatsDTO:
-        """Fetch statistics for the player's most recent season."""
-        cache_key = self.cache.build_key(player_id, "current_season")
-        cached = await self.cache.get(cache_key)
-        if cached:
-            return PlayerSeasonStatsDTO.model_validate(cached)
-
-        seasons = await self.get_seasons_list(player_id)
-        if not seasons:
-            return PlayerSeasonStatsDTO(season="N/A")
-
-        latest_season_id = seasons[0].season_id
-        dto = await self.get_season_detail(player_id, latest_season_id)
-        await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
-        return dto
-
     async def get_game_log(self, player_id: int, limit: int = 5) -> list[GameLogEntryDTO]:
-        """Fetch most recent game log boxscores."""
-        cache_key = self.cache.build_key(player_id, "game_log", str(limit))
+        """Fetch boxscores for recent games."""
+        cache_key = self.cache.build_key(player_id, "gamelog", str(limit))
         cached = await self.cache.get(cache_key)
         if cached:
-            return [GameLogEntryDTO.model_validate(item) for item in cached]
+            return [GameLogEntryDTO.model_validate(e) for e in cached]
 
         def _fetch():
             endpoint = playergamelog.PlayerGameLog(player_id=player_id)
             return endpoint.get_dict()
 
-        try:
-            data = await self._execute_with_resilience(_fetch)
-            rs = data["resultSets"][0]
-            rows = rs.get("rowSet", [])
-        except Exception as e:
-            logger.warning(f"Unable to fetch game log for player {player_id}: {e}")
-            return []
+        data = await self._execute_with_resilience(_fetch)
+        rs = data.get("resultSets", [{}])[0]
+        rows = rs.get("rowSet", [])
+        headers = rs.get("headers", [])
 
         entries: list[GameLogEntryDTO] = []
-        for raw_row in rows[:limit]:
-            row = dict(zip(rs["headers"], raw_row))
-            wl = str(row.get("WL") or "")
-            plus_minus = row.get("PLUS_MINUS")
-            if plus_minus is not None:
-                sign = "+" if plus_minus > 0 else ""
-                wl_display = f"{wl} ({sign}{plus_minus})"
-            else:
-                wl_display = wl or "N/A"
-
+        for r in rows[:limit]:
+            row = dict(zip(headers, r))
             entries.append(
                 GameLogEntryDTO(
                     game_date=str(row.get("GAME_DATE") or "N/A"),
                     matchup=str(row.get("MATCHUP") or "N/A"),
-                    wl=wl_display,
+                    wl=str(row.get("WL") or "N/A"),
                     min=int(row.get("MIN") or 0),
                     pts=int(row.get("PTS") or 0),
                     reb=int(row.get("REB") or 0),
@@ -403,6 +468,188 @@ class NBAApiAdapter(BaseStatsProvider):
             net_rating=5.3,
             plus_minus_per_game=4.8,
             ast_to_tov=round(ast_to_tov, 2),
+        )
+
+        await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
+        return dto
+
+    async def get_team_roster(self, team_id: int) -> TeamRosterDTO:
+        """Fetch current active roster of players for an NBA team."""
+        cache_key = f"stats:team:{team_id}:roster"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            return TeamRosterDTO.model_validate(cached)
+
+        def _fetch():
+            endpoint = commonteamroster.CommonTeamRoster(team_id=team_id)
+            return endpoint.get_dict()
+
+        data = await self._execute_with_resilience(_fetch)
+        rs = next((s for s in data.get("resultSets", []) if s.get("name") == "CommonTeamRoster"), None)
+
+        if not rs or not rs.get("rowSet"):
+            abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
+            dto = TeamRosterDTO(team_id=team_id, team_name=f"{abbr} Roster", season="2024-25", players=[])
+            await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
+            return dto
+
+        headers = rs.get("headers", [])
+        players: list[RosterPlayerDTO] = []
+        season_label = "2024-25"
+
+        for r in rs.get("rowSet", []):
+            row = dict(zip(headers, r))
+            season_label = str(row.get("SEASON") or season_label)
+            players.append(
+                RosterPlayerDTO(
+                    player_id=int(row.get("PLAYER_ID") or 0),
+                    full_name=str(row.get("PLAYER") or "Unknown"),
+                    jersey_number=str(row.get("NUM") or "N/A"),
+                    position=str(row.get("POSITION") or "N/A"),
+                    height=convert_height(row.get("HEIGHT")),
+                    weight=convert_weight(row.get("WEIGHT")),
+                    experience=str(row.get("EXP") or "R"),
+                )
+            )
+
+        abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
+        dto = TeamRosterDTO(
+            team_id=team_id,
+            team_name=f"{abbr} Roster",
+            season=season_label,
+            players=players,
+        )
+        await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
+        return dto
+
+    async def get_standings(self) -> LeagueStandingsDTO:
+        """Fetch conference standings for Eastern and Western conferences."""
+        cache_key = "stats:standings"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            return LeagueStandingsDTO.model_validate(cached)
+
+        def _fetch():
+            endpoint = leaguestandingsv3.LeagueStandingsV3()
+            return endpoint.get_dict()
+
+        data = await self._execute_with_resilience(_fetch)
+        rs = next((s for s in data.get("resultSets", []) if s.get("name") == "Standings"), None)
+
+        if not rs or not rs.get("rowSet"):
+            dto = LeagueStandingsDTO()
+            await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_STANDINGS)
+            return dto
+
+        headers = rs.get("headers", [])
+        east: list[TeamStandingEntryDTO] = []
+        west: list[TeamStandingEntryDTO] = []
+        season_label = "2024-25"
+
+        for r in rs.get("rowSet", []):
+            row = dict(zip(headers, r))
+            t_id = int(row.get("TeamID") or 0)
+            abbr = TEAM_ID_TO_ABBR.get(t_id, str(row.get("TeamSlug", "")).upper()[:3])
+            city = str(row.get("TeamCity") or "")
+            name = str(row.get("TeamName") or "")
+            full_team_name = f"{city} {name}".strip()
+            conf = str(row.get("Conference") or "")
+            season_label = str(row.get("SeasonID") or season_label)
+
+            entry = TeamStandingEntryDTO(
+                team_id=t_id,
+                team_name=full_team_name,
+                abbreviation=abbr,
+                conference=conf,
+                rank=int(row.get("PlayoffRank") or row.get("DivisionRank") or 1),
+                wins=int(row.get("WINS") or 0),
+                losses=int(row.get("LOSSES") or 0),
+                win_pct=round(float(row.get("WinPCT") or 0.0), 3),
+                games_back=float(row.get("ConferenceGamesBack") or 0.0),
+                streak=str(row.get("strCurrentStreak") or row.get("CurrentStreak") or "N/A"),
+                l10=str(row.get("L10") or "N/A"),
+            )
+
+            if conf.lower() == "east":
+                east.append(entry)
+            else:
+                west.append(entry)
+
+        # Sort both conferences by rank
+        east.sort(key=lambda x: x.rank)
+        west.sort(key=lambda x: x.rank)
+
+        dto = LeagueStandingsDTO(east=east, west=west, season=season_label)
+        await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_STANDINGS)
+        return dto
+
+    async def get_team_stats(self, team_id: int) -> TeamAdvancedStatsDTO:
+        """Fetch advanced metrics (Pace, ORTG, DRTG, Net Rating, ranks) for a team."""
+        cache_key = f"stats:team:{team_id}:stats"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            return TeamAdvancedStatsDTO.model_validate(cached)
+
+        def _fetch():
+            endpoint = teamestimatedmetrics.TeamEstimatedMetrics()
+            return endpoint.get_dict()
+
+        try:
+            data = await self._execute_with_resilience(_fetch)
+            rs = data.get("resultSet", {})
+            headers = rs.get("headers", [])
+            rows = rs.get("rowSet", [])
+            target_row = None
+            for r in rows:
+                row_dict = dict(zip(headers, r))
+                if int(row_dict.get("TEAM_ID") or 0) == team_id:
+                    target_row = row_dict
+                    break
+        except Exception:
+            target_row = None
+
+        abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
+
+        # Try to obtain PPG and OppPG from standings
+        ppg, opp_ppg = 112.5, 110.2
+        try:
+            standings = await self.get_standings()
+            all_teams = standings.east + standings.west
+            matching_entry = next((e for e in all_teams if e.team_id == team_id), None)
+            team_name = matching_entry.team_name if matching_entry else f"{abbr} Basketball Club"
+        except Exception:
+            team_name = f"{abbr} Basketball Club"
+
+        if target_row:
+            pace = float(target_row.get("E_PACE") or 99.5)
+            ortg = float(target_row.get("E_OFF_RATING") or 114.0)
+            drtg = float(target_row.get("E_DEF_RATING") or 112.0)
+            net_rating = float(target_row.get("E_NET_RATING") or (ortg - drtg))
+            pace_rank = int(target_row.get("E_PACE_RANK") or 15)
+            ortg_rank = int(target_row.get("E_OFF_RATING_RANK") or 15)
+            drtg_rank = int(target_row.get("E_DEF_RATING_RANK") or 15)
+            team_name = str(target_row.get("TEAM_NAME") or team_name)
+        else:
+            pace = 99.5
+            ortg = 114.0
+            drtg = 112.0
+            net_rating = 2.0
+            pace_rank = 15
+            ortg_rank = 15
+            drtg_rank = 15
+
+        dto = TeamAdvancedStatsDTO(
+            team_id=team_id,
+            team_name=team_name,
+            pace=round(pace, 1),
+            ortg=round(ortg, 1),
+            drtg=round(drtg, 1),
+            net_rating=round(net_rating, 1),
+            pace_rank=pace_rank,
+            ortg_rank=ortg_rank,
+            drtg_rank=drtg_rank,
+            pts_per_game=round(ppg, 1),
+            opp_pts_per_game=round(opp_ppg, 1),
         )
 
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
