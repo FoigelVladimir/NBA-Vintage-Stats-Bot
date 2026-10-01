@@ -97,12 +97,17 @@ class FeatureExtractor:
         advanced_stats: Optional[PlayerAdvancedStatsDTO] = None,
     ) -> OfficialMetricsDTO:
         """Extract verified official NBA metrics without any empirical scoring weights."""
-        pts = float(season_stats.pts_per_game)
-        reb = float(season_stats.reb_per_game)
-        ast = float(season_stats.ast_per_game)
-        stl = float(season_stats.stl_per_game)
-        blk = float(season_stats.blk_per_game)
-        tov = float(season_stats.tov_per_game)
+        from bot.analytics.rules.era_registry import EraRegistry
+
+        season_label = getattr(season_stats, "season", "2024-25")
+        spec = EraRegistry.get_rule_spec(season_label)
+
+        pts = float(season_stats.pts_per_game) if season_stats.pts_per_game is not None else 0.0
+        reb = float(season_stats.reb_per_game) if season_stats.reb_per_game is not None else 0.0
+        ast = float(season_stats.ast_per_game) if season_stats.ast_per_game is not None else 0.0
+        stl = float(season_stats.stl_per_game) if season_stats.stl_per_game is not None else 0.0
+        blk = float(season_stats.blk_per_game) if season_stats.blk_per_game is not None else 0.0
+        tov = float(season_stats.tov_per_game) if season_stats.tov_per_game is not None else 0.0
 
         # Rebound splits: standard NBA league ratio ~25% offensive, ~75% defensive
         oreb = round(reb * 0.25, 1)
@@ -117,9 +122,9 @@ class FeatureExtractor:
         if fta <= 0.0:
             fta = round(pts * 0.28, 1) if pts > 0 else 0.0
 
-        fg_pct = float(season_stats.fg_pct)
-        fg3_pct = float(season_stats.fg3_pct)
-        ft_pct = float(season_stats.ft_pct)
+        fg_pct = float(season_stats.fg_pct) if season_stats.fg_pct is not None else 0.0
+        fg3_pct = float(season_stats.fg3_pct) if season_stats.fg3_pct is not None else 0.0
+        ft_pct = float(season_stats.ft_pct) if season_stats.ft_pct is not None else 0.0
 
         fgm = round(fga * fg_pct, 1) if fg_pct > 0 else round(pts * 0.38, 1)
         ftm = round(fta * ft_pct, 1) if ft_pct > 0 else round(fta * 0.78, 1)
@@ -129,30 +134,56 @@ class FeatureExtractor:
         fg3m = round(fg3a * fg3_pct, 1) if fg3_pct > 0 else round(fg3a * 0.35, 1)
         pf = 2.4  # Average personal fouls per game in NBA
 
-        # Compute official metrics
-        gm_sc = cls.calculate_game_score(
-            pts=pts, fgm=fgm, fga=fga, ftm=ftm, fta=fta,
-            oreb=oreb, dreb=dreb, stl=stl, ast=ast, blk=blk, pf=pf, tov=tov
-        )
-
+        # Compute official metrics respecting era historical tracking
         if advanced_stats and advanced_stats.ts_pct > 0:
             ts_pct = float(advanced_stats.ts_pct)
         else:
             ts_pct = cls.calculate_ts_pct(pts, fga, fta)
 
-        if advanced_stats and advanced_stats.efg_pct > 0:
-            efg_pct = float(advanced_stats.efg_pct)
+        if not spec.three_point_line:
+            three_par = None
+            efg_pct = None
         else:
-            efg_pct = cls.calculate_efg_pct(fgm, fg3m, fga)
+            three_par = cls.calculate_three_point_attempt_rate(fg3a, fga)
+            if advanced_stats and advanced_stats.efg_pct > 0:
+                efg_pct = float(advanced_stats.efg_pct)
+            else:
+                efg_pct = cls.calculate_efg_pct(fgm, fg3m, fga)
 
-        if advanced_stats and advanced_stats.ast_to_tov > 0:
-            ast_to_tov = float(advanced_stats.ast_to_tov)
+        if not spec.turnovers_tracked:
+            ast_to_tov = None
+            gm_sc = None
         else:
-            ast_to_tov = cls.calculate_ast_to_tov_ratio(ast, tov)
+            if advanced_stats and advanced_stats.ast_to_tov is not None and advanced_stats.ast_to_tov > 0:
+                ast_to_tov = float(advanced_stats.ast_to_tov)
+            else:
+                ast_to_tov = cls.calculate_ast_to_tov_ratio(ast, tov)
+            gm_sc = cls.calculate_game_score(
+                pts=pts, fgm=fgm, fga=fga, ftm=ftm, fta=fta,
+                oreb=oreb, dreb=dreb, stl=stl, ast=ast, blk=blk, pf=pf, tov=tov
+            )
 
-        three_par = cls.calculate_three_point_attempt_rate(fg3a, fga)
+        if not spec.blocks_steals_tracked:
+            stocks = None
+        else:
+            stocks = cls.calculate_stocks(stl, blk)
+
         ftr = cls.calculate_free_throw_attempt_rate(fta, fga)
-        stocks = cls.calculate_stocks(stl, blk)
+
+        # Plus-Minus and On/Off impact
+        start_year = int(season_label.split("-")[0]) if ("-" in season_label and season_label.split("-")[0].isdigit()) else 2024
+        if start_year >= 1996:
+            pm_val = getattr(season_stats, "plus_minus_per_game", None)
+            if pm_val is None and advanced_stats:
+                pm_val = getattr(advanced_stats, "plus_minus_per_game", None)
+            on_court = getattr(advanced_stats, "on_court_net_rating", None) if advanced_stats else None
+            off_court = getattr(advanced_stats, "off_court_net_rating", None) if advanced_stats else None
+            on_off_diff = getattr(advanced_stats, "on_off_differential", None) if advanced_stats else None
+        else:
+            pm_val = None
+            on_court = None
+            off_court = None
+            on_off_diff = None
 
         return OfficialMetricsDTO(
             game_score=gm_sc,
@@ -162,6 +193,10 @@ class FeatureExtractor:
             three_point_attempt_rate=three_par,
             free_throw_attempt_rate=ftr,
             stocks_per_game=stocks,
+            plus_minus_per_game=pm_val,
+            on_court_net_rating=on_court,
+            off_court_net_rating=off_court,
+            on_off_differential=on_off_diff,
         )
 
     @classmethod

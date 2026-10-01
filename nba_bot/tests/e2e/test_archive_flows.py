@@ -10,12 +10,20 @@ from bot.handlers.archive import (
     callback_archive_decade,
     callback_archive_global_menu,
     callback_archive_menu,
+    callback_archive_playoffs_view,
+    callback_archive_roster_view,
     callback_archive_season,
+    callback_archive_standings_view,
     cmd_archive_menu,
     set_archive_stats_provider,
 )
 from bot.handlers.player import handle_player_nav_callback, set_stats_provider
-from bot.keyboards.archive import ArchiveNavCallback
+from bot.keyboards.archive import (
+    ArchiveNavCallback,
+    ArchivePlayoffsCallback,
+    ArchiveRosterCallback,
+    ArchiveStandingsCallback,
+)
 from bot.keyboards.player import PlayerNavCallback
 from bot.schemas.ml_features import (
     AIAnalyticsPayloadDTO,
@@ -122,6 +130,103 @@ async def test_e2e_archive_season_card(test_session_maker):
         assert any("All-NBA" in t for t in btn_texts)
         assert any("All-Star Game" in t for t in btn_texts)
         assert any("К списку сезонов" in t for t in btn_texts)
+        # Sprint 6.3: Champion & Runner-up roster buttons
+        assert any("Состав чемпионов" in t for t in btn_texts)
+        assert any("Состав финалистов" in t for t in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_e2e_archive_historical_champion_roster_and_cross_link(test_session_maker):
+    """E2E Test: User clicks Champion Roster (Bulls '96), navigates to Pippen, and returns back seamlessly."""
+    async with test_session_maker() as session:
+        repo = ArchiveRepository(session)
+        await repo.bulk_upsert(SAMPLE_SEASONS_DATA)
+
+        # 1. Open Bulls '96 roster
+        roster_cb_data = ArchiveRosterCallback(team_id=1610612741, season_id="1995-96", decade="1990s")
+        cb_roster = create_mock_callback(roster_cb_data.pack())
+
+        await callback_archive_roster_view(cb_roster, roster_cb_data)
+        assert cb_roster.answer.called
+
+        edit_mock = cb_roster.message.edit_text if cb_roster.message.edit_text.called else cb_roster.message.edit_caption
+        sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
+        assert "Chicago Bulls (CHI)" in sent_text
+        assert "1995-96" in sent_text
+        assert "Scottie Pippen" in sent_text
+        assert "Michael Jordan" in sent_text
+
+        markup = edit_mock.call_args.kwargs.get("reply_markup")
+        assert markup is not None
+        buttons = [btn for row in markup.inline_keyboard for btn in row]
+        pippen_btn = next((b for b in buttons if "Scottie Pippen" in b.text), None)
+        assert pippen_btn is not None
+
+        # 2. Click Scottie Pippen to open player card with hist_roster back_to context
+        pnav_cb_data = PlayerNavCallback.unpack(pippen_btn.callback_data)
+        assert pnav_cb_data.player_id == 255
+        assert pnav_cb_data.action == "card"
+        assert "hist_roster_1610612741_1995_96" in pnav_cb_data.back_to
+
+        cb_player = create_mock_callback(pippen_btn.callback_data)
+        await handle_player_nav_callback(cb_player, pnav_cb_data)
+        assert cb_player.answer.called
+
+        player_card_mock = cb_player.message.edit_caption if cb_player.message.edit_caption.called else cb_player.message.edit_text
+        player_markup = player_card_mock.call_args.kwargs.get("reply_markup")
+        assert player_markup is not None
+
+        player_buttons = [btn for row in player_markup.inline_keyboard for btn in row]
+        return_btn = next((b for b in player_buttons if "В ростер сезона 1995-96" in b.text), None)
+        assert return_btn is not None
+
+        # 3. Click return button and verify it routes back to historical roster
+        return_cb_data = ArchiveRosterCallback.unpack(return_btn.callback_data)
+        assert return_cb_data.team_id == 1610612741
+        assert return_cb_data.season_id == "1995-96"
+
+        cb_return = create_mock_callback(return_btn.callback_data)
+        await callback_archive_roster_view(cb_return, return_cb_data)
+        assert cb_return.answer.called
+
+
+@pytest.mark.asyncio
+async def test_e2e_archive_historical_runner_up_sonics_roster_lineage():
+    """E2E Test: User clicks Runner-up Sonics '96 roster and verifies franchise lineage resolution (SEA vs OKC)."""
+    roster_cb_data = ArchiveRosterCallback(team_id=1610612760, season_id="1995-96", decade="1990s")
+    cb_roster = create_mock_callback(roster_cb_data.pack())
+
+    await callback_archive_roster_view(cb_roster, roster_cb_data)
+    assert cb_roster.answer.called
+
+    edit_mock = cb_roster.message.edit_text if cb_roster.message.edit_text.called else cb_roster.message.edit_caption
+    sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
+
+    # Must resolve to Seattle SuperSonics (SEA), NOT Oklahoma City Thunder (OKC)!
+    assert "Seattle SuperSonics (SEA)" in sent_text
+    assert "🟢" in sent_text
+    assert "Gary Payton" in sent_text
+    assert "Shawn Kemp" in sent_text
+
+
+@pytest.mark.asyncio
+async def test_e2e_archive_all_star_captains_draft_polymorphic_format():
+    """E2E Test: All-Star Game 2020 displays Captains Draft polymorphic format with Team LeBron vs Team Giannis."""
+    arch_cb_data = ArchiveNavCallback(action="all_star", season_id="2019-20", decade="2020s")
+    cb_all_star = create_mock_callback(arch_cb_data.pack())
+
+    await callback_all_star(cb_all_star, arch_cb_data)
+    assert cb_all_star.answer.called
+
+    edit_mock = cb_all_star.message.edit_text if cb_all_star.message.edit_text.called else cb_all_star.message.edit_caption
+    sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
+
+    assert "Матч Всех Звезд NBA (All-Star Game 2019-20)" in sent_text
+    assert "Драфт капитанов (Captains Draft / Elam Ending)" in sent_text
+    assert "Team LeBron" in sent_text
+    assert "Team Giannis" in sent_text
+    assert "157 : 155" in sent_text
+    assert "Kawhi Leonard" in sent_text
 
 
 @pytest.mark.asyncio
@@ -231,3 +336,237 @@ async def test_e2e_official_analytics_and_stub_ai_pipeline():
     assert ai_payload.is_ai_available is False
     assert ai_payload.ai_power_rating is None
     assert "НЕЙРОСЕТЕВОЙ АНАЛИТИКИ (AI LAB)" in ai_payload.ai_tactical_summary
+
+
+@pytest.mark.asyncio
+async def test_e2e_season_card_has_standings_and_playoffs_buttons(test_session_maker):
+    """E2E Test: Historical season card displays [ 📊 Таблица регулярки ] and [ 🏆 Сетка плей-офф ] buttons."""
+    async with test_session_maker() as session:
+        repo = ArchiveRepository(session)
+        await repo.bulk_upsert(SAMPLE_SEASONS_DATA)
+
+        cb = create_mock_callback(ArchiveNavCallback(action="season", season_id="1995-96", decade="1990s").pack())
+        arch_cb_data = ArchiveNavCallback(action="season", season_id="1995-96", decade="1990s")
+
+        await callback_archive_season(cb, arch_cb_data, repo)
+
+    assert cb.answer.called
+    edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
+    markup = edit_mock.call_args.kwargs.get("reply_markup")
+    assert markup is not None
+    btn_texts = [btn.text for row in markup.inline_keyboard for btn in row]
+    assert any("Таблица регулярки" in t for t in btn_texts)
+    assert any("Сетка плей-офф" in t for t in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_e2e_archive_standings_flow_and_return():
+    """E2E Test: User views historical regular season standings and seamlessly returns to season card."""
+    # 1. View Standings (Default: East conference for 1995-96 Bulls)
+    cb_standings = create_mock_callback(ArchiveNavCallback(action="standings", season_id="1995-96", decade="1990s").pack())
+    cb_data = ArchiveNavCallback(action="standings", season_id="1995-96", decade="1990s")
+
+    await callback_archive_standings_view(cb_standings, cb_data)
+
+    assert cb_standings.answer.called
+    edit_mock = cb_standings.message.edit_text if cb_standings.message.edit_text.called else cb_standings.message.edit_caption
+    sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
+    assert "ТУРНИРНАЯ ТАБЛИЦА РЕГУЛЯРКИ (1995-96)" in sent_text
+    assert "CHI" in sent_text
+
+    markup = edit_mock.call_args.kwargs.get("reply_markup")
+    assert markup is not None
+    btn_texts = [btn.text for row in markup.inline_keyboard for btn in row]
+    assert any("В карточку сезона 1995-96" in t for t in btn_texts)
+    assert any("Запад" in t for t in btn_texts)
+
+    # 2. Switch to West conference (SuperSonics)
+    cb_west = create_mock_callback(ArchiveStandingsCallback(season_id="1995-96", conf="West", decade="1990s").pack())
+    cb_west_data = ArchiveStandingsCallback(season_id="1995-96", conf="West", decade="1990s")
+    await callback_archive_standings_view(cb_west, cb_west_data)
+    edit_mock_west = cb_west.message.edit_text if cb_west.message.edit_text.called else cb_west.message.edit_caption
+    sent_text_west = edit_mock_west.call_args.kwargs.get("text") or edit_mock_west.call_args.kwargs.get("caption") or ""
+    assert "Западная конференция" in sent_text_west
+    assert "SEA" in sent_text_west
+
+
+@pytest.mark.asyncio
+async def test_e2e_archive_playoffs_flow_and_return():
+    """E2E Test: User views historical playoffs bracket summary and returns to season card."""
+    cb_playoffs = create_mock_callback(ArchiveNavCallback(action="playoffs", season_id="1995-96", decade="1990s").pack())
+    cb_data = ArchiveNavCallback(action="playoffs", season_id="1995-96", decade="1990s")
+
+    await callback_archive_playoffs_view(cb_playoffs, cb_data)
+
+    assert cb_playoffs.answer.called
+    edit_mock = cb_playoffs.message.edit_text if cb_playoffs.message.edit_text.called else cb_playoffs.message.edit_caption
+    sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
+    assert "СЕТКА ПЛЕЙ-ОФФ: СЕЗОН 1995-96" in sent_text
+    assert "Chicago Bulls" in sent_text
+    assert "Finals" in sent_text
+
+    markup = edit_mock.call_args.kwargs.get("reply_markup")
+    assert markup is not None
+    btn_texts = [btn.text for row in markup.inline_keyboard for btn in row]
+    assert any("В карточку сезона 1995-96" in t for t in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_e2e_decade_2020s_includes_2024_25_and_2025_26(test_session_maker):
+    """E2E Test: Decade 2020s view includes seasons 2024-25 and 2025-26."""
+    async with test_session_maker() as session:
+        repo = ArchiveRepository(session)
+        await repo.bulk_upsert(SAMPLE_SEASONS_DATA)
+
+        cb = create_mock_callback(ArchiveNavCallback(action="decade", decade="2020s").pack())
+        arch_cb_data = ArchiveNavCallback(action="decade", decade="2020s")
+
+        await callback_archive_decade(cb, arch_cb_data, repo)
+
+    assert cb.answer.called
+    edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
+    markup = edit_mock.call_args.kwargs.get("reply_markup")
+    assert markup is not None
+    btn_texts = [btn.text for row in markup.inline_keyboard for btn in row]
+    assert any("2024-25" in t for t in btn_texts)
+    assert any("2025-26" in t for t in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_e2e_archive_all_star_1984_85_drill_down_and_return():
+    """E2E Test: 1984-85 ASG -> view starters & reserves -> click player (Ralph Sampson) -> card -> return."""
+    # Step 1: Open 1984-85 All-Star Game
+    cb_data = ArchiveNavCallback(action="all_star", season_id="1984-85", decade="1980s")
+    cb_asg = create_mock_callback(cb_data.pack())
+
+    await callback_all_star(cb_asg, cb_data)
+
+    assert cb_asg.answer.called
+    edit_mock = cb_asg.message.edit_text if cb_asg.message.edit_text.called else cb_asg.message.edit_caption
+    sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
+
+    assert "140 : 129" in sent_text
+    assert "Ralph Sampson" in sent_text
+    assert "Стартовая пятерка" in sent_text
+    assert "Резервисты" in sent_text
+    assert "Детальный протокол игроков матча находится в обработке." not in sent_text
+
+    markup = edit_mock.call_args.kwargs.get("reply_markup")
+    assert markup is not None
+    buttons = [btn for row in markup.inline_keyboard for btn in row]
+
+    # Find Ralph Sampson button
+    sampson_btn = next((b for b in buttons if "Ralph Sampson" in b.text), None)
+    assert sampson_btn is not None
+
+    # Step 2: Click Ralph Sampson button to view player card
+    pnav_cb_data = PlayerNavCallback.unpack(sampson_btn.callback_data)
+    assert pnav_cb_data.player_id == 78055
+    assert pnav_cb_data.action == "card"
+    assert "allstar_1984_85" in pnav_cb_data.back_to
+
+    cb_player = create_mock_callback(sampson_btn.callback_data)
+    await handle_player_nav_callback(cb_player, pnav_cb_data)
+
+    assert cb_player.answer.called
+    player_card_mock = cb_player.message.edit_caption if cb_player.message.edit_caption.called else cb_player.message.edit_text
+    player_markup = player_card_mock.call_args.kwargs.get("reply_markup")
+    assert player_markup is not None
+
+    # Step 3: Verify back button "⬅️ В All-Star Game" exists and points back to 1984-85
+    player_buttons = [btn for row in player_markup.inline_keyboard for btn in row]
+    return_btn = next((b for b in player_buttons if "All-Star" in b.text), None)
+    assert return_btn is not None
+
+    return_cb_data = ArchiveNavCallback.unpack(return_btn.callback_data)
+    assert return_cb_data.action == "all_star"
+    assert return_cb_data.season_id == "1984-85"
+    assert return_cb_data.decade == "1980s"
+
+    # Step 4: Click return button and verify return to 1984-85 ASG
+    cb_return = create_mock_callback(return_btn.callback_data)
+    await callback_all_star(cb_return, return_cb_data)
+    assert cb_return.answer.called
+
+
+@pytest.mark.asyncio
+async def test_e2e_archive_all_nba_2014_15_curry_drill_down_and_return():
+    """E2E Test: 2014-15 All-NBA -> view 3 teams -> click Stephen Curry -> card -> return to All-NBA."""
+    # Step 1: Open 2014-15 All-NBA Teams
+    cb_data = ArchiveNavCallback(action="all_nba", season_id="2014-15", decade="2010s")
+    cb_all_nba = create_mock_callback(cb_data.pack())
+
+    await callback_all_nba(cb_all_nba, cb_data)
+
+    assert cb_all_nba.answer.called
+    edit_mock = cb_all_nba.message.edit_text if cb_all_nba.message.edit_text.called else cb_all_nba.message.edit_caption
+    sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
+
+    assert "🥇 1-я сборная All-NBA:" in sent_text
+    assert "🥈 2-я сборная All-NBA:" in sent_text
+    assert "🥉 3-я сборная All-NBA:" in sent_text
+    assert "Stephen Curry" in sent_text
+    assert "All-NBA Guard 1" not in sent_text
+
+    markup = edit_mock.call_args.kwargs.get("reply_markup")
+    assert markup is not None
+    buttons = [btn for row in markup.inline_keyboard for btn in row]
+
+    # Find Stephen Curry button
+    curry_btn = next((b for b in buttons if "Stephen Curry" in b.text), None)
+    assert curry_btn is not None
+
+    # Step 2: Click Curry button
+    pnav_cb_data = PlayerNavCallback.unpack(curry_btn.callback_data)
+    assert pnav_cb_data.player_id == 201939
+    assert pnav_cb_data.action == "card"
+    assert "allnba_2014_15" in pnav_cb_data.back_to
+
+    cb_player = create_mock_callback(curry_btn.callback_data)
+    await handle_player_nav_callback(cb_player, pnav_cb_data)
+
+    assert cb_player.answer.called
+    player_card_mock = cb_player.message.edit_caption if cb_player.message.edit_caption.called else cb_player.message.edit_text
+    player_markup = player_card_mock.call_args.kwargs.get("reply_markup")
+    assert player_markup is not None
+
+    # Step 3: Verify back button "⬅️ В сборные All-NBA" exists and points back to 2014-15
+    player_buttons = [btn for row in player_markup.inline_keyboard for btn in row]
+    return_btn = next((b for b in player_buttons if "All-NBA" in b.text), None)
+    assert return_btn is not None
+
+    return_cb_data = ArchiveNavCallback.unpack(return_btn.callback_data)
+    assert return_cb_data.action == "all_nba"
+    assert return_cb_data.season_id == "2014-15"
+    assert return_cb_data.decade == "2010s"
+
+    # Step 4: Click return button and verify return to 2014-15 All-NBA
+    cb_return = create_mock_callback(return_btn.callback_data)
+    await callback_all_nba(cb_return, return_cb_data)
+    assert cb_return.answer.called
+
+
+@pytest.mark.asyncio
+async def test_e2e_archive_all_star_2006_07_real_rosters_and_mvp():
+    """E2E Test: All-Star 2006-07 displays real Kobe Bryant MVP and real starters & reserves."""
+    cb_data = ArchiveNavCallback(action="all_star", season_id="2006-07", decade="2000s")
+    cb_asg = create_mock_callback(cb_data.pack())
+
+    await callback_all_star(cb_asg, cb_data)
+
+    assert cb_asg.answer.called
+    edit_mock = cb_asg.message.edit_text if cb_asg.message.edit_text.called else cb_asg.message.edit_caption
+    sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
+
+    assert "Kobe Bryant" in sent_text
+    assert "153 : 132" in sent_text
+    assert "Стартовая пятерка" in sent_text
+    assert "Резервисты" in sent_text
+    assert "Детальный протокол игроков матча находится в обработке." not in sent_text
+
+    markup = edit_mock.call_args.kwargs.get("reply_markup")
+    assert markup is not None
+    btn_texts = [btn.text for row in markup.inline_keyboard for btn in row]
+    assert any("Kobe Bryant" in t for t in btn_texts)
+    assert not any("All-Star 1" in t for t in btn_texts)
+

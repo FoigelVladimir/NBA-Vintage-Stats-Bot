@@ -17,6 +17,7 @@ from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.team import TeamRepository
 from bot.handlers.common import player_search_service, router as common_router
 from bot.middlewares.db import DatabaseSessionMiddleware
+from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.player_search import PlayerSearchService
 
 SAMPLE_PLAYERS_DATA = [
@@ -127,6 +128,28 @@ SAMPLE_SEASONS_DATA = [
         "finals_mvp": "Jaylen Brown",
         "season_mvp": "Nikola Jokic",
         "scoring_leader": "Luka Doncic (33.9)",
+    },
+    {
+        "season_id": "2024-25",
+        "decade": "2020s",
+        "champion_name": "Boston Celtics",
+        "champion_team_id": 1610612738,
+        "runner_up_name": "Dallas Mavericks",
+        "finals_score": "4-1",
+        "finals_mvp": "Jaylen Brown",
+        "season_mvp": "Nikola Jokic",
+        "scoring_leader": "Luka Doncic (33.9)",
+    },
+    {
+        "season_id": "2025-26",
+        "decade": "2020s",
+        "champion_name": "TBD / In-Progress",
+        "champion_team_id": None,
+        "runner_up_name": "TBD",
+        "finals_score": "TBD",
+        "finals_mvp": "TBD",
+        "season_mvp": "TBD",
+        "scoring_leader": "TBD",
     },
 ]
 
@@ -246,6 +269,7 @@ from bot.schemas.archive import (
     AllNBATeamDTO,
     AllStarGameSummaryDTO,
     AllStarPlayerDTO,
+    AllStarPlayerPerformanceDTO,
     SeasonArchiveDTO,
 )
 from bot.schemas.stats import (
@@ -432,33 +456,93 @@ class MockStatsProvider(BaseStatsProvider):
             on_court_diff=11.2,
         )
 
-    async def get_team_roster(self, team_id: int) -> TeamRosterDTO:
+    async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> TeamRosterDTO:
+        from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
+        target_season = season or "2024-25"
+        identity = FranchiseLineageRegistry.get_team_identity(team_id, target_season)
+
+        if target_season == "1995-96":
+            if team_id == 1610612741:
+                # Chicago Bulls 1995-96 champions
+                players = [
+                    RosterPlayerDTO(player_id=893, full_name="Michael Jordan", jersey_number="23", position="SG", height="1.98 м (6'6\")", weight="98 кг (216 lbs)", experience="10"),
+                    RosterPlayerDTO(player_id=255, full_name="Scottie Pippen", jersey_number="33", position="SF", height="2.03 м (6'8\")", weight="103 кг (228 lbs)", experience="8"),
+                    RosterPlayerDTO(player_id=903, full_name="Dennis Rodman", jersey_number="91", position="PF", height="2.01 м (6'7\")", weight="100 кг (220 lbs)", experience="9"),
+                    RosterPlayerDTO(player_id=904, full_name="Ron Harper", jersey_number="9", position="PG", height="1.98 м (6'6\")", weight="98 кг (215 lbs)", experience="9"),
+                    RosterPlayerDTO(player_id=905, full_name="Luc Longley", jersey_number="13", position="C", height="2.18 м (7'2\")", weight="120 кг (265 lbs)", experience="4"),
+                    RosterPlayerDTO(player_id=906, full_name="Toni Kukoc", jersey_number="7", position="F", height="2.08 м (6'10\")", weight="87 кг (192 lbs)", experience="2"),
+                    RosterPlayerDTO(player_id=907, full_name="Steve Kerr", jersey_number="25", position="PG", height="1.91 м (6'3\")", weight="82 кг (180 lbs)", experience="7"),
+                ]
+                return TeamRosterDTO(
+                    team_id=team_id,
+                    team_name=identity.team_name,
+                    season="1995-96",
+                    players=players,
+                )
+            elif team_id == 1610612760:
+                # Seattle SuperSonics 1995-96 finalists
+                players = [
+                    RosterPlayerDTO(player_id=948, full_name="Gary Payton", jersey_number="20", position="PG", height="1.93 м (6'4\")", weight="86 кг (190 lbs)", experience="5"),
+                    RosterPlayerDTO(player_id=949, full_name="Shawn Kemp", jersey_number="40", position="PF", height="2.08 м (6'10\")", weight="104 кг (230 lbs)", experience="6"),
+                    RosterPlayerDTO(player_id=952, full_name="Detlef Schrempf", jersey_number="11", position="SF", height="2.06 м (6'9\")", weight="107 кг (235 lbs)", experience="10"),
+                    RosterPlayerDTO(player_id=953, full_name="Hersey Hawkins", jersey_number="33", position="SG", height="1.91 м (6'3\")", weight="86 кг (190 lbs)", experience="7"),
+                    RosterPlayerDTO(player_id=954, full_name="Ervin Johnson", jersey_number="50", position="C", height="2.11 м (6'11\")", weight="111 кг (245 lbs)", experience="2"),
+                ]
+                return TeamRosterDTO(
+                    team_id=team_id,
+                    team_name=identity.team_name,
+                    season="1995-96",
+                    players=players,
+                )
+
         players = [
             RosterPlayerDTO(player_id=1628369, full_name="Jayson Tatum", jersey_number="0", position="F-G", height="2.03 м (6'8\")", weight="95 кг (210 lbs)", experience="7"),
             RosterPlayerDTO(player_id=1627759, full_name="Jaylen Brown", jersey_number="7", position="G-F", height="1.98 м (6'6\")", weight="101 кг (223 lbs)", experience="8"),
             RosterPlayerDTO(player_id=201939, full_name="Stephen Curry", jersey_number="30", position="G", height="1.88 м (6'2\")", weight="84 кг (185 lbs)", experience="15"),
             RosterPlayerDTO(player_id=2544, full_name="LeBron James", jersey_number="23", position="F", height="2.06 м (6'9\")", weight="113 кг (250 lbs)", experience="21"),
         ]
-        team_name = "Boston Celtics" if team_id == 1610612738 else "Los Angeles Lakers"
         return TeamRosterDTO(
             team_id=team_id,
-            team_name=team_name,
-            season="2024-25",
+            team_name=identity.team_name,
+            season=target_season,
             players=players,
         )
 
-    async def get_standings(self) -> LeagueStandingsDTO:
-        east = [
-            TeamStandingEntryDTO(team_id=1610612738, team_name="Boston Celtics", abbreviation="BOS", conference="East", rank=1, wins=52, losses=14, win_pct=0.788, games_back="-", streak="W5", l10="8-2"),
-            TeamStandingEntryDTO(team_id=1610612749, team_name="Milwaukee Bucks", abbreviation="MIL", conference="East", rank=2, wins=45, losses=21, win_pct=0.682, games_back="7.0", streak="W2", l10="6-4"),
-            TeamStandingEntryDTO(team_id=1610612752, team_name="New York Knicks", abbreviation="NYK", conference="East", rank=3, wins=42, losses=24, win_pct=0.636, games_back="10.0", streak="L1", l10="7-3"),
-        ]
-        west = [
-            TeamStandingEntryDTO(team_id=1610612760, team_name="Oklahoma City Thunder", abbreviation="OKC", conference="West", rank=1, wins=50, losses=16, win_pct=0.758, games_back="-", streak="W4", l10="8-2"),
-            TeamStandingEntryDTO(team_id=1610612743, team_name="Denver Nuggets", abbreviation="DEN", conference="West", rank=2, wins=48, losses=18, win_pct=0.727, games_back="2.0", streak="W3", l10="7-3"),
-            TeamStandingEntryDTO(team_id=1610612747, team_name="Los Angeles Lakers", abbreviation="LAL", conference="West", rank=3, wins=40, losses=26, win_pct=0.606, games_back="10.0", streak="W2", l10="6-4"),
-        ]
-        return LeagueStandingsDTO(east=east, west=west, season="2024-25")
+    async def get_standings(self, season: Optional[str] = None) -> LeagueStandingsDTO:
+        target_season = season or "2024-25"
+        if "199" in target_season or "198" in target_season or "197" in target_season:
+            east = [
+                TeamStandingEntryDTO(team_id=1610612741, team_name="Chicago Bulls", abbreviation="CHI", conference="East", rank=1, wins=72, losses=10, win_pct=0.878, games_back="-", streak="W5", l10="8-2"),
+                TeamStandingEntryDTO(team_id=1610612753, team_name="Orlando Magic", abbreviation="ORL", conference="East", rank=2, wins=60, losses=22, win_pct=0.732, games_back="12.0", streak="W2", l10="7-3"),
+                TeamStandingEntryDTO(team_id=1610612754, team_name="Indiana Pacers", abbreviation="IND", conference="East", rank=3, wins=52, losses=30, win_pct=0.634, games_back="20.0", streak="L1", l10="6-4"),
+            ]
+            west = [
+                TeamStandingEntryDTO(team_id=1610612760, team_name="Seattle SuperSonics", abbreviation="SEA", conference="West", rank=1, wins=64, losses=18, win_pct=0.780, games_back="-", streak="W4", l10="8-2"),
+                TeamStandingEntryDTO(team_id=1610612759, team_name="San Antonio Spurs", abbreviation="SAS", conference="West", rank=2, wins=59, losses=23, win_pct=0.720, games_back="5.0", streak="W3", l10="7-3"),
+                TeamStandingEntryDTO(team_id=1610612762, team_name="Utah Jazz", abbreviation="UTA", conference="West", rank=3, wins=55, losses=27, win_pct=0.671, games_back="9.0", streak="W1", l10="6-4"),
+            ]
+        else:
+            east = [
+                TeamStandingEntryDTO(team_id=1610612738, team_name="Boston Celtics", abbreviation="BOS", conference="East", rank=1, wins=52, losses=14, win_pct=0.788, games_back="-", streak="W5", l10="8-2"),
+                TeamStandingEntryDTO(team_id=1610612749, team_name="Milwaukee Bucks", abbreviation="MIL", conference="East", rank=2, wins=45, losses=21, win_pct=0.682, games_back="7.0", streak="W2", l10="6-4"),
+                TeamStandingEntryDTO(team_id=1610612752, team_name="New York Knicks", abbreviation="NYK", conference="East", rank=3, wins=42, losses=24, win_pct=0.636, games_back="10.0", streak="L1", l10="7-3"),
+            ]
+            west = [
+                TeamStandingEntryDTO(team_id=1610612760, team_name="Oklahoma City Thunder", abbreviation="OKC", conference="West", rank=1, wins=50, losses=16, win_pct=0.758, games_back="-", streak="W4", l10="8-2"),
+                TeamStandingEntryDTO(team_id=1610612743, team_name="Denver Nuggets", abbreviation="DEN", conference="West", rank=2, wins=48, losses=18, win_pct=0.727, games_back="2.0", streak="W3", l10="7-3"),
+                TeamStandingEntryDTO(team_id=1610612747, team_name="Los Angeles Lakers", abbreviation="LAL", conference="West", rank=3, wins=40, losses=26, win_pct=0.606, games_back="10.0", streak="W2", l10="6-4"),
+            ]
+        return LeagueStandingsDTO(east=east, west=west, season=target_season)
+
+    async def get_playoffs_summary(self, season: str) -> SeasonPlayoffsSummaryDTO:
+        from bot.analytics.rules.playoffs_history import build_playoffs_summary
+        from bot.database.seed_archive_data import HISTORICAL_SEASONS
+        seasons_map = {s["season_id"]: s for s in HISTORICAL_SEASONS}
+        s_info = seasons_map.get(season, {})
+        champion = s_info.get("champion_name", "Chicago Bulls" if "199" in season else "Boston Celtics")
+        runner_up = s_info.get("runner_up_name", "Seattle SuperSonics" if "1995" in season else "Dallas Mavericks")
+        finals_score = s_info.get("finals_score", "4-2")
+        return build_playoffs_summary(season, champion, runner_up, finals_score)
 
     async def get_team_stats(self, team_id: int) -> TeamAdvancedStatsDTO:
         team_name = "Boston Celtics" if team_id == 1610612738 else "Los Angeles Lakers"
@@ -477,6 +561,10 @@ class MockStatsProvider(BaseStatsProvider):
         )
 
     async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
+        from bot.analytics.rules.all_nba_history import get_historical_all_nba_roster
+        roster = get_historical_all_nba_roster(season)
+        if roster:
+            return roster
         return [
             AllNBATeamDTO(
                 season=season,
@@ -503,30 +591,155 @@ class MockStatsProvider(BaseStatsProvider):
         ]
 
     async def get_all_star_game_summary(self, season: str) -> AllStarGameSummaryDTO:
-        return AllStarGameSummaryDTO(
-            season=season,
-            team_1_name="Восток (All-Stars)",
-            team_1_score=129,
-            team_2_name="Запад (All-Stars)",
-            team_2_score=118,
-            mvp_name="Michael Jordan",
-            mvp_player_id=893,
-            rosters={
-                "Восток": [
-                    AllStarPlayerDTO(player_id=893, full_name="Michael Jordan", team_name="CHI"),
-                    AllStarPlayerDTO(player_id=201939, full_name="Penny Hardaway", team_name="ORL"),
-                    AllStarPlayerDTO(player_id=255, full_name="Grant Hill", team_name="DET"),
-                    AllStarPlayerDTO(player_id=2544, full_name="Scottie Pippen", team_name="CHI"),
-                    AllStarPlayerDTO(player_id=76003, full_name="Shaquille O'Neal", team_name="ORL"),
-                ],
-                "Запад": [
-                    AllStarPlayerDTO(player_id=948, full_name="Gary Payton", team_name="SEA"),
-                    AllStarPlayerDTO(player_id=952, full_name="Jason Kidd", team_name="DAL"),
-                    AllStarPlayerDTO(player_id=949, full_name="Shawn Kemp", team_name="SEA"),
-                    AllStarPlayerDTO(player_id=953, full_name="Charles Barkley", team_name="PHX"),
-                    AllStarPlayerDTO(player_id=951, full_name="Hakeem Olajuwon", team_name="HOU"),
-                ],
-            },
+        clean_season = str(season).strip()
+        from bot.analytics.rules.all_star_history import get_all_star_summary
+        summary = get_all_star_summary(clean_season)
+        if clean_season in ("1997-98", "1998"):
+            # 1998 ASG (Madison Square Garden, New York)
+            jordan_box = AllStarPlayerPerformanceDTO(
+                player_id=893,
+                full_name="Michael Jordan",
+                team_name="Восток",
+                pts=23,
+                reb=6,
+                ast=8,
+                stl=3,
+                blk=0,
+                tov=2,
+                fgm=10,
+                fga=18,
+                fg_pct=round(10 / 18 * 100, 1),
+                fg3m=1,
+                fg3a=1,
+                fg3_pct=100.0,
+                ftm=2,
+                fta=3,
+                ft_pct=66.7,
+                minutes="32",
+            )
+            kobe_box = AllStarPlayerPerformanceDTO(
+                player_id=977,
+                full_name="Kobe Bryant",
+                team_name="Запад",
+                pts=18,
+                reb=6,
+                ast=1,
+                stl=2,
+                blk=0,
+                tov=2,
+                fgm=7,
+                fga=16,
+                fg_pct=round(7 / 16 * 100, 1),
+                fg3m=2,
+                fg3a=3,
+                fg3_pct=66.7,
+                ftm=2,
+                fta=2,
+                ft_pct=100.0,
+                minutes="22",
+            )
+            if summary:
+                return summary.model_copy(update={"box_score": [jordan_box, kobe_box]})
+        elif clean_season in ("2019-20", "2020"):
+            kawhi_box = AllStarPlayerPerformanceDTO(
+                player_id=202695,
+                full_name="Kawhi Leonard",
+                team_name="Team LeBron",
+                pts=30,
+                reb=7,
+                ast=4,
+                stl=2,
+                blk=0,
+                fgm=11,
+                fga=18,
+                fg_pct=round(11 / 18 * 100, 1),
+                fg3m=8,
+                fg3a=14,
+                fg3_pct=round(8 / 14 * 100, 1),
+                minutes="20",
+            )
+            if summary:
+                return summary.model_copy(update={"box_score": [kawhi_box]})
+        elif clean_season in ("2023-24", "2024"):
+            lillard_box = AllStarPlayerPerformanceDTO(
+                player_id=203081,
+                full_name="Damian Lillard",
+                team_name="Восток",
+                pts=39,
+                reb=3,
+                ast=6,
+                stl=1,
+                blk=0,
+                fgm=14,
+                fga=26,
+                fg_pct=round(14 / 26 * 100, 1),
+                fg3m=11,
+                fg3a=23,
+                fg3_pct=round(11 / 23 * 100, 1),
+                minutes="28",
+            )
+            if summary:
+                return summary.model_copy(update={"box_score": [lillard_box]})
+
+        if summary:
+            return summary
+
+        from bot.database.seed_all_nba_data import build_default_all_star
+        return build_default_all_star(clean_season)
+
+    async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:
+        date_str = game_date or "2026-10-24"
+        games = [
+            GameScoreEntryDTO(
+                game_id="0022400101",
+                home_team_id=1610612747,
+                home_team_name="Los Angeles Lakers",
+                home_team_tri="LAL",
+                home_score=104,
+                away_team_id=1610612738,
+                away_team_name="Boston Celtics",
+                away_team_tri="BOS",
+                away_score=108,
+                status=GameStatus.LIVE,
+                game_clock="Q4 02:15",
+                start_time_msk="02:30 МСК",
+                arena="Crypto.com Arena",
+            ),
+            GameScoreEntryDTO(
+                game_id="0022400102",
+                home_team_id=1610612743,
+                home_team_name="Denver Nuggets",
+                home_team_tri="DEN",
+                home_score=112,
+                away_team_id=1610612744,
+                away_team_name="Golden State Warriors",
+                away_team_tri="GSW",
+                away_score=118,
+                status=GameStatus.FINAL,
+                game_clock="Final",
+                start_time_msk="05:00 МСК",
+                arena="Ball Arena",
+            ),
+            GameScoreEntryDTO(
+                game_id="0022400103",
+                home_team_id=1610612752,
+                home_team_name="New York Knicks",
+                home_team_tri="NYK",
+                home_score=None,
+                away_team_id=1610612749,
+                away_team_name="Milwaukee Bucks",
+                away_team_tri="MIL",
+                away_score=None,
+                status=GameStatus.SCHEDULED,
+                game_clock=None,
+                start_time_msk="03:00 МСК",
+                arena="Madison Square Garden",
+            ),
+        ]
+        return ScoreboardDTO(
+            date_str=date_str,
+            games=games,
+            total_games=len(games),
         )
 
 

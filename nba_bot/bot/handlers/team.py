@@ -8,6 +8,7 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
 from bot.database.repositories.team import TeamRepository
+from bot.database.repositories.user_preference_repository import UserPreferenceRepository
 from bot.keyboards import (
     TEAM_EMOJIS,
     TeamNavCallback,
@@ -201,6 +202,7 @@ async def callback_team_card(
     callback: CallbackQuery,
     callback_data: TeamNavCallback,
     team_repo: TeamRepository,
+    user_pref_repo: Optional[UserPreferenceRepository] = None,
 ) -> None:
     """Display primary team card with standing summary and actions."""
     await callback.answer()
@@ -231,6 +233,12 @@ async def callback_team_card(
     except Exception as exc:
         logger.warning(f"Could not load standings for team {team_id}: {exc}")
 
+    is_fav = False
+    if user_pref_repo and callback.from_user:
+        pref = await user_pref_repo.get_user_preference(callback.from_user.id)
+        if pref and pref.favorite_team_id == team_id:
+            is_fav = True
+
     text = format_team_card_text(
         team_name=team.full_name,
         abbreviation=team.abbreviation,
@@ -242,8 +250,44 @@ async def callback_team_card(
         streak=streak,
         l10=l10,
     )
-    kb = get_team_card_kb(team_id=team_id, conference=team.conference)
+    kb = get_team_card_kb(team_id=team_id, conference=team.conference, is_favorite=is_fav)
     await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+@router.callback_query(TeamNavCallback.filter(F.action.in_({"fav_set", "fav_remove"})))
+async def callback_toggle_favorite(
+    callback: CallbackQuery,
+    callback_data: TeamNavCallback,
+    team_repo: TeamRepository,
+    user_pref_repo: Optional[UserPreferenceRepository] = None,
+) -> None:
+    """Handle adding or removing a team from user favorites."""
+    user_id = callback.from_user.id
+    team_id = callback_data.team_id
+    action = callback_data.action
+
+    team = await team_repo.get_by_id(team_id)
+    if not team:
+        await callback.answer("⚠️ Команда не найдена.", show_alert=True)
+        return
+
+    if action == "fav_set":
+        if user_pref_repo:
+            await user_pref_repo.set_favorite_team(user_id, team_id)
+        await callback.answer(f"⭐ {team.full_name} теперь ваш любимый клуб!", show_alert=True)
+        is_fav = True
+    else:
+        if user_pref_repo:
+            await user_pref_repo.remove_favorite_team(user_id)
+        await callback.answer(f"❌ {team.full_name} удалена из избранного", show_alert=True)
+        is_fav = False
+
+    kb = get_team_card_kb(team_id=team_id, conference=team.conference, is_favorite=is_fav)
+    if callback.message:
+        try:
+            await callback.message.edit_reply_markup(reply_markup=kb)
+        except Exception:
+            pass
 
 
 # 4. Team Roster
@@ -359,11 +403,78 @@ async def callback_standings(
 
 # 7. Main Menu Shortcut
 @router.callback_query(TeamNavCallback.filter(F.action == "menu"))
-async def callback_main_menu(callback: CallbackQuery) -> None:
-    """Return to the global bot menu."""
+async def callback_main_menu(
+    callback: CallbackQuery,
+    user_pref_repo: Optional[UserPreferenceRepository] = None,
+    team_repo: Optional[TeamRepository] = None,
+) -> None:
+    """Return to the global bot menu with favorite team button if configured."""
     await callback.answer()
+    fav_tri = None
+    if user_pref_repo and callback.from_user and team_repo:
+        pref = await user_pref_repo.get_user_preference(callback.from_user.id)
+        if pref and pref.favorite_team_id:
+            team = await team_repo.get_by_id(pref.favorite_team_id)
+            if team:
+                fav_tri = team.abbreviation
+
     if callback.message:
         await callback.message.answer(
             "🏠 Главное меню NBA Stats Bot:",
+            reply_markup=get_main_keyboard(fav_tri),
+        )
+
+
+# 8. Favorite Team Shortcut
+@router.message(F.text.startswith("⭐ Мой клуб"))
+@router.message(Command("myteam"))
+async def cmd_my_favorite_team(
+    message: Message,
+    team_repo: TeamRepository,
+    user_pref_repo: Optional[UserPreferenceRepository] = None,
+) -> None:
+    """Display user's favorite team card directly."""
+    user_id = message.from_user.id if message.from_user else 0
+    pref = await user_pref_repo.get_user_preference(user_id) if user_pref_repo else None
+
+    if not pref or not pref.favorite_team_id:
+        await message.answer(
+            "⭐ <b>Любимый клуб не выбран</b>\n\n"
+            "Чтобы закрепить любимую команду, откройте раздел <b>🏀 Команды</b>, "
+            "выберите клуб и нажмите кнопку <i>«⭐ Сделать любимым клубом»</i>.",
             reply_markup=get_main_keyboard(),
         )
+        return
+
+    team = await team_repo.get_by_id(pref.favorite_team_id)
+    if not team:
+        await message.answer("⚠️ Не удалось найти информацию о команде.")
+        return
+
+    rank, wins, losses, streak, l10 = 1, 0, 0, "N/A", "N/A"
+    try:
+        standings = await stats_provider.get_standings()
+        all_teams = standings.east + standings.west
+        entry = next((e for e in all_teams if e.team_id == team.id), None)
+        if entry:
+            rank = entry.rank
+            wins = entry.wins
+            losses = entry.losses
+            streak = entry.streak
+            l10 = entry.l10
+    except Exception as exc:
+        logger.warning(f"Could not load standings for team {team.id}: {exc}")
+
+    text = format_team_card_text(
+        team_name=team.full_name,
+        abbreviation=team.abbreviation,
+        conference=team.conference,
+        division=team.division,
+        rank=rank,
+        wins=wins,
+        losses=losses,
+        streak=streak,
+        l10=l10,
+    )
+    kb = get_team_card_kb(team_id=team.id, conference=team.conference, is_favorite=True)
+    await message.answer(text, reply_markup=kb)

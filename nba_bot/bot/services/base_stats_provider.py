@@ -2,7 +2,8 @@
 from abc import ABC, abstractmethod
 from typing import Optional
 
-from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO
+from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO, SeasonPlayoffsSummaryDTO
+from bot.schemas.scoreboard import ScoreboardDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -145,11 +146,12 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_team_roster(self, team_id: int) -> TeamRosterDTO:
-        """Retrieve current active roster of players for a specific NBA team.
+    async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> TeamRosterDTO:
+        """Retrieve active or historical roster of players for a specific NBA team.
 
         Args:
             team_id: Unique NBA Team ID.
+            season: Optional season label (e.g. '1995-96', '2023-24'). If None, returns active season.
 
         Returns:
             TeamRosterDTO instance containing list of players with positions and jersey numbers.
@@ -160,11 +162,29 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_standings(self) -> LeagueStandingsDTO:
-        """Retrieve current league standings for Eastern and Western conferences.
+    async def get_standings(self, season: Optional[str] = None) -> LeagueStandingsDTO:
+        """Retrieve league standings for Eastern and Western conferences for current or historical season.
+
+        Args:
+            season: Optional season label (e.g. '1995-96', '2023-24'). If omitted, current season is used.
 
         Returns:
             LeagueStandingsDTO instance with sorted team standings entries.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_playoffs_summary(self, season: str) -> SeasonPlayoffsSummaryDTO:
+        """Retrieve playoffs summary and bracket series for a specific season.
+
+        Args:
+            season: Season label (e.g. '1995-96', '2023-24').
+
+        Returns:
+            SeasonPlayoffsSummaryDTO instance.
 
         Raises:
             StatsServiceUnavailableError: On external network failure or rate limits.
@@ -210,6 +230,21 @@ class BaseStatsProvider(ABC):
 
         Returns:
             AllStarGameSummaryDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:
+        """Retrieve daily games scoreboard, schedules, and live/final scores.
+
+        Args:
+            game_date: Optional date string in format 'YYYY-MM-DD'. If None, uses current date in US/Eastern.
+
+        Returns:
+            ScoreboardDTO instance.
 
         Raises:
             StatsServiceUnavailableError: On external network failure or rate limits.

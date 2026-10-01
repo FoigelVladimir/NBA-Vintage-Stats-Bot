@@ -4,15 +4,27 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardBu
 
 from bot.keyboards.archive import (
     ArchiveNavCallback,
+    ArchivePlayoffsCallback,
+    ArchiveRosterCallback,
+    ArchiveStandingsCallback,
     get_all_nba_kb,
     get_all_star_kb,
+    get_archive_playoffs_kb,
+    get_archive_roster_kb,
+    get_archive_standings_kb,
     get_decade_seasons_kb,
     get_decades_kb,
     get_season_card_kb,
 )
+from bot.keyboards.glossary import (
+    GlossaryNavCallback,
+    get_glossary_overview_kb,
+    get_metric_detail_kb,
+)
 from bot.keyboards.player import (
     CompareNavCallback,
     PlayerNavCallback,
+    get_advanced_stats_kb,
     get_back_to_card_kb,
     get_compare_cancel_kb,
     get_compare_candidates_kb,
@@ -31,16 +43,30 @@ from bot.keyboards.team import (
     get_team_stats_kb,
     get_teams_hub_kb,
 )
+from bot.keyboards.scoreboard import (
+    ScoreboardNavCallback,
+    ScoreboardTeamChoiceCallback,
+    get_game_detail_kb,
+    get_scoreboard_kb,
+)
 from bot.schemas.player import PlayerSearchResult
 
 
-def get_main_keyboard() -> ReplyKeyboardMarkup:
-    """Return the persistent main reply keyboard with navigation hubs."""
+def get_main_keyboard(favorite_team_tri: Optional[str] = None) -> ReplyKeyboardMarkup:
+    """Return the persistent main reply keyboard with navigation hubs and optional favorite team."""
+    rows: list[list[KeyboardButton]] = [
+        [KeyboardButton(text="🔍 Поиск игрока")],
+    ]
+    if favorite_team_tri:
+        rows.append([KeyboardButton(text=f"⭐ Мой клуб ({favorite_team_tri})")])
+
+    rows.extend([
+        [KeyboardButton(text="🏀 Команды"), KeyboardButton(text="📦 Архив сезонов")],
+        [KeyboardButton(text="📅 Матчи дня"), KeyboardButton(text="📚 База знаний / Глоссарий")],
+    ])
+
     return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text="🔍 Поиск игрока")],
-            [KeyboardButton(text="🏀 Команды"), KeyboardButton(text="📦 Архив сезонов")],
-        ],
+        keyboard=rows,
         resize_keyboard=True
     )
 
@@ -77,6 +103,7 @@ __all__ = [
     "get_players_inline_keyboard",
     "PlayerNavCallback",
     "get_player_card_kb",
+    "get_advanced_stats_kb",
     "get_seasons_paginator_kb",
     "get_back_to_card_kb",
     "get_gamelog_kb",
@@ -89,13 +116,27 @@ __all__ = [
     "get_team_stats_kb",
     "get_standings_kb",
     "ArchiveNavCallback",
+    "ArchivePlayoffsCallback",
+    "ArchiveRosterCallback",
+    "ArchiveStandingsCallback",
     "get_decades_kb",
     "get_decade_seasons_kb",
     "get_season_card_kb",
+    "get_archive_roster_kb",
     "get_all_nba_kb",
     "get_all_star_kb",
+    "get_archive_standings_kb",
+    "get_archive_playoffs_kb",
     "CompareNavCallback",
     "get_compare_cancel_kb",
     "get_compare_candidates_kb",
     "get_compare_screen_kb",
+    "GlossaryNavCallback",
+    "get_glossary_overview_kb",
+    "get_metric_detail_kb",
+    "ScoreboardNavCallback",
+    "ScoreboardTeamChoiceCallback",
+    "get_scoreboard_kb",
+    "get_game_detail_kb",
 ]
+

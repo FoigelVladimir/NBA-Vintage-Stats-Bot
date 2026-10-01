@@ -261,13 +261,17 @@ async def test_e2e_team_hub_graceful_degradation(test_session_maker):
             raise StatsServiceUnavailableError()
         async def get_team_roster(self, team_id: int):
             raise StatsServiceUnavailableError()
-        async def get_standings(self):
+        async def get_standings(self, season=None):
+            raise StatsServiceUnavailableError()
+        async def get_playoffs_summary(self, season: str):
             raise StatsServiceUnavailableError()
         async def get_team_stats(self, team_id: int):
             raise StatsServiceUnavailableError()
         async def get_historical_all_nba(self, season: str):
             raise StatsServiceUnavailableError()
         async def get_all_star_game_summary(self, season: str):
+            raise StatsServiceUnavailableError()
+        async def get_scoreboard(self, game_date=None):
             raise StatsServiceUnavailableError()
 
     set_team_stats_provider(FailingStatsProvider())

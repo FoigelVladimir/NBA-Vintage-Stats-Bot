@@ -8,9 +8,23 @@ from bot.schemas.archive import AllNBATeamDTO, SeasonArchiveDTO
 
 class ArchiveNavCallback(CallbackData, prefix="arch"):
     """Typed callback payload for Historical Archive navigation."""
-    action: str  # "menu", "decade", "season", "all_nba", "all_star"
+    action: str  # "menu", "decade", "season", "all_nba", "all_star", "standings", "playoffs"
     decade: Optional[str] = None  # e.g. "1990s", "2020s"
     season_id: Optional[str] = None  # e.g. "1995-96"
+
+
+class ArchiveStandingsCallback(CallbackData, prefix="arch_stnd"):
+    """Typed callback payload for historical standings navigation with conference pagination."""
+    season_id: str
+    conf: str = "East"  # "East" | "West" | "default"
+    decade: str = "2020s"
+
+
+class ArchivePlayoffsCallback(CallbackData, prefix="arch_po"):
+    """Typed callback payload for playoffs bracket rounds navigation."""
+    season_id: str
+    round_filter: str = "finals"  # "round1", "semis", "conf_finals", "finals"
+    decade: str = "2020s"
 
 
 DECADES_LIST: list[tuple[str, str]] = [
@@ -69,7 +83,7 @@ def get_decades_kb() -> InlineKeyboardMarkup:
         [
             InlineKeyboardButton(
                 text="🏠 Главное меню",
-                callback_data=ArchiveNavCallback(action="menu").pack(),
+                callback_data="nav:main_menu",
             )
         ],
     ]
@@ -117,43 +131,233 @@ def get_decade_seasons_kb(
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-def get_season_card_kb(season_id: str, decade: str) -> InlineKeyboardMarkup:
+class ArchiveRosterCallback(CallbackData, prefix="arch_roster"):
+    """Typed callback payload for viewing historical team roster."""
+    team_id: int
+    season_id: str  # e.g. "1995-96"
+    decade: str = "1990s"
+    page: int = 1
+
+
+def _format_team_short_label(team_name: str) -> str:
+    """Extract recognizable short franchise nickname."""
+    if not team_name:
+        return ""
+    if "SuperSonics" in team_name:
+        return "Sonics"
+    if "Trail Blazers" in team_name:
+        return "Blazers"
+    return team_name.split()[-1]
+
+
+def get_season_card_kb(
+    season_id: str,
+    decade: str,
+    champ_team_id: Optional[int] = None,
+    champ_name: Optional[str] = None,
+    runner_up_team_id: Optional[int] = None,
+    runner_up_name: Optional[str] = None,
+) -> InlineKeyboardMarkup:
     """Build action keyboard for a single historical season card."""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
+    buttons: list[list[InlineKeyboardButton]] = []
+    
+    # Historical Roster buttons for Champion & Runner-up
+    roster_buttons: list[InlineKeyboardButton] = []
+    year_suffix = season_id.split("-")[1] if "-" in season_id else season_id[-2:]
+    
+    if champ_team_id and champ_name:
+        c_short = _format_team_short_label(champ_name)
+        roster_buttons.append(
+            InlineKeyboardButton(
+                text=f"🏆 Состав чемпионов ({c_short} '{year_suffix})",
+                callback_data=ArchiveRosterCallback(
+                    team_id=champ_team_id,
+                    season_id=season_id,
+                    decade=decade,
+                    page=1,
+                ).pack(),
+            )
+        )
+    if runner_up_team_id and runner_up_name:
+        r_short = _format_team_short_label(runner_up_name)
+        roster_buttons.append(
+            InlineKeyboardButton(
+                text=f"🥈 Состав финалистов ({r_short} '{year_suffix})",
+                callback_data=ArchiveRosterCallback(
+                    team_id=runner_up_team_id,
+                    season_id=season_id,
+                    decade=decade,
+                    page=1,
+                ).pack(),
+            )
+        )
+    
+    if len(roster_buttons) == 2:
+        # Side-by-side or stacked: prompt states [ 🏆 Состав чемпионов (Bulls '96) ] | [ 🥈 Состав финалистов (Sonics '96) ]
+        buttons.append(roster_buttons)
+    elif len(roster_buttons) == 1:
+        buttons.append(roster_buttons)
+
+    # All-NBA & All-Star Game row
+    buttons.append([
+        InlineKeyboardButton(
+            text="🎖 Сборные All-NBA",
+            callback_data=ArchiveNavCallback(
+                action="all_nba",
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text="⭐ All-Star Game",
+            callback_data=ArchiveNavCallback(
+                action="all_star",
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        ),
+    ])
+
+    # Historical Standings & Playoffs Brackets row
+    buttons.append([
+        InlineKeyboardButton(
+            text="📊 Таблица регулярки",
+            callback_data=ArchiveStandingsCallback(
+                season_id=season_id,
+                conf="default",
+                decade=decade,
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏆 Сетка плей-офф",
+            callback_data=ArchivePlayoffsCallback(
+                season_id=season_id,
+                round_filter="finals",
+                decade=decade,
+            ).pack(),
+        ),
+    ])
+
+    # Navigation row
+    buttons.append([
+        InlineKeyboardButton(
+            text="⬅️ К списку сезонов",
+            callback_data=ArchiveNavCallback(
+                action="decade",
+                decade=decade,
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data="arch_main_menu",
+        ),
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def get_archive_roster_kb(
+    team_id: int,
+    season_id: str,
+    players: Sequence[Any],
+    decade: str = "1990s",
+    page: int = 1,
+    page_size: int = 8,
+) -> InlineKeyboardMarkup:
+    """Build interactive paginated keyboard for historical team roster with player links."""
+    from bot.keyboards.player import PlayerNavCallback
+
+    clean_season = season_id.replace("-", "_")
+    total_players = len(players)
+    total_pages = max(1, (total_players + page_size - 1) // page_size)
+    current_page = max(1, min(page, total_pages))
+
+    start_idx = (current_page - 1) * page_size
+    end_idx = start_idx + page_size
+    page_players = players[start_idx:end_idx]
+
+    buttons: list[list[InlineKeyboardButton]] = []
+    current_row: list[InlineKeyboardButton] = []
+
+    for p in page_players:
+        p_id = getattr(p, "player_id", getattr(p, "id", 0))
+        p_name = getattr(p, "full_name", getattr(p, "name", "Игрок"))
+        p_pos = getattr(p, "position", "")
+        btn_text = f"👤 {p_name} ({p_pos})" if p_pos else f"👤 {p_name}"
+        current_row.append(
+            InlineKeyboardButton(
+                text=btn_text,
+                callback_data=PlayerNavCallback(
+                    player_id=p_id,
+                    action="card",
+                    back_to=f"hist_roster_{team_id}_{clean_season}",
+                ).pack(),
+            )
+        )
+        if len(current_row) == 2:
+            buttons.append(current_row)
+            current_row = []
+
+    if current_row:
+        buttons.append(current_row)
+
+    # Pagination buttons if needed
+    if total_pages > 1:
+        pag_row: list[InlineKeyboardButton] = []
+        if current_page > 1:
+            pag_row.append(
                 InlineKeyboardButton(
-                    text="🎖 Сборные All-NBA",
-                    callback_data=ArchiveNavCallback(
-                        action="all_nba",
+                    text="◀️ Пред.",
+                    callback_data=ArchiveRosterCallback(
+                        team_id=team_id,
                         season_id=season_id,
                         decade=decade,
+                        page=current_page - 1,
                     ).pack(),
-                ),
+                )
+            )
+        pag_row.append(
+            InlineKeyboardButton(
+                text=f"Стр. {current_page}/{total_pages}",
+                callback_data=ArchiveRosterCallback(
+                    team_id=team_id,
+                    season_id=season_id,
+                    decade=decade,
+                    page=current_page,
+                ).pack(),
+            )
+        )
+        if current_page < total_pages:
+            pag_row.append(
                 InlineKeyboardButton(
-                    text="⭐ All-Star Game",
-                    callback_data=ArchiveNavCallback(
-                        action="all_star",
+                    text="След. ▶️",
+                    callback_data=ArchiveRosterCallback(
+                        team_id=team_id,
                         season_id=season_id,
                         decade=decade,
+                        page=current_page + 1,
                     ).pack(),
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="⬅️ К списку сезонов",
-                    callback_data=ArchiveNavCallback(
-                        action="decade",
-                        decade=decade,
-                    ).pack(),
-                ),
-                InlineKeyboardButton(
-                    text="🏠 Главное меню",
-                    callback_data="arch_main_menu",
-                ),
-            ],
-        ]
-    )
+                )
+            )
+        buttons.append(pag_row)
+
+    # Navigation back row
+    buttons.append([
+        InlineKeyboardButton(
+            text="⬅️ В карточку сезона",
+            callback_data=ArchiveNavCallback(
+                action="season",
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data="arch_main_menu",
+        ),
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
 def get_all_nba_kb(
@@ -170,8 +374,11 @@ def get_all_nba_kb(
     # Player buttons grouped 2 per row
     player_buttons: list[InlineKeyboardButton] = []
     for team in teams:
-        team_emoji = "🥇" if team.team_number == 1 else "🥈"
+        team_emoji = "🥇" if team.team_number == 1 else ("🥈" if team.team_number == 2 else "🥉")
         for p in team.players:
+            # Strictly filter out any mock dummy players
+            if "all-nba" in p.full_name.lower():
+                continue
             player_buttons.append(
                 InlineKeyboardButton(
                     text=f"{team_emoji} {p.full_name} ({p.position})",
@@ -207,23 +414,183 @@ def get_all_nba_kb(
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-def get_all_star_kb(season_id: str, decade: str) -> InlineKeyboardMarkup:
-    """Build navigation keyboard for All-Star Game summary screen."""
+def get_all_star_kb(
+    season_id: str,
+    decade: str,
+    summary: Optional[AllStarGameSummaryDTO] = None,
+) -> InlineKeyboardMarkup:
+    """Build navigation keyboard for All-Star Game summary screen with interactive participant cards."""
+    from bot.keyboards.player import PlayerNavCallback
+
+    clean_season = season_id.replace("-", "_")
+    clean_decade = decade.replace(" ", "")
+    buttons: list[list[InlineKeyboardButton]] = []
+
+    player_buttons: list[InlineKeyboardButton] = []
+    if summary and summary.rosters and getattr(summary, "status", "played") == "played":
+        for conf_name, roster in summary.rosters.items():
+            if hasattr(roster, "all_players"):
+                player_list = roster.all_players
+            elif hasattr(roster, "starters"):
+                player_list = (roster.starters or []) + (roster.reserves or [])
+            elif isinstance(roster, list):
+                player_list = roster
+            else:
+                player_list = []
+
+            for p in player_list:
+                p_id = getattr(p, "player_id", 0)
+                p_name = getattr(p, "full_name", "")
+                if not p_name or "all-star" in p_name.lower():
+                    continue
+                player_buttons.append(
+                    InlineKeyboardButton(
+                        text=f"⭐ {p_name}",
+                        callback_data=PlayerNavCallback(
+                            player_id=p_id,
+                            action="card",
+                            back_to=f"allstar_{clean_season}_{clean_decade}",
+                        ).pack(),
+                    )
+                )
+                if len(player_buttons) == 2:
+                    buttons.append(player_buttons)
+                    player_buttons = []
+        if player_buttons:
+            buttons.append(player_buttons)
+
+    # Navigation row
+    buttons.append([
+        InlineKeyboardButton(
+            text="⬅️ В карточку сезона",
+            callback_data=ArchiveNavCallback(
+                action="season",
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data="arch_main_menu",
+        ),
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def get_archive_standings_kb(
+    season_id: str,
+    conf: str = "East",
+    decade: str = "2020s",
+) -> InlineKeyboardMarkup:
+    """Build navigation keyboard for historical standings with East/West conference switcher."""
+    east_btn_text = "🔹 Восток (1-15)" if conf == "East" else "Восток (1-15)"
+    west_btn_text = "🔸 Запад (1-15)" if conf == "West" else "Запад (1-15)"
+
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="⬅️ В карточку сезона",
-                    callback_data=ArchiveNavCallback(
-                        action="season",
+                    text=east_btn_text,
+                    callback_data=ArchiveStandingsCallback(
                         season_id=season_id,
+                        conf="East",
                         decade=decade,
                     ).pack(),
                 ),
                 InlineKeyboardButton(
+                    text=west_btn_text,
+                    callback_data=ArchiveStandingsCallback(
+                        season_id=season_id,
+                        conf="West",
+                        decade=decade,
+                    ).pack(),
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=f"⬅️ В карточку сезона {season_id}",
+                    callback_data=ArchiveNavCallback(
+                        action="season",
+                        decade=decade,
+                        season_id=season_id,
+                    ).pack(),
+                )
+            ],
+            [
+                InlineKeyboardButton(
                     text="🏠 Главное меню",
                     callback_data="arch_main_menu",
-                ),
+                )
             ],
         ]
     )
+
+
+def get_archive_playoffs_kb(
+    season_id: str,
+    round_filter: str = "finals",
+    decade: str = "2020s",
+) -> InlineKeyboardMarkup:
+    """Build navigation keyboard for playoffs bracket rounds."""
+    r1_text = "🔹 1-й раунд" if round_filter == "round1" else "1-й раунд"
+    semis_text = "🔹 1/2 Конференций" if round_filter == "semis" else "1/2 Конференций"
+    cf_text = "🔹 Финалы Конференций" if round_filter == "conf_finals" else "Финалы Конференций"
+    fin_text = "🔹 🏆 Финал NBA" if round_filter == "finals" else "🏆 Финал NBA"
+
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=r1_text,
+                    callback_data=ArchivePlayoffsCallback(
+                        season_id=season_id,
+                        round_filter="round1",
+                        decade=decade,
+                    ).pack(),
+                ),
+                InlineKeyboardButton(
+                    text=semis_text,
+                    callback_data=ArchivePlayoffsCallback(
+                        season_id=season_id,
+                        round_filter="semis",
+                        decade=decade,
+                    ).pack(),
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=cf_text,
+                    callback_data=ArchivePlayoffsCallback(
+                        season_id=season_id,
+                        round_filter="conf_finals",
+                        decade=decade,
+                    ).pack(),
+                ),
+                InlineKeyboardButton(
+                    text=fin_text,
+                    callback_data=ArchivePlayoffsCallback(
+                        season_id=season_id,
+                        round_filter="finals",
+                        decade=decade,
+                    ).pack(),
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=f"⬅️ В карточку сезона {season_id}",
+                    callback_data=ArchiveNavCallback(
+                        action="season",
+                        decade=decade,
+                        season_id=season_id,
+                    ).pack(),
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🏠 Главное меню",
+                    callback_data="arch_main_menu",
+                )
+            ],
+        ]
+    )
+

@@ -41,9 +41,11 @@ async def test_archive_repository_get_by_decade_descending(test_session: AsyncSe
     assert seasons_90s[1].season_id == "1995-96"
 
     seasons_20s = await repo.get_by_decade("2020s")
-    assert len(seasons_20s) == 1
-    assert seasons_20s[0].season_id == "2023-24"
-    assert seasons_20s[0].champion_name == "Boston Celtics"
+    assert len(seasons_20s) == 3
+    assert seasons_20s[0].season_id == "2025-26"
+    assert seasons_20s[1].season_id == "2024-25"
+    assert seasons_20s[2].season_id == "2023-24"
+    assert seasons_20s[1].champion_name == "Boston Celtics"
 
 
 @pytest.mark.asyncio

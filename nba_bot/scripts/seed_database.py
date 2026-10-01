@@ -1,4 +1,5 @@
-"""Database seeding script: populates SQLite database with teams and players from nba_api."""
+"""Database seeding script: populates SQLite database with teams, players, archive, and league context."""
+import argparse
 import asyncio
 import sys
 from pathlib import Path
@@ -18,8 +19,11 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from nba_api.stats.static import players as nba_players, teams as nba_teams
 
+from bot.database.repositories.archive import ArchiveRepository
 from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.team import TeamRepository
+from bot.database.seed_archive_data import HISTORICAL_SEASONS
+from bot.database.seed_league_context import seed_league_context_data
 from bot.database.session import get_session, init_db
 
 # 30 NBA Teams Conference & Division metadata mapping
@@ -125,12 +129,15 @@ async def seed_players(player_repo: PlayerRepository) -> int:
     return count
 
 
-from bot.database.repositories.archive import ArchiveRepository
-from bot.database.seed_archive_data import HISTORICAL_SEASONS
-
-
 async def seed_archive(archive_repo: ArchiveRepository) -> int:
-    """Seed historical seasons archive (1946–2024)."""
+    """Seed historical seasons archive (1946–2024).
+
+    Args:
+        archive_repo: Initialized ArchiveRepository instance.
+
+    Returns:
+        Total number of historical season records.
+    """
     print("⏳ Заполнение таблицы season_archives историческими данными...")
     await archive_repo.bulk_upsert(HISTORICAL_SEASONS)
     count = await archive_repo.count()
@@ -138,24 +145,49 @@ async def seed_archive(archive_repo: ArchiveRepository) -> int:
     return count
 
 
-async def main() -> None:
-    """Initialize DB schema and run seeding."""
-    print("🚀 Старт инициализации базы данных NBA...")
+async def main(target: str = "all") -> None:
+    """Initialize DB schema and run seeding for specified target.
+
+    Args:
+        target: Seeding target ('all', 'players', 'teams', 'archive', 'league_context').
+    """
+    print(f"🚀 Старт инициализации базы данных NBA (цель: {target})...")
     await init_db()
-    print("✅ Схема базы данных (таблицы) успешно создана.")
+    print("✅ Схема базы данных (таблицы) успешно проверена/создана.")
+
+    summary_lines = []
 
     async with get_session() as session:
-        team_repo = TeamRepository(session)
-        player_repo = PlayerRepository(session)
-        archive_repo = ArchiveRepository(session)
+        if target in ("all", "teams"):
+            team_repo = TeamRepository(session)
+            teams_count = await seed_teams(team_repo)
+            summary_lines.append(f" - Команд (teams): {teams_count}")
 
-        teams_count = await seed_teams(team_repo)
-        players_count = await seed_players(player_repo)
-        archive_count = await seed_archive(archive_repo)
+        if target in ("all", "players"):
+            player_repo = PlayerRepository(session)
+            players_count = await seed_players(player_repo)
+            summary_lines.append(f" - Игроков (players): {players_count}")
+
+        if target in ("all", "archive"):
+            archive_repo = ArchiveRepository(session)
+            archive_count = await seed_archive(archive_repo)
+            summary_lines.append(f" - Исторических сезонов (archives): {archive_count}")
+
+        if target in ("all", "league_context"):
+            league_context_count = await seed_league_context_data(session)
+            summary_lines.append(f" - Контекст лиги (league_context): {league_context_count}")
 
     print("\n🎉 Сидинг базы данных успешно завершен!")
-    print(f"📊 Итоговая статистика:\n - Команд (teams): {teams_count}\n - Игроков (players): {players_count}\n - Исторических сезонов (archives): {archive_count}")
+    print("📊 Итоговая статистика:\n" + "\n".join(summary_lines))
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description="NBA Bot database seeding script")
+    parser.add_argument(
+        "--target",
+        choices=["all", "players", "teams", "archive", "league_context"],
+        default="all",
+        help="Specify which dataset to seed into SQLite database (default: all)",
+    )
+    args = parser.parse_args()
+    asyncio.run(main(target=args.target))

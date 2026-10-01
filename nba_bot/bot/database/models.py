@@ -1,5 +1,6 @@
+from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import Boolean, Integer, String
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, JSON, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from bot.database.base import Base
@@ -50,3 +51,48 @@ class SeasonArchive(Base):
 
     def __repr__(self) -> str:
         return f"<SeasonArchive(season_id='{self.season_id}', champion='{self.champion_name}')>"
+
+
+class SeasonLeagueContext(Base):
+    """Model representing historical NBA league context, average metrics, and rules for a season."""
+    __tablename__ = "season_league_context"
+
+    season: Mapped[str] = mapped_column(String(10), primary_key=True)
+    pace: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    ortg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    drtg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    lg_pts: Mapped[float] = mapped_column(Float, nullable=False)
+    lg_ts_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    lg_efg_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    lg_3par: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    lg_ftr: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    rule_flags: Mapped[int] = mapped_column(Integer, nullable=False)
+    era_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    games_per_team: Mapped[int] = mapped_column(Integer, default=82, nullable=False)
+    advanced_payload: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+    def __repr__(self) -> str:
+        return f"<SeasonLeagueContext(season='{self.season}', era_name='{self.era_name}', lg_pts={self.lg_pts})>"
+
+
+class UserPreference(Base):
+    """Model representing user preferences and favorites."""
+    __tablename__ = "user_preferences"
+
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    favorite_team_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("teams.id", ondelete="SET NULL"),
+        nullable=True
+    )
+    tz_offset_hours: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return f"<UserPreference(user_id={self.user_id}, favorite_team_id={self.favorite_team_id}, tz_offset={self.tz_offset_hours})>"
+

@@ -25,8 +25,21 @@ class PlayerBioDTO(BaseModel):
         return self.name
 
 
+class TeamSeasonSplitDTO(BaseModel):
+    """Performance split for a player within a single team during a multi-team season."""
+    model_config = ConfigDict(frozen=True)
+
+    team_id: int = Field(..., description="NBA Team ID")
+    team_abbreviation: str = Field(..., description="Team tri-code abbreviation")
+    games_played: int = Field(default=0, description="Games played with this team")
+    pts: float = Field(default=0.0, description="Points per game with this team")
+    reb: Optional[float] = Field(default=None, description="Rebounds per game with this team")
+    ast: float = Field(default=0.0, description="Assists per game with this team")
+    plus_minus: Optional[float] = Field(default=None, description="Average +/- per game with this team")
+
+
 class PlayerSeasonStatsDTO(BaseModel):
-    """Statistics for a single regular season."""
+    """Statistics for a single regular season with era-aware nullable attributes."""
     model_config = ConfigDict(frozen=True)
 
     season: str = Field(..., description="Season label (e.g. 2024-25)")
@@ -35,18 +48,55 @@ class PlayerSeasonStatsDTO(BaseModel):
     def season_id(self) -> str:
         """Alias for season for cross-compatibility."""
         return self.season
+
     team_abbreviation: str = Field(default="TOT", description="Team abbreviation")
-    gp: int = Field(default=0, description="Games played")
-    min_per_game: float = Field(default=0.0, description="Minutes per game")
-    pts_per_game: float = Field(default=0.0, description="Points per game")
-    reb_per_game: float = Field(default=0.0, description="Rebounds per game")
-    ast_per_game: float = Field(default=0.0, description="Assists per game")
-    stl_per_game: float = Field(default=0.0, description="Steals per game")
-    blk_per_game: float = Field(default=0.0, description="Blocks per game")
-    tov_per_game: float = Field(default=0.0, description="Turnovers per game")
-    fg_pct: float = Field(default=0.0, description="Field goal percentage (0.0 - 1.0)")
-    fg3_pct: float = Field(default=0.0, description="3-point field goal percentage (0.0 - 1.0)")
-    ft_pct: float = Field(default=0.0, description="Free throw percentage (0.0 - 1.0)")
+    gp: Optional[int] = Field(default=0, description="Games played")
+    min_per_game: Optional[float] = Field(default=None, description="Minutes per game")
+    pts_per_game: Optional[float] = Field(default=0.0, description="Points per game")
+    reb_per_game: Optional[float] = Field(default=None, description="Rebounds per game")
+    oreb_per_game: Optional[float] = Field(default=None, description="Offensive rebounds per game")
+    dreb_per_game: Optional[float] = Field(default=None, description="Defensive rebounds per game")
+    ast_per_game: Optional[float] = Field(default=0.0, description="Assists per game")
+    stl_per_game: Optional[float] = Field(default=None, description="Steals per game")
+    blk_per_game: Optional[float] = Field(default=None, description="Blocks per game")
+    tov_per_game: Optional[float] = Field(default=None, description="Turnovers per game")
+    fg_pct: Optional[float] = Field(default=0.0, description="Field goal percentage (0.0 - 1.0)")
+    fg3m_per_game: Optional[float] = Field(default=None, description="3-pointers made per game")
+    fg3a_per_game: Optional[float] = Field(default=None, description="3-pointers attempted per game")
+    fg3_pct: Optional[float] = Field(default=None, description="3-point field goal percentage (0.0 - 1.0)")
+    ft_pct: Optional[float] = Field(default=0.0, description="Free throw percentage (0.0 - 1.0)")
+    plus_minus_per_game: Optional[float] = Field(default=None, description="Average +/- per game")
+
+    # Multi-team trade resolution fields
+    is_traded: bool = Field(default=False, description="Whether player changed teams in this season")
+    traded_teams: list[str] = Field(default_factory=list, description="Chronological list of team abbreviations")
+    latest_team_id: Optional[int] = Field(default=None, description="Latest actual NBA team ID")
+    splits: list[TeamSeasonSplitDTO] = Field(default_factory=list, description="Individual team stint splits")
+
+    # Short aliases for cross-compatibility
+    @property
+    def min(self) -> Optional[float]:
+        return self.min_per_game
+
+    @property
+    def reb(self) -> Optional[float]:
+        return self.reb_per_game
+
+    @property
+    def ast(self) -> Optional[float]:
+        return self.ast_per_game
+
+    @property
+    def stl(self) -> Optional[float]:
+        return self.stl_per_game
+
+    @property
+    def blk(self) -> Optional[float]:
+        return self.blk_per_game
+
+    @property
+    def tov(self) -> Optional[float]:
+        return self.tov_per_game
 
 
 class PlayerSeasonSummaryDTO(BaseModel):
@@ -59,6 +109,9 @@ class PlayerSeasonSummaryDTO(BaseModel):
     pts_per_game: float = Field(default=0.0, description="Points per game")
     reb_per_game: float = Field(default=0.0, description="Rebounds per game")
     ast_per_game: float = Field(default=0.0, description="Assists per game")
+    is_traded: bool = Field(default=False, description="Whether player was traded in season")
+    traded_teams: list[str] = Field(default_factory=list, description="List of traded teams")
+    latest_team_id: Optional[int] = Field(default=None, description="Latest actual NBA team ID")
 
 
 class PlayerCareerStatsDTO(BaseModel):
@@ -101,6 +154,7 @@ class GameLogEntryDTO(BaseModel):
     season_type: str = Field(default="Regular Season", description="Regular Season | Playoffs | Play-In")
     game_badge: str = Field(default="🏀 РЕГ", description="🏀 РЕГ | 🏆 ПО | ⚡️ PLAY-IN")
     series_status: Optional[str] = Field(default=None, description="Playoff series status (e.g. Серия: 2-1)")
+    season_id: Optional[str] = Field(default=None, description="Season label (e.g. 2023-24)")
 
 
 class PlayerAdvancedStatsDTO(BaseModel):
@@ -125,4 +179,9 @@ class PlayerAdvancedStatsDTO(BaseModel):
     corner_3p_pct: float = Field(default=0.0, description="Corner 3-point percentage / efficiency")
     def_box_plus_minus: float = Field(default=0.0, description="Defensive Box Plus-Minus (DBPM)")
     on_court_diff: float = Field(default=0.0, description="On-Court Differential (with vs without player)")
+
+    # Sprint 6.2 Impact & On/Off Metrics
+    on_court_net_rating: Optional[float] = Field(default=None, description="Team Net Rating with player on court")
+    off_court_net_rating: Optional[float] = Field(default=None, description="Team Net Rating with player off court")
+    on_off_differential: Optional[float] = Field(default=None, description="On/Off Net Rating Differential (On - Off)")
 
