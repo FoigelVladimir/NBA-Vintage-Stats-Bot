@@ -1,9 +1,33 @@
 """Keyboard builders and typed CallbackData for player card navigation."""
-from typing import Any, Sequence
+from typing import Any, Optional, Sequence
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.schemas.stats import PlayerSeasonSummaryDTO
+
+
+def _resolve_decade_from_season(season_id: str) -> str:
+    """Derive historical decade label from season string."""
+    clean = season_id.split("-")[0] if "-" in season_id else season_id
+    if clean.isdigit():
+        y = int(clean)
+        if y >= 2020:
+            return "2020s"
+        elif y >= 2010:
+            return "2010s"
+        elif y >= 2000:
+            return "2000s"
+        elif y >= 1990:
+            return "1990s"
+        elif y >= 1980:
+            return "1980s"
+        elif y >= 1970:
+            return "1970s"
+        elif y >= 1960:
+            return "1960s"
+        else:
+            return "1950s & 40s"
+    return "1990s"
 
 
 class PlayerNavCallback(CallbackData, prefix="pnav"):
@@ -15,7 +39,12 @@ class PlayerNavCallback(CallbackData, prefix="pnav"):
     back_to: str = ""  # Context for seamless cross-linking (e.g. "team_roster:1610612738:East")
 
 
-def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> InlineKeyboardMarkup:
+def get_player_card_kb(
+    player_id: int,
+    is_active: bool,
+    back_to: str = "",
+    latest_team_id: Optional[int] = None,
+) -> InlineKeyboardMarkup:
     """Build the primary 5-branch interactive navigation keyboard for a player's card."""
     buttons: list[list[InlineKeyboardButton]] = []
 
@@ -85,13 +114,23 @@ def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> In
         ),
     ])
 
-    # Row 4: Head-to-Head Comparison
+    # Row 4: Head-to-Head Comparison & Stats Glossary
     buttons.append([
         InlineKeyboardButton(
             text="⚖️ Сравнить с другим игроком",
             callback_data=PlayerNavCallback(
                 player_id=player_id,
                 action="compare",
+                back_to=back_to,
+            ).pack()
+        )
+    ])
+    buttons.append([
+        InlineKeyboardButton(
+            text="💡 Справка по статам",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="glossary",
                 back_to=back_to,
             ).pack()
         )
@@ -103,6 +142,8 @@ def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> In
         clean_back = back_to.replace(":", "_").replace("team_roster_", "troster_")
         parts = clean_back.split("_")
         team_id = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        if team_id == 0 and latest_team_id:
+            team_id = latest_team_id
         conf = parts[2] if len(parts) > 2 else "East"
         back_btn = InlineKeyboardButton(
             text="⬅️ В ростер команды",
@@ -116,9 +157,12 @@ def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> In
         from bot.keyboards.archive import ArchiveNavCallback
         clean = back_to.replace("all_nba:", "allnba_")
         parts = clean.split("_")
-        if len(parts) >= 3:
+        if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
             season_id = f"{parts[1]}-{parts[2]}"
-            decade = parts[3] if len(parts) > 3 else "1990s"
+            decade = parts[3] if len(parts) > 3 else _resolve_decade_from_season(season_id)
+        elif len(parts) >= 2 and "-" in parts[1]:
+            season_id = parts[1]
+            decade = parts[2] if len(parts) > 2 else _resolve_decade_from_season(season_id)
         else:
             season_id = "1995-96"
             decade = "1990s"
@@ -128,6 +172,90 @@ def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> In
                 action="all_nba",
                 season_id=season_id,
                 decade=decade,
+            ).pack(),
+        )
+    elif back_to.startswith("allstar_") or back_to.startswith("all_star"):
+        from bot.keyboards.archive import ArchiveNavCallback
+        clean = back_to.replace("all_star:", "allstar_")
+        parts = clean.split("_")
+        if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
+            season_id = f"{parts[1]}-{parts[2]}"
+            decade = parts[3] if len(parts) > 3 else _resolve_decade_from_season(season_id)
+        elif len(parts) >= 2 and "-" in parts[1]:
+            season_id = parts[1]
+            decade = parts[2] if len(parts) > 2 else _resolve_decade_from_season(season_id)
+        else:
+            season_id = "1995-96"
+            decade = "1990s"
+        back_btn = InlineKeyboardButton(
+            text="⬅️ В All-Star Game",
+            callback_data=ArchiveNavCallback(
+                action="all_star",
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        )
+    elif back_to.startswith("allrookie_") or back_to.startswith("all_rookie"):
+        from bot.keyboards.archive import ArchiveRookieCallback
+        clean = back_to.replace("all_rookie:", "allrookie_").replace("all_rookie_", "allrookie_")
+        parts = clean.split("_")
+        if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
+            season_id = f"{parts[1]}-{parts[2]}"
+            decade = parts[3] if len(parts) > 3 else _resolve_decade_from_season(season_id)
+        elif len(parts) >= 2 and "-" in parts[1]:
+            season_id = parts[1]
+            decade = parts[2] if len(parts) > 2 else _resolve_decade_from_season(season_id)
+        else:
+            season_id = "2003-04"
+            decade = "2000s"
+        back_btn = InlineKeyboardButton(
+            text="⬅️ В сборную новичков",
+            callback_data=ArchiveRookieCallback(
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        )
+    elif back_to.startswith("alldef_") or back_to.startswith("all_defensive") or back_to.startswith("alldefensive_"):
+        from bot.keyboards.archive import ArchiveDefensiveCallback
+        clean = back_to.replace("all_defensive:", "alldef_").replace("all_defensive_", "alldef_").replace("alldefensive_", "alldef_")
+        parts = clean.split("_")
+        if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
+            season_id = f"{parts[1]}-{parts[2]}"
+            decade = parts[3] if len(parts) > 3 else _resolve_decade_from_season(season_id)
+        elif len(parts) >= 2 and "-" in parts[1]:
+            season_id = parts[1]
+            decade = parts[2] if len(parts) > 2 else _resolve_decade_from_season(season_id)
+        else:
+            season_id = "1995-96"
+            decade = "1990s"
+        back_btn = InlineKeyboardButton(
+            text="⬅️ В защитные сборные",
+            callback_data=ArchiveDefensiveCallback(
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        )
+    elif back_to.startswith("hist_roster_") or back_to.startswith("hist_roster:"):
+        from bot.keyboards.archive import ArchiveRosterCallback
+        clean_back = back_to.replace("hist_roster:", "hist_roster_")
+        parts = clean_back.split("_")
+        team_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+        if len(parts) >= 5 and parts[3].isdigit() and parts[4].isdigit():
+            season_id = f"{parts[3]}-{parts[4]}"
+            decade = parts[5] if len(parts) > 5 else "1990s"
+        elif len(parts) >= 4:
+            season_id = parts[3]
+            decade = parts[4] if len(parts) > 4 else "1990s"
+        else:
+            season_id = "1995-96"
+            decade = "1990s"
+        back_btn = InlineKeyboardButton(
+            text=f"⬅️ В ростер сезона {season_id}",
+            callback_data=ArchiveRosterCallback(
+                team_id=team_id,
+                season_id=season_id,
+                decade=decade,
+                page=1,
             ).pack(),
         )
     else:
@@ -152,6 +280,34 @@ def get_player_card_kb(player_id: int, is_active: bool, back_to: str = "") -> In
     ])
 
     return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def get_advanced_stats_kb(player_id: int, back_to: str = "") -> InlineKeyboardMarkup:
+    """Build navigation keyboard for Advanced Stats screen including link to glossary."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="💡 Справка по статам",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="glossary",
+                        back_to=back_to,
+                    ).pack(),
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="⬅️ Назад в карточку игрока",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="card",
+                        back_to=back_to,
+                    ).pack(),
+                )
+            ],
+        ]
+    )
 
 
 def get_seasons_paginator_kb(
@@ -315,9 +471,10 @@ def get_gamelog_kb(
 
 class CompareNavCallback(CallbackData, prefix="cmp"):
     """Typed callback payload for Head-to-Head comparison flows."""
-    action: str  # "start", "pick", "retry", "cancel"
+    action: str  # "start", "pick", "retry", "cancel", "career", "season"
     p1: int
     p2: int = 0
+    mode: str = "career"
 
 
 def get_compare_cancel_kb(player1_id: int) -> InlineKeyboardMarkup:
@@ -341,16 +498,17 @@ def get_compare_candidates_kb(player1_id: int, candidates: Sequence[Any]) -> Inl
         if isinstance(c, dict):
             c_id = int(c.get("id") or 0)
             name = str(c.get("full_name") or "Player")
-            team = str(c.get("team") or c.get("team_name") or "")
+            is_active = bool(c.get("is_active", False))
         else:
             c_id = int(getattr(c, "id", getattr(c, "player_id", 0)))
             name = str(getattr(c, "full_name", getattr(c, "name", "Player")))
-            team = str(getattr(c, "team", getattr(c, "team_name", "")))
+            is_active = bool(getattr(c, "is_active", False))
 
-        label = f"{name} ({team})" if team else name
+        badge = "🟢" if is_active else "⚪️"
+        btn_text = f"{badge} {name}"
         rows.append([
             InlineKeyboardButton(
-                text=label,
+                text=btn_text,
                 callback_data=CompareNavCallback(action="pick", p1=player1_id, p2=c_id).pack(),
             )
         ])
@@ -363,10 +521,58 @@ def get_compare_candidates_kb(player1_id: int, candidates: Sequence[Any]) -> Inl
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def get_compare_screen_kb(player1_id: int, player2_id: int) -> InlineKeyboardMarkup:
-    """Build action buttons below the Head-to-Head comparison screen."""
+def get_compare_mode_kb(player1_id: int, player2_id: int) -> InlineKeyboardMarkup:
+    """Build mode selection keyboard after confirming second player."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🏆 За всю карьеру",
+                    callback_data=CompareNavCallback(
+                        action="career", p1=player1_id, p2=player2_id, mode="career"
+                    ).pack(),
+                ),
+                InlineKeyboardButton(
+                    text="🗓 По сезонам",
+                    callback_data=CompareNavCallback(
+                        action="season", p1=player1_id, p2=player2_id, mode="season"
+                    ).pack(),
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="❌ Отмена",
+                    callback_data=CompareNavCallback(action="cancel", p1=player1_id).pack(),
+                )
+            ],
+        ]
+    )
+
+
+def get_compare_screen_kb(
+    player1_id: int,
+    player2_id: int,
+    current_mode: str = "career",
+) -> InlineKeyboardMarkup:
+    """Build action buttons below the Head-to-Head comparison screen."""
+    if current_mode == "career":
+        mode_btn = InlineKeyboardButton(
+            text="🗓 Сравнить по сезонам",
+            callback_data=CompareNavCallback(
+                action="season", p1=player1_id, p2=player2_id, mode="season"
+            ).pack(),
+        )
+    else:
+        mode_btn = InlineKeyboardButton(
+            text="🏆 Сравнить за всю карьеру",
+            callback_data=CompareNavCallback(
+                action="career", p1=player1_id, p2=player2_id, mode="career"
+            ).pack(),
+        )
+
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [mode_btn],
             [
                 InlineKeyboardButton(
                     text="🔄 Сменить второго игрока",

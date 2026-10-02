@@ -1,6 +1,8 @@
 """Monospace grid formatter and layout engine complying with Telegram mobile screen width constraints."""
+import math
 from typing import Optional, Sequence
 
+from bot.schemas.archive import SeasonPlayoffsSummaryDTO
 from bot.schemas.compare import HeadToHeadCompareDTO
 from bot.schemas.team import TeamStandingEntryDTO
 
@@ -106,21 +108,31 @@ def format_standings_table(rows: list[dict]) -> str:
 
     lines = [headers, divider]
     for r in rows:
-        rank_str = f"{r['rank']:>2}"
-        team_str = f"{r['team']:<3}"
-        wl_str = f"{r['w_l']:>5}"
+        rank_str = f"{str(r['rank'])[:2]:>2}"
+        team_str = f"{str(r['team'])[:3]:<3}"
+        wl_str = f"{str(r['w_l'])[:5]:>5}"
 
-        pct_val = r["win_pct"] * 100
-        if pct_val >= 100.0:
-            win_pct_str = " 100%"
+        raw_pct = r.get("win_pct")
+        if raw_pct is None or (isinstance(raw_pct, (int, float)) and (math.isnan(raw_pct) or math.isinf(raw_pct))):
+            win_pct_str = "    —"
         else:
-            win_pct_str = f"{pct_val:>4.1f}%"
+            pct_val = raw_pct * 100.0 if raw_pct <= 1.0 else raw_pct
+            if pct_val >= 100.0:
+                win_pct_str = " 100%"
+            else:
+                win_pct_str = f"{pct_val:>4.1f}%"
+                if len(win_pct_str) > 5:
+                    win_pct_str = win_pct_str[:5]
 
-        gb_val = "-" if r["gb"] in (0, 0.0, "0", "0.0") else r["gb"]
-        gb_str = f"{gb_val:>4}"
+        gb_raw = r.get("gb")
+        if gb_raw in (0, 0.0, "0", "0.0", None) or str(gb_raw).strip() == "":
+            gb_val = "-"
+        else:
+            gb_val = str(gb_raw).strip()
+        gb_str = f"{gb_val[:4]:>4}"
 
-        raw_strk = str(r["strk"]).replace(" ", "")
-        strk_str = f"{raw_strk:>4}"
+        raw_strk = str(r.get("strk", "N/A")).replace(" ", "")
+        strk_str = f"{raw_strk[:4]:>4}"
 
         row_line = f"{rank_str} {team_str} {wl_str} {win_pct_str} {gb_str} {strk_str}"
         assert len(row_line) == 28, f"Row length mismatch: {len(row_line)} != 28"
@@ -186,39 +198,132 @@ def render_bar(
     return f"[{fill_char * filled_count}{empty_char * empty_count}]"
 
 
+def format_pct_val(val: Optional[float], precision: int = 1, placeholder: str = "—") -> str:
+    """Format float percentage value into unified 'XX.X%' string.
+
+    Handles both ratio inputs (0.401 -> '40.1%', 1.50 -> '150.0%', -0.05 -> '-5.0%')
+    and percentage inputs (40.1 -> '40.1%').
+    Aligns single-digit non-negative percentages with a leading space (e.g. 0.08 -> ' 8.0%').
+    Returns placeholder (default '—') if val is None, NaN, or Inf.
+    """
+    if val is None:
+        return placeholder
+    if isinstance(val, (int, float)):
+        if math.isnan(val) or math.isinf(val):
+            return placeholder
+
+    # If within reasonable ratio bounds [-2.0, 2.0], treat as ratio (0.08 -> 8.0%, 1.50 -> 150.0%, -0.05 -> -5.0%)
+    if -2.0 <= val <= 2.0:
+        pct_float = val * 100.0
+    else:
+        pct_float = val
+
+    formatted = f"{pct_float:.{precision}f}%"
+    parts = formatted.split(".")
+    # Single-digit positive integers (e.g. '0', '8') get a leading space to align with two-digit (e.g. '40')
+    if len(parts) > 1 and len(parts[0].strip()) == 1 and not parts[0].strip().startswith("-"):
+        return f" {formatted.lstrip()}"
+    return formatted
+
+
+def format_plus_minus(val: Optional[float], placeholder: str = "—") -> str:
+    """Format Plus-Minus or Differential value into sign-explicit string (+X.X, -X.X, 0.0, or —)."""
+    if val is None:
+        return placeholder
+    if isinstance(val, (int, float)):
+        if math.isnan(val) or math.isinf(val):
+            return placeholder
+    if abs(val) < 1e-9:
+        return "0.0"
+    if val > 0:
+        return f"+{val:.1f}"
+    return f"{val:.1f}"
+
+
+def format_traded_team_label(team_abbr: str, traded_teams: Optional[list[str]] = None) -> str:
+    """Format team label, displaying traded teams sequence for multi-team seasons."""
+    if str(team_abbr).upper() == "TOT" and traded_teams:
+        joined = "/".join(traded_teams)
+        label = f"TOT ({joined})"
+        if len(label) > 28:
+            return f"TOT ({'/'.join(t[:3] for t in traded_teams)})"[:28]
+        return label
+    return team_abbr
+
+
+def format_game_log_header(game_date: str, matchup: str, wl: Optional[str] = None) -> str:
+    """Format game log top line ensuring strict <= 30 character length under any OT or score conditions."""
+    def _clean_date(raw_date: str) -> str:
+        if not raw_date:
+            return "--.--"
+        if len(raw_date) >= 10 and raw_date[4] == "-" and raw_date[7] == "-":
+            parts = raw_date.split("-")
+            return f"{parts[2][:2]}.{parts[1]}"
+        months = {
+            "JAN": "01", "FEB": "02", "MAR": "03", "APR": "04",
+            "MAY": "05", "JUN": "06", "JUL": "07", "AUG": "08",
+            "SEP": "09", "OCT": "10", "NOV": "11", "DEC": "12",
+        }
+        tokens = raw_date.replace(",", "").split()
+        if len(tokens) >= 2 and tokens[0].upper() in months:
+            month = months[tokens[0].upper()]
+            day = tokens[1].zfill(2)
+            return f"{day}.{month}"
+        return raw_date[:5]
+
+    dt = _clean_date(game_date)
+    tokens = matchup.split()
+    if len(tokens) == 3 and ("vs" in tokens[1].lower() or "@" in tokens[1]):
+        matchup_clean = f"{tokens[1].replace('.', '')} {tokens[2]}"
+    else:
+        matchup_clean = matchup
+
+    wl_str = f" ({wl})" if wl else ""
+    header = f"{dt} {matchup_clean}{wl_str}"
+    if len(header) > 30:
+        compact_wl = wl_str.replace(" (", "(")
+        header = f"{dt} {matchup_clean}{compact_wl}"
+        if len(header) > 30:
+            header = header[:30]
+    return header
+
+
 def _format_stat_pair(
-    val1: float,
-    val2: float,
+    val1: Optional[float],
+    val2: Optional[float],
     is_pct: bool = False,
     is_rate: bool = False,
     is_ratio: bool = False,
     lower_is_better: bool = False,
+    is_plus_minus: bool = False,
 ) -> tuple[str, str]:
     """Format numeric stats and assign green advantage indicator 🟢.
 
     For TOV, lower values are better. For all other stats, higher values are better.
     Tied values receive no advantage indicator.
     """
-    p1_better = (val1 < val2) if lower_is_better else (val1 > val2)
-    p2_better = (val2 < val1) if lower_is_better else (val2 > val1)
+    def _fmt(v: Optional[float]) -> str:
+        if v is None:
+            return " — " if is_plus_minus else "—"
+        if is_plus_minus:
+            return format_plus_minus(v, placeholder=" — ")
+        if is_pct or is_rate:
+            return format_pct_val(v).strip()
+        elif is_ratio:
+            return f"{v:.2f}"
+        return f"{v:.1f}"
 
-    if is_pct:
-        s1 = f"{val1 * 100:.1f}%" if val1 <= 1.0 else f"{val1:.1f}%"
-        s2 = f"{val2 * 100:.1f}%" if val2 <= 1.0 else f"{val2:.1f}%"
-    elif is_rate:
-        s1 = f"{val1:.3f}".lstrip("0") if f"{val1:.3f}".startswith("0") else f"{val1:.3f}"
-        s2 = f"{val2:.3f}".lstrip("0") if f"{val2:.3f}".startswith("0") else f"{val2:.3f}"
-    elif is_ratio:
-        s1 = f"{val1:.2f}"
-        s2 = f"{val2:.2f}"
-    else:
-        s1 = f"{val1:.1f}"
-        s2 = f"{val2:.1f}"
+    s1 = _fmt(val1)
+    s2 = _fmt(val2)
 
-    if p1_better:
-        s1 = f"{s1} 🟢"
-    elif p2_better:
-        s2 = f"{s2} 🟢"
+    if val1 is not None and val2 is not None:
+        p1_better = (val1 < val2) if lower_is_better else (val1 > val2)
+        p2_better = (val2 < val1) if lower_is_better else (val2 > val1)
+
+        if p1_better:
+            s1 = f"{s1} 🟢"
+        elif p2_better:
+            s2 = f"{s2} 🟢"
 
     return s1, s2
 
@@ -268,8 +373,8 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
         ["eFG%", *_format_stat_pair(m1.effective_fg_pct, m2.effective_fg_pct, is_pct=True)],
         ["Game Score", *_format_stat_pair(m1.game_score, m2.game_score)],
         ["AST/TOV", *_format_stat_pair(m1.ast_to_tov_ratio, m2.ast_to_tov_ratio, is_ratio=True)],
-        ["3PAr", *_format_stat_pair(m1.three_point_attempt_rate, m2.three_point_attempt_rate, is_rate=True)],
-        ["FTr", *_format_stat_pair(m1.free_throw_attempt_rate, m2.free_throw_attempt_rate, is_rate=True)],
+        ["3PAr", *_format_stat_pair(m1.three_point_attempt_rate, m2.three_point_attempt_rate, is_pct=True)],
+        ["FTr", *_format_stat_pair(m1.free_throw_attempt_rate, m2.free_throw_attempt_rate, is_pct=True)],
         ["Stocks", *_format_stat_pair(m1.stocks_per_game, m2.stocks_per_game)],
     ]
     adv_grid = render_table(headers, adv_rows, col_widths, col_align=col_align, delimiter=" ")
@@ -277,29 +382,65 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
     return basic_grid, adv_grid
 
 
+def format_comparison_impact_table(compare_dto: HeadToHeadCompareDTO) -> str:
+    """Generate strictly validated monospace table (<= 30 chars/line) for USG%, +/-, and On/Off differential.
+
+    Columns: МЕТРИКА (10) | P1 (9) | P2 (9). Delimiter: " " -> Exactly 30 characters.
+    """
+    p1 = compare_dto.player_1
+    p2 = compare_dto.player_2
+
+    col_widths = [10, 9, 9]
+    col_align = ["left", "right", "right"]
+
+    p1_lbl = _get_short_label(p1.player_name)
+    p2_lbl = _get_short_label(p2.player_name)
+    headers = ["МЕТРИКА", p1_lbl, p2_lbl]
+
+    impact_rows: list[list[str]] = [
+        ["USG%", *_format_stat_pair(p1.usage_pct, p2.usage_pct, is_pct=True)],
+        ["+/-", *_format_stat_pair(p1.plus_minus, p2.plus_minus, is_plus_minus=True)],
+        ["On/Off", *_format_stat_pair(p1.on_off_diff, p2.on_off_diff, is_plus_minus=True)],
+    ]
+    return render_table(headers, impact_rows, col_widths, col_align=col_align, delimiter=" ")
+
+
 def format_head_to_head_grid(compare_dto: HeadToHeadCompareDTO) -> str:
     """Render combined monospace head-to-head grid."""
     basic_table, advanced_table = format_head_to_head_tables(compare_dto)
-    return f"{basic_table}\n\n{advanced_table}"
+    impact_table = format_comparison_impact_table(compare_dto)
+    return f"{basic_table}\n\n{advanced_table}\n\n{impact_table}"
 
 
 def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
     """Render complete Telegram-ready Head-to-Head comparison screen with strict <= 30 monospace tables."""
     p1 = compare_dto.player_1
     p2 = compare_dto.player_2
-    season = p1.season
+    mode = getattr(compare_dto, "compare_mode", "career")
+
+    if p1.season and p1.season.lower() not in ("career", "all", "вся карьера"):
+        season_header = p1.season if p1.season == p2.season else f"{p1.season} vs {p2.season}"
+    else:
+        season_header = "КАРЬЕРА"
 
     basic_table, advanced_table = format_head_to_head_tables(compare_dto)
+    impact_table = format_comparison_impact_table(compare_dto)
+
+    mode_badge = "🏆 За всю карьеру" if mode == "career" else "🗓 По сезонам"
 
     lines = [
-        f"⚖️ <b>СРАВНЕНИЕ ИГРОКОВ ({season})</b>",
+        f"⚖️ <b>СРАВНЕНИЕ ИГРОКОВ ({season_header})</b>",
         f"<b>{p1.player_name}</b> vs <b>{p2.player_name}</b>",
+        f"<i>Режим: {mode_badge}</i>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "📊 <b>Базовая статистика:</b>",
         f"<pre>{basic_table}</pre>",
         "",
         "🎯 <b>Официальная эффективность:</b>",
         f"<pre>{advanced_table}</pre>",
+        "",
+        "📊 <b>Влияние и задействование:</b>",
+        f"<pre>{impact_table}</pre>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -307,3 +448,182 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
         "<i>Инференс собственной LLM-модели для глубокого скаутинга будет подключен после этапа обучения.</i>",
     ]
     return "\n".join(lines)
+
+
+# Public alias for technical specification
+format_comparison_table = format_head_to_head_screen
+
+
+def format_scoreboard_view(scoreboard: Any, date_label: Optional[str] = None) -> str:
+    """Format daily scoreboard into monospace view strictly adhering to <= 30 chars per line."""
+    date_str = getattr(scoreboard, "date_str", "")
+    if date_label:
+        display_date = date_label
+    elif date_str and len(date_str) == 10 and date_str[4] == "-" and date_str[7] == "-":
+        y, m, d = date_str.split("-")
+        display_date = f"{d}.{m}"
+    else:
+        display_date = date_str or "СЕГОДНЯ"
+
+    header_line = f"📅 МАТЧИ {display_date} (МСК)"
+    if len(header_line) > 28:
+        header_line = header_line[:28]
+
+    divider = "─" * 28
+    lines: list[str] = [header_line, divider]
+
+    games = getattr(scoreboard, "games", [])
+    if not games:
+        lines.append("В этот день матчей нет.")
+        return "\n".join(lines)
+
+    for game in games:
+        status = getattr(game, "status", None)
+        game_clock = getattr(game, "game_clock", None)
+        status_val = status.value if hasattr(status, "value") else str(status or "").lower()
+
+        if status_val == "live":
+            clock_text = f" │ {game_clock}" if game_clock else ""
+            status_line = f"🟢 LIVE{clock_text}"
+        elif status_val == "final":
+            ot_text = f" ({game_clock})" if game_clock and "ot" in str(game_clock).lower() else ""
+            status_line = f"🏁 FINAL{ot_text}"
+        else:
+            time_str = getattr(game, "start_time_msk", None) or "00:00 МСК"
+            status_line = f"⏳ {time_str}"
+
+        if len(status_line) > 28:
+            status_line = status_line[:28]
+        lines.append(status_line)
+
+        away_tri = (getattr(game, "away_team_tri", None) or "AWY")[:3].upper()
+        home_tri = (getattr(game, "home_team_tri", None) or "HOM")[:3].upper()
+        away_score = getattr(game, "away_score", None)
+        home_score = getattr(game, "home_score", None)
+
+        away_str = f"{away_score:>4}" if away_score is not None else "   —"
+        home_str = f"{home_score:>4}" if home_score is not None else "   —"
+
+        score_line = f"{away_tri} {away_str}  │  {home_tri} {home_str}"
+        if len(score_line) > 28:
+            score_line = score_line[:28]
+        lines.append(score_line)
+
+        series_note = getattr(game, "series_note", None)
+        if series_note:
+            note_line = f"└ 🏆 {series_note}"
+            if len(note_line) > 28:
+                note_line = note_line[:28]
+            lines.append(note_line)
+
+        lines.append(divider)
+
+    return "\n".join(lines)
+
+
+def format_playoffs_summary_view(
+    playoffs_summary: SeasonPlayoffsSummaryDTO,
+    round_filter: str = "finals",
+) -> str:
+    """Format playoffs series bracket into an aesthetic monospace table (strictly <= 30 chars)."""
+    from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
+
+    round_title_map = {
+        "finals": "🏆 Финал NBA",
+        "conf_finals": "Финалы Конференций",
+        "semis": "1/2 Конференций",
+        "round1": "1-й раунд плей-офф",
+        "all": "Все раунды",
+    }
+    round_label = round_title_map.get(round_filter, "🏆 Финал NBA")
+
+    header_parts = [
+        f"🏆 <b>СЕТКА ПЛЕЙ-ОФФ: СЕЗОН {playoffs_summary.season}</b>",
+        f"🥇 Чемпион: <b>{playoffs_summary.champion}</b>",
+        f"📍 Раунд: <b>{round_label}</b>",
+    ]
+    if playoffs_summary.finals_score and playoffs_summary.finals_score != "TBD":
+        header_parts[1] += f" (Финал: {playoffs_summary.finals_score})"
+
+    table_lines = [
+        "┌────────┬─────────────────┐",
+        "│ РАУНД  │  СЕРИЯ / СЧЕТ   │",
+        "├────────┼─────────────────┤",
+    ]
+
+    def _resolve_tri(team_str: str) -> str:
+        clean = team_str.strip()
+        if len(clean) == 3 and clean.isupper():
+            return clean
+        t_id = FranchiseLineageRegistry.get_team_id_by_name(clean)
+        if t_id:
+            ident = FranchiseLineageRegistry.get_team_identity(t_id, playoffs_summary.season)
+            return ident.abbreviation
+        return clean[:3].upper()
+
+    # Filter series by round_filter strictly without fallback to finals
+    if round_filter == "finals":
+        filtered_series = [
+            s for s in playoffs_summary.series
+            if "final" in s.round_name.lower()
+            and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs"))
+        ]
+    elif round_filter == "conf_finals":
+        filtered_series = [
+            s for s in playoffs_summary.series
+            if any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf f", "финал конф", "cf", "conf final"))
+            and not any(k in s.round_name.lower() for k in ("semi", "1/2", "cs"))
+        ]
+    elif round_filter == "semis":
+        filtered_series = [
+            s for s in playoffs_summary.series
+            if any(k in s.round_name.lower() for k in ("semi", "1/2", "cs", "sem", "2nd"))
+        ]
+    elif round_filter == "round1":
+        filtered_series = [
+            s for s in playoffs_summary.series
+            if any(k in s.round_name.lower() for k in ("round 1", "round1", "1-й раунд", "1st", "r1"))
+        ]
+    else:
+        filtered_series = list(playoffs_summary.series)
+
+    if not filtered_series:
+        # Information row when no series exist for the selected round (strictly 28 chars)
+        table_lines.append(f"│ {'Нет данных для раунда':^24} │")
+    else:
+        for entry in filtered_series:
+            nl = entry.round_name.strip().lower()
+            if "final" in nl and not any(k in nl for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs")):
+                round_col = "Finals"
+            elif any(k in nl for k in ("conf f", "ecf", "wcf", "cf", "conf final")):
+                if nl in ("ecf", "wcf"):
+                    round_col = entry.round_name.strip().upper()[:6].ljust(6)
+                else:
+                    round_col = "Conf F"
+            elif any(k in nl for k in ("sem", "semi", "1/2", "cs", "2nd")):
+                if nl in ("e-sem", "w-sem"):
+                    round_col = entry.round_name.strip()[:6].ljust(6)
+                else:
+                    round_col = "2nd Rd"
+            elif any(k in nl for k in ("r1", "round 1", "round1", "1-й раунд", "1st")):
+                if nl in ("e-r1", "w-r1"):
+                    round_col = entry.round_name.strip()[:6].ljust(6)
+                else:
+                    round_col = "1st Rd"
+            else:
+                round_col = entry.round_name[:6].ljust(6)
+
+            t1 = _resolve_tri(entry.team_1)
+            t2 = _resolve_tri(entry.team_2)
+            score = entry.score.strip()
+            series_text = f"{t1}  {score}  {t2}"
+            matchup_col = f"{series_text:^15}"[:15]
+            row_line = f"│ {round_col} │ {matchup_col} │"
+            if len(row_line) > 30:
+                row_line = row_line[:30]
+            table_lines.append(row_line)
+
+    table_lines.append("└────────┴─────────────────┘")
+
+    return "\n".join(header_parts) + "\n\n<pre>\n" + "\n".join(table_lines) + "\n</pre>"
+

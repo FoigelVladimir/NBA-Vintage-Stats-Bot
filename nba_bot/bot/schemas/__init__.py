@@ -1,11 +1,21 @@
 from bot.schemas.archive import (
+    AllDefensiveTeamDTO,
     AllNBAPlayerDTO,
     AllNBATeamDTO,
+    AllRookieTeamDTO,
+    AllStarGameFormat,
     AllStarGameSummaryDTO,
     AllStarPlayerDTO,
+    AllStarPlayerPerformanceDTO,
+    PlayoffsSeriesEntryDTO,
     SeasonArchiveDTO,
+    SeasonAwardsDTO,
+    SeasonPlayoffsSummaryDTO,
+    resolve_all_star_format,
 )
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
+from bot.schemas.glossary import MetricExplanationDTO
+from bot.schemas.league_context import EraCapabilitiesDTO, SeasonLeagueContextDTO
 from bot.schemas.ml_features import (
     AIAnalyticsPayloadDTO,
     MLInferenceResultDTO,
@@ -20,6 +30,7 @@ from bot.schemas.stats import (
     PlayerCareerStatsDTO,
     PlayerSeasonStatsDTO,
     PlayerSeasonSummaryDTO,
+    TeamSeasonSplitDTO,
 )
 from bot.schemas.team import (
     LeagueStandingsDTO,
@@ -29,6 +40,9 @@ from bot.schemas.team import (
     TeamSchema,
     TeamStandingEntryDTO,
 )
+
+from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
+from bot.schemas.user_preference import UserPreferenceDTO
 
 __all__ = [
     "PlayerBase",
@@ -46,15 +60,30 @@ __all__ = [
     "PlayerCareerStatsDTO",
     "GameLogEntryDTO",
     "PlayerAdvancedStatsDTO",
+    "TeamSeasonSplitDTO",
     "OfficialMetricsDTO",
     "PlayerFeatureVectorDTO",
     "AIAnalyticsPayloadDTO",
     "MLInferenceResultDTO",
     "AllNBAPlayerDTO",
     "AllNBATeamDTO",
+    "AllRookieTeamDTO",
+    "AllDefensiveTeamDTO",
     "AllStarPlayerDTO",
+    "AllStarPlayerPerformanceDTO",
     "AllStarGameSummaryDTO",
+    "AllStarGameFormat",
+    "resolve_all_star_format",
+    "PlayoffsSeriesEntryDTO",
+    "SeasonPlayoffsSummaryDTO",
     "SeasonArchiveDTO",
     "PlayerCompareItemDTO",
     "HeadToHeadCompareDTO",
+    "EraCapabilitiesDTO",
+    "SeasonLeagueContextDTO",
+    "MetricExplanationDTO",
+    "GameStatus",
+    "GameScoreEntryDTO",
+    "ScoreboardDTO",
+    "UserPreferenceDTO",
 ]

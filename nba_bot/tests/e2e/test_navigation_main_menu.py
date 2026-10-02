@@ -1,0 +1,150 @@
+"""E2E and Integration tests for Global Main Menu Navigation and Glossary ORTG/DRTG routing."""
+import pytest
+from unittest.mock import AsyncMock
+
+from bot.analytics.glossary import get_metric_explanation
+from bot.handlers.archive import callback_arch_global_menu
+from bot.handlers.common import handle_callback_main_menu
+from bot.handlers.glossary import (
+    handle_glossary_callback,
+    handle_glossary_raw_callback,
+)
+from bot.keyboards.glossary import GlossaryNavCallback, get_glossary_overview_kb
+from bot.keyboards.scoreboard import get_scoreboard_kb
+from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
+from tests.conftest import create_mock_callback, create_mock_message
+
+
+@pytest.mark.asyncio
+async def test_main_menu_callback_from_scoreboard():
+    """Verify clicking '🏠 Главное меню' on Scoreboard triggers return to main menu."""
+    games = [
+        GameScoreEntryDTO(
+            game_id="002240001",
+            home_team_id=1610612738,
+            home_team_name="Boston Celtics",
+            home_team_tri="BOS",
+            home_score=110,
+            away_team_id=1610612752,
+            away_team_name="New York Knicks",
+            away_team_tri="NYK",
+            away_score=102,
+            status=GameStatus.FINAL,
+        )
+    ]
+    scoreboard = ScoreboardDTO(date_str="2025-01-15", games=games)
+    kb = get_scoreboard_kb(scoreboard=scoreboard)
+    # Find the main menu button
+    btn_main = None
+    for row in kb.inline_keyboard:
+        for btn in row:
+            if "Главное меню" in btn.text:
+                btn_main = btn
+                break
+    assert btn_main is not None
+    assert btn_main.callback_data == "nav:main_menu"
+
+    # Simulate callback
+    cb = create_mock_callback(btn_main.callback_data)
+    state_mock = AsyncMock()
+    await handle_callback_main_menu(cb, state=state_mock)
+
+    assert cb.answer.called
+    assert state_mock.clear.called
+    assert cb.message.answer.called
+    sent_text = cb.message.answer.call_args[0][0]
+    assert "Добро пожаловать в NBA Stats Bot" in sent_text
+    reply_kb = cb.message.answer.call_args.kwargs.get("reply_markup")
+    assert reply_kb is not None
+
+
+@pytest.mark.asyncio
+async def test_main_menu_callback_from_glossary():
+    """Verify clicking '🏠 Главное меню' from glossary navigates to main menu."""
+    kb = get_glossary_overview_kb()
+    btn_main = None
+    for row in kb.inline_keyboard:
+        for btn in row:
+            if "Главное меню" in btn.text:
+                btn_main = btn
+                break
+    assert btn_main is not None
+    assert btn_main.callback_data == "nav:main_menu"
+
+    cb = create_mock_callback(btn_main.callback_data)
+    state_mock = AsyncMock()
+    await handle_callback_main_menu(cb, state=state_mock)
+
+    assert cb.answer.called
+    assert state_mock.clear.called
+    assert cb.message.answer.called
+    sent_text = cb.message.answer.call_args[0][0]
+    assert "Добро пожаловать в NBA Stats Bot" in sent_text
+
+
+@pytest.mark.asyncio
+async def test_main_menu_callback_from_archive():
+    """Verify clicking '🏠 Главное меню' from archive returns to main menu."""
+    cb = create_mock_callback("nav:main_menu")
+    await callback_arch_global_menu(cb)
+
+    assert cb.answer.called
+    assert cb.message.answer.called
+    reply_markup = cb.message.answer.call_args.kwargs.get("reply_markup")
+    assert reply_markup is not None
+
+
+@pytest.mark.asyncio
+async def test_glossary_ortg_drtg_safe_callback_routing():
+    """Verify ORTG/DRTG metric can be safely opened via ORTG_DRTG slug callback."""
+    # 1. In overview keyboard, verify ORTG_DRTG is used as safe code
+    kb = get_glossary_overview_kb()
+    ortg_btn = None
+    for row in kb.inline_keyboard:
+        for btn in row:
+            if "ORTG/DRTG" in btn.text:
+                ortg_btn = btn
+                break
+    assert ortg_btn is not None
+    # Ensure slash is replaced with underscore in callback data payload
+    assert "ORTG_DRTG" in ortg_btn.callback_data
+    assert "ORTG/DRTG" not in ortg_btn.callback_data
+
+    # 2. Test GlossaryNavCallback handler
+    cb_data = GlossaryNavCallback(action="detail", code="ORTG_DRTG")
+    cb = create_mock_callback(cb_data.pack())
+
+    await handle_glossary_callback(cb, cb_data)
+
+    assert cb.answer.called
+    edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
+    assert edit_mock.called
+    text = edit_mock.call_args.kwargs.get("text") or ""
+    assert "Offensive & Defensive Rating" in text
+    assert "ORTG/DRTG" in text
+    assert "100 * (PTS / Possessions)" in text
+
+
+@pytest.mark.asyncio
+async def test_glossary_ortg_drtg_raw_callback_routing():
+    """Verify raw callback glossary:ORTG_DRTG correctly displays the metric."""
+    cb = create_mock_callback("glossary:ORTG_DRTG")
+    await handle_glossary_raw_callback(cb)
+
+    assert cb.answer.called
+    assert cb.message.edit_text.called
+    text = cb.message.edit_text.call_args.kwargs.get("text") or ""
+    assert "Offensive & Defensive Rating" in text
+    assert "ORTG/DRTG" in text
+
+
+@pytest.mark.asyncio
+async def test_main_menu_callback_resets_fsm_state():
+    """Verify handle_callback_main_menu completely clears active FSM state."""
+    cb = create_mock_callback("to_main_menu")
+    mock_state = AsyncMock()
+    await handle_callback_main_menu(cb, state=mock_state)
+
+    assert mock_state.clear.called
+    assert cb.answer.called
+    assert cb.message.answer.called

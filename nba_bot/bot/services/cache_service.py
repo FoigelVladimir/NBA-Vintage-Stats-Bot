@@ -73,3 +73,26 @@ class CacheService:
             for k in expired_keys:
                 del self._cache[k]
             return len(self._cache)
+
+
+def calculate_scoreboard_ttl(scoreboard: Any) -> int:
+    """Calculate adaptive dynamic cache TTL based on game states.
+
+    - Active games (at least one LIVE): 45 seconds.
+    - Completed day (all FINAL and total_games > 0): 43200 seconds (12 hours).
+    - Upcoming day (all SCHEDULED): 900 seconds (15 minutes).
+    - Default / mixed / empty: 900 seconds (15 minutes).
+    """
+    from bot.schemas.scoreboard import GameStatus
+
+    games = getattr(scoreboard, "games", [])
+    if not games:
+        return 900
+
+    if any(g.status == GameStatus.LIVE for g in games):
+        return 45
+    if all(g.status == GameStatus.FINAL for g in games):
+        return 43200
+    if all(g.status == GameStatus.SCHEDULED for g in games):
+        return 900
+    return 900

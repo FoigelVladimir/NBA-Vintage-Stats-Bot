@@ -14,9 +14,13 @@ from bot.keyboards.player import (
     PlayerNavCallback,
     get_compare_cancel_kb,
     get_compare_candidates_kb,
+    get_compare_mode_kb,
     get_compare_screen_kb,
 )
-from bot.presentation.grid_formatter import format_head_to_head_screen
+from bot.presentation.grid_formatter import (
+    format_comparison_table,
+    format_head_to_head_screen,
+)
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.nba_api_adapter import NBAApiAdapter
 from bot.services.official_analytics_service import OfficialAnalyticsService
@@ -68,13 +72,24 @@ async def render_and_send_comparison(
     target_message: Message,
     p1_id: int,
     p2_id: int,
+    compare_mode: str = "career",
+    season: Optional[str] = None,
+    season1: Optional[str] = None,
+    season2: Optional[str] = None,
     is_edit: bool = False,
 ) -> None:
     """Build and display Head-to-Head comparison screen."""
     try:
-        compare_payload = await _analytics_service.build_compare_payload(p1_id, p2_id)
+        compare_payload = await _analytics_service.build_compare_payload(
+            player1_id=p1_id,
+            player2_id=p2_id,
+            season=season,
+            compare_mode=compare_mode,  # type: ignore[arg-type]
+            season1=season1,
+            season2=season2,
+        )
         text = format_head_to_head_screen(compare_payload)
-        kb = get_compare_screen_kb(player1_id=p1_id, player2_id=p2_id)
+        kb = get_compare_screen_kb(player1_id=p1_id, player2_id=p2_id, current_mode=compare_mode)
 
         if is_edit:
             await target_message.edit_text(text=text, reply_markup=kb)
@@ -95,6 +110,35 @@ async def render_and_send_comparison(
             await target_message.edit_text(text=err_text, reply_markup=kb)
         else:
             await target_message.answer(text=err_text, reply_markup=kb)
+
+
+async def prompt_compare_mode(
+    target_message: Message,
+    p1_id: int,
+    p2_id: int,
+    is_edit: bool = False,
+) -> None:
+    """Display interactive mode selection keyboard: Career vs Season."""
+    try:
+        p1_bio = await _stats_provider.get_player_bio(p1_id)
+        p2_bio = await _stats_provider.get_player_bio(p2_id)
+        p1_name = getattr(p1_bio, "name", f"Игрок #{p1_id}")
+        p2_name = getattr(p2_bio, "name", f"Игрок #{p2_id}")
+    except Exception:
+        p1_name = f"Игрок #{p1_id}"
+        p2_name = f"Игрок #{p2_id}"
+
+    text = (
+        f"⚖️ <b>Сравнение игроков: {p1_name} vs {p2_name}</b>\n\n"
+        "Выберите режим сравнения:\n"
+        "• <b>🏆 За всю карьеру</b> — сопоставление средних показателей за карьеру\n"
+        "• <b>🗓 По сезонам</b> — сопоставление показателей в регулярном сезоне"
+    )
+    kb = get_compare_mode_kb(player1_id=p1_id, player2_id=p2_id)
+    if is_edit:
+        await target_message.edit_text(text=text, reply_markup=kb)
+    else:
+        await target_message.answer(text=text, reply_markup=kb)
 
 
 @router.callback_query(PlayerNavCallback.filter(F.action == "compare"))
@@ -143,6 +187,53 @@ async def handle_cancel_compare(
         await send_player_card(callback.message, player_id=p1_id, is_edit=True)
 
 
+@router.callback_query(CompareNavCallback.filter(F.action.in_({"career", "season"})))
+async def handle_compare_mode_choice(
+    callback: CallbackQuery,
+    callback_data: CompareNavCallback,
+    state: FSMContext,
+) -> None:
+    """Handle mode button click: 'career' or 'season'."""
+    await callback.answer()
+    await state.clear()
+    p1_id = callback_data.p1
+    p2_id = callback_data.p2
+    mode = callback_data.action if callback_data.action in ("career", "season") else (callback_data.mode or "career")
+    if callback.message:
+        await render_and_send_comparison(
+            callback.message, p1_id, p2_id, compare_mode=mode, is_edit=True
+        )
+
+
+async def handle_compare_career_mode(
+    callback: CallbackQuery,
+    callback_data: CompareNavCallback,
+    state: FSMContext,
+) -> None:
+    """Explicit handler for career comparison mode."""
+    await handle_compare_mode_choice(callback, callback_data, state)
+
+
+async def handle_compare_season_mode(
+    callback: CallbackQuery,
+    callback_data: CompareNavCallback,
+    state: FSMContext,
+) -> None:
+    """Explicit handler for season comparison mode."""
+    await handle_compare_mode_choice(callback, callback_data, state)
+
+
+@router.callback_query(CompareNavCallback.filter(F.action.in_({"modes", "mode_select"})))
+async def handle_prompt_modes(
+    callback: CallbackQuery,
+    callback_data: CompareNavCallback,
+) -> None:
+    """Display interactive mode selection keyboard: Career vs Season."""
+    await callback.answer()
+    if callback.message:
+        await prompt_compare_mode(callback.message, callback_data.p1, callback_data.p2, is_edit=True)
+
+
 @router.callback_query(CompareNavCallback.filter(F.action == "pick"))
 async def handle_candidate_pick(
     callback: CallbackQuery,
@@ -154,8 +245,9 @@ async def handle_candidate_pick(
     await state.clear()
     p1_id = callback_data.p1
     p2_id = callback_data.p2
+    mode = callback_data.mode if callback_data.mode in ("career", "season") else "career"
     if callback.message:
-        await render_and_send_comparison(callback.message, p1_id, p2_id, is_edit=True)
+        await render_and_send_comparison(callback.message, p1_id, p2_id, compare_mode=mode, is_edit=True)
 
 
 @router.message(ComparisonState.waiting_for_second_player, F.text)
@@ -168,6 +260,42 @@ async def handle_second_player_input(
     query = (message.text or "").strip()
     if not query:
         return
+
+    # Guard: if user clicked a persistent main menu button or typed a command while in FSM
+    system_menu_targets: set[str] = {
+        "🏀 Команды", "📦 Архив сезонов", "📜 Архив сезонов",
+        "📅 Матчи дня", "📚 База знаний / Глоссарий", "💡 Справка по статам",
+        "🔍 Поиск игрока", "Главное меню", "🏠 Главное меню",
+    }
+    if query in system_menu_targets or query.startswith("/") or query.startswith("⭐ Мой клуб"):
+        await state.clear()
+        if query == "🏀 Команды" or query == "/teams":
+            from bot.handlers.team import cmd_teams_hub
+            await cmd_teams_hub(message)
+            return
+        elif query in ("📦 Архив сезонов", "📜 Архив сезонов") or query == "/archive":
+            from bot.handlers.archive import cmd_archive_menu
+            await cmd_archive_menu(message)
+            return
+        elif query == "📅 Матчи дня" or query == "/games":
+            from bot.handlers.game import cmd_games
+            await cmd_games(message)
+            return
+        elif query in ("📚 База знаний / Глоссарий", "💡 Справка по статам", "Глоссарий") or query == "/glossary":
+            from bot.handlers.glossary import handle_glossary_command
+            await handle_glossary_command(message)
+            return
+        elif query == "🔍 Поиск игрока":
+            await message.answer("✍️ Введите имя или фамилию игрока (например, <i>Curry</i> или <i>Леброн</i>):")
+            return
+        elif query.startswith("⭐ Мой клуб"):
+            from bot.handlers.team import cmd_favorite_team
+            await cmd_favorite_team(message)
+            return
+        elif query in ("/start", "/menu", "Главное меню", "🏠 Главное меню"):
+            from bot.keyboards import get_main_keyboard
+            await message.answer("🏠 Главное меню NBA Stats Bot:", reply_markup=get_main_keyboard())
+            return
 
     data = await state.get_data()
     p1_id = int(data.get("player1_id") or 0)

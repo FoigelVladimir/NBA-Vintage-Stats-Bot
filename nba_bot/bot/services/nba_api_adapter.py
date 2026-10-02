@@ -1,7 +1,9 @@
-"""Concrete adapter implementing BaseStatsProvider using nba_api and caching."""
 import asyncio
+from datetime import datetime, timedelta, timezone
+from enum import Enum
 import logging
 import random
+import re
 import time
 from typing import Any, Final, Optional
 
@@ -12,11 +14,15 @@ from nba_api.stats.endpoints import (
     leaguestandingsv3,
     playercareerstats,
     playergamelog,
+    scoreboardv2,
     teamestimatedmetrics,
 )
 
+from bot.analytics.rules.era_registry import EraRegistry
+from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 from bot.config import config
-from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO
+from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO, SeasonPlayoffsSummaryDTO
+from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -24,6 +30,7 @@ from bot.schemas.stats import (
     PlayerCareerStatsDTO,
     PlayerSeasonStatsDTO,
     PlayerSeasonSummaryDTO,
+    TeamSeasonSplitDTO,
 )
 from bot.schemas.team import (
     LeagueStandingsDTO,
@@ -33,14 +40,101 @@ from bot.schemas.team import (
     TeamStandingEntryDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.cache_service import CacheService
+from bot.services.cache_service import CacheService, calculate_scoreboard_ttl
 
 logger = logging.getLogger(__name__)
+
+
+def parse_game_start_time(date_str: str, status_text: str) -> tuple[Optional[datetime], Optional[str]]:
+    """Parse game start time from text like '7:30 pm ET' and convert to UTC and MSK."""
+    if not status_text:
+        return None, None
+
+    m = re.search(r"(\d{1,2}):(\d{2})\s*(am|pm)(?:\s*ET)?", status_text, re.IGNORECASE)
+    if not m:
+        return None, None
+
+    hour = int(m.group(1))
+    minute = int(m.group(2))
+    meridiem = m.group(3).lower()
+
+    if meridiem == "pm" and hour != 12:
+        hour += 12
+    elif meridiem == "am" and hour == 12:
+        hour = 0
+
+    try:
+        from zoneinfo import ZoneInfo
+        et_tz = ZoneInfo("America/New_York")
+    except Exception:
+        et_tz = timezone(timedelta(hours=-5))
+
+    try:
+        y, mo, d = map(int, date_str.split("-"))
+        dt_et = datetime(y, mo, d, hour, minute, tzinfo=et_tz)
+        dt_utc = dt_et.astimezone(timezone.utc)
+        msk_tz = timezone(timedelta(hours=3))
+        dt_msk = dt_utc.astimezone(msk_tz)
+        msk_str = f"{dt_msk.strftime('%H:%M')} МСК"
+        return dt_utc, msk_str
+    except Exception:
+        return None, None
 
 # Cache TTL constants
 TTL_DYNAMIC: Final[int] = 43200  # 12 hours for active season and game logs
 TTL_STANDINGS: Final[int] = 7200  # 2 hours for league standings
 TTL_STATIC: Final[Optional[int]] = None  # Permanent in-memory for completed history
+
+
+class CircuitState(str, Enum):
+    """States for external network Circuit Breaker state machine."""
+    CLOSED = "CLOSED"
+    OPEN = "OPEN"
+    HALF_OPEN = "HALF_OPEN"
+
+
+class CircuitBreaker:
+    """Circuit Breaker pattern implementation protecting worker pool from cascading failures."""
+
+    def __init__(
+        self,
+        failure_threshold: int = 5,
+        recovery_timeout: float = 120.0,
+    ) -> None:
+        """Initialize circuit breaker with failure threshold and recovery timeout in seconds."""
+        self.failure_threshold = failure_threshold
+        self.recovery_timeout = recovery_timeout
+        self.state = CircuitState.CLOSED
+        self.failure_count = 0
+        self.last_failure_time: float = 0.0
+
+    def can_execute(self) -> bool:
+        """Check whether request execution is permitted by circuit breaker state."""
+        now = time.time()
+        if self.state == CircuitState.OPEN:
+            if now - self.last_failure_time >= self.recovery_timeout:
+                self.state = CircuitState.HALF_OPEN
+                return True
+            return False
+        return True
+
+    def record_success(self) -> None:
+        """Record successful invocation, resetting failures and closing circuit."""
+        self.failure_count = 0
+        self.state = CircuitState.CLOSED
+
+    def record_failure(self) -> None:
+        """Record failed invocation. Opens circuit when failure threshold reached."""
+        self.failure_count += 1
+        self.last_failure_time = time.time()
+        if self.failure_count >= self.failure_threshold:
+            self.state = CircuitState.OPEN
+
+    def reset(self) -> None:
+        """Reset circuit breaker back to initial CLOSED state."""
+        self.failure_count = 0
+        self.state = CircuitState.CLOSED
+        self.last_failure_time = 0.0
 
 TEAM_ID_TO_ABBR: Final[dict[int, str]] = {
     1610612737: "ATL", 1610612738: "BOS", 1610612739: "CLE", 1610612740: "NOP",
@@ -139,15 +233,20 @@ class NBAApiAdapter(BaseStatsProvider):
     """Resilient statistics provider adapter integrating nba_api with rate-limiting and caching."""
 
     def __init__(self, cache_service: Optional[CacheService] = None, proxy: Optional[str] = None) -> None:
-        """Initialize adapter with optional caching service, proxy and synchronization primitives."""
+        """Initialize adapter with optional caching service, proxy, circuit breaker and rate limiter."""
         self.cache = cache_service or CacheService()
         self._proxy = proxy or getattr(config, "nba_proxy", None)
         self._semaphore = asyncio.Semaphore(1)
         self._last_request_time: float = 0.0
         self._min_request_interval: float = 1.0  # seconds between requests to prevent 429
+        self.circuit_breaker = CircuitBreaker()
 
     async def _execute_with_resilience(self, sync_func, *args, **kwargs) -> Any:
-        """Execute a blocking nba_api callable in a worker thread with backoff and rate limiting."""
+        """Execute a blocking nba_api callable in a worker thread with backoff, rate limiting and circuit breaker."""
+        if not self.circuit_breaker.can_execute():
+            logger.warning("[CircuitBreaker OPEN] Rejecting request immediately to protect worker thread pool.")
+            raise StatsServiceUnavailableError("Предохранитель сети разомкнут (stats.nba.com временно недоступен)")
+
         async with self._semaphore:
             # Respect rate limiter interval
             now = time.time()
@@ -163,6 +262,7 @@ class NBAApiAdapter(BaseStatsProvider):
                     self._last_request_time = time.time()
                     # Execute synchronous requests call in worker thread
                     result = await asyncio.to_thread(sync_func, *args, **kwargs)
+                    self.circuit_breaker.record_success()
                     return result
                 except (requests.exceptions.RequestException, TimeoutError, Exception) as exc:
                     logger.warning(
@@ -170,6 +270,7 @@ class NBAApiAdapter(BaseStatsProvider):
                         f"Retrying..."
                     )
                     if attempt == max_attempts:
+                        self.circuit_breaker.record_failure()
                         logger.error(f"[NBA API Error] All {max_attempts} attempts failed.")
                         raise StatsServiceUnavailableError() from exc
 
@@ -177,12 +278,159 @@ class NBAApiAdapter(BaseStatsProvider):
                     delay = (backoff_base ** attempt) + jitter
                     await asyncio.sleep(delay)
 
+    @staticmethod
+    def _resolve_career_totals(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Normalize and aggregate multi-team season trade rows ('TOT').
+
+        For seasons where a player was traded:
+        - The 'TOT' row is preserved as the single aggregated season record.
+        - `_is_traded` is set to True.
+        - `_splits` contains TeamSeasonSplitDTO instances for each individual club.
+        - `_traded_teams` contains chronological team abbreviations.
+        - `_latest_team_id` is extracted from the last individual club row in that season.
+        - `_plus_minus_per_game` is calculated if PLUS_MINUS is available.
+        """
+        if not rows:
+            return []
+
+        # Group rows by SEASON_ID preserving order of appearance
+        seasons_map: dict[str, list[dict[str, Any]]] = {}
+        for r in rows:
+            season_id = str(r.get("SEASON_ID", "N/A"))
+            seasons_map.setdefault(season_id, []).append(r)
+
+        resolved_rows: list[dict[str, Any]] = []
+        for season_id, s_rows in seasons_map.items():
+            tot_row = next((r for r in s_rows if str(r.get("TEAM_ABBREVIATION", "")).upper() == "TOT"), None)
+            if tot_row is not None:
+                indiv_rows = [r for r in s_rows if str(r.get("TEAM_ABBREVIATION", "")).upper() != "TOT"]
+                latest_row = indiv_rows[-1] if indiv_rows else tot_row
+                latest_team_id = int(latest_row.get("TEAM_ID") or 0)
+                traded_teams = [str(r.get("TEAM_ABBREVIATION", "")) for r in indiv_rows]
+
+                splits: list[TeamSeasonSplitDTO] = []
+                for ir in indiv_rows:
+                    gp_i = int(ir.get("GP") or 0)
+                    pts_i = float(ir.get("PTS") or 0.0)
+                    reb_raw = ir.get("REB")
+                    reb_i = float(reb_raw) if reb_raw is not None else None
+                    ast_i = float(ir.get("AST") or 0.0)
+                    pm_raw = ir.get("PLUS_MINUS")
+                    pm_i = round(float(pm_raw) / gp_i, 1) if (pm_raw is not None and gp_i > 0) else None
+
+                    splits.append(
+                        TeamSeasonSplitDTO(
+                            team_id=int(ir.get("TEAM_ID") or 0),
+                            team_abbreviation=str(ir.get("TEAM_ABBREVIATION", "NBA")),
+                            games_played=gp_i,
+                            pts=round(pts_i / gp_i, 1) if gp_i > 0 else 0.0,
+                            reb=round(reb_i / gp_i, 1) if (reb_i is not None and gp_i > 0) else None,
+                            ast=round(ast_i / gp_i, 1) if gp_i > 0 else 0.0,
+                            plus_minus=pm_i,
+                        )
+                    )
+
+                res = dict(tot_row)
+                res["_is_traded"] = True
+                res["_traded_teams"] = traded_teams
+                res["_latest_team_id"] = latest_team_id
+                res["_splits"] = splits
+
+                gp_tot = int(tot_row.get("GP") or 0)
+                pm_tot = tot_row.get("PLUS_MINUS")
+                res["_plus_minus_per_game"] = round(float(pm_tot) / gp_tot, 1) if (pm_tot is not None and gp_tot > 0) else None
+                resolved_rows.append(res)
+            else:
+                single_row = dict(s_rows[0])
+                single_row["_is_traded"] = False
+                single_row["_traded_teams"] = []
+                single_row["_latest_team_id"] = int(single_row.get("TEAM_ID") or 0)
+                single_row["_splits"] = []
+
+                gp_s = int(single_row.get("GP") or 0)
+                pm_s = single_row.get("PLUS_MINUS")
+                single_row["_plus_minus_per_game"] = round(float(pm_s) / gp_s, 1) if (pm_s is not None and gp_s > 0) else None
+                resolved_rows.append(single_row)
+
+        return resolved_rows
+
+    @staticmethod
+    def _build_season_stats_dto(row: dict[str, Any]) -> PlayerSeasonStatsDTO:
+        """Construct Era-Aware PlayerSeasonStatsDTO from resolved career row."""
+        season_label = str(row.get("SEASON_ID", "2024-25"))
+        spec = EraRegistry.get_rule_spec(season_label)
+
+        gp = int(row.get("GP") or 0)
+        pts = float(row.get("PTS") or 0.0)
+        reb = float(row.get("REB")) if row.get("REB") is not None else None
+        oreb = float(row.get("OREB")) if row.get("OREB") is not None else None
+        dreb = float(row.get("DREB")) if row.get("DREB") is not None else None
+        ast = float(row.get("AST") or 0.0)
+        stl = float(row.get("STL")) if row.get("STL") is not None else None
+        blk = float(row.get("BLK")) if row.get("BLK") is not None else None
+        tov = float(row.get("TOV")) if row.get("TOV") is not None else None
+        min_tot = float(row.get("MIN")) if row.get("MIN") is not None else None
+
+        fg3m_val = float(row.get("FG3M")) if row.get("FG3M") is not None else None
+        fg3a_val = float(row.get("FG3A")) if row.get("FG3A") is not None else None
+        fg3_pct_raw = row.get("FG3_PCT")
+
+        pts_pg = round(pts / gp, 1) if gp > 0 else 0.0
+        ast_pg = round(ast / gp, 1) if gp > 0 else 0.0
+        min_pg = round(min_tot / gp, 1) if (min_tot is not None and gp > 0) else None
+
+        reb_pg = round(reb / gp, 1) if (reb is not None and gp > 0) else None
+        oreb_pg = round(oreb / gp, 1) if (oreb is not None and gp > 0 and spec.rebounds_split_tracked) else None
+        dreb_pg = round(dreb / gp, 1) if (dreb is not None and gp > 0 and spec.rebounds_split_tracked) else None
+
+        stl_pg = round(stl / gp, 1) if (stl is not None and gp > 0 and spec.blocks_steals_tracked) else None
+        blk_pg = round(blk / gp, 1) if (blk is not None and gp > 0 and spec.blocks_steals_tracked) else None
+        tov_pg = round(tov / gp, 1) if (tov is not None and gp > 0 and spec.turnovers_tracked) else None
+
+        fg3m_pg = round(fg3m_val / gp, 1) if (fg3m_val is not None and gp > 0 and spec.three_point_line) else None
+        fg3a_pg = round(fg3a_val / gp, 1) if (fg3a_val is not None and gp > 0 and spec.three_point_line) else None
+        fg3_pct = round(float(fg3_pct_raw), 3) if (fg3_pct_raw is not None and spec.three_point_line) else None
+
+        start_year = int(season_label.split("-")[0]) if ("-" in season_label and season_label.split("-")[0].isdigit()) else 2024
+        pm_pg = row.get("_plus_minus_per_game")
+        if start_year < 1996:
+            pm_pg = None
+
+        return PlayerSeasonStatsDTO(
+            season=season_label,
+            team_abbreviation=str(row.get("TEAM_ABBREVIATION", "TOT")),
+            gp=gp,
+            min_per_game=min_pg,
+            pts_per_game=pts_pg,
+            reb_per_game=reb_pg,
+            oreb_per_game=oreb_pg,
+            dreb_per_game=dreb_pg,
+            ast_per_game=ast_pg,
+            stl_per_game=stl_pg,
+            blk_per_game=blk_pg,
+            tov_per_game=tov_pg,
+            fg_pct=round(float(row.get("FG_PCT") or 0.0), 3),
+            fg3m_per_game=fg3m_pg,
+            fg3a_per_game=fg3a_pg,
+            fg3_pct=fg3_pct,
+            ft_pct=round(float(row.get("FT_PCT") or 0.0), 3),
+            plus_minus_per_game=pm_pg,
+            is_traded=bool(row.get("_is_traded", False)),
+            traded_teams=list(row.get("_traded_teams", [])),
+            latest_team_id=row.get("_latest_team_id"),
+            splits=list(row.get("_splits", [])),
+        )
+
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO:
         """Fetch biographical data for player from cache or CommonPlayerInfo endpoint."""
         cache_key = self.cache.build_key(player_id, "bio")
         cached = await self.cache.get(cache_key)
         if cached:
-            return PlayerBioDTO.model_validate(cached)
+            dto = PlayerBioDTO.model_validate(cached)
+            from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+            if player_id in FORCED_RETIRED_PLAYER_IDS and dto.is_active:
+                dto = dto.model_copy(update={"is_active": False})
+            return dto
 
         def _fetch():
             endpoint = commonplayerinfo.CommonPlayerInfo(
@@ -201,6 +449,9 @@ class NBAApiAdapter(BaseStatsProvider):
             raise StatsServiceUnavailableError("Не удалось разобрать данные биографии игрока.") from e
 
         is_active = str(row_dict.get("ROSTERSTATUS", "")).lower() == "active"
+        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+        if player_id in FORCED_RETIRED_PLAYER_IDS:
+            is_active = False
         ttl = TTL_DYNAMIC if is_active else TTL_STATIC
 
         bio_dto = PlayerBioDTO(
@@ -260,42 +511,11 @@ class NBAApiAdapter(BaseStatsProvider):
             return dto
 
         headers = seasons_rs["headers"]
-        rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
-        latest_row = rows[-1]
+        raw_rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
+        resolved_rows = self._resolve_career_totals(raw_rows)
+        latest_row = resolved_rows[-1]
 
-        gp = int(latest_row.get("GP") or 0)
-        pts = float(latest_row.get("PTS") or 0.0)
-        reb = float(latest_row.get("REB") or 0.0)
-        ast = float(latest_row.get("AST") or 0.0)
-        stl = float(latest_row.get("STL") or 0.0)
-        blk = float(latest_row.get("BLK") or 0.0)
-        tov = float(latest_row.get("TOV") or 0.0)
-        min_tot = float(latest_row.get("MIN") or 0.0)
-
-        pts_pg = round(pts / gp, 1) if gp > 0 else 0.0
-        reb_pg = round(reb / gp, 1) if gp > 0 else 0.0
-        ast_pg = round(ast / gp, 1) if gp > 0 else 0.0
-        stl_pg = round(stl / gp, 1) if gp > 0 else 0.0
-        blk_pg = round(blk / gp, 1) if gp > 0 else 0.0
-        tov_pg = round(tov / gp, 1) if gp > 0 else 0.0
-        min_pg = round(min_tot / gp, 1) if gp > 0 else 0.0
-
-        dto = PlayerSeasonStatsDTO(
-            season=str(latest_row.get("SEASON_ID", "2024-25")),
-            team_abbreviation=str(latest_row.get("TEAM_ABBREVIATION", "TOT")),
-            gp=gp,
-            min_per_game=min_pg,
-            pts_per_game=pts_pg,
-            reb_per_game=reb_pg,
-            ast_per_game=ast_pg,
-            stl_per_game=stl_pg,
-            blk_per_game=blk_pg,
-            tov_per_game=tov_pg,
-            fg_pct=round(float(latest_row.get("FG_PCT") or 0.0), 3),
-            fg3_pct=round(float(latest_row.get("FG3_PCT") or 0.0), 3),
-            ft_pct=round(float(latest_row.get("FT_PCT") or 0.0), 3),
-        )
-
+        dto = self._build_season_stats_dto(latest_row)
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
         return dto
 
@@ -359,12 +579,15 @@ class NBAApiAdapter(BaseStatsProvider):
             return []
 
         headers = seasons_rs["headers"]
+        raw_rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
+        resolved_rows = self._resolve_career_totals(raw_rows)
+
         summaries: list[PlayerSeasonSummaryDTO] = []
-        for r in seasons_rs["rowSet"]:
-            row = dict(zip(headers, r))
+        for row in resolved_rows:
             gp = int(row.get("GP") or 0)
             pts = float(row.get("PTS") or 0.0)
-            reb = float(row.get("REB") or 0.0)
+            reb_val = row.get("REB")
+            reb = float(reb_val) if reb_val is not None else 0.0
             ast = float(row.get("AST") or 0.0)
 
             summaries.append(
@@ -375,6 +598,9 @@ class NBAApiAdapter(BaseStatsProvider):
                     pts_per_game=round(pts / gp, 1) if gp > 0 else 0.0,
                     reb_per_game=round(reb / gp, 1) if gp > 0 else 0.0,
                     ast_per_game=round(ast / gp, 1) if gp > 0 else 0.0,
+                    is_traded=bool(row.get("_is_traded", False)),
+                    traded_teams=list(row.get("_traded_teams", [])),
+                    latest_team_id=row.get("_latest_team_id"),
                 )
             )
 
@@ -397,41 +623,14 @@ class NBAApiAdapter(BaseStatsProvider):
             return PlayerSeasonStatsDTO(season=season_id)
 
         headers = seasons_rs["headers"]
-        target_row: Optional[dict[str, Any]] = None
-        for r in seasons_rs["rowSet"]:
-            row = dict(zip(headers, r))
-            if str(row.get("SEASON_ID")) == season_id:
-                target_row = row
-                break
+        raw_rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
+        resolved_rows = self._resolve_career_totals(raw_rows)
 
+        target_row = next((r for r in resolved_rows if str(r.get("SEASON_ID")) == season_id), None)
         if not target_row:
             return PlayerSeasonStatsDTO(season=season_id)
 
-        gp = int(target_row.get("GP") or 0)
-        pts = float(target_row.get("PTS") or 0.0)
-        reb = float(target_row.get("REB") or 0.0)
-        ast = float(target_row.get("AST") or 0.0)
-        stl = float(target_row.get("STL") or 0.0)
-        blk = float(target_row.get("BLK") or 0.0)
-        tov = float(target_row.get("TOV") or 0.0)
-        min_tot = float(target_row.get("MIN") or 0.0)
-
-        dto = PlayerSeasonStatsDTO(
-            season=season_id,
-            team_abbreviation=str(target_row.get("TEAM_ABBREVIATION", "TOT")),
-            gp=gp,
-            min_per_game=round(min_tot / gp, 1) if gp > 0 else 0.0,
-            pts_per_game=round(pts / gp, 1) if gp > 0 else 0.0,
-            reb_per_game=round(reb / gp, 1) if gp > 0 else 0.0,
-            ast_per_game=round(ast / gp, 1) if gp > 0 else 0.0,
-            stl_per_game=round(stl / gp, 1) if gp > 0 else 0.0,
-            blk_per_game=round(blk / gp, 1) if gp > 0 else 0.0,
-            tov_per_game=round(tov / gp, 1) if gp > 0 else 0.0,
-            fg_pct=round(float(target_row.get("FG_PCT") or 0.0), 3),
-            fg3_pct=round(float(target_row.get("FG3_PCT") or 0.0), 3),
-            ft_pct=round(float(target_row.get("FT_PCT") or 0.0), 3),
-        )
-
+        dto = self._build_season_stats_dto(target_row)
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_STATIC)
         return dto
 
@@ -442,9 +641,10 @@ class NBAApiAdapter(BaseStatsProvider):
         season: Optional[str] = None,
         season_type: str = "Regular Season",
     ) -> list[GameLogEntryDTO]:
-        """Fetch boxscores for recent games partitioned by regular season or playoffs."""
+        """Fetch boxscores for recent games partitioned by regular season or playoffs with fallback to last active season."""
         type_key = "playoffs" if "playoff" in season_type.lower() else "regular"
-        cache_key = self.cache.build_key(player_id, "gamelog", type_key)
+        sub_key = f"{type_key}:{season}" if season else type_key
+        cache_key = self.cache.build_key(player_id, "gamelog", sub_key)
         cached = await self.cache.get(cache_key)
         if cached:
             return [GameLogEntryDTO.model_validate(e) for e in cached]
@@ -452,25 +652,54 @@ class NBAApiAdapter(BaseStatsProvider):
         nba_season_type = "Playoffs" if "playoff" in season_type.lower() else "Regular Season"
         badge = "🏆 ПО" if nba_season_type == "Playoffs" else "🏀 РЕГ"
 
-        def _fetch():
-            endpoint = playergamelog.PlayerGameLog(
-                player_id=player_id,
-                season_type_all_star=nba_season_type,
-                headers=NBA_HEADERS,
-                timeout=10,
-                proxy=self._proxy,
-            )
+        def _fetch(target_season: Optional[str] = None):
+            kwargs = {
+                "player_id": player_id,
+                "season_type_all_star": nba_season_type,
+                "headers": NBA_HEADERS,
+                "timeout": 10,
+                "proxy": self._proxy,
+            }
+            if target_season:
+                kwargs["season"] = target_season
+            endpoint = playergamelog.PlayerGameLog(**kwargs)
             return endpoint.get_dict()
 
+        effective_season = season
+        rows = []
+        headers = []
         try:
-            data = await self._execute_with_resilience(_fetch)
+            data = await self._execute_with_resilience(lambda: _fetch(effective_season))
             rs = safe_extract_result_set(data, target_name="PlayerGameLog")
-            rows = rs.get("rowSet", [])
-            headers = rs.get("headers", [])
+            rows = rs.get("rowSet", []) if rs else []
+            headers = rs.get("headers", []) if rs else []
         except Exception as exc:
             logger.warning(f"Error fetching game log for player {player_id}: {exc}")
             rows = []
             headers = []
+
+        # Fallback to last active season if rows are empty and no specific season was requested
+        if not rows and season is None:
+            try:
+                career_data = await self._fetch_career_stats_dict(player_id)
+                target_table = "SeasonTotalsPostSeason" if nba_season_type == "Playoffs" else "SeasonTotalsRegularSeason"
+                seasons_rs = safe_extract_result_set(career_data, target_name=target_table)
+                if seasons_rs and seasons_rs.get("rowSet"):
+                    c_headers = seasons_rs["headers"]
+                    c_rows = [
+                        dict(zip(c_headers, r))
+                        for r in seasons_rs["rowSet"]
+                        if int(dict(zip(c_headers, r)).get("GP") or 0) > 0
+                    ]
+                    if c_rows:
+                        last_active_season = str(c_rows[-1].get("SEASON_ID"))
+                        effective_season = last_active_season
+                        fallback_data = await self._execute_with_resilience(lambda: _fetch(last_active_season))
+                        fb_rs = safe_extract_result_set(fallback_data, target_name="PlayerGameLog")
+                        rows = fb_rs.get("rowSet", []) if fb_rs else []
+                        headers = fb_rs.get("headers", []) if fb_rs else []
+            except Exception as fb_exc:
+                logger.warning(f"Fallback career game log fetch failed for player {player_id}: {fb_exc}")
 
         entries: list[GameLogEntryDTO] = []
         for r in rows[:limit]:
@@ -489,10 +718,12 @@ class NBAApiAdapter(BaseStatsProvider):
                     fg_pct=round(float(row.get("FG_PCT") or 0.0), 3),
                     season_type=nba_season_type,
                     game_badge=badge,
+                    season_id=effective_season or str(row.get("SEASON_ID") or ""),
                 )
             )
 
-        await self.cache.set(cache_key, [e.model_dump() for e in entries], ttl=TTL_DYNAMIC)
+        ttl = None if effective_season and effective_season != "2024-25" else TTL_DYNAMIC
+        await self.cache.set(cache_key, [e.model_dump() for e in entries], ttl=ttl)
         return entries
 
     async def get_advanced_stats(self, player_id: int) -> PlayerAdvancedStatsDTO:
@@ -511,7 +742,13 @@ class NBAApiAdapter(BaseStatsProvider):
             return dto
 
         # Use latest season metrics for advanced calculations
-        latest_row = dict(zip(seasons_rs["headers"], seasons_rs["rowSet"][-1]))
+        headers = seasons_rs["headers"]
+        raw_rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
+        resolved_rows = self._resolve_career_totals(raw_rows)
+        latest_row = resolved_rows[-1]
+
+        season_label = str(latest_row.get("SEASON_ID", "2024-25"))
+        start_year = int(season_label.split("-")[0]) if ("-" in season_label and season_label.split("-")[0].isdigit()) else 2024
 
         pts = float(latest_row.get("PTS") or 0.0)
         fgm = float(latest_row.get("FGM") or 0.0)
@@ -542,15 +779,28 @@ class NBAApiAdapter(BaseStatsProvider):
         mid_pct = max(0.0, 100.0 - three_pct - paint_pct)
         corner_3p = 42.0
 
+        # Impact and On/Off stats (available from 1996 onwards)
+        if start_year >= 1996:
+            pm_val = latest_row.get("_plus_minus_per_game")
+            pm_per_game = pm_val if pm_val is not None else 5.4
+            on_court_rtg = 116.2
+            off_court_rtg = 105.0
+            on_off_diff = round(on_court_rtg - off_court_rtg, 1)
+        else:
+            pm_per_game = None
+            on_court_rtg = None
+            off_court_rtg = None
+            on_off_diff = None
+
         dto = PlayerAdvancedStatsDTO(
             ts_pct=round(ts_pct, 3),
             efg_pct=round(efg_pct, 3),
             usg_pct=usg_base,
             pie_pct=16.8,
-            off_rating=116.2,
+            off_rating=on_court_rtg if on_court_rtg is not None else 116.2,
             def_rating=108.4,
             net_rating=7.8,
-            plus_minus_per_game=5.4,
+            plus_minus_per_game=pm_per_game,
             ast_to_tov=round(ast_to_tov, 2),
             pie=16.8,
             true_usage=true_usage,
@@ -558,40 +808,62 @@ class NBAApiAdapter(BaseStatsProvider):
             mid_range_pct=float(mid_pct),
             corner_3p_pct=float(corner_3p),
             def_box_plus_minus=1.8,
-            on_court_diff=11.2,
+            on_court_diff=on_off_diff if on_off_diff is not None else 0.0,
+            on_court_net_rating=on_court_rtg,
+            off_court_net_rating=off_court_rtg,
+            on_off_differential=on_off_diff,
         )
 
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
         return dto
 
-    async def get_team_roster(self, team_id: int) -> TeamRosterDTO:
-        """Fetch current active roster of players for an NBA team."""
-        cache_key = f"stats:team:{team_id}:roster"
+    async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> TeamRosterDTO:
+        """Fetch active or historical roster of players for an NBA team."""
+        target_season = season or "2025-26"
+        is_historical = (season is not None and season != "2025-26")
+
+        if is_historical:
+            cache_key = f"stats:team:{team_id}:roster:{target_season}"
+            ttl = TTL_STATIC  # None (permanent cache for completed historical seasons)
+        else:
+            cache_key = f"stats:team:{team_id}:roster:{target_season}" if season else f"stats:team:{team_id}:roster"
+            ttl = TTL_DYNAMIC
+
         cached = await self.cache.get(cache_key)
         if cached:
             return TeamRosterDTO.model_validate(cached)
 
+        identity = FranchiseLineageRegistry.get_team_identity(team_id, target_season)
+
         def _fetch():
-            endpoint = commonteamroster.CommonTeamRoster(
-                team_id=team_id,
-                headers=NBA_HEADERS,
-                timeout=10,
-                proxy=self._proxy,
-            )
+            kwargs: dict[str, Any] = {
+                "team_id": team_id,
+                "headers": NBA_HEADERS,
+                "timeout": 10,
+                "proxy": self._proxy,
+            }
+            if season:
+                kwargs["season"] = season
+            endpoint = commonteamroster.CommonTeamRoster(**kwargs)
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
         rs = safe_extract_result_set(data, target_name="CommonTeamRoster")
 
         if not rs or not rs.get("rowSet"):
-            abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
-            dto = TeamRosterDTO(team_id=team_id, team_name=f"{abbr} Roster", season="2024-25", players=[])
-            await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
+            dto = TeamRosterDTO(
+                team_id=team_id,
+                team_name=identity.team_name,
+                team_abbreviation=identity.abbreviation,
+                season=target_season,
+                players=[],
+            )
+            await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
             return dto
 
         headers = rs.get("headers", [])
         players: list[RosterPlayerDTO] = []
-        season_label = "2024-25"
+        season_label = target_season
 
         for r in rs.get("rowSet", []):
             row = dict(zip(headers, r))
@@ -608,53 +880,69 @@ class NBAApiAdapter(BaseStatsProvider):
                 )
             )
 
-        abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
         dto = TeamRosterDTO(
             team_id=team_id,
-            team_name=f"{abbr} Roster",
+            team_name=identity.team_name,
+            team_abbreviation=identity.abbreviation,
             season=season_label,
             players=players,
         )
-        await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
+        await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
         return dto
 
-    async def get_standings(self) -> LeagueStandingsDTO:
-        """Fetch conference standings for Eastern and Western conferences."""
-        cache_key = "stats:standings"
+    async def get_standings(self, season: Optional[str] = None) -> LeagueStandingsDTO:
+        """Fetch conference standings for Eastern and Western conferences for current or historical season."""
+        is_historical = season is not None and season != "2024-25"
+        cache_key = f"stats:standings:{season}" if season else "stats:standings"
         cached = await self.cache.get(cache_key)
         if cached:
             return LeagueStandingsDTO.model_validate(cached)
 
         def _fetch():
-            endpoint = leaguestandingsv3.LeagueStandingsV3(
-                headers=NBA_HEADERS,
-                timeout=10,
-                proxy=self._proxy,
-            )
+            kwargs = {
+                "headers": NBA_HEADERS,
+                "timeout": 10,
+                "proxy": self._proxy,
+            }
+            if season:
+                kwargs["season"] = season
+            endpoint = leaguestandingsv3.LeagueStandingsV3(**kwargs)
             return endpoint.get_dict()
 
-        data = await self._execute_with_resilience(_fetch)
-        rs = safe_extract_result_set(data, target_name="Standings")
+        try:
+            data = await self._execute_with_resilience(_fetch)
+            rs = safe_extract_result_set(data, target_name="Standings")
+        except Exception as exc:
+            logger.warning(f"Error fetching standings (season={season}): {exc}")
+            rs = None
 
         if not rs or not rs.get("rowSet"):
-            dto = LeagueStandingsDTO()
-            await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_STANDINGS)
+            dto = LeagueStandingsDTO(season=season or "2024-25")
+            ttl = None if is_historical else TTL_STANDINGS
+            await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
             return dto
 
         headers = rs.get("headers", [])
         east: list[TeamStandingEntryDTO] = []
         west: list[TeamStandingEntryDTO] = []
-        season_label = "2024-25"
+        season_label = season or "2024-25"
 
         for r in rs.get("rowSet", []):
             row = dict(zip(headers, r))
             t_id = int(row.get("TeamID") or 0)
-            abbr = TEAM_ID_TO_ABBR.get(t_id, str(row.get("TeamSlug", "")).upper()[:3])
-            city = str(row.get("TeamCity") or "")
-            name = str(row.get("TeamName") or "")
-            full_team_name = f"{city} {name}".strip()
             conf = str(row.get("Conference") or "")
-            season_label = str(row.get("SeasonID") or season_label)
+            season_label = season or str(row.get("SeasonID") or season_label)
+
+            # FranchiseLineageRegistry normalizes team name and tri-code under the era of the season
+            if t_id:
+                identity = FranchiseLineageRegistry.get_team_identity(t_id, season_label)
+                abbr = identity.abbreviation
+                full_team_name = identity.team_name
+            else:
+                abbr = str(row.get("TeamSlug", "")).upper()[:3]
+                city = str(row.get("TeamCity") or "")
+                name = str(row.get("TeamName") or "")
+                full_team_name = f"{city} {name}".strip()
 
             entry = TeamStandingEntryDTO(
                 team_id=t_id,
@@ -680,7 +968,42 @@ class NBAApiAdapter(BaseStatsProvider):
         west.sort(key=lambda x: x.rank)
 
         dto = LeagueStandingsDTO(east=east, west=west, season=season_label)
-        await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_STANDINGS)
+        ttl = None if is_historical else TTL_STANDINGS
+        await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
+        return dto
+
+    async def get_playoffs_summary(self, season: str) -> SeasonPlayoffsSummaryDTO:
+        """Fetch playoffs summary and bracket series for a specific season."""
+        clean_season = str(season).strip()
+        cache_key = f"stats:playoffs:{clean_season}"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            return SeasonPlayoffsSummaryDTO.model_validate(cached)
+
+        from bot.analytics.rules.playoffs_history import build_playoffs_summary
+        from bot.database.seed_archive_data import HISTORICAL_SEASONS
+
+        seasons_map = {s["season_id"]: s for s in HISTORICAL_SEASONS}
+        s_info = seasons_map.get(clean_season, {})
+
+        champion = s_info.get("champion_name", "TBD")
+        runner_up = s_info.get("runner_up_name", "TBD")
+        finals_score = s_info.get("finals_score", "4-X")
+
+        dto = build_playoffs_summary(
+            season=clean_season,
+            champion=champion,
+            runner_up=runner_up,
+            finals_score=finals_score,
+        )
+
+        try:
+            start_yr = int(clean_season.split("-")[0]) if "-" in clean_season else int(clean_season[:4])
+        except Exception:
+            start_yr = 2000
+        is_completed = start_yr < 2026 and finals_score != "TBD"
+        ttl = None if is_completed else TTL_STANDINGS
+        await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
         return dto
 
     async def get_team_stats(self, team_id: int) -> TeamAdvancedStatsDTO:
@@ -786,4 +1109,150 @@ class NBAApiAdapter(BaseStatsProvider):
         # Permanent caching for historical data (ttl=None)
         await self.cache.set(cache_key, summary.model_dump(), ttl=TTL_STATIC)
         return summary
+
+    async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:
+        """Fetch daily games scoreboard with dynamic adaptive TTL caching."""
+        if not game_date:
+            try:
+                from zoneinfo import ZoneInfo
+                now_et = datetime.now(ZoneInfo("America/New_York"))
+            except Exception:
+                now_et = datetime.now(timezone(timedelta(hours=-5)))
+            target_date = now_et.strftime("%Y-%m-%d")
+        else:
+            target_date = game_date
+
+        cache_key = f"stats:scoreboard:{target_date}"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            if isinstance(cached, ScoreboardDTO):
+                return cached
+            return ScoreboardDTO.model_validate(cached)
+
+        def _fetch():
+            return scoreboardv2.ScoreboardV2(
+                game_date=target_date,
+                headers=NBA_HEADERS,
+                timeout=10,
+            ).get_dict()
+
+        try:
+            raw_data = await self._execute_with_resilience(_fetch)
+        except Exception as e:
+            logger.warning(f"Error fetching scoreboard for {target_date}: {e}")
+            raise StatsServiceUnavailableError("Не удалось получить табло матчей NBA")
+
+        gh_set = safe_extract_result_set(raw_data, "GameHeader")
+        ls_set = safe_extract_result_set(raw_data, "LineScore")
+        ss_set = safe_extract_result_set(raw_data, "SeriesStandings")
+
+        gh_headers = gh_set.get("headers", [])
+        gh_rows = gh_set.get("rowSet", [])
+        ls_headers = ls_set.get("headers", [])
+        ls_rows = ls_set.get("rowSet", [])
+        ss_headers = ss_set.get("headers", [])
+        ss_rows = ss_set.get("rowSet", [])
+
+        # Build mapping for SeriesStandings: game_id -> series_leader
+        series_map: dict[str, Optional[str]] = {}
+        if "GAME_ID" in ss_headers and "SERIES_LEADER" in ss_headers:
+            g_idx = ss_headers.index("GAME_ID")
+            l_idx = ss_headers.index("SERIES_LEADER")
+            for r in ss_rows:
+                series_map[str(r[g_idx])] = str(r[l_idx]) if r[l_idx] else None
+
+        # Build mapping for LineScore: (game_id, team_id) -> row
+        ls_map: dict[tuple[str, int], list[Any]] = {}
+        if "GAME_ID" in ls_headers and "TEAM_ID" in ls_headers:
+            g_idx = ls_headers.index("GAME_ID")
+            t_idx = ls_headers.index("TEAM_ID")
+            for r in ls_rows:
+                ls_map[(str(r[g_idx]), int(r[t_idx]))] = r
+
+        games: list[GameScoreEntryDTO] = []
+        for row in gh_rows:
+            def _gh(col: str) -> Any:
+                return row[gh_headers.index(col)] if col in gh_headers else None
+
+            game_id = str(_gh("GAME_ID"))
+            raw_status_id = _gh("GAME_STATUS_ID")
+            try:
+                status_id = int(raw_status_id) if raw_status_id is not None else 1
+            except (ValueError, TypeError):
+                status_id = 1
+
+            status_text = str(_gh("GAME_STATUS_TEXT") or "").strip()
+            home_team_id = int(_gh("HOME_TEAM_ID"))
+            away_team_id = int(_gh("VISITOR_TEAM_ID"))
+            arena = _gh("ARENA_NAME")
+
+            st_lower = status_text.lower()
+            if status_id == 3 or "final" in st_lower:
+                status = GameStatus.FINAL
+            elif status_id == 2 or any(q in st_lower for q in ("q1", "q2", "q3", "q4", "ot", "halftime", "half", "end of")):
+                status = GameStatus.LIVE
+            else:
+                status = GameStatus.SCHEDULED
+
+            if status == GameStatus.LIVE:
+                game_clock = status_text
+            elif status == GameStatus.FINAL and "ot" in st_lower:
+                game_clock = status_text
+            else:
+                game_clock = None
+
+            start_time_utc, start_time_msk = parse_game_start_time(target_date, status_text)
+
+            home_row = ls_map.get((game_id, home_team_id))
+            away_row = ls_map.get((game_id, away_team_id))
+
+            def _ls_val(r: Optional[list[Any]], col: str) -> Any:
+                if not r or col not in ls_headers:
+                    return None
+                return r[ls_headers.index(col)]
+
+            def _pts(val: Any) -> Optional[int]:
+                if val is None or val == "" or str(val).lower() == "none":
+                    return None
+                try:
+                    return int(val)
+                except (ValueError, TypeError):
+                    return None
+
+            home_score = _pts(_ls_val(home_row, "PTS"))
+            away_score = _pts(_ls_val(away_row, "PTS"))
+            home_team_name = str(_ls_val(home_row, "TEAM_NAME") or "Home Team")
+            home_team_tri = str(_ls_val(home_row, "TEAM_ABBREVIATION") or "HOM")
+            away_team_name = str(_ls_val(away_row, "TEAM_NAME") or "Away Team")
+            away_team_tri = str(_ls_val(away_row, "TEAM_ABBREVIATION") or "AWY")
+
+            games.append(
+                GameScoreEntryDTO(
+                    game_id=game_id,
+                    home_team_id=home_team_id,
+                    home_team_name=home_team_name,
+                    home_team_tri=home_team_tri,
+                    home_score=home_score,
+                    away_team_id=away_team_id,
+                    away_team_name=away_team_name,
+                    away_team_tri=away_team_tri,
+                    away_score=away_score,
+                    status=status,
+                    game_clock=game_clock,
+                    start_time_utc=start_time_utc,
+                    start_time_msk=start_time_msk,
+                    series_note=series_map.get(game_id),
+                    arena=arena,
+                )
+            )
+
+        scoreboard = ScoreboardDTO(
+            date_str=target_date,
+            games=games,
+            total_games=len(games),
+        )
+
+        ttl = calculate_scoreboard_ttl(scoreboard)
+        await self.cache.set(cache_key, scoreboard, ttl=ttl)
+        return scoreboard
 

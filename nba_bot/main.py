@@ -26,6 +26,7 @@ from bot.middlewares.db import DatabaseSessionMiddleware
 
 
 from bot.database.repositories.archive import ArchiveRepository
+from bot.database.repositories.league_context_repository import LeagueContextRepository
 from bot.database.seed_archive_data import HISTORICAL_SEASONS
 
 
@@ -37,12 +38,14 @@ async def on_startup() -> None:
     logging.info("Checking and seeding historical NBA seasons archive...")
     async with get_session() as session:
         archive_repo = ArchiveRepository(session)
-        arch_count = await archive_repo.count()
-        if arch_count == 0:
-            saved = await archive_repo.bulk_upsert(HISTORICAL_SEASONS)
-            logging.info(f"Successfully seeded {saved} historical NBA seasons into database.")
-        else:
-            logging.info(f"Historical seasons archive verified: {arch_count} records present.")
+        await archive_repo.bulk_upsert(HISTORICAL_SEASONS)
+        logging.info(f"Historical seasons archive synchronized: {len(HISTORICAL_SEASONS)} records present.")
+
+    logging.info("Pre-warming league context cache...")
+    async with get_session() as session:
+        league_context_repo = LeagueContextRepository(session)
+        prewarmed = await league_context_repo.prewarm_cache()
+        logging.info(f"Successfully pre-warmed {prewarmed} league contexts into memory cache.")
 
     logging.info("Pre-loading players into PlayerSearchService memory cache...")
     async with get_session() as session:
@@ -74,13 +77,17 @@ async def main() -> None:
         archive_router,
         common_router,
         compare_router,
+        glossary_router,
         player_router,
+        scoreboard_router,
         team_router,
     )
     dp.include_router(compare_router)
     dp.include_router(player_router)
     dp.include_router(team_router)
+    dp.include_router(scoreboard_router)
     dp.include_router(archive_router)
+    dp.include_router(glossary_router)
     dp.include_router(common_router)
 
     # Execute startup hook
@@ -88,7 +95,18 @@ async def main() -> None:
 
     # Drop pending updates and start polling
     try:
-        await bot.delete_webhook(drop_pending_updates=True)
+        for attempt in range(1, 6):
+            try:
+                await bot.delete_webhook(drop_pending_updates=True)
+                break
+            except Exception as e:
+                if "Unauthorized" in str(e) or "Token is invalid" in str(e):
+                    raise
+                if attempt < 5:
+                    logging.warning(f"Failed to delete webhook on attempt {attempt}/5 ({e}). Retrying in 2s...")
+                    await asyncio.sleep(2)
+                else:
+                    logging.warning("Proceeding to start_polling without delete_webhook due to network timeout.")
         await dp.start_polling(bot)
     except Exception as e:
         if "Unauthorized" in str(e) or "Token is invalid" in str(e):

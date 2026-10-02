@@ -5,8 +5,10 @@ from aiogram.types import TelegramObject
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bot.database.repositories.archive import ArchiveRepository
+from bot.database.repositories.league_context_repository import LeagueContextRepository
 from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.team import TeamRepository
+from bot.database.repositories.user_preference_repository import UserPreferenceRepository
 
 
 class DatabaseSessionMiddleware(BaseMiddleware):
@@ -33,6 +35,10 @@ class DatabaseSessionMiddleware(BaseMiddleware):
             data["player_repo"] = PlayerRepository(session)
             data["team_repo"] = TeamRepository(session)
             data["archive_repo"] = ArchiveRepository(session)
+            data["league_context_repo"] = LeagueContextRepository(session)
+            user_pref_repo = UserPreferenceRepository(session)
+            data["user_pref_repo"] = user_pref_repo
+            data["user_preference_repo"] = user_pref_repo
             try:
                 result = await handler(event, data)
                 await session.commit()

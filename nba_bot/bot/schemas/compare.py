@@ -1,28 +1,31 @@
-"""Data Transfer Objects for Head-to-Head Player Comparison."""
+from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from bot.schemas.ml_features import AIAnalyticsPayloadDTO, OfficialMetricsDTO
 
 
 class PlayerCompareItemDTO(BaseModel):
-    """Immutable data model representing a single player's season boxscore and official metrics."""
+    """Immutable data model representing a single player's season/career boxscore and official metrics."""
     model_config = ConfigDict(frozen=True)
 
     player_id: int
     player_name: str
-    team_abbreviation: str
-    position: str
-    season: str
-    pts: float
-    reb: float
-    ast: float
-    stl: float
-    blk: float
-    tov: float
-    fg_pct: float
-    fg3_pct: float
-    ft_pct: float
-    official_metrics: OfficialMetricsDTO
+    team_abbreviation: str = "TOT"
+    position: str = "N/A"
+    season: str = "2024-25"
+    pts: float = 0.0
+    reb: float = 0.0
+    ast: float = 0.0
+    stl: float = 0.0
+    blk: float = 0.0
+    tov: float = 0.0
+    fg_pct: float = 0.0
+    fg3_pct: float = 0.0
+    ft_pct: float = 0.0
+    official_metrics: OfficialMetricsDTO = Field(default_factory=OfficialMetricsDTO)
+    usage_pct: Optional[float] = None
+    plus_minus: Optional[float] = None
+    on_off_diff: Optional[float] = None
 
 
 class HeadToHeadCompareDTO(BaseModel):
@@ -32,3 +35,4 @@ class HeadToHeadCompareDTO(BaseModel):
     player_1: PlayerCompareItemDTO
     player_2: PlayerCompareItemDTO
     llm_ai_verdict: AIAnalyticsPayloadDTO
+    compare_mode: Literal["career", "season"] = "career"

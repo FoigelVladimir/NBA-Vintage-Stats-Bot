@@ -26,6 +26,11 @@ class RosterPlayerDTO(BaseModel):
     weight: str = Field(default="N/A", description="Player weight (metric and imperial)")
     experience: str = Field(default="R", description="Years of NBA experience or 'R' for rookie")
 
+    @property
+    def jersey(self) -> str:
+        """Alias for jersey_number."""
+        return self.jersey_number
+
 
 class TeamRosterDTO(BaseModel):
     """Immutable DTO containing complete roster for an NBA team."""
@@ -33,6 +38,7 @@ class TeamRosterDTO(BaseModel):
 
     team_id: int = Field(..., description="NBA Team ID")
     team_name: str = Field(..., description="Full team name")
+    team_abbreviation: Optional[str] = Field(default=None, description="Team tri-code abbreviation")
     season: str = Field(..., description="Season label (e.g. 2024-25)")
     players: list[RosterPlayerDTO] = Field(default_factory=list, description="List of roster players")
 
@@ -45,10 +51,10 @@ class TeamStandingEntryDTO(BaseModel):
     team_name: str = Field(..., description="Team name (e.g. Celtics)")
     abbreviation: str = Field(..., description="Team tri-code (e.g. BOS)")
     conference: str = Field(..., description="Conference (East / West)")
-    rank: int = Field(..., description="Playoff / conference rank (1-15)")
-    wins: int = Field(default=0, description="Total season wins")
-    losses: int = Field(default=0, description="Total season losses")
-    win_pct: float = Field(default=0.0, description="Win percentage (0.0 - 1.0)")
+    rank: Optional[int] = Field(default=1, description="Playoff / conference rank (1-30)")
+    wins: Optional[int] = Field(default=0, description="Total season wins")
+    losses: Optional[int] = Field(default=0, description="Total season losses")
+    win_pct: Optional[float] = Field(default=0.0, description="Win percentage (0.0 - 1.0)")
     games_back: str = Field(default="-", description="Games back from conference leader (e.g. '-' or '2.5')")
     streak: str = Field(default="N/A", description="Current winning/losing streak (e.g. W5, L2)")
     l10: str = Field(default="N/A", description="Record over last 10 games (e.g. 8-2)")
@@ -76,12 +82,12 @@ class TeamAdvancedStatsDTO(BaseModel):
 
     team_id: int = Field(..., description="NBA Team ID")
     team_name: str = Field(..., description="Full team name")
-    pace: float = Field(default=0.0, description="Pace estimate (possessions per 48 min)")
-    ortg: float = Field(default=0.0, description="Offensive Rating (points scored per 100 poss)")
-    drtg: float = Field(default=0.0, description="Defensive Rating (points allowed per 100 poss)")
-    net_rating: float = Field(default=0.0, description="Net Rating (ORTG - DRTG)")
-    pace_rank: int = Field(default=15, description="League rank in Pace (1-30)")
-    ortg_rank: int = Field(default=15, description="League rank in Offensive Rating (1-30)")
-    drtg_rank: int = Field(default=15, description="League rank in Defensive Rating (1-30)")
-    pts_per_game: float = Field(default=0.0, description="Points scored per game")
-    opp_pts_per_game: float = Field(default=0.0, description="Points conceded per game")
+    pace: Optional[float] = Field(default=0.0, description="Pace estimate (possessions per 48 min)")
+    ortg: Optional[float] = Field(default=0.0, description="Offensive Rating (points scored per 100 poss)")
+    drtg: Optional[float] = Field(default=0.0, description="Defensive Rating (points allowed per 100 poss)")
+    net_rating: Optional[float] = Field(default=0.0, description="Net Rating (ORTG - DRTG)")
+    pace_rank: Optional[int] = Field(default=15, description="League rank in Pace (1-30)")
+    ortg_rank: Optional[int] = Field(default=15, description="League rank in Offensive Rating (1-30)")
+    drtg_rank: Optional[int] = Field(default=15, description="League rank in Defensive Rating (1-30)")
+    pts_per_game: Optional[float] = Field(default=0.0, description="Points scored per game")
+    opp_pts_per_game: Optional[float] = Field(default=0.0, description="Points conceded per game")

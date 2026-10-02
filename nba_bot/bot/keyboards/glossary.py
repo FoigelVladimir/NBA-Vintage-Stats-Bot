@@ -1,0 +1,107 @@
+"""Inline keyboards and callback data for NBA Metrics Knowledge Hub & Glossary."""
+from typing import Optional
+from aiogram.filters.callback_data import CallbackData
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+from bot.analytics.glossary import get_all_explanations
+
+
+class GlossaryNavCallback(CallbackData, prefix="glos"):
+    """Typed callback payload for glossary navigation."""
+    action: str  # "list", "detail", "back_player"
+    code: str = ""  # Metric code (e.g. "TS%", "GmSc")
+    back_player_id: int = 0  # Optional context for returning to player card
+    back_to: str = ""
+
+
+def get_glossary_overview_kb(
+    back_player_id: int = 0,
+    back_to: str = ""
+) -> InlineKeyboardMarkup:
+    """Build grid of available metrics for interactive glossary overview."""
+    explanations = get_all_explanations()
+    buttons: list[list[InlineKeyboardButton]] = []
+
+    # 2 buttons per row
+    row: list[InlineKeyboardButton] = []
+    for exp in explanations:
+        metric_code = "ORTG_DRTG" if exp.code == "ORTG/DRTG" else exp.code
+        cb = GlossaryNavCallback(
+            action="detail",
+            code=metric_code,
+            back_player_id=back_player_id,
+            back_to=back_to,
+        ).pack()
+        row.append(InlineKeyboardButton(text=f"📌 {exp.code}", callback_data=cb))
+        if len(row) == 2:
+            buttons.append(row)
+            row = []
+    if row:
+        buttons.append(row)
+
+    # Contextual bottom navigation
+    bottom_row: list[InlineKeyboardButton] = []
+    if back_player_id > 0:
+        from bot.keyboards.player import PlayerNavCallback
+        bottom_row.append(
+            InlineKeyboardButton(
+                text="⬅️ К статистике игрока",
+                callback_data=PlayerNavCallback(
+                    player_id=back_player_id,
+                    action="advanced",
+                    back_to=back_to,
+                ).pack(),
+            )
+        )
+    bottom_row.append(
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data="nav:main_menu",
+        )
+    )
+    buttons.append(bottom_row)
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def get_metric_detail_kb(
+    code: str,
+    back_player_id: int = 0,
+    back_to: str = ""
+) -> InlineKeyboardMarkup:
+    """Build navigation keyboard for single metric detail explanation."""
+    buttons: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                text="📚 Все метрики глоссария",
+                callback_data=GlossaryNavCallback(
+                    action="list",
+                    back_player_id=back_player_id,
+                    back_to=back_to,
+                ).pack(),
+            )
+        ]
+    ]
+
+    bottom_row: list[InlineKeyboardButton] = []
+    if back_player_id > 0:
+        from bot.keyboards.player import PlayerNavCallback
+        bottom_row.append(
+            InlineKeyboardButton(
+                text="⬅️ К статистике игрока",
+                callback_data=PlayerNavCallback(
+                    player_id=back_player_id,
+                    action="advanced",
+                    back_to=back_to,
+                ).pack(),
+            )
+        )
+    bottom_row.append(
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data="nav:main_menu",
+        )
+    )
+    buttons.append(bottom_row)
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)

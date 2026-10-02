@@ -1,0 +1,111 @@
+"""Handlers for the NBA Metrics Knowledge Hub and Glossary."""
+import html
+import logging
+from typing import Optional
+
+from aiogram import F, Router
+from aiogram.filters import Command
+from aiogram.types import CallbackQuery, Message
+
+from bot.analytics.glossary import get_all_explanations, get_metric_explanation
+from bot.keyboards.glossary import (
+    GlossaryNavCallback,
+    get_glossary_overview_kb,
+    get_metric_detail_kb,
+)
+from bot.schemas.glossary import MetricExplanationDTO
+
+logger = logging.getLogger(__name__)
+
+router = Router(name="glossary_router")
+
+
+def format_glossary_hub() -> str:
+    """Format intro screen for the metrics knowledge hub."""
+    return (
+        "💡 <b>Справка по статам: Разбор баскетбольных терминов и метрик</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "Официальные стандарты NBA и Basketball-Reference.\n\n"
+        "В современной баскетбольной аналитике базовый бокс-скор (PTS/REB/AST) "
+        "не дает полного представления об эффективности игрока. Настоящий импакт "
+        "измеряется через метрики скоринг-эффективности (TS%, eFG%), комплексную "
+        "продуктивность (Game Score), контроль мяча (AST/TOV) и влияние на команду (+/-, On/Off Diff).\n\n"
+        "<i>Выберите показатель ниже для детального разбора формулы, бенчмарков и исторических ограничений:</i>"
+    )
+
+
+def format_metric_detail(metric: MetricExplanationDTO) -> str:
+    """Format single metric detailed card."""
+    lines = [
+        f"📖 <b>{metric.title}</b>",
+        f"Код метрики: <code>{metric.code}</code>",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        f"📝 <b>Что показывает:</b>\n{metric.short_desc}",
+        "",
+        f"📐 <b>Формула расчета:</b>\n<code>{metric.formula}</code>",
+        "",
+        f"🎯 <b>Ориентиры и бенчмарки лиги:</b>\n{metric.benchmark}",
+    ]
+    if metric.era_note:
+        lines.extend([
+            "",
+            f"⏳ <b>Исторический контекст и эры:</b>\n<i>{metric.era_note}</i>",
+        ])
+    return "\n".join(lines)
+
+
+@router.message(Command("glossary"))
+@router.message(F.text.in_(["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary", "Глоссарий", "База знаний"]))
+async def handle_glossary_command(message: Message) -> None:
+    """Handle /glossary command or menu button click."""
+    text = format_glossary_hub()
+    kb = get_glossary_overview_kb()
+    await message.answer(text=text, reply_markup=kb)
+
+
+@router.callback_query(GlossaryNavCallback.filter())
+async def handle_glossary_callback(
+    callback: CallbackQuery,
+    callback_data: GlossaryNavCallback,
+) -> None:
+    """Handle interactive transitions inside glossary."""
+    action = callback_data.action
+    code = callback_data.code
+    back_player_id = callback_data.back_player_id
+    back_to = callback_data.back_to
+
+    await callback.answer()
+
+    if action == "list":
+        text = format_glossary_hub()
+        kb = get_glossary_overview_kb(back_player_id=back_player_id, back_to=back_to)
+        if callback.message:
+            await callback.message.edit_text(text=text, reply_markup=kb)
+
+    elif action == "detail":
+        metric = get_metric_explanation(code)
+        if not metric:
+            await callback.answer("Метрика не найдена в глоссарии.", show_alert=True)
+            return
+
+        text = format_metric_detail(metric)
+        kb = get_metric_detail_kb(code=code, back_player_id=back_player_id, back_to=back_to)
+        if callback.message:
+            await callback.message.edit_text(text=text, reply_markup=kb)
+
+
+@router.callback_query(F.data.startswith("glossary:"))
+async def handle_glossary_raw_callback(callback: CallbackQuery) -> None:
+    """Handle raw glossary metric callback (e.g. glossary:ORTG_DRTG or glossary:TS%)."""
+    raw_data = callback.data or ""
+    code = raw_data.split(":", 1)[1] if ":" in raw_data else ""
+    metric = get_metric_explanation(code)
+    await callback.answer()
+    if not metric:
+        await callback.answer("Метрика не найдена в глоссарии.", show_alert=True)
+        return
+
+    text = format_metric_detail(metric)
+    kb = get_metric_detail_kb(code=code)
+    if callback.message:
+        await callback.message.edit_text(text=text, reply_markup=kb)
