@@ -490,9 +490,11 @@ nba_bot/
 │   └── loader.py                # Экземпляры Bot, Dispatcher и Dependency Injection
 ├── scripts/
 │   └── seed_database.py         # Селективный сидинг БД (--target all/players/teams/archive/league_context)
-├── tests/                       # 450 тестов (Unit: 322, Integration: 45, E2E: 83, 100% pass)
+├── tests/                       # 470 тестов (Unit: 336, Integration: 45, E2E: 89, 100% pass)
 │   ├── conftest.py              # Фикстуры SQLite in-memory, MockStatsProvider
-│   ├── unit/                    # 322 модульных теста
+│   ├── unit/                    # 336 модульных тестов
+│   │   ├── test_compare_career_and_season.py  # 8 тестов: режимы карьера/сезон, метрики влияния USG%, +/-, On/Off, EraGuard
+│   │   ├── test_player_card_usg_and_tooltips.py # 6 тестов: строка USG% в карточке, блок METRICS_TOOLTIPS_BLOCK, тултипы
 │   │   ├── test_timeline_seasons_2024_2026.py # 8 тестов: завершение 2024-25/2025-26, активный 2026-27, гарды
 │   │   ├── test_playoffs_full_rounds.py       # 6 тестов: все 4 раунда 2018-19, эра 16 команд без заглушки
 │   │   ├── test_season_2025_26_button_guards.py # 5 тестов: кнопочные гарды активного года, алерты
@@ -536,7 +538,8 @@ nba_bot/
 │   │   ├── test_historical_rosters_cache.py
 │   │   ├── test_user_preference_repository.py # 6 тестов: L1-кэш, CRUD фаворитов, смещение TZ
 │   │   └── test_adaptive_cache_scoreboard.py  # 5 тестов: адаптивный TTL 45с / 15м / 12ч
-│   └── e2e/                     # 83 сквозных сценария
+│   └── e2e/                     # 89 сквозных сценариев
+│       ├── test_compare_modes_flow.py         # 6 тестов: интерактивное переключение режимов сравнения карьера/сезон
 │       ├── test_common_menu_spravka.py        # 4 теста: кнопка «💡 Справка по статам», хаб терминов, навигация
 │       ├── test_archive_honors_flows.py       # 4 теста: сквозные переходы All-Rookie/All-Defensive в карточки игроков и EraGuard
 │       ├── test_archive_flows.py              # 17 тестов: декады, сезоны, All-Star и All-NBA со сквозным возвратом

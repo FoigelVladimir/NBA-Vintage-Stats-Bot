@@ -748,7 +748,7 @@ nba-stats-bot/
     │   │   └── rules/             # Доменный слой эпох и правил (Zero I/O, O(1))
     │   │       ├── __init__.py    # Экспорт EraRuleFlag, EraRegistry, QualificationPolicy, FranchiseLineageRegistry, All-Star & Playoffs history
     │   │       ├── era_flags.py   # Битовые маски правил и регламента (IntFlag)
-    │   │       ├── era_registry.py # Статический реестр 80 сезонов (1946–2026)
+    │   │       ├── era_registry.py # Статический реестр 81 исторический сезон NBA (1946–2027)
     │   │       ├── franchise_lineage.py # Реестр исторической преемственности франшиз (OKC/SEA, MEM/VAN и др.)
     │   │       ├── all_nba_history.py # Реестр реальных составов All-NBA (1947–2025)
     │   │       ├── all_star_history.py # Реестр реальных счетов, MVP, стартеров и резервистов All-Star Game (1951–2025)
@@ -765,7 +765,7 @@ nba-stats-bot/
     │   │   ├── base.py            # DeclarativeBase SQLAlchemy
     │   │   ├── models.py          # ORM-модели (Player, Team, SeasonArchive, SeasonLeagueContext, UserPreference)
     │   │   ├── session.py         # AsyncEngine, sessionmaker
-    │   │   ├── seed_archive_data.py # 80 исторических сезонов NBA (1946–2026)
+    │   │   ├── seed_archive_data.py # 81 исторический сезон NBA (1946–2027)
     │   │   ├── seed_all_nba_data.py # Исторические составы сборных All-NBA и All-Star
     │   │   └── seed_league_context.py # Исторические средние Лиги за 80 сезонов (1946–2026)
     │   ├── handlers/              # Обработчики событий Aiogram 3
@@ -809,11 +809,11 @@ nba-stats-bot/
     │   └── loader.py              # Экземпляры Bot, Dispatcher и Dependency Injection
     ├── scripts/
     │   └── seed_database.py       # Селективный сидинг БД (--target all/players/teams/archive/league_context)
-    ├── tests/                     # 450 тестов (Unit: 322, Integration: 45, E2E: 83, 100% pass)
+    ├── tests/                     # 470 тестов (Unit: 336, Integration: 45, E2E: 89, 100% pass)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
-    │   ├── unit/                  # Модульные тесты (322 теста: test_timeline_seasons_2024_2026, test_playoffs_full_rounds, test_season_2025_26_button_guards, test_awards_2023_24_rectification, test_retired_and_fsm_guards, test_all_rookie_history, test_all_defensive_history, test_awards_history и др.)
+    │   ├── unit/                  # Модульные тесты (336 тестов: test_compare_career_and_season, test_player_card_usg_and_tooltips, test_timeline_seasons_2024_2026, test_playoffs_full_rounds, test_season_2025_26_button_guards, test_awards_2023_24_rectification, test_retired_and_fsm_guards, test_all_rookie_history, test_all_defensive_history, test_awards_history и др.)
     │   ├── integration/           # Интеграционные тесты (45 тестов)
-    │   └── e2e/                   # Сквозные сценарии (83 теста: test_common_menu_spravka, test_archive_honors_flows и др.)
+    │   └── e2e/                   # Сквозные сценарии (89 тестов: test_compare_modes_flow, test_common_menu_spravka, test_archive_honors_flows и др.)
     ├── .env.example               # Шаблон конфигурации
     ├── nba_bot.db                 # Локальная база SQLite (5 103 игрока, 30 клубов)
     ├── pytest.ini                 # Конфигурация запуска тестов
@@ -824,7 +824,7 @@ nba-stats-bot/
 
 9. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ЧЕКЛИСТ ПРОВЕРКИ
 --------------------------------------------------------------------------------
-1. Запуск полного набора из 450 тестов (Unit + Integration + E2E):
+1. Запуск полного набора из 470 тестов (Unit + Integration + E2E):
    pytest tests/
 
 2. Проверка нечеткого поиска по 5 103 игрокам:
@@ -891,7 +891,11 @@ nba-stats-bot/
 - [x] Составы All-Star Game (1951–2026) содержат реальных стартеров и резервистов с позициями и очками без заглушек «в обработке».
 - [x] Детерминированные исторические исключения All-Star Game (EraGuard): pre-1951 (не проводился) и 1998-99 (локаут).
 - [x] Все инлайн-кнопки игроков в All-NBA и All-Star ведут в профиль игрока с бесшовным возвратом в исторический контекст.
-- [x] Полный набор тестов проекта достигает 450 тестов со 100% успехом (pytest: 322 Unit, 45 Integration, 83 E2E).
+- [x] Полный набор тестов проекта достигает 470 тестов со 100% успехом (pytest: 336 Unit, 45 Integration, 89 E2E).
+- [x] Поддержка режимов сравнения «За всю карьеру» и «По конкретным сезонам» с инлайн-переключением.
+- [x] Включение USG%, +/- и On/Off Diff в 3-й блок таблицы H2H с индикатором 🟢 (<= 30 знаков).
+- [x] Отображение USG% в основной строке карточки игрока (⏱ XX.X MIN │ +/- +X.X │ USG% XX.X%).
+- [x] Наличие блока краткой справки METRICS_TOOLTIPS_BLOCK в карточке игрока и расширенной аналитике.
 - [x] Реестр индивидуальных наград AWARDS_HISTORICAL_REGISTRY покрывает 80 сезонов (1946–2026) с эпохальным учётом дат появления каждой награды.
 - [x] Фильтрация раундов плей-офф строго изолирует серии по round_filter без ложного показа финала в других раундах.
 - [x] Полная сетка плей-офф современной эры (1984–2026) содержит все 4 раунда без заглушки «Нет данных для раунда» (эталоны 2018-19, 2024-25, 2025-26: по 15 серий).
@@ -2269,7 +2273,7 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
 - [x] Набор тестов расширен до 437 тестов (Unit: 313, Integration: 45, E2E: 79) со 100% успехом (pytest pass rate 100%).
 - [x] Документация ОПИСАНИЕ_ПРОЕКТА.txt и README.md актуализирована во всех разделах.
 ================================================================================
-СПРИНТ 6.5.7: TIMELINE RECTIFICATION: SEASONS 2024-25 & 2025-26 COMPLETION, 2026-27 ACTIVE GUARD & GLOSSARY RENAMING
+18. РЕЗУЛЬТАТЫ И АРХИТЕКТУРА СПРИНТА 6.5.7 (TIMELINE RECTIFICATION: SEASONS 2024-25 & 2025-26 COMPLETION, 2026-27 ACTIVE GUARD & GLOSSARY RENAMING)
 ================================================================================
 Период реализации: Октябрь 2026 года.
 Статус спринта: 100% ЗАВЕРШЕН.
@@ -2364,7 +2368,7 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
 ================================================================================
 
 ================================================================================
-15. РЕЗУЛЬТАТЫ И АРХИТЕКТУРА СПРИНТА 6.6 (HEAD-TO-HEAD 2.0 & ACCESSIBLE TOOLTIPS)
+19. РЕЗУЛЬТАТЫ И АРХИТЕКТУРА СПРИНТА 6.6 (HEAD-TO-HEAD 2.0: CAREER VS SEASON, USG%, +/-, ON/OFF & ACCESSIBLE TOOLTIPS)
 --------------------------------------------------------------------------------
 1. Режимы прямого сравнения игроков (Head-to-Head 2.0):
 - В схеме bot/schemas/compare.py расширен HeadToHeadCompareDTO полем:
