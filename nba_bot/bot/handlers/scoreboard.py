@@ -10,13 +10,15 @@ from aiogram.types import CallbackQuery, Message
 from bot.database.repositories.team import TeamRepository
 from bot.database.repositories.user_preference_repository import UserPreferenceRepository
 from bot.keyboards.scoreboard import (
+    BoxScoreNavCallback,
     ScoreboardNavCallback,
     ScoreboardTeamChoiceCallback,
+    get_box_score_kb,
     get_game_detail_kb,
     get_scoreboard_kb,
 )
 from bot.keyboards.team import TEAM_EMOJIS, get_team_card_kb
-from bot.presentation.grid_formatter import format_scoreboard_view
+from bot.presentation.grid_formatter import format_box_score_page, format_scoreboard_view
 from bot.schemas.scoreboard import GameStatus, ScoreboardDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.nba_api_adapter import NBAApiAdapter
@@ -213,4 +215,53 @@ async def callback_scoreboard_team_jump(
         l10=l10,
     )
     kb = get_team_card_kb(team_id=team_id, conference=team.conference, is_favorite=is_fav)
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+@router.callback_query(BoxScoreNavCallback.filter())
+async def callback_scoreboard_box_score(
+    callback: CallbackQuery,
+    callback_data: BoxScoreNavCallback,
+) -> None:
+    """Display paginated team-by-team traditional box score for a selected game."""
+    game_id = callback_data.game_id
+    team_side = callback_data.team_side  # "home" | "away"
+    page = callback_data.page
+
+    try:
+        box_score = await stats_provider.get_game_box_score(game_id)
+    except StatsServiceUnavailableError as exc:
+        await callback.answer(f"⚠️ {exc}", show_alert=True)
+        return
+    except Exception as exc:
+        logger.error(f"Error fetching box score for game {game_id}: {exc}", exc_info=True)
+        await callback.answer("⚠️ Не удалось загрузить протокол матча.", show_alert=True)
+        return
+
+    # For scheduled games, display informative pop-up alert
+    if str(box_score.status).lower() == "scheduled":
+        await callback.answer("⏳ Протокол матча будет доступен после начала игры.", show_alert=True)
+        return
+
+    await callback.answer()
+
+    team_box = box_score.home_team if team_side == "home" else box_score.away_team
+    per_page = 5
+    total_players = len(team_box.all_players)
+    total_pages = max(1, (total_players + per_page - 1) // per_page) if total_players > 0 else 1
+    current_page = max(1, min(page, total_pages))
+
+    start_idx = (current_page - 1) * per_page
+    end_idx = start_idx + per_page
+    current_players = team_box.all_players[start_idx:end_idx]
+
+    table_view = format_box_score_page(team_box, page=current_page, per_page=per_page, width=28)
+    text = f"<pre>{table_view}</pre>"
+    kb = get_box_score_kb(
+        game_box=box_score,
+        current_side=team_side,
+        current_page=current_page,
+        total_pages=total_pages,
+        current_players=current_players,
+    )
     await safe_edit_content(callback, text=text, reply_markup=kb)

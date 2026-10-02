@@ -1,5 +1,6 @@
-"""Monospace grid formatter and layout engine complying with Telegram mobile screen width constraints."""
+from datetime import datetime, timedelta, timezone
 import math
+import re
 from typing import Any, Optional, Sequence
 
 
@@ -458,22 +459,54 @@ format_comparison_table = format_head_to_head_screen
 def format_scoreboard_view(scoreboard: Any, date_label: Optional[str] = None) -> str:
     """Format daily scoreboard into monospace view strictly adhering to <= 30 chars per line."""
     date_str = getattr(scoreboard, "date_str", "")
+    games = getattr(scoreboard, "games", [])
+
+    has_overnight = False
+    for g in games:
+        t_msk = getattr(g, "start_time_msk", None)
+        if t_msk:
+            m = re.match(r"(\d{1,2}):", str(t_msk))
+            if m and int(m.group(1)) < 12:
+                has_overnight = True
+                break
+        elif getattr(g, "start_time_utc", None):
+            dt_utc = g.start_time_utc
+            dt_msk = dt_utc.astimezone(timezone(timedelta(hours=3)))
+            if date_str and dt_msk.strftime("%Y-%m-%d") != date_str:
+                has_overnight = True
+    divider = "─" * 28
     if date_label:
         display_date = date_label
+        header_line = f"📅 МАТЧИ {display_date} (МСК)"
+        if len(header_line) > 28:
+            header_line = header_line[:28]
+        lines: list[str] = [header_line, divider]
+    elif has_overnight and date_str and len(date_str) == 10 and date_str[4] == "-" and date_str[7] == "-":
+        y, m, d = date_str.split("-")
+        try:
+            dt_et = datetime(int(y), int(m), int(d))
+            dt_next = dt_et + timedelta(days=1)
+            d_et = f"{d}.{m}"
+            d_next = dt_next.strftime("%d.%m")
+            title_line = "📅 МАТЧИ ДНЯ"
+            header_box = f"│ 📅 {d_et} (НОЧЬ НА {d_next})  │"
+            lines: list[str] = [title_line, header_box, divider]
+        except Exception:
+            lines: list[str] = [f"📅 МАТЧИ {d}.{m} (МСК)", divider]
     elif date_str and len(date_str) == 10 and date_str[4] == "-" and date_str[7] == "-":
         y, m, d = date_str.split("-")
         display_date = f"{d}.{m}"
+        header_line = f"📅 МАТЧИ {display_date} (МСК)"
+        if len(header_line) > 28:
+            header_line = header_line[:28]
+        lines: list[str] = [header_line, divider]
     else:
         display_date = date_str or "СЕГОДНЯ"
+        header_line = f"📅 МАТЧИ {display_date} (МСК)"
+        if len(header_line) > 28:
+            header_line = header_line[:28]
+        lines: list[str] = [header_line, divider]
 
-    header_line = f"📅 МАТЧИ {display_date} (МСК)"
-    if len(header_line) > 28:
-        header_line = header_line[:28]
-
-    divider = "─" * 28
-    lines: list[str] = [header_line, divider]
-
-    games = getattr(scoreboard, "games", [])
     if not games:
         lines.append("В этот день матчей нет.")
         return "\n".join(lines)
@@ -520,6 +553,103 @@ def format_scoreboard_view(scoreboard: Any, date_label: Optional[str] = None) ->
         lines.append(divider)
 
     return "\n".join(lines)
+
+
+def format_box_score_page(team_box: Any, page: int = 1, per_page: int = 5, width: int = 28) -> str:
+    """Format team box score page into strict monospace grid adhering to <= 30 chars per line."""
+    team_name = getattr(team_box, "team_name", "Team")
+    team_tri = (getattr(team_box, "team_tri", None) or "HOM")[:3].upper()
+    total_score = getattr(team_box, "total_score", 0)
+    all_players = getattr(team_box, "all_players", []) or []
+
+    total_players = len(all_players)
+    total_pages = max(1, math.ceil(total_players / per_page)) if total_players > 0 else 1
+    current_page = max(1, min(page, total_pages))
+
+    start_idx = (current_page - 1) * per_page
+    end_idx = start_idx + per_page
+    page_players = all_players[start_idx:end_idx]
+
+    # Header line: 🏀 {TEAM_NAME} ({TRI}) — {SCORE}
+    title_line = f"🏀 {team_name} ({team_tri}) — {total_score}"
+    if len(title_line) > 30:
+        avail = 30 - len(f"🏀  ({team_tri}) — {total_score}")
+        if avail > 4:
+            short_tname = team_name[:avail].strip()
+            title_line = f"🏀 {short_tname} ({team_tri}) — {total_score}"
+        else:
+            title_line = title_line[:30]
+
+    # Subtitle line: Состав: {N} игр. │ Стр. {page}/{total_pages}
+    meta_line = f"Состав: {total_players} игр. │ Стр. {current_page}/{total_pages}"
+    if len(meta_line) > 30:
+        meta_line = meta_line[:30]
+
+    # Table geometry
+    if width == 28:
+        top_border = "┌" + "─" * 26 + "┐"
+        table_hdr  = "│ ИГРОК    MIN PTS REB AST │"
+        mid_border = "├" + "─" * 26 + "┤"
+        bot_border = "└" + "─" * 26 + "┘"
+    else:
+        top_border = "┌" + "─" * 28 + "┐"
+        table_hdr  = "│ ИГРОК     MIN PTS REB AST  │"
+        mid_border = "├" + "─" * 28 + "┤"
+        bot_border = "└" + "─" * 28 + "┘"
+
+    table_lines = [title_line, meta_line, top_border, table_hdr, mid_border]
+
+    if not page_players:
+        empty_inner = pad_cell("Состав пуст", len(top_border) - 4, align="center")
+        empty_row = f"│ {empty_inner} │"
+        if len(empty_row) > len(top_border):
+            empty_row = empty_row[:len(top_border)]
+        elif len(empty_row) < len(top_border):
+            empty_row = empty_row[:-1] + " " * (len(top_border) - len(empty_row)) + "│"
+        table_lines.append(empty_row)
+    else:
+        for p in page_players:
+            p_name = getattr(p, "player_name", "Player")
+            p_min = getattr(p, "minutes", "0")
+            p_pts = getattr(p, "pts", 0)
+            p_reb = getattr(p, "reb", 0)
+            p_ast = getattr(p, "ast", 0)
+            p_dnp = getattr(p, "is_dnp", False) or str(p_min).upper() == "DNP"
+
+            parts = p_name.strip().split()
+            if not parts:
+                short_name = "Player"
+            elif len(parts) == 1:
+                short_name = parts[0]
+            else:
+                short_name = f"{parts[0][0]}.{parts[-1]}"
+
+            if width == 28:
+                name_col = short_name[:8].ljust(8)
+                if p_dnp:
+                    row_str = f"│ {name_col}  DNP   —   —   — │"
+                else:
+                    m_str = str(p_min).split(".")[0].split(":")[0].rjust(3)
+                    pts_str = str(p_pts).rjust(3)
+                    reb_str = str(p_reb).rjust(3)
+                    ast_str = str(p_ast).rjust(3)
+                    row_str = f"│ {name_col} {m_str} {pts_str} {reb_str} {ast_str} │"
+            else:
+                name_col = short_name[:10].ljust(10)
+                if p_dnp:
+                    row_str = f"│ {name_col}DNP   —   —   —  │"
+                else:
+                    m_str = str(p_min).split(".")[0].split(":")[0].rjust(3)
+                    pts_str = str(p_pts).rjust(3)
+                    reb_str = str(p_reb).rjust(3)
+                    ast_str = str(p_ast).rjust(3)
+                    row_str = f"│ {name_col}{m_str} {pts_str} {reb_str} {ast_str}  │"
+
+            table_lines.append(row_str)
+
+    table_lines.append(bot_border)
+    return "\n".join(table_lines)
+
 
 
 def format_playoffs_summary_view(

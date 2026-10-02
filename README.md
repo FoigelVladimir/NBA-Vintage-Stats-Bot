@@ -2,7 +2,7 @@
 
 Асинхронный высокопроизводительный Telegram-бот на базе **Python 3.13** и **aiogram 3.x**, предоставляющий мгновенный доступ к актуальной и исторической статистике Национальной Баскетбольной Ассоциации (NBA).
 
-Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (470 тестов: Unit: 336, Integration: 45, E2E: 89, 100% pass).
+Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (509 тестов: Unit: 357, Integration: 49, E2E: 103, 100% pass).
 
 ---
 
@@ -12,11 +12,11 @@
 * **Telegram-фреймворк:** `aiogram >= 3.4.0` (Router, Filters, Middlewares, FSM, Typed CallbackData)
 * **База данных и ORM:** SQLite, `SQLAlchemy >= 2.0` (асинхронный движок), `aiosqlite`, `greenlet`
 * **Схемы и валидация:** `Pydantic >= 2.0` (`ConfigDict(frozen=True)` для всех DTO), `pydantic-settings`
-* **Внешняя статистика:** `nba_api` (`ScoreboardV2`, `CommonPlayerInfo`, `PlayerCareerStats`, `PlayerGameLog`, `CommonTeamRoster`, `LeagueStandingsV3`, `TeamEstimatedMetrics`)
+* **Внешняя статистика:** `nba_api` (`ScoreboardV2`, `BoxScoreTraditionalV2`, `CommonPlayerInfo`, `PlayerCareerStats`, `PlayerGameLog`, `CommonTeamRoster`, `LeagueStandingsV3`, `TeamEstimatedMetrics`)
 * **Поисковый движок:** `rapidfuzz` (WRatio, токенизация, нормализация европейской диакритики)
 * **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`)
 * **Сетевая защита:** Паттерн `CircuitBreaker` (состояния `CLOSED`, `OPEN`, `HALF_OPEN`) в `NBAApiAdapter`
-* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (470 тестов: Unit: 336, Integration: 45, E2E: 89, 100% pass)
+* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (509 тестов: Unit: 357, Integration: 49, E2E: 103, 100% pass)
 
 ---
 
@@ -55,7 +55,7 @@
 
 ---
 
-## 🚀 Хронология разработки (Спринты 1–6.6)
+## 🚀 Хронология разработки (Спринты 1–7.0)
 
 ### Спринт 1: Фундамент данных и нечеткий поиск
 * Реализован слой доступа к данным через паттерн **Repository** (`BaseRepository[ModelType]`, `PlayerRepository`, `TeamRepository`).
@@ -414,6 +414,33 @@
     `• +/- — баланс очков команды при нахождении игрока на паркете`
   * Сохранена инлайн-кнопка перехода в полный глоссарий: `[ 💡 Справка по статам ]`.
 * **Тестовая пирамида:** Расширена до **470 тестов (100% pass)** (Unit: 336, Integration: 45, E2E: 89).
+
+### Спринт 7.0: Scoreboard Timezone & Date Rectification + Team-by-Team Box Score Paginator
+* **Ликвидация рассинхрона календарных дат (Timezone Rectification US/Eastern ↔ MSK):**
+  * Разделение понятий даты: `nba_game_date` (ET) для запросов к nba_api и `display_date_msk` (UTC+3) для отображения пользователю.
+  * Если игры американского вечера (напр. 19:00 ET) по МСК начинаются ночью следующего дня (02:00 МСК), заголовок моноширинного табло строго форматируется в 28 символов (`len == 28`):
+    `│ 📅 03.10 (НОЧЬ НА 04.10)  │`.
+  * Инлайн-навигатор дат (`[ ◀️ Вчера ] [ 🔄 Обновить ] [ Завтра ▶️ ]`) оперирует единым детерминированным таймлайном без прыжков через день при пересчете смещения.
+* **Схемы данных и DTO протокола матча (Pydantic v2 frozen DTO):**
+  * Созданы иммутабельные структуры `BoxScorePlayerItemDTO`, `TeamBoxScoreDTO`, `GameBoxScoreDTO` (`ConfigDict(frozen=True)`).
+  * Корректный парсинг минут, очков, подборов, передач, перехватов, блок-шотов, FG%, +/-, стартовой пятерки и резерва, детекция DNP (Did Not Play / Coach's Decision).
+* **Сервисный слой и адаптивное трехуровневое кэширование (Adaptive TTL):**
+  * Добавлен контракт `BaseStatsProvider.get_game_box_score(game_id: str) -> GameBoxScoreDTO`.
+  * Реализация в `NBAApiAdapter` через эндпоинт `boxscoretraditionalv2.BoxScoreTraditionalV2` с защитой CircuitBreaker, неблокирующим I/O `asyncio.to_thread` и парсингом `PlayerStats`.
+  * Адаптивный расчет TTL в `CacheService`:
+    * LIVE-матчи: ультракороткий TTL = 45 секунд;
+    * SCHEDULED-матчи: TTL = 15 минут (900 секунд);
+    * FINAL-матчи: долговременный TTL = 12 часов (43 200 секунд).
+* **Моноширинная сетка Box Score (Mobile Monospace Grid $\le 30$ знаков):**
+  * Функция `format_box_score_page` с постраничным разбиением (по 5 игроков на страницу) и строгой шириной строк 28 символов.
+  * Изящное форматирование DNP-игроков, усечение длинных имен (Инициал + Фамилия: `J.Tatum`, `V.Wemba`).
+* **Интерактивная навигация, переключатель команд и Cross-Linking:**
+  * Typed CallbackData `BoxScoreNavCallback(game_id, team_side, page)`.
+  * Переключатель клубов (`[ 🔹 BOS (Хозяева) ] [ LAL (Гости) ]`), пагинатор игроков (`[ ◀️ Пред ] [ Стр. 1/3 ] [ След ▶️ ]`).
+  * Кнопки прямого перехода в карточки игроков текущей страницы с `back_to=f"boxscore_{game_id}_{team_side}_{page}"`.
+  * Контекстная кнопка возврата из карточки игрока: `[ ⬅️ В протокол матча ]`.
+  * Кнопка `[ 📊 Протокол матча (Box Score) ]` в карточке матча с защитным алертом для неначавшихся игр: `⏳ Протокол матча будет доступен после начала игры.`.
+* **Тестовая пирамида:** Расширена до **509 тестов (100% pass)** (Unit: 357, Integration: 49, E2E: 103).
 
 ---
 

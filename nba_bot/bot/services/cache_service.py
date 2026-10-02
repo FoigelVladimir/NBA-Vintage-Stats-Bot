@@ -96,3 +96,25 @@ def calculate_scoreboard_ttl(scoreboard: Any) -> int:
     if all(g.status == GameStatus.SCHEDULED for g in games):
         return 900
     return 900
+
+
+def calculate_boxscore_ttl(box_score: Any) -> int:
+    """Calculate adaptive dynamic cache TTL for game box score based on status.
+
+    - LIVE-matches: ultra-short TTL = 45 seconds;
+    - SCHEDULED: TTL = 15 minutes (900 seconds);
+    - FINAL: long-term TTL = 12 hours (43 200 seconds).
+    """
+    status = getattr(box_score, "status", "")
+    if hasattr(status, "value"):
+        status_val = status.value.lower()
+    else:
+        status_val = str(status or "").lower()
+
+    if status_val == "live":
+        return 45
+    elif status_val == "scheduled":
+        return 900
+    elif status_val == "final":
+        return 43200
+    return 900

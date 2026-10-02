@@ -9,6 +9,7 @@ from typing import Any, Final, Optional
 
 import requests
 from nba_api.stats.endpoints import (
+    boxscoretraditionalv2,
     commonplayerinfo,
     commonteamroster,
     leaguestandingsv3,
@@ -22,7 +23,14 @@ from bot.analytics.rules.era_registry import EraRegistry
 from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 from bot.config import config
 from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO, SeasonPlayoffsSummaryDTO
-from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
+from bot.schemas.scoreboard import (
+    BoxScorePlayerItemDTO,
+    GameBoxScoreDTO,
+    GameScoreEntryDTO,
+    GameStatus,
+    ScoreboardDTO,
+    TeamBoxScoreDTO,
+)
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -40,7 +48,7 @@ from bot.schemas.team import (
     TeamStandingEntryDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.cache_service import CacheService, calculate_scoreboard_ttl
+from bot.services.cache_service import CacheService, calculate_boxscore_ttl, calculate_scoreboard_ttl
 
 logger = logging.getLogger(__name__)
 
@@ -1246,8 +1254,36 @@ class NBAApiAdapter(BaseStatsProvider):
                 )
             )
 
+        has_overnight = False
+        for g in games:
+            if g.start_time_msk:
+                m = re.match(r"(\d{1,2}):", g.start_time_msk)
+                if m and int(m.group(1)) < 12:
+                    has_overnight = True
+                    break
+            elif g.start_time_utc:
+                dt_msk = g.start_time_utc.astimezone(timezone(timedelta(hours=3)))
+                if dt_msk.strftime("%Y-%m-%d") != target_date:
+                    has_overnight = True
+                    break
+
+        try:
+            y, m, d = target_date.split("-")
+            dt_et = datetime(int(y), int(m), int(d))
+            d_et = f"{d}.{m}"
+            if has_overnight:
+                dt_next = dt_et + timedelta(days=1)
+                d_msk_next = dt_next.strftime("%d.%m")
+                display_date_msk = f"{d_et} (ночь на {d_msk_next} МСК)"
+            else:
+                display_date_msk = f"{d_et} (МСК)"
+        except Exception:
+            display_date_msk = target_date
+
         scoreboard = ScoreboardDTO(
             date_str=target_date,
+            nba_game_date=target_date,
+            display_date_msk=display_date_msk,
             games=games,
             total_games=len(games),
         )
@@ -1255,4 +1291,238 @@ class NBAApiAdapter(BaseStatsProvider):
         ttl = calculate_scoreboard_ttl(scoreboard)
         await self.cache.set(cache_key, scoreboard, ttl=ttl)
         return scoreboard
+
+    async def get_game_box_score(self, game_id: str) -> GameBoxScoreDTO:
+        """Fetch detailed traditional box score for a specific game with adaptive TTL caching."""
+        cache_key = f"stats:game:{game_id}:boxscore"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            if isinstance(cached, GameBoxScoreDTO):
+                return cached
+            return GameBoxScoreDTO.model_validate(cached)
+
+        def _fetch():
+            return boxscoretraditionalv2.BoxScoreTraditionalV2(
+                game_id=game_id,
+                headers=NBA_HEADERS,
+                timeout=10,
+            ).get_dict()
+
+        try:
+            raw_data = await self._execute_with_resilience(_fetch)
+        except Exception as e:
+            logger.warning(f"Error fetching box score for game {game_id}: {e}")
+            raise StatsServiceUnavailableError("Не удалось получить протокол матча NBA")
+
+        ps_set = safe_extract_result_set(raw_data, "PlayerStats")
+        ts_set = safe_extract_result_set(raw_data, "TeamStats")
+
+        ps_headers = ps_set.get("headers", [])
+        ps_rows = ps_set.get("rowSet", [])
+        ts_headers = ts_set.get("headers", [])
+        ts_rows = ts_set.get("rowSet", [])
+
+        def _get_val(row: list[Any], headers: list[str], col: str) -> Any:
+            if col in headers:
+                return row[headers.index(col)]
+            return None
+
+        # Parse teams from TeamStats (row 0: Away/Visitor, row 1: Home)
+        away_team_dict: dict[str, Any] = {}
+        home_team_dict: dict[str, Any] = {}
+
+        if len(ts_rows) >= 2:
+            away_row = ts_rows[0]
+            home_row = ts_rows[1]
+            away_team_dict = {
+                "team_id": int(_get_val(away_row, ts_headers, "TEAM_ID")),
+                "team_name": str(_get_val(away_row, ts_headers, "TEAM_NAME") or _get_val(away_row, ts_headers, "TEAM_CITY") or "Away"),
+                "team_tri": str(_get_val(away_row, ts_headers, "TEAM_ABBREVIATION") or "AWY"),
+                "pts": int(_get_val(away_row, ts_headers, "PTS") or 0),
+            }
+            home_team_dict = {
+                "team_id": int(_get_val(home_row, ts_headers, "TEAM_ID")),
+                "team_name": str(_get_val(home_row, ts_headers, "TEAM_NAME") or _get_val(home_row, ts_headers, "TEAM_CITY") or "Home"),
+                "team_tri": str(_get_val(home_row, ts_headers, "TEAM_ABBREVIATION") or "HOM"),
+                "pts": int(_get_val(home_row, ts_headers, "PTS") or 0),
+            }
+        elif len(ts_rows) == 1:
+            r0 = ts_rows[0]
+            home_team_dict = {
+                "team_id": int(_get_val(r0, ts_headers, "TEAM_ID")),
+                "team_name": str(_get_val(r0, ts_headers, "TEAM_NAME") or "Home"),
+                "team_tri": str(_get_val(r0, ts_headers, "TEAM_ABBREVIATION") or "HOM"),
+                "pts": int(_get_val(r0, ts_headers, "PTS") or 0),
+            }
+            away_team_dict = {
+                "team_id": 0,
+                "team_name": "Away",
+                "team_tri": "AWY",
+                "pts": 0,
+            }
+        else:
+            # Fallback if TeamStats is empty: derive from PlayerStats TEAM_ID values
+            team_ids = []
+            for r in ps_rows:
+                tid = int(_get_val(r, ps_headers, "TEAM_ID") or 0)
+                if tid and tid not in team_ids:
+                    team_ids.append(tid)
+            away_tid = team_ids[0] if len(team_ids) > 0 else 0
+            home_tid = team_ids[1] if len(team_ids) > 1 else (team_ids[0] if team_ids else 0)
+            away_team_dict = {"team_id": away_tid, "team_name": "Away Team", "team_tri": "AWY", "pts": 0}
+            home_team_dict = {"team_id": home_tid, "team_name": "Home Team", "team_tri": "HOM", "pts": 0}
+
+        home_players: list[BoxScorePlayerItemDTO] = []
+        away_players: list[BoxScorePlayerItemDTO] = []
+
+        for p_row in ps_rows:
+            p_team_id = int(_get_val(p_row, ps_headers, "TEAM_ID") or 0)
+            player_id = int(_get_val(p_row, ps_headers, "PLAYER_ID") or 0)
+            player_name = str(_get_val(p_row, ps_headers, "PLAYER_NAME") or "Player")
+            start_pos = str(_get_val(p_row, ps_headers, "START_POSITION") or "").strip()
+            comment = str(_get_val(p_row, ps_headers, "COMMENT") or "").strip()
+            min_raw = _get_val(p_row, ps_headers, "MIN")
+
+            is_dnp = bool(comment) or min_raw is None or str(min_raw).strip() == ""
+            if is_dnp:
+                minutes = "DNP"
+            else:
+                minutes = str(min_raw).strip()
+
+            def _to_int(val: Any) -> int:
+                if val is None or val == "":
+                    return 0
+                try:
+                    return int(val)
+                except (ValueError, TypeError):
+                    return 0
+
+            def _to_opt_float(val: Any) -> Optional[float]:
+                if val is None or val == "":
+                    return None
+                try:
+                    return float(val)
+                except (ValueError, TypeError):
+                    return None
+
+            def _to_opt_int(val: Any) -> Optional[int]:
+                if val is None or val == "":
+                    return None
+                try:
+                    return int(val)
+                except (ValueError, TypeError):
+                    return None
+
+            pts = _to_int(_get_val(p_row, ps_headers, "PTS"))
+            reb = _to_int(_get_val(p_row, ps_headers, "REB"))
+            ast = _to_int(_get_val(p_row, ps_headers, "AST"))
+            stl = _to_int(_get_val(p_row, ps_headers, "STL"))
+            blk = _to_int(_get_val(p_row, ps_headers, "BLK"))
+            fg_pct = _to_opt_float(_get_val(p_row, ps_headers, "FG_PCT"))
+            plus_minus = _to_opt_int(_get_val(p_row, ps_headers, "PLUS_MINUS"))
+
+            is_starter = bool(start_pos) in ("F", "C", "G") if start_pos else False
+
+            p_dto = BoxScorePlayerItemDTO(
+                player_id=player_id,
+                player_name=player_name,
+                position=start_pos,
+                minutes=minutes,
+                pts=pts,
+                reb=reb,
+                ast=ast,
+                stl=stl,
+                blk=blk,
+                fg_pct=fg_pct,
+                plus_minus=plus_minus,
+                is_starter=is_starter,
+                is_dnp=is_dnp,
+            )
+
+            if p_team_id == home_team_dict.get("team_id"):
+                home_players.append(p_dto)
+            else:
+                away_players.append(p_dto)
+
+        def _classify_starters_bench(players: list[BoxScorePlayerItemDTO]) -> tuple[list[BoxScorePlayerItemDTO], list[BoxScorePlayerItemDTO]]:
+            starters = [p for p in players if p.is_starter]
+            if len(starters) == 0 and len(players) >= 5:
+                classified_starters = []
+                classified_bench = []
+                for idx, p in enumerate(players):
+                    if idx < 5 and not p.is_dnp:
+                        p_star = BoxScorePlayerItemDTO(
+                            player_id=p.player_id,
+                            player_name=p.player_name,
+                            jersey_number=p.jersey_number,
+                            position=p.position,
+                            minutes=p.minutes,
+                            pts=p.pts,
+                            reb=p.reb,
+                            ast=p.ast,
+                            stl=p.stl,
+                            blk=p.blk,
+                            fg_pct=p.fg_pct,
+                            plus_minus=p.plus_minus,
+                            is_starter=True,
+                            is_dnp=p.is_dnp,
+                        )
+                        classified_starters.append(p_star)
+                    else:
+                        classified_bench.append(p)
+                return classified_starters, classified_bench
+            bench = [p for p in players if not p.is_starter]
+            return starters, bench
+
+        home_starters, home_bench = _classify_starters_bench(home_players)
+        away_starters, away_bench = _classify_starters_bench(away_players)
+
+        home_total_pts = home_team_dict.get("pts") or sum(p.pts for p in home_players)
+        away_total_pts = away_team_dict.get("pts") or sum(p.pts for p in away_players)
+
+        home_box = TeamBoxScoreDTO(
+            game_id=game_id,
+            team_id=home_team_dict.get("team_id", 0),
+            team_name=home_team_dict.get("team_name", "Home Team"),
+            team_tri=home_team_dict.get("team_tri", "HOM"),
+            is_home=True,
+            total_score=home_total_pts,
+            starters=home_starters,
+            bench=home_bench,
+            all_players=home_starters + home_bench,
+        )
+
+        away_box = TeamBoxScoreDTO(
+            game_id=game_id,
+            team_id=away_team_dict.get("team_id", 0),
+            team_name=away_team_dict.get("team_name", "Away Team"),
+            team_tri=away_team_dict.get("team_tri", "AWY"),
+            is_home=False,
+            total_score=away_total_pts,
+            starters=away_starters,
+            bench=away_bench,
+            all_players=away_starters + away_bench,
+        )
+
+        # Status heuristic: scheduled if 0 points and no minutes; else final/live
+        total_pts = home_box.total_score + away_box.total_score
+        has_minutes = any(p.minutes not in ("0:00", "0", "DNP", "") for p in home_box.all_players + away_box.all_players)
+        if not has_minutes and total_pts == 0:
+            status = "scheduled"
+        else:
+            status = "final"
+
+        game_date = datetime.now().strftime("%Y-%m-%d")
+
+        game_box = GameBoxScoreDTO(
+            game_id=game_id,
+            game_date=game_date,
+            status=status,
+            home_team=home_box,
+            away_team=away_box,
+        )
+
+        ttl = calculate_boxscore_ttl(game_box)
+        await self.cache.set(cache_key, game_box, ttl=ttl)
+        return game_box
 

@@ -1,11 +1,17 @@
-"""Keyboard builders and typed CallbackData for Scoreboard navigation."""
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Any, Optional
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.keyboards.team import TEAM_EMOJIS
 from bot.schemas.scoreboard import GameScoreEntryDTO, ScoreboardDTO
+
+
+class BoxScoreNavCallback(CallbackData, prefix="boxscore"):
+    """Typed callback payload for box score navigation and pagination."""
+    game_id: str
+    team_side: str  # "home" | "away"
+    page: int = 1
 
 
 class ScoreboardNavCallback(CallbackData, prefix="sb_nav"):
@@ -87,7 +93,7 @@ def get_scoreboard_kb(scoreboard: ScoreboardDTO) -> InlineKeyboardMarkup:
 
 
 def get_game_detail_kb(game: GameScoreEntryDTO, date_str: str) -> InlineKeyboardMarkup:
-    """Build keyboard for a selected game offering to open home/away team cards."""
+    """Build keyboard for a selected game offering to open home/away team cards and box score."""
     away_tri = (game.away_team_tri or "AWY")[:3].upper()
     home_tri = (game.home_team_tri or "HOM")[:3].upper()
     away_emoji = TEAM_EMOJIS.get(away_tri, "🏀")
@@ -95,6 +101,16 @@ def get_game_detail_kb(game: GameScoreEntryDTO, date_str: str) -> InlineKeyboard
 
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="📊 Протокол матча (Box Score)",
+                    callback_data=BoxScoreNavCallback(
+                        game_id=game.game_id,
+                        team_side="home",
+                        page=1,
+                    ).pack(),
+                )
+            ],
             [
                 InlineKeyboardButton(
                     text=f"{away_emoji} Карточка {game.away_team_name}",
@@ -124,3 +140,104 @@ def get_game_detail_kb(game: GameScoreEntryDTO, date_str: str) -> InlineKeyboard
             ],
         ]
     )
+
+
+def get_box_score_kb(
+    game_box: Any,
+    current_side: str,
+    current_page: int,
+    total_pages: int,
+    current_players: Optional[list[Any]] = None,
+) -> InlineKeyboardMarkup:
+    """Build navigation keyboard for box score with team toggle, pagination, and player links."""
+    from bot.keyboards.player import PlayerNavCallback
+
+    game_id = getattr(game_box, "game_id", "")
+    game_date = getattr(game_box, "game_date", "")
+
+    home_tri = (getattr(getattr(game_box, "home_team", None), "team_tri", None) or "HOM")[:3].upper()
+    away_tri = (getattr(getattr(game_box, "away_team", None), "team_tri", None) or "AWY")[:3].upper()
+
+    keyboard: list[list[InlineKeyboardButton]] = []
+
+    # Row 1: Team switcher
+    if current_side == "home":
+        home_text = f"🔹 {home_tri} (Хозяева)"
+        away_text = f"{away_tri} (Гости)"
+    else:
+        home_text = f"{home_tri} (Хозяева)"
+        away_text = f"🔹 {away_tri} (Гости)"
+
+    keyboard.append([
+        InlineKeyboardButton(
+            text=home_text,
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side="home", page=1).pack(),
+        ),
+        InlineKeyboardButton(
+            text=away_text,
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side="away", page=1).pack(),
+        ),
+    ])
+
+    # Row 2: Paginator
+    prev_page = max(1, current_page - 1)
+    next_page = min(total_pages, current_page + 1)
+    keyboard.append([
+        InlineKeyboardButton(
+            text="◀️ Пред",
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=prev_page).pack(),
+        ),
+        InlineKeyboardButton(
+            text=f"Стр. {current_page}/{total_pages}",
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=current_page).pack(),
+        ),
+        InlineKeyboardButton(
+            text="След ▶️",
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=next_page).pack(),
+        ),
+    ])
+
+    # Row 3: Player cards cross-linking (2 buttons per row)
+    if current_players:
+        player_row: list[InlineKeyboardButton] = []
+        for p in current_players:
+            p_id = getattr(p, "player_id", 0)
+            if not p_id:
+                continue
+            p_name = getattr(p, "player_name", "Player")
+            parts = p_name.strip().split()
+            short = f"{parts[0][0]}.{parts[-1]}" if len(parts) > 1 else p_name[:10]
+
+            btn = InlineKeyboardButton(
+                text=f"👤 {short}",
+                callback_data=PlayerNavCallback(
+                    action="card",
+                    player_id=p_id,
+                    back_to=f"boxscore_{game_id}_{current_side}_{current_page}",
+                ).pack(),
+            )
+            player_row.append(btn)
+            if len(player_row) == 2:
+                keyboard.append(player_row)
+                player_row = []
+        if player_row:
+            keyboard.append(player_row)
+
+    # Row 4: Navigation Back / Main Menu
+    keyboard.append([
+        InlineKeyboardButton(
+            text="⬅️ В карточку матча",
+            callback_data=ScoreboardNavCallback(
+                action="game",
+                date_str=game_date,
+                game_id=game_id,
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data="nav:main_menu",
+        ),
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
+

@@ -273,6 +273,8 @@ async def test_e2e_team_hub_graceful_degradation(test_session_maker):
             raise StatsServiceUnavailableError()
         async def get_scoreboard(self, game_date=None):
             raise StatsServiceUnavailableError()
+        async def get_game_box_score(self, game_id: str):
+            raise StatsServiceUnavailableError()
 
     set_team_stats_provider(FailingStatsProvider())
 

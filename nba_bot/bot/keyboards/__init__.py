@@ -51,8 +51,10 @@ from bot.keyboards.team import (
     get_teams_hub_kb,
 )
 from bot.keyboards.scoreboard import (
+    BoxScoreNavCallback,
     ScoreboardNavCallback,
     ScoreboardTeamChoiceCallback,
+    get_box_score_kb,
     get_game_detail_kb,
     get_scoreboard_kb,
 )
@@ -151,5 +153,7 @@ __all__ = [
     "ScoreboardTeamChoiceCallback",
     "get_scoreboard_kb",
     "get_game_detail_kb",
+    "BoxScoreNavCallback",
+    "get_box_score_kb",
 ]
 

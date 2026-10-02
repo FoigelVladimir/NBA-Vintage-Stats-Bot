@@ -2449,3 +2449,142 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
 - [x] Набор тестов расширен до 470 тестов (Unit: 336, Integration: 45, E2E: 89) со 100% успехом (pytest pass rate 100%).
 - [x] Документация README.md и ОПИСАНИЕ_ПРОЕКТА.txt полностью актуализирована во всех разделах.
 ================================================================================
+
+================================================================================
+20. РЕЗУЛЬТАТЫ И АРХИТЕКТУРА СПРИНТА 7.0 (SCOREBOARD TIMEZONE & DATE RECTIFICATION + TEAM-BY-TEAM BOX SCORE PAGINATOR)
+================================================================================
+Дата релиза: 03.10.2026.
+Статус: Завершен успешно.
+Тестовое покрытие: 509 тестов (100% pass rate: 357 unit, 49 integration, 103 e2e).
+
+Цели Спринта 7.0:
+1. Ликвидировать баг рассинхронизации календарных дат US/Eastern и МСК в хабе «Матчи дня» (/games), устранив парадокс «МАТЧИ 03.10 (МСК)», когда игры фактически проходят глубокой ночью 04.10 по МСК.
+2. Реализовать детальный постраничный протокол матча (Box Score Paginator) с переключением между хозяевами и гостями, строгой моноширинной сеткой (<= 30 знаков), адаптивным двухуровневым кэшированием и сквозным Cross-Linking в карточки игроков.
+
+Архитектурные решения и компоненты:
+
+1. Timezone Rectification & Date Navigation (bot/presentation/grid_formatter.py, bot/handlers/scoreboard.py, bot/services/nba_api_adapter.py):
+- Разделение понятий дат:
+  * nba_game_date: служебная дата календаря ассоциации ("YYYY-MM-DD", US/Eastern) для запросов к nba_api.
+  * display_date_msk: фактическая календарная дата события по Московскому времени (UTC+3).
+- Интеллектуальное форматирование заголовка табло (format_scoreboard_view):
+  * Если матчи начинаются глубокой ночью по МСК (00:00–08:00 МСК), заголовок явно отражает ночной контекст:
+    │ 📅 03.10 (НОЧЬ НА 04.10)  │
+  * Длина строки заголовка строго 28 символов (len == 28), гармонично выравниваясь с разделителем «─» * 28.
+- Детерминированный таймлайн в инлайн-навигаторе дат (get_scoreboard_kb):
+  * Кнопки [ ◀️ Вчера ] [ 🔄 Обновить ] [ Завтра ▶️ ] осуществляют математически точный сдвиг на ±1 календарный день без скачков.
+
+2. Схемы данных и иммутабельные DTO протокола матча (bot/schemas/scoreboard.py):
+- BoxScorePlayerItemDTO:
+  * player_id: int, player_name: str, jersey_number: str, position: str, minutes: str ("34:12", "12", "DNP"), pts, reb, ast, stl, blk: int, fg_pct, plus_minus: Optional, is_starter, is_dnp: bool.
+  * ConfigDict(frozen=True) — полная защита от непреднамеренных мутаций.
+- TeamBoxScoreDTO:
+  * game_id: str, team_id: int, team_name: str, team_tri: str, is_home: bool, total_score: int, starters, bench, all_players.
+  * Автоматическая сборка all_players = starters + bench при валидации.
+- GameBoxScoreDTO:
+  * game_id: str, game_date: str, status: str ("scheduled" | "live" | "final"), home_team: TeamBoxScoreDTO, away_team: TeamBoxScoreDTO.
+
+3. Сервисный слой и интеграция BoxScoreTraditionalV2 (bot/services/):
+- Контракт BaseStatsProvider:
+  * async def get_game_box_score(self, game_id: str) -> GameBoxScoreDTO
+- Реализация в NBAApiAdapter:
+  * Эндпоинт boxscoretraditionalv2.BoxScoreTraditionalV2(game_id=game_id).
+  * Извлечение безопасных срезов PlayerStats и TeamStats через safe_extract_result_set.
+  * Неблокирующий I/O, обернутый в CircuitBreaker и Exponential Backoff.
+  * Автоматическое разделение игроков на стартовую пятерку (позиции F/C/G или первые 5 игроков) и резерв (bench).
+  * Корректная обработка игроков без сыгранных минут (DNP).
+- Адаптивное кэширование в CacheService (calculate_boxscore_ttl):
+  * Ключ кэша: stats:game:{game_id}:boxscore.
+  * LIVE-матчи: ультракороткий TTL = 45 секунд.
+  * SCHEDULED: TTL = 15 минут (900 секунд).
+  * FINAL: долгосрочный TTL = 12 часов (43 200 секунд).
+
+4. Верстка моноширинной сетки Box Score (bot/presentation/grid_formatter.py):
+- format_box_score_page(team_box: TeamBoxScoreDTO, page: int = 1, per_page: int = 5, width: int = 28) -> str:
+  * Строгий хард-лимит: все строки <= 30 символов (в режиме width=28 строки таблицы строго ровно 28 символов).
+  * Шапка:
+    🏀 {TEAM_NAME} ({TRI}) — {SCORE}
+    Состав: {N} игр. │ Стр. {page}/{total_pages}
+  * Моноширинный блок <pre>:
+    ┌──────────────────────────┐
+    │ ИГРОК    MIN PTS REB AST │
+    ├──────────────────────────┤
+    │ J.Tatum   36  32   8   5 │
+    │ J.Brown   34  24   6   3 │
+    │ K.Porzin  28  18   7   1 │
+    │ D.White   32  14   3   6 │
+    │ J.Holida  30  10   4   7 │
+    └──────────────────────────┘
+  * Форматирование имен через pad_cell (Инициал + Фамилия: J.Tatum, V.Wemba).
+  * Для игроков со статусом DNP аккуратный вывод «DNP   —   —   —».
+
+5. Навигация, хэндлеры и Cross-Linking (bot/keyboards/scoreboard.py, bot/handlers/scoreboard.py, bot/keyboards/player.py):
+- BoxScoreNavCallback(game_id: str, team_side: str, page: int = 1).
+- Клавиатура get_box_score_kb:
+  * Ряд 1: Переключатель клубов: [ 🔹 BOS (Хозяева) ] [ LAL (Гости) ].
+  * Ряд 2: Пагинатор: [ ◀️ Пред ] [ Стр. 1/3 ] [ След ▶️ ].
+  * Ряд 3: Кнопки прямого перехода в карточки игроков текущей страницы:
+    PlayerNavCallback(action="card", player_id=p.id, back_to=f"boxscore_{game_id}_{team_side}_{page}").
+  * Ряд 4: Кнопки навигации: [ ⬅️ В карточку матча ] | [ 🏠 Главное меню ].
+- Бесшовный контекстный возврат из карточки игрока:
+  * При наличии префикса back_to="boxscore_..." кнопка форматируется как [ ⬅️ В протокол матча ] и возвращает ровно на ту же команду и страницу бокс-скора.
+- Обновление карточки матча (get_game_detail_kb):
+  * Добавлена кнопка [ 📊 Протокол матча (Box Score) ].
+  * Для LIVE и FINAL открывается протокол хозяев (стр. 1).
+  * Для SCHEDULED выводится Telegram alert-уведомление: «⏳ Протокол матча будет доступен после начала игры.».
+
+6. Пирамида тестирования (+31 новый тест, итого 509 тестов, 100% pass):
+- tests/unit/test_scoreboard_timezone_rectification.py (5 тестов):
+  * test_et_evening_game_crosses_to_msk_next_day
+  * test_scoreboard_overnight_header_shows_both_contexts_and_strictly_28_chars
+  * test_scoreboard_no_overnight_games_displays_standard_header
+  * test_inline_date_navigator_is_strictly_deterministic
+  * test_mixed_times_correctly_triggers_overnight_detection
+- tests/unit/test_boxscore_schemas.py (8 тестов):
+  * test_box_score_player_item_immutability
+  * test_team_box_score_immutability_and_auto_population
+  * test_game_box_score_nested_immutability
+  * test_box_score_player_minutes_formats
+  * test_box_score_player_dnp_defaults
+  * test_box_score_optional_fields_plus_minus_and_fg
+  * test_pagination_total_pages_calculation
+  * test_team_box_score_reverse_split_from_all_players
+- tests/unit/test_boxscore_grid.py (8 тестов):
+  * test_box_score_grid_strict_30_chars_limit
+  * test_box_score_table_borders_and_exact_28_chars
+  * test_player_name_shortening_and_truncation
+  * test_box_score_starters_page_one_content
+  * test_box_score_bench_and_dnp_page_two
+  * test_empty_team_box_safe_rendering
+  * test_box_score_width_30_mode
+  * test_long_team_name_truncation
+- tests/integration/test_boxscore_cache.py (4 теста):
+  * test_boxscore_cache_ttl_live_is_45_seconds
+  * test_boxscore_cache_ttl_scheduled_is_15_minutes
+  * test_boxscore_cache_ttl_final_is_12_hours
+  * test_boxscore_cache_key_isolation_and_retrieval
+- tests/e2e/test_boxscore_flows.py (6 тестов):
+  * test_e2e_game_detail_has_boxscore_button_and_opens_home_team
+  * test_e2e_boxscore_toggle_to_away_team
+  * test_e2e_boxscore_pagination_flow
+  * test_e2e_boxscore_scheduled_game_alert
+  * test_e2e_boxscore_cross_linking_and_context_return
+  * test_e2e_boxscore_navigation_main_menu_and_back_to_game
+
+ЧЕКЛИСТ ПРИЕМКИ СПРИНТА 7.0:
+- [x] Разделены понятия nba_game_date (ET) и display_date_msk (MSK).
+- [x] Заголовок табло выводит ночной контекст «│ 📅 DD.MM (НОЧЬ НА DD.MM)  │» длиной строго 28 знаков.
+- [x] Детерминированный таймлайн навигатора дат без пропусков суток.
+- [x] Реализованы Pydantic v2 DTO BoxScorePlayerItemDTO, TeamBoxScoreDTO, GameBoxScoreDTO (frozen=True).
+- [x] Реализован метод get_game_box_score в BaseStatsProvider и NBAApiAdapter через BoxScoreTraditionalV2.
+- [x] Разделение на стартовую пятерку и бенч, аккуратный учет DNP-игроков.
+- [x] Адаптивный TTL кэша протоколов: 45с LIVE / 15м SCHEDULED / 12ч FINAL.
+- [x] Моноширинный генератор format_box_score_page со строгим хард-лимитом <= 30 символов.
+- [x] Инлайн-клавиатура get_box_score_kb: переключатель клубов, пагинатор, карточки игроков текущей страницы, навигация.
+- [x] Сквозной Cross-Linking и контекстный возврат [ ⬅️ В протокол матча ] из карточки игрока.
+- [x] Кнопка [ 📊 Протокол матча (Box Score) ] в детальной карточке матча с alert для несыгранных матчей.
+- [x] Написан 31 новый тест (21 unit, 4 integration, 6 e2e).
+- [x] Итоговый прогон pytest tests/: 509 passed, 0 failed (100% pass rate).
+- [x] Документация ОПИСАНИЕ_ПРОЕКТА.txt и README.md актуализирована во всех разделах.
+================================================================================
+

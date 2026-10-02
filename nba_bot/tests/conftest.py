@@ -795,5 +795,78 @@ class MockStatsProvider(BaseStatsProvider):
             total_games=len(games),
         )
 
+    async def get_game_box_score(self, game_id: str):
+        from bot.schemas.scoreboard import BoxScorePlayerItemDTO, GameBoxScoreDTO, TeamBoxScoreDTO
+        if game_id == "0022400103":
+            return GameBoxScoreDTO(
+                game_id=game_id,
+                game_date="2026-10-24",
+                status="scheduled",
+                home_team=TeamBoxScoreDTO(
+                    game_id=game_id, team_id=1610612752, team_name="New York Knicks",
+                    team_tri="NYK", is_home=True, total_score=0, starters=[], bench=[]
+                ),
+                away_team=TeamBoxScoreDTO(
+                    game_id=game_id, team_id=1610612749, team_name="Milwaukee Bucks",
+                    team_tri="MIL", is_home=False, total_score=0, starters=[], bench=[]
+                ),
+            )
+
+        bos_starters = [
+            BoxScorePlayerItemDTO(player_id=1628369, player_name="Jayson Tatum", minutes="36", pts=32, reb=8, ast=5, is_starter=True),
+            BoxScorePlayerItemDTO(player_id=1627759, player_name="Jaylen Brown", minutes="34", pts=24, reb=6, ast=3, is_starter=True),
+            BoxScorePlayerItemDTO(player_id=204001, player_name="Kristaps Porzingis", minutes="28", pts=18, reb=7, ast=1, is_starter=True),
+            BoxScorePlayerItemDTO(player_id=1628401, player_name="Derrick White", minutes="32", pts=14, reb=3, ast=6, is_starter=True),
+            BoxScorePlayerItemDTO(player_id=201950, player_name="Jrue Holiday", minutes="30", pts=10, reb=4, ast=7, is_starter=True),
+        ]
+        bos_bench = [
+            BoxScorePlayerItemDTO(player_id=1630202, player_name="Payton Pritchard", minutes="20", pts=12, reb=2, ast=3, is_starter=False),
+            BoxScorePlayerItemDTO(player_id=201143, player_name="Al Horford", minutes="18", pts=6, reb=5, ast=2, is_starter=False),
+            BoxScorePlayerItemDTO(player_id=1630573, player_name="Sam Hauser", minutes="15", pts=8, reb=1, ast=0, is_starter=False),
+            BoxScorePlayerItemDTO(player_id=1628436, player_name="Luke Kornet", minutes="12", pts=4, reb=4, ast=1, is_starter=False),
+            BoxScorePlayerItemDTO(player_id=1630625, player_name="Dalano Banton", minutes="5", pts=0, reb=0, ast=0, is_starter=False),
+            BoxScorePlayerItemDTO(player_id=999991, player_name="Jordan Walsh", minutes="DNP", pts=0, reb=0, ast=0, is_dnp=True),
+            BoxScorePlayerItemDTO(player_id=999992, player_name="Neemias Queta", minutes="DNP", pts=0, reb=0, ast=0, is_dnp=True),
+        ]
+        lal_starters = [
+            BoxScorePlayerItemDTO(player_id=2544, player_name="LeBron James", minutes="35", pts=28, reb=9, ast=8, is_starter=True),
+            BoxScorePlayerItemDTO(player_id=203076, player_name="Anthony Davis", minutes="36", pts=30, reb=14, ast=3, is_starter=True),
+            BoxScorePlayerItemDTO(player_id=1629636, player_name="Darius Garland", minutes="32", pts=18, reb=2, ast=7, is_starter=True),
+            BoxScorePlayerItemDTO(player_id=1629060, player_name="Rui Hachimura", minutes="28", pts=12, reb=5, ast=1, is_starter=True),
+            BoxScorePlayerItemDTO(player_id=1630559, player_name="Austin Reaves", minutes="34", pts=16, reb=4, ast=5, is_starter=True),
+        ]
+        lal_bench = [
+            BoxScorePlayerItemDTO(player_id=1629629, player_name="Cam Reddish", minutes="18", pts=6, reb=2, ast=1, is_starter=False),
+            BoxScorePlayerItemDTO(player_id=1631108, player_name="Max Christie", minutes="15", pts=4, reb=1, ast=0, is_starter=False),
+            BoxScorePlayerItemDTO(player_id=1629637, player_name="Jaxson Hayes", minutes="12", pts=0, reb=3, ast=0, is_starter=False),
+            BoxScorePlayerItemDTO(player_id=999993, player_name="Jarred Vanderbilt", minutes="DNP", pts=0, reb=0, ast=0, is_dnp=True),
+            BoxScorePlayerItemDTO(player_id=999994, player_name="Gabe Vincent", minutes="DNP", pts=0, reb=0, ast=0, is_dnp=True),
+        ]
+        return GameBoxScoreDTO(
+            game_id=game_id,
+            game_date="2026-10-24",
+            status="live" if game_id == "0022400101" else "final",
+            home_team=TeamBoxScoreDTO(
+                game_id=game_id,
+                team_id=1610612747,
+                team_name="Los Angeles Lakers",
+                team_tri="LAL",
+                is_home=True,
+                total_score=104,
+                starters=lal_starters,
+                bench=lal_bench,
+            ),
+            away_team=TeamBoxScoreDTO(
+                game_id=game_id,
+                team_id=1610612738,
+                team_name="Boston Celtics",
+                team_tri="BOS",
+                is_home=False,
+                total_score=108,
+                starters=bos_starters,
+                bench=bos_bench,
+            ),
+        )
+
 
 

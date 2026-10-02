@@ -9,7 +9,7 @@ from bot.schemas.archive import (
     AllStarGameSummaryDTO,
     SeasonPlayoffsSummaryDTO,
 )
-from bot.schemas.scoreboard import ScoreboardDTO
+from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -261,6 +261,21 @@ class BaseStatsProvider(ABC):
 
         Returns:
             ScoreboardDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
+    async def get_game_box_score(self, game_id: str) -> GameBoxScoreDTO:
+        """Retrieve detailed traditional box score for a specific game.
+
+        Args:
+            game_id: NBA game identifier (e.g. '0022300001').
+
+        Returns:
+            GameBoxScoreDTO instance containing home and away team box scores.
 
         Raises:
             StatsServiceUnavailableError: On external network failure or rate limits.

@@ -41,7 +41,14 @@ from bot.schemas.team import (
     TeamStandingEntryDTO,
 )
 
-from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
+from bot.schemas.scoreboard import (
+    BoxScorePlayerItemDTO,
+    GameBoxScoreDTO,
+    GameScoreEntryDTO,
+    GameStatus,
+    ScoreboardDTO,
+    TeamBoxScoreDTO,
+)
 from bot.schemas.user_preference import UserPreferenceDTO
 
 __all__ = [
@@ -85,5 +92,8 @@ __all__ = [
     "GameStatus",
     "GameScoreEntryDTO",
     "ScoreboardDTO",
+    "BoxScorePlayerItemDTO",
+    "TeamBoxScoreDTO",
+    "GameBoxScoreDTO",
     "UserPreferenceDTO",
 ]

@@ -258,6 +258,20 @@ def get_player_card_kb(
                 page=1,
             ).pack(),
         )
+    elif back_to.startswith("boxscore_"):
+        from bot.keyboards.scoreboard import BoxScoreNavCallback
+        parts = back_to.split("_")
+        bs_game_id = parts[1] if len(parts) > 1 else ""
+        bs_side = parts[2] if len(parts) > 2 else "home"
+        bs_page = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 1
+        back_btn = InlineKeyboardButton(
+            text="⬅️ В протокол матча",
+            callback_data=BoxScoreNavCallback(
+                game_id=bs_game_id,
+                team_side=bs_side,
+                page=bs_page,
+            ).pack(),
+        )
     else:
         back_btn = InlineKeyboardButton(
             text="⬅️ Назад к поиску",

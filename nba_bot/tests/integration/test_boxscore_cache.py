@@ -1,0 +1,65 @@
+"""Integration tests for Box Score adaptive cache TTL and key isolation."""
+import pytest
+
+from bot.schemas.scoreboard import GameBoxScoreDTO, TeamBoxScoreDTO
+from bot.services.cache_service import CacheService, calculate_boxscore_ttl
+
+
+def _make_game_box(game_id: str, status: str) -> GameBoxScoreDTO:
+    """Helper to instantiate test GameBoxScoreDTO with specified status."""
+    return GameBoxScoreDTO(
+        game_id=game_id,
+        game_date="2026-10-24",
+        status=status,
+        home_team=TeamBoxScoreDTO(
+            game_id=game_id, team_id=1, team_name="Home", team_tri="HOM", is_home=True, total_score=100
+        ),
+        away_team=TeamBoxScoreDTO(
+            game_id=game_id, team_id=2, team_name="Away", team_tri="AWY", is_home=False, total_score=95
+        ),
+    )
+
+
+def test_boxscore_cache_ttl_live_is_45_seconds():
+    """Verify LIVE box scores use ultra-short TTL of 45 seconds."""
+    box = _make_game_box("01", "live")
+    assert calculate_boxscore_ttl(box) == 45
+
+
+def test_boxscore_cache_ttl_scheduled_is_15_minutes():
+    """Verify SCHEDULED box scores use 900 seconds (15 minutes) TTL."""
+    box = _make_game_box("02", "scheduled")
+    assert calculate_boxscore_ttl(box) == 900
+
+
+def test_boxscore_cache_ttl_final_is_12_hours():
+    """Verify FINAL completed box scores use 43200 seconds (12 hours) TTL."""
+    box = _make_game_box("03", "final")
+    assert calculate_boxscore_ttl(box) == 43200
+
+
+@pytest.mark.asyncio
+async def test_boxscore_cache_key_isolation_and_retrieval():
+    """Verify CacheService isolates distinct game IDs under stats:game:{game_id}:boxscore."""
+    cache = CacheService()
+    box_1 = _make_game_box("0022400101", "live")
+    box_2 = _make_game_box("0022400102", "final")
+
+    key_1 = f"stats:game:{box_1.game_id}:boxscore"
+    key_2 = f"stats:game:{box_2.game_id}:boxscore"
+
+    await cache.set(key_1, box_1, ttl=calculate_boxscore_ttl(box_1))
+    await cache.set(key_2, box_2, ttl=calculate_boxscore_ttl(box_2))
+
+    res_1 = await cache.get(key_1)
+    res_2 = await cache.get(key_2)
+
+    assert res_1 is not None
+    assert res_2 is not None
+    assert res_1.game_id == "0022400101"
+    assert res_1.status == "live"
+    assert res_2.game_id == "0022400102"
+    assert res_2.status == "final"
+
+    # Verify missing key returns None
+    assert await cache.get("stats:game:0022400999:boxscore") is None
