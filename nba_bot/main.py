@@ -38,12 +38,8 @@ async def on_startup() -> None:
     logging.info("Checking and seeding historical NBA seasons archive...")
     async with get_session() as session:
         archive_repo = ArchiveRepository(session)
-        arch_count = await archive_repo.count()
-        if arch_count < len(HISTORICAL_SEASONS):
-            saved = await archive_repo.bulk_upsert(HISTORICAL_SEASONS)
-            logging.info(f"Successfully seeded {saved} historical NBA seasons into database.")
-        else:
-            logging.info(f"Historical seasons archive verified: {arch_count} records present.")
+        saved = await archive_repo.bulk_upsert(HISTORICAL_SEASONS)
+        logging.info(f"Historical seasons archive synchronized: {saved} records present.")
 
     logging.info("Pre-warming league context cache...")
     async with get_session() as session:

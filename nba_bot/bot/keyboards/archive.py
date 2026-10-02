@@ -181,8 +181,8 @@ def get_season_card_kb(
     except Exception:
         start_year = 2000
 
-    # Guard for active / in-progress seasons (2026-27 and later)
-    if start_year >= 2026:
+    # Guard for in-progress / unfinalized seasons (2024-25 and later)
+    if start_year >= 2024:
         return InlineKeyboardMarkup(
             inline_keyboard=[
                 [

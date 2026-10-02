@@ -141,40 +141,6 @@ CURATED_PLAYOFFS_SERIES: dict[str, list[PlayoffsSeriesEntryDTO]] = {
         PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="MIN", team_2="PHX", score="4-0", winner="MIN"),
         PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="DAL", team_2="LAC", score="4-2", winner="DAL"),
     ],
-    "2024-25": [
-        PlayoffsSeriesEntryDTO(round_name="Finals", team_1="BOS", team_2="DAL", score="4-2", winner="BOS"),
-        PlayoffsSeriesEntryDTO(round_name="ECF", team_1="BOS", team_2="NYK", score="4-2", winner="BOS"),
-        PlayoffsSeriesEntryDTO(round_name="WCF", team_1="DAL", team_2="OKC", score="4-3", winner="DAL"),
-        PlayoffsSeriesEntryDTO(round_name="E-Sem", team_1="BOS", team_2="CLE", score="4-1", winner="BOS"),
-        PlayoffsSeriesEntryDTO(round_name="E-Sem", team_1="NYK", team_2="IND", score="4-2", winner="NYK"),
-        PlayoffsSeriesEntryDTO(round_name="W-Sem", team_1="OKC", team_2="DEN", score="4-3", winner="OKC"),
-        PlayoffsSeriesEntryDTO(round_name="W-Sem", team_1="DAL", team_2="MIN", score="4-2", winner="DAL"),
-        PlayoffsSeriesEntryDTO(round_name="E-R1", team_1="BOS", team_2="MIA", score="4-1", winner="BOS"),
-        PlayoffsSeriesEntryDTO(round_name="E-R1", team_1="NYK", team_2="DET", score="4-2", winner="NYK"),
-        PlayoffsSeriesEntryDTO(round_name="E-R1", team_1="CLE", team_2="ORL", score="4-2", winner="CLE"),
-        PlayoffsSeriesEntryDTO(round_name="E-R1", team_1="IND", team_2="MIL", score="4-3", winner="IND"),
-        PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="OKC", team_2="MEM", score="4-1", winner="OKC"),
-        PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="DEN", team_2="LAC", score="4-2", winner="DEN"),
-        PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="MIN", team_2="LAL", score="4-1", winner="MIN"),
-        PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="DAL", team_2="GSW", score="4-2", winner="DAL"),
-    ],
-    "2025-26": [
-        PlayoffsSeriesEntryDTO(round_name="Finals", team_1="OKC", team_2="BOS", score="4-3", winner="OKC"),
-        PlayoffsSeriesEntryDTO(round_name="ECF", team_1="BOS", team_2="CLE", score="4-2", winner="BOS"),
-        PlayoffsSeriesEntryDTO(round_name="WCF", team_1="OKC", team_2="MIN", score="4-2", winner="OKC"),
-        PlayoffsSeriesEntryDTO(round_name="E-Sem", team_1="BOS", team_2="NYK", score="4-2", winner="BOS"),
-        PlayoffsSeriesEntryDTO(round_name="E-Sem", team_1="CLE", team_2="ORL", score="4-1", winner="CLE"),
-        PlayoffsSeriesEntryDTO(round_name="W-Sem", team_1="OKC", team_2="DEN", score="4-2", winner="OKC"),
-        PlayoffsSeriesEntryDTO(round_name="W-Sem", team_1="MIN", team_2="DAL", score="4-3", winner="MIN"),
-        PlayoffsSeriesEntryDTO(round_name="E-R1", team_1="BOS", team_2="ATL", score="4-0", winner="BOS"),
-        PlayoffsSeriesEntryDTO(round_name="E-R1", team_1="CLE", team_2="IND", score="4-2", winner="CLE"),
-        PlayoffsSeriesEntryDTO(round_name="E-R1", team_1="NYK", team_2="PHI", score="4-2", winner="NYK"),
-        PlayoffsSeriesEntryDTO(round_name="E-R1", team_1="ORL", team_2="MIL", score="4-3", winner="ORL"),
-        PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="OKC", team_2="SAC", score="4-1", winner="OKC"),
-        PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="DEN", team_2="HOU", score="4-2", winner="DEN"),
-        PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="MIN", team_2="PHX", score="4-1", winner="MIN"),
-        PlayoffsSeriesEntryDTO(round_name="W-R1", team_1="DAL", team_2="LAL", score="4-2", winner="DAL"),
-    ],
 }
 
 
@@ -339,18 +305,27 @@ def _generate_default_modern_playoffs_series(
 def build_playoffs_summary(season: str, champion: str, runner_up: str, finals_score: str) -> SeasonPlayoffsSummaryDTO:
     """Build a playoffs summary with curated series if available, or generated 4-round bracket for modern era."""
     clean = str(season).strip()
+    try:
+        start_year = int(clean.split("-")[0]) if "-" in clean else int(clean[:4])
+    except Exception:
+        start_year = 2000
+
+    if start_year >= 2024:
+        return SeasonPlayoffsSummaryDTO(
+            season=clean,
+            champion=champion,
+            finals_score=finals_score,
+            series=[],
+        )
+
     if clean in CURATED_PLAYOFFS_SERIES:
         series_list = CURATED_PLAYOFFS_SERIES[clean]
     else:
         champ_tri = resolve_team_tricode(champion, clean)
         runner_tri = resolve_team_tricode(runner_up, clean)
-        try:
-            start_year = int(clean.split("-")[0]) if "-" in clean else int(clean[:4])
-        except Exception:
-            start_year = 2000
 
-        # Modern 16-team playoff era: 1983-84 to 2025-26
-        if 1983 <= start_year <= 2025 and champ_tri not in ("TBD", "IN-") and runner_tri != "TBD":
+        # Modern 16-team playoff era: 1983-84 to 2023-24
+        if 1983 <= start_year <= 2023 and champ_tri not in ("TBD", "IN-") and runner_tri != "TBD":
             series_list = _generate_default_modern_playoffs_series(
                 season=clean,
                 champ_tri=champ_tri,

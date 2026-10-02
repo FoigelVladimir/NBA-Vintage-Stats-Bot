@@ -44,19 +44,8 @@ def test_awards_2023_24_scoring_leader_doncic():
     assert seed_23["scoring_leader"] == "Luka Doncic (33.9 PPG)"
 
 
-def test_awards_2024_25_completed_and_2026_27_none():
-    """Verify season 2024-25 is completed with full awards, and 2026-27 is None."""
-    awards_24 = get_season_awards("2024-25")
-    assert awards_24 is not None
-
-    assert awards_24.mvp == "Nikola Jokic"
-    assert awards_24.finals_mvp == "Jayson Tatum"
-    assert awards_24.dpoy == "Victor Wembanyama"
-    assert awards_24.roty == "Stephon Castle"
-    assert awards_24.sixth_man == "Payton Pritchard"
-    assert awards_24.mip == "Cade Cunningham"
-    assert awards_24.clutch_poy == "Shai Gilgeous-Alexander"
-    assert awards_24.scoring_leader == "Shai Gilgeous-Alexander (32.4 PPG)"
-    assert awards_24.coty == "Kenny Atkinson"
-
+def test_awards_2024_25_and_future_are_none():
+    """Verify seasons 2024-25, 2025-26, and 2026-27 awards return None (in-progress/TBD)."""
+    assert get_season_awards("2024-25") is None
+    assert get_season_awards("2025-26") is None
     assert get_season_awards("2026-27") is None

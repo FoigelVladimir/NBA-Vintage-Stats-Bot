@@ -997,7 +997,11 @@ class NBAApiAdapter(BaseStatsProvider):
             finals_score=finals_score,
         )
 
-        is_completed = clean_season != "2025-26" and finals_score != "TBD"
+        try:
+            start_yr = int(clean_season.split("-")[0])
+        except Exception:
+            start_yr = 2000
+        is_completed = start_yr < 2024 and finals_score != "TBD"
         ttl = None if is_completed else TTL_STANDINGS
         await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
         return dto

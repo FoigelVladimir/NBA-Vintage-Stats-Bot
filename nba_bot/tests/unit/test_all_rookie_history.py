@@ -64,9 +64,9 @@ def test_all_rookie_era_guard_pre_1962_returns_none():
 
 
 def test_all_rookie_future_and_invalid_seasons_returns_none():
-    """Verify future, active, or invalid season strings return None."""
-    assert isinstance(get_all_rookie_team("2024-25"), AllRookieTeamDTO)
-    assert isinstance(get_all_rookie_team("2025-26"), AllRookieTeamDTO)
+    """Verify in-progress, future, or invalid season strings return None."""
+    assert get_all_rookie_team("2024-25") is None
+    assert get_all_rookie_team("2025-26") is None
     assert get_all_rookie_team("2026-27") is None
     assert get_all_rookie_team("unknown-season") is None
 

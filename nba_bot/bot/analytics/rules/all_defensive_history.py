@@ -962,40 +962,6 @@ ALL_DEFENSIVE_HISTORICAL_REGISTRY: dict[str, AllDefensiveTeamDTO] = {
             AllStarPlayerPerformanceDTO(player_id=201950, full_name="Jrue Holiday", team_name="BOS", position="G"),
         ],
     ),
-    "2024-25": AllDefensiveTeamDTO(
-        season="2024-25",
-        first_team=[
-            AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="SAS", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=203497, full_name="Rudy Gobert", team_name="MIN", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1628389, full_name="Bam Adebayo", team_name="MIA", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1630529, full_name="Herbert Jones", team_name="NOP", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1627936, full_name="Alex Caruso", team_name="OKC", position="G"),
-        ],
-        second_team=[
-            AllStarPlayerPerformanceDTO(player_id=203076, full_name="Anthony Davis", team_name="LAL", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1628401, full_name="Derrick White", team_name="BOS", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=201950, full_name="Jrue Holiday", team_name="BOS", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1630591, full_name="Jalen Suggs", team_name="ORL", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1630183, full_name="Jaden McDaniels", team_name="MIN", position="F"),
-        ],
-    ),
-    "2025-26": AllDefensiveTeamDTO(
-        season="2025-26",
-        first_team=[
-            AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="SAS", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1631096, full_name="Chet Holmgren", team_name="OKC", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1630596, full_name="Evan Mobley", team_name="CLE", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1627936, full_name="Alex Caruso", team_name="OKC", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1628401, full_name="Derrick White", team_name="BOS", position="G"),
-        ],
-        second_team=[
-            AllStarPlayerPerformanceDTO(player_id=203076, full_name="Anthony Davis", team_name="LAL", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1628389, full_name="Bam Adebayo", team_name="MIA", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1630529, full_name="Herbert Jones", team_name="NOP", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1630183, full_name="Jaden McDaniels", team_name="MIN", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1630591, full_name="Jalen Suggs", team_name="ORL", position="G"),
-        ],
-    ),
 }
 
 
@@ -1003,7 +969,13 @@ def get_all_defensive_team(season: str) -> Optional[AllDefensiveTeamDTO]:
     """Retrieve official NBA All-Defensive Teams (1st and 2nd) for a given season.
 
     Adheres strictly to EraGuard: All-Defensive honor instituted in 1968-69.
-    Returns None for seasons prior to 1968-69 or future seasons.
+    Returns None for seasons prior to 1968-69 or unconfirmed/in-progress seasons (>= 2024).
     """
     clean = str(season).strip()
+    try:
+        start_year = int(clean.split("-")[0])
+    except (ValueError, IndexError):
+        start_year = 0
+    if start_year >= 2024:
+        return None
     return ALL_DEFENSIVE_HISTORICAL_REGISTRY.get(clean)
