@@ -17,16 +17,16 @@ from tests.conftest import create_mock_callback
 
 
 def test_asg_upcoming_for_season_2026_27_record():
-    """Verify get_all_star_history_record returns ASG_UPCOMING for seasons >= 2024."""
-    rec_23 = get_all_star_history_record("2023-24")
-    assert rec_23 is not None
-    assert rec_23.status == ASG_PLAYED
+    """Verify get_all_star_history_record returns ASG_UPCOMING for 2026-27 and future seasons."""
+    rec_25 = get_all_star_history_record("2025-26")
+    assert rec_25 is not None
+    assert rec_25.status == ASG_PLAYED
+    assert rec_25.is_cancelled is False
 
-    for s_id in ["2024-25", "2025-26", "2026-27"]:
-        rec = get_all_star_history_record(s_id)
-        assert rec is not None
-        assert rec.status == ASG_UPCOMING
-        assert rec.is_cancelled is False
+    rec_future = get_all_star_history_record("2026-27")
+    assert rec_future is not None
+    assert rec_future.status == ASG_UPCOMING
+    assert rec_future.is_cancelled is False
 
 
 def test_asg_summary_for_2026_27_not_confused_with_pre_1951():
@@ -50,49 +50,38 @@ async def test_callback_archive_all_star_2026_27_upcoming_notice():
     assert edit_mock.called
 
     text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
-    assert "⏳ Матч Всех Звёзд сезона 2026-27: официальный протокол ещё не зафиксирован ассоциацией" in text
-    assert "Составы и результаты будут обновлены позже" in text
+    assert "⏳ Матч Всех Звёзд сезона 2026-27 ещё не состоялся" in text
+    assert "Составы будут объявлены лигой" in text
     # Crucial: Must NOT contain the pre-1951 text!
     assert "1950" not in text
     assert "Бостон" not in text
 
 
 def test_season_card_2026_27_in_progress_banner():
-    """Verify format_season_card_text displays active season banner."""
+    """Verify format_season_card_text displays active season banner with preseason notice."""
     card_text = format_season_card_text(
         season_id="2026-27",
-        champion_name="TBD / In-Progress",
+        champion_name="TBD",
         runner_up_name="TBD",
         finals_score="TBD",
     )
     assert "ИТОГИ СЕЗОНА NBA 2026-27" in card_text
-    assert "🏀 Сезон NBA 2026-27 находится в процессе. Итоговые награды лиги, чемпион и сетка плей-офф будут сформированы по завершении чемпионата." in card_text
+    assert "🏀 Сезон NBA 2026-27 находится в процессе (предсезонка)" in card_text
+    assert "Итоговые награды, чемпион и сетка плей-офф будут сформированы" in card_text
     # Should not print "Чемпион: TBD"
-    assert "🥇 <b>Чемпион:</b>" not in card_text
+    assert "🥇 <b>Чемпион:</b> TBD" not in card_text
 
 
-def test_season_card_2023_24_completed_full_card():
-    """Verify ground-truth season 2023-24 displays full championship information."""
-    card_text = format_season_card_text(
-        season_id="2023-24",
-        champion_name="Boston Celtics",
-        runner_up_name="Dallas Mavericks",
-        finals_score="4-1",
-    )
-    assert "ИТОГИ СЕЗОНА NBA 2023-24" in card_text
-    assert "🥇 <b>Чемпион:</b> Boston Celtics" in card_text
-    assert "🥈 <b>Финалист:</b> Dallas Mavericks" in card_text
-    assert "⚔️ <b>Счет финальной серии:</b> 4-1" in card_text
-    assert "в процессе" not in card_text
-
-
-def test_season_card_2025_26_in_progress_banner():
-    """Verify season 2025-26 displays in-progress banner."""
+def test_season_card_2025_26_completed_full_card():
+    """Verify season 2025-26 displays full championship information."""
     card_text = format_season_card_text(
         season_id="2025-26",
-        champion_name="TBD / In-Progress",
-        runner_up_name="TBD",
-        finals_score="TBD",
+        champion_name="Oklahoma City Thunder",
+        runner_up_name="Boston Celtics",
+        finals_score="4-3",
     )
-    assert "🏀 Сезон NBA 2025-26 находится в процессе." in card_text
-    assert "🥇 <b>Чемпион:</b>" not in card_text
+    assert "ИТОГИ СЕЗОНА NBA 2025-26" in card_text
+    assert "🥇 <b>Чемпион:</b> Oklahoma City Thunder" in card_text
+    assert "🥈 <b>Финалист:</b> Boston Celtics" in card_text
+    assert "⚔️ <b>Счет финальной серии:</b> 4-3" in card_text
+    assert "в процессе" not in card_text

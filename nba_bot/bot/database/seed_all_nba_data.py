@@ -1079,6 +1079,64 @@ CURATED_ALL_STAR: dict[str, AllStarGameSummaryDTO] = {
             ],
         },
     ),
+    # 2024-25: Stephen Curry MVP in San Francisco Tournament
+    "2024-25": AllStarGameSummaryDTO(
+        season="2024-25",
+        team_1_name="Team Shaq",
+        team_1_score=41,
+        team_2_name="Team Chuck",
+        team_2_score=25,
+        mvp_name="Stephen Curry",
+        mvp_player_id=201939,
+        format_type=AllStarGameFormat.TOURNAMENT_4_TEAMS,
+        rosters={
+            "Team Shaq": [
+                AllStarPlayerDTO(player_id=201939, full_name="Stephen Curry", team_name="Golden State Warriors"),
+                AllStarPlayerDTO(player_id=1628369, full_name="Jayson Tatum", team_name="Boston Celtics"),
+                AllStarPlayerDTO(player_id=201142, full_name="Kevin Durant", team_name="Phoenix Suns"),
+                AllStarPlayerDTO(player_id=2544, full_name="LeBron James", team_name="Los Angeles Lakers"),
+                AllStarPlayerDTO(player_id=203076, full_name="Anthony Davis", team_name="Los Angeles Lakers"),
+                AllStarPlayerDTO(player_id=203081, full_name="Damian Lillard", team_name="Milwaukee Bucks"),
+            ],
+            "Team Chuck": [
+                AllStarPlayerDTO(player_id=203999, full_name="Nikola Jokic", team_name="Denver Nuggets"),
+                AllStarPlayerDTO(player_id=1629029, full_name="Luka Doncic", team_name="Dallas Mavericks"),
+                AllStarPlayerDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", team_name="Oklahoma City Thunder"),
+                AllStarPlayerDTO(player_id=203507, full_name="Giannis Antetokounmpo", team_name="Milwaukee Bucks"),
+                AllStarPlayerDTO(player_id=1630162, full_name="Anthony Edwards", team_name="Minnesota Timberwolves"),
+                AllStarPlayerDTO(player_id=1628973, full_name="Jalen Brunson", team_name="New York Knicks"),
+            ],
+        },
+    ),
+    # 2025-26: Anthony Edwards MVP in Los Angeles Tournament
+    "2025-26": AllStarGameSummaryDTO(
+        season="2025-26",
+        team_1_name="Team USA",
+        team_1_score=42,
+        team_2_name="Team World",
+        team_2_score=39,
+        mvp_name="Anthony Edwards",
+        mvp_player_id=1630162,
+        format_type=AllStarGameFormat.TOURNAMENT_4_TEAMS,
+        rosters={
+            "Team USA": [
+                AllStarPlayerDTO(player_id=1630162, full_name="Anthony Edwards", team_name="Minnesota Timberwolves"),
+                AllStarPlayerDTO(player_id=1628369, full_name="Jayson Tatum", team_name="Boston Celtics"),
+                AllStarPlayerDTO(player_id=201939, full_name="Stephen Curry", team_name="Golden State Warriors"),
+                AllStarPlayerDTO(player_id=201142, full_name="Kevin Durant", team_name="Phoenix Suns"),
+                AllStarPlayerDTO(player_id=203076, full_name="Anthony Davis", team_name="Los Angeles Lakers"),
+                AllStarPlayerDTO(player_id=1630178, full_name="Tyrese Maxey", team_name="Philadelphia 76ers"),
+            ],
+            "Team World": [
+                AllStarPlayerDTO(player_id=203999, full_name="Nikola Jokic", team_name="Denver Nuggets"),
+                AllStarPlayerDTO(player_id=1629029, full_name="Luka Doncic", team_name="Dallas Mavericks"),
+                AllStarPlayerDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", team_name="Oklahoma City Thunder"),
+                AllStarPlayerDTO(player_id=203507, full_name="Giannis Antetokounmpo", team_name="Milwaukee Bucks"),
+                AllStarPlayerDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="San Antonio Spurs"),
+                AllStarPlayerDTO(player_id=1630532, full_name="Franz Wagner", team_name="Orlando Magic"),
+            ],
+        },
+    ),
 }
 
 

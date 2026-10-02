@@ -102,11 +102,11 @@ def format_season_card_text(
     except Exception:
         pass
 
-    if (start_year is not None and start_year >= 2024) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
+    if (start_year is not None and start_year >= 2026) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
         lines = [
             f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            f"🏀 Сезон NBA {season_id} находится в процессе. Итоговые награды лиги, чемпион и сетка плей-офф будут сформированы по завершении чемпионата.",
+            f"🏀 Сезон NBA {season_id} находится в процессе (предсезонка). Итоговые награды, чемпион и сетка плей-офф будут сформированы по завершении чемпионата.",
         ]
         return "\n".join(lines)
 
@@ -312,7 +312,7 @@ async def callback_archive_all_nba(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2024:
+    if start_year >= 2026:
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -387,7 +387,7 @@ async def callback_archive_all_rookie(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2024:
+    if start_year >= 2026:
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -458,7 +458,7 @@ async def callback_archive_all_defensive(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2024:
+    if start_year >= 2026:
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -548,12 +548,12 @@ async def callback_archive_all_star(
         await safe_edit_content(callback, text=text, reply_markup=kb)
         return
 
-    # Active / future season check: ASG not yet held (2024-25 and later)
-    if start_year is not None and start_year >= 2024:
+    # Active / future season check: ASG not yet held (2026-27 and later)
+    if start_year is not None and start_year >= 2026:
         lines = [
             f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            f"⏳ Матч Всех Звёзд сезона {season_id}: официальный протокол ещё не зафиксирован ассоциацией. Составы и результаты будут обновлены позже.",
+            f"⏳ Матч Всех Звёзд сезона {season_id} ещё не состоялся. Составы будут объявлены лигой.",
         ]
         text = "\n".join(lines)
         kb = get_all_star_kb(season_id=season_id, decade=decade, summary=None)
@@ -587,7 +587,7 @@ async def callback_archive_all_star(
         lines = [
             f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            f"⏳ Матч Всех Звёзд сезона {season_id}: официальный протокол ещё не зафиксирован ассоциацией. Составы и результаты будут обновлены позже.",
+            f"⏳ Матч Всех Звёзд сезона {season_id} ещё не состоялся. Составы будут объявлены лигой.",
         ]
         text = "\n".join(lines)
         kb = get_all_star_kb(season_id=season_id, decade=decade, summary=None)
@@ -754,7 +754,7 @@ async def callback_archive_playoffs(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2024:
+    if start_year >= 2026:
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,

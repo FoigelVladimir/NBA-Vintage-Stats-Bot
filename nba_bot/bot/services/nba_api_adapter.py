@@ -998,10 +998,10 @@ class NBAApiAdapter(BaseStatsProvider):
         )
 
         try:
-            start_yr = int(clean_season.split("-")[0])
+            start_yr = int(clean_season.split("-")[0]) if "-" in clean_season else int(clean_season[:4])
         except Exception:
             start_yr = 2000
-        is_completed = start_yr < 2024 and finals_score != "TBD"
+        is_completed = start_yr < 2026 and finals_score != "TBD"
         ttl = None if is_completed else TTL_STANDINGS
         await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
         return dto

@@ -72,9 +72,9 @@ def test_all_defensive_era_guard_pre_1968_returns_none():
 
 
 def test_all_defensive_future_and_invalid_seasons_returns_none():
-    """Verify in-progress/future and unknown seasons return None."""
-    assert get_all_defensive_team("2024-25") is None
-    assert get_all_defensive_team("2025-26") is None
+    """Verify active/future and unknown seasons return None."""
+    assert isinstance(get_all_defensive_team("2024-25"), AllDefensiveTeamDTO)
+    assert isinstance(get_all_defensive_team("2025-26"), AllDefensiveTeamDTO)
     assert get_all_defensive_team("2026-27") is None
     assert get_all_defensive_team("invalid-season") is None
 

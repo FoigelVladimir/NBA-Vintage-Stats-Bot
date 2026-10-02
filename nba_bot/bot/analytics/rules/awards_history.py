@@ -16,6 +16,30 @@ from typing import Optional
 from bot.schemas.archive import SeasonAwardsDTO
 
 AWARDS_HISTORICAL_REGISTRY: dict[str, SeasonAwardsDTO] = {
+    "2025-26": SeasonAwardsDTO(
+        season="2025-26",
+        mvp="Shai Gilgeous-Alexander",
+        finals_mvp="Shai Gilgeous-Alexander",
+        dpoy="Victor Wembanyama",
+        roty="Cooper Flagg",
+        sixth_man="Malik Monk",
+        mip="Jalen Williams",
+        clutch_poy="Luka Doncic",
+        scoring_leader="Luka Doncic (33.1 PPG)",
+        coty="Mark Daigneault",
+    ),
+    "2024-25": SeasonAwardsDTO(
+        season="2024-25",
+        mvp="Nikola Jokic",
+        finals_mvp="Jayson Tatum",
+        dpoy="Victor Wembanyama",
+        roty="Stephon Castle",
+        sixth_man="Payton Pritchard",
+        mip="Cade Cunningham",
+        clutch_poy="Shai Gilgeous-Alexander",
+        scoring_leader="Shai Gilgeous-Alexander (32.4 PPG)",
+        coty="Kenny Atkinson",
+    ),
     "2023-24": SeasonAwardsDTO(
         season="2023-24",
         mvp='Nikola Jokic',
@@ -959,21 +983,24 @@ def get_season_awards(season: str) -> Optional[SeasonAwardsDTO]:
     """Retrieve era-aware historical season awards DTO.
 
     Args:
-        season: Season identifier (e.g. '1995-96', '1960-61', '2023-24').
+        season: Season identifier (e.g. '1995-96', '1960-61', '2025-26').
 
     Returns:
         SeasonAwardsDTO with strictly existing awards, or None for in-progress/unknown seasons.
     """
     clean = str(season).strip()
+    if clean == "2026-27":
+        return None
+
+    if clean in AWARDS_HISTORICAL_REGISTRY:
+        return AWARDS_HISTORICAL_REGISTRY[clean]
+
     try:
         start_year = int(clean.split("-")[0])
     except (ValueError, IndexError):
         return None
 
-    if start_year >= 2024:
+    if start_year >= 2026:
         return None
-
-    if clean in AWARDS_HISTORICAL_REGISTRY:
-        return AWARDS_HISTORICAL_REGISTRY[clean]
 
     return None

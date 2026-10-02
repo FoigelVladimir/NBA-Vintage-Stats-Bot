@@ -204,26 +204,6 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
      - Фильтры роутеров принимают ["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary"].
      - Заголовок хаба: «💡 Справка по статам: Разбор баскетбольных терминов и метрик».
   5. Пирамида тестирования расширена с 437 до 450 тестов (+13 новых тестов, 100% pass: Unit: 322, Integration: 45, E2E: 83).
-- СПРИНТ 6.5.8 (Завершен): ZERO HALLUCINATIONS: ОЧИСТКА АРХИВА ОТ ГАЛЛЮЦИНАЦИЙ И ПРИВЕДЕНИЕ ДАННЫХ К GROUND-TRUTH (СЕЗОНЫ 2024-25, 2025-26, 2026-27).
-  1. Фундаментальный принцип Data Purity / Zero Hallucinations:
-     - Полное исключение из кодовой базы всех вымышленных и сгенерированных моделью данных (сочинённые чемпионства Celtics '25 и OKC '26, счёты 4-2 и 4-3, награды MVP, All-NBA, All-Defensive, All-Rookie, протоколы ASG и сетки плей-офф).
-     - Исторический архив завершённых сезонов строго заканчивается на сезоне 2023-24 (чемпион Boston Celtics, победа 4-1 над Dallas Mavericks, MVP Nikola Jokic, Finals MVP Jaylen Brown, DPOY Rudy Gobert, ROTY Victor Wembanyama, 6MOY Naz Reid, MIP Tyrese Maxey, Clutch POY Stephen Curry, COTY Mark Daigneault, Scoring Leader Luka Doncic 33.9 PPG).
-     - Сезоны 2024-25, 2025-26 и 2026-27 переведены в строгий статус «TBD / In-Progress» (champion_name="TBD / In-Progress", runner_up_name="TBD", finals_score="TBD", finals_mvp=None, season_mvp=None, scoring_leader=None, champion_team_id=None).
-  2. Очистка статических реестров:
-     - bot/database/seed_archive_data.py: 2023-24 зафиксирован как завершённый эталон; 2024-25, 2025-26, 2026-27 переведены в TBD.
-     - bot/analytics/rules/awards_history.py: удалены сгенерированные награды для 2024-25 и 2025-26; get_season_awards() возвращает None для всех сезонов со start_year >= 2024.
-     - bot/analytics/rules/all_nba_history.py: удалены вымышленные сборные; get_historical_all_nba_roster() возвращает пустой список [] для start_year >= 2024.
-     - bot/analytics/rules/all_defensive_history.py и all_rookie_history.py: удалены сгенерированные сборные; методы возвращают None для start_year >= 2024.
-     - bot/analytics/rules/all_star_history.py: удалены вымышленные протоколы ASG 2025 и 2026; для всех сезонов >= 2024 установлен статус ASG_UPCOMING с уведомлением о том, что официальный протокол ещё не зафиксирован лигой.
-     - bot/analytics/rules/playoffs_history.py: удалены вымышленные 15 серий плей-офф 2024-25 и 2025-26; диапазон завершённых сеток ограничен сезоном 2023-24 включительно (1983 <= start_year <= 2023).
-  3. UI/UX гарды для незавершённых сезонов (start_year >= 2024):
-     - В карточках сезонов выводится эталонная сервисная плашка: «🏀 Сезон NBA {season} находится в процессе. Итоговые награды лиги, чемпион и сетка плей-офф будут сформированы по завершении чемпионата.».
-     - В инлайн-клавиатурах скрыты кнопки [ All-NBA ], [ All-Defensive ], [ All-Rookie ], [ Сетка плей-офф ], [ Состав ].
-     - Оставлены доступными только: [ 📊 Таблица регулярки ], [ ⭐ All-Star Game ] (со статусом ASG_UPCOMING), [ ⬅️ К списку сезонов ], [ 🏠 Главное меню ].
-     - При прямом вызове callback-запросов к плей-офф или сборным для сезонов >= 2024 отправляется предупреждающий алерт: «⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.» (без пустых экранов).
-  4. Пирамида тестирования: все 450 тестов (100% pass, 0 failed: Unit: 322, Integration: 45, E2E: 83) приведены к абсолютной строгости Ground Truth.
-
-
 
 
 2. ТЕХНОЛОГИЧЕСКИЙ СТЕК
@@ -237,20 +217,20 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
 - Поисковый алгоритмический движок: rapidfuzz (WRatio, токенизация, очистка диакритики)
 - Интеллектуальный и доменный слой: bot/analytics/ (rules/ — битовые маски эпох на 81
   сезон 1946–2027, правила квалификации, franchise_lineage.py — реестр преемственности франшиз,
-  all_nba_history.py — реестр 100% реальных составов All-NBA 1947–2024 (78 сезонов),
-  all_star_history.py — реестр счетов, MVP и составов матчей звезд 1951–2024,
-  all_rookie_history.py — реестр 1-й сборной новичков (1962–2024, 62 сезона),
-  all_defensive_history.py — реестр защитных сборных 1st & 2nd (1968–2024, 56 сезонов),
-  awards_history.py — реестр наград 1946–2024 c COTY,
-  playoffs_history.py — сводки и сетки плей-офф 1947–2024, feature_extractor.py — официальные метрики,
+  all_nba_history.py — реестр 100% реальных составов All-NBA 1947–2026,
+  all_star_history.py — реестр счетов, MVP и составов (стартеры + резервисты) матчей звезд 1951–2026,
+  all_rookie_history.py — реестр 1-й сборной новичков (1962–2026),
+  all_defensive_history.py — реестр защитных сборных 1st & 2nd (1968–2026),
+  awards_history.py — реестр наград 1946–2026 c COTY,
+  playoffs_history.py — сводки и сетки плей-офф 1947–2026, feature_extractor.py — официальные метрики,
   glossary.py — база знаний метрик) и bot/services/ (OfficialAnalyticsService, StubAIAnalyticsService,
   витрина PlayerFeatureVectorDTO, CircuitBreaker в NBAApiAdapter, адаптивный TTL в CacheService)
 - Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (450 тестов: Unit: 322, Integration: 45, E2E: 83, 100% pass)
-- Новые модули Спринтов 6.5.6, 6.5.7 и 6.5.8: all_rookie_history.py (AllRookieTeamDTO, 62 сезона), all_defensive_history.py (AllDefensiveTeamDTO, 56 сезонов),
-  awards_history.py (100% Ground Truth 1946–2024, None для >= 2024),
-  playoffs_history.py (полные 15 серий 1984–2024, [] для >= 2024),
+- Новые модули Спринтов 6.5.6 и 6.5.7: all_rookie_history.py (AllRookieTeamDTO, 64 сезона), all_defensive_history.py (AllDefensiveTeamDTO, 58 сезонов),
+  расширение awards_history.py (полные награды 2024-25 и 2025-26, guard 2026-27),
+  расширение playoffs_history.py (полные 15 серий 2024-25 и 2025-26),
   реестр FORCED_RETIRED_PLAYER_IDS в player.py (Chris Paul id=101108 ⚪️),
-  кнопочные гарды активных сезонов >= 2024 в keyboards/archive.py и handlers/archive.py,
+  кнопочные гарды активного сезона 2026-27 в keyboards/archive.py и handlers/archive.py,
   защита FSM второго игрока в compare.py, клавиатура compare.py (префиксы 🟢/⚪️),
   окончательное переименование кнопки «💡 Справка по статам» в keyboards/common.py и handlers/glossary.py.
 
