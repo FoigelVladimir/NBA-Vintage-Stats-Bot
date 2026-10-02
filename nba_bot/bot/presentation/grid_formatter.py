@@ -1,6 +1,7 @@
 """Monospace grid formatter and layout engine complying with Telegram mobile screen width constraints."""
 import math
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
+
 
 from bot.schemas.archive import SeasonPlayoffsSummaryDTO
 from bot.schemas.compare import HeadToHeadCompareDTO

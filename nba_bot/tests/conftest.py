@@ -282,6 +282,7 @@ from bot.schemas.archive import (
     AllStarPlayerDTO,
     AllStarPlayerPerformanceDTO,
     SeasonArchiveDTO,
+    SeasonPlayoffsSummaryDTO,
 )
 from bot.schemas.stats import (
     GameLogEntryDTO,

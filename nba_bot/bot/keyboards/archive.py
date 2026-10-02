@@ -7,8 +7,10 @@ from bot.schemas.archive import (
     AllDefensiveTeamDTO,
     AllNBATeamDTO,
     AllRookieTeamDTO,
+    AllStarGameSummaryDTO,
     SeasonArchiveDTO,
 )
+
 
 
 class ArchiveNavCallback(CallbackData, prefix="arch"):
