@@ -6,6 +6,7 @@ from bot.keyboards.player import (
     CompareNavCallback,
     get_compare_cancel_kb,
     get_compare_candidates_kb,
+    get_compare_mode_kb,
     get_compare_screen_kb,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "CompareNavCallback",
     "get_compare_cancel_kb",
     "get_compare_candidates_kb",
+    "get_compare_mode_kb",
     "get_compare_screen_kb",
 ]

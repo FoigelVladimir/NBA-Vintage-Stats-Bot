@@ -45,6 +45,17 @@ def set_stats_provider(provider: BaseStatsProvider) -> None:
     stats_provider = provider
 
 
+METRICS_TOOLTIPS_BLOCK = (
+    "💡 <b>Краткая справка:</b>\n"
+    "• <b>USG%</b> — доля завершенных атак команды (20% среднее, 30%+ лидер)\n"
+    "• <b>TS%</b> — истинный процент попаданий с учетом 3-очковых и штрафных (норма ~57%)\n"
+    "• <b>eFG%</b> — эффективность бросков с дуги (бонус +50% за трехочковый)\n"
+    "• <b>GmSc</b> — продуктивность матча (10 старт, 20+ All-Star, 30+ суперзвезда)\n"
+    "• <b>AST/TOV</b> — передач на потерю (от 2.5 — элитный контроль)\n"
+    "• <b>+/-</b> — баланс очков команды при нахождении игрока на паркете"
+)
+
+
 def format_bio_summary(
     bio: PlayerBioDTO,
     season_stats: Optional[PlayerSeasonStatsDTO] = None,
@@ -93,8 +104,8 @@ def format_bio_summary(
             f"• Броски: FG <b>{fg_str}</b>  |  3PT <b>{fg3_str}</b>  |  FT <b>{ft_str}</b>",
         ])
 
-        # Sprint 6.2 Consolidated Advanced Stats Block:
-        # ⏱ XX.X MIN │ +/- +X.X
+        # Sprint 6.6 Consolidated Advanced Stats Block:
+        # ⏱ XX.X MIN │ +/- +X.X │ USG% XX.X%
         # 🎯 TS% XX.X% │ eFG% XX.X% │ GmSc XX.X │ AST/TOV X.X
         metrics = FeatureExtractor.extract_official_metrics(season_stats, adv_stats)
         pm_str = format_plus_minus(metrics.plus_minus_per_game)
@@ -102,11 +113,19 @@ def format_bio_summary(
         efg_str = format_pct_val(metrics.effective_fg_pct)
         gmsc_str = f"{metrics.game_score:.1f}" if metrics.game_score is not None else "—"
         ast_tov_str = f"{metrics.ast_to_tov_ratio:.1f}" if metrics.ast_to_tov_ratio is not None else "—"
+        usg_val = getattr(adv_stats, "usg_pct", None) if adv_stats else None
+        if usg_val is None and adv_stats and getattr(adv_stats, "true_usage", 0.0) > 0:
+            usg_val = getattr(adv_stats, "true_usage", None)
+        if usg_val is None and metrics.usage_pct is not None:
+            usg_val = metrics.usage_pct
+        usg_str = format_pct_val(usg_val)
 
         lines.extend([
             "",
-            f"⏱ <b>{min_val} MIN</b> │ +/- <b>{pm_str}</b>",
+            f"⏱ <b>{min_val} MIN</b> │ +/- <b>{pm_str}</b> │ USG% <b>{usg_str}</b>",
             f"🎯 TS% <b>{ts_str}</b> │ eFG% <b>{efg_str}</b> │ GmSc <b>{gmsc_str}</b> │ AST/TOV <b>{ast_tov_str}</b>",
+            "",
+            METRICS_TOOLTIPS_BLOCK,
         ])
 
     elif career_stats and career_stats.gp_total > 0:
@@ -324,6 +343,13 @@ def format_advanced_stats(
     if season_stats and season_stats.is_traded:
         team_name = format_traded_team_label(season_stats.team_abbreviation, season_stats.traded_teams)
 
+    usg_val = getattr(adv, "usg_pct", None) if adv else None
+    if usg_val is None and adv and getattr(adv, "true_usage", 0.0) > 0:
+        usg_val = getattr(adv, "true_usage", None)
+    if usg_val is None and metrics.usage_pct is not None:
+        usg_val = metrics.usage_pct
+    usg_str = format_pct_val(usg_val)
+
     lines = [
         f"📈 <b>ОФИЦИАЛЬНАЯ РАСШИРЕННАЯ СТАТИСТИКА: {bio.name}</b>",
         f"Сезон: {season_label} | {team_name}",
@@ -335,6 +361,7 @@ def format_advanced_stats(
         f"└ FT Attempt Rate (FTr):    <b>{ftr_str}</b>",
         "",
         "⚡️ <b>Продуктивность и розыгрыш:</b>",
+        f"├ USG% (Usage Rate):        <b>{usg_str}</b>",
         f"├ Game Score (Hollinger):   <b>{gm_sc_str}</b>",
         f"├ AST/TOV Ratio:            <b>{ast_tov_str}</b>",
         f"└ Stocks (STL + BLK):       <b>{stocks_str}</b> за игру",
@@ -344,6 +371,8 @@ def format_advanced_stats(
         f"├ On-Court Net Rating:      <b>{on_court_str}</b>",
         f"├ Off-Court Net Rating:     <b>{off_court_str}</b>",
         f"└ On/Off Differential:      <b>{on_off_diff_str}</b>",
+        "",
+        METRICS_TOOLTIPS_BLOCK,
     ]
     return "\n".join(lines)
 

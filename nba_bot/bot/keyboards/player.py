@@ -114,13 +114,23 @@ def get_player_card_kb(
         ),
     ])
 
-    # Row 4: Head-to-Head Comparison
+    # Row 4: Head-to-Head Comparison & Stats Glossary
     buttons.append([
         InlineKeyboardButton(
             text="⚖️ Сравнить с другим игроком",
             callback_data=PlayerNavCallback(
                 player_id=player_id,
                 action="compare",
+                back_to=back_to,
+            ).pack()
+        )
+    ])
+    buttons.append([
+        InlineKeyboardButton(
+            text="💡 Справка по статам",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="glossary",
                 back_to=back_to,
             ).pack()
         )
@@ -278,7 +288,7 @@ def get_advanced_stats_kb(player_id: int, back_to: str = "") -> InlineKeyboardMa
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="ℹ️ Описание метрик",
+                    text="💡 Справка по статам",
                     callback_data=PlayerNavCallback(
                         player_id=player_id,
                         action="glossary",
@@ -461,9 +471,10 @@ def get_gamelog_kb(
 
 class CompareNavCallback(CallbackData, prefix="cmp"):
     """Typed callback payload for Head-to-Head comparison flows."""
-    action: str  # "start", "pick", "retry", "cancel"
+    action: str  # "start", "pick", "retry", "cancel", "career", "season"
     p1: int
     p2: int = 0
+    mode: str = "career"
 
 
 def get_compare_cancel_kb(player1_id: int) -> InlineKeyboardMarkup:
@@ -510,10 +521,58 @@ def get_compare_candidates_kb(player1_id: int, candidates: Sequence[Any]) -> Inl
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def get_compare_screen_kb(player1_id: int, player2_id: int) -> InlineKeyboardMarkup:
-    """Build action buttons below the Head-to-Head comparison screen."""
+def get_compare_mode_kb(player1_id: int, player2_id: int) -> InlineKeyboardMarkup:
+    """Build mode selection keyboard after confirming second player."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🏆 За всю карьеру",
+                    callback_data=CompareNavCallback(
+                        action="career", p1=player1_id, p2=player2_id, mode="career"
+                    ).pack(),
+                ),
+                InlineKeyboardButton(
+                    text="🗓 По сезонам",
+                    callback_data=CompareNavCallback(
+                        action="season", p1=player1_id, p2=player2_id, mode="season"
+                    ).pack(),
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="❌ Отмена",
+                    callback_data=CompareNavCallback(action="cancel", p1=player1_id).pack(),
+                )
+            ],
+        ]
+    )
+
+
+def get_compare_screen_kb(
+    player1_id: int,
+    player2_id: int,
+    current_mode: str = "career",
+) -> InlineKeyboardMarkup:
+    """Build action buttons below the Head-to-Head comparison screen."""
+    if current_mode == "career":
+        mode_btn = InlineKeyboardButton(
+            text="🗓 Сравнить по сезонам",
+            callback_data=CompareNavCallback(
+                action="season", p1=player1_id, p2=player2_id, mode="season"
+            ).pack(),
+        )
+    else:
+        mode_btn = InlineKeyboardButton(
+            text="🏆 Сравнить за всю карьеру",
+            callback_data=CompareNavCallback(
+                action="career", p1=player1_id, p2=player2_id, mode="career"
+            ).pack(),
+        )
+
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [mode_btn],
             [
                 InlineKeyboardButton(
                     text="🔄 Сменить второго игрока",

@@ -90,6 +90,29 @@ class FeatureExtractor:
         """Calculate Stocks (Steals + Blocks per game)."""
         return round(stl + blk, 1)
 
+    @staticmethod
+    def calculate_usg_pct(
+        fga: float,
+        fta: float,
+        tov: float,
+        min_per_game: float,
+        team_pace: float = 100.0,
+    ) -> Optional[float]:
+        """Calculate Usage Percentage (USG%) estimate according to standard NBA possession formula.
+
+        Formula estimate when team totals are approximated by pace (100 possessions / 48 team minutes):
+            Possessions used = FGA + 0.44 * FTA + TOV
+            Estimated team possessions while on floor = team_pace * (min_per_game / 48.0)
+            USG% = 100 * (Possessions used / Estimated team possessions)
+        """
+        if min_per_game <= 0.0:
+            return 0.0
+        poss_used = fga + (0.44 * fta) + tov
+        team_poss = (team_pace if team_pace > 0 else 100.0) * (min_per_game / 48.0)
+        if team_poss <= 0.0:
+            return 0.0
+        return round(100.0 * (poss_used / team_poss), 1)
+
     @classmethod
     def extract_official_metrics(
         cls,
@@ -185,6 +208,18 @@ class FeatureExtractor:
             off_court = None
             on_off_diff = None
 
+        # Usage Percentage (USG%)
+        if not spec.turnovers_tracked:
+            usg_pct = None
+        else:
+            if advanced_stats and getattr(advanced_stats, "usg_pct", None) is not None:
+                usg_pct = float(advanced_stats.usg_pct)
+            elif advanced_stats and getattr(advanced_stats, "true_usage", 0.0) > 0:
+                usg_pct = float(advanced_stats.true_usage)
+            else:
+                min_pg = float(getattr(season_stats, "min_per_game", 0.0) or 0.0)
+                usg_pct = cls.calculate_usg_pct(fga=fga, fta=fta, tov=tov, min_per_game=min_pg)
+
         return OfficialMetricsDTO(
             game_score=gm_sc,
             true_shooting_pct=ts_pct,
@@ -197,6 +232,7 @@ class FeatureExtractor:
             on_court_net_rating=on_court,
             off_court_net_rating=off_court,
             on_off_differential=on_off_diff,
+            usage_pct=usg_pct,
         )
 
     @classmethod

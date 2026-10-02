@@ -204,6 +204,38 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
      - Фильтры роутеров принимают ["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary"].
      - Заголовок хаба: «💡 Справка по статам: Разбор баскетбольных терминов и метрик».
   5. Пирамида тестирования расширена с 437 до 450 тестов (+13 новых тестов, 100% pass: Unit: 322, Integration: 45, E2E: 83).
+- СПРИНТ 6.6 (Завершен): HEAD-TO-HEAD 2.0 (CAREER VS SEASON, USG%, +/-, ON/OFF) & ACCESSIBLE METRICS TOOLTIPS.
+  1. Режимы сравнения игроков Head-to-Head 2.0:
+     - Расширен HeadToHeadCompareDTO типизированным полем compare_mode: Literal["career", "season"] = "career".
+     - Режимы сопоставления:
+       * «🏆 За всю карьеру»: агрегированные средние показатели PlayerCareerStats (Career Regular Season averages).
+       * «🗓 По сезонам»: сопоставление конкретных сезонов игроков (напр., Curry '24-25 vs LeBron '23-24).
+     - Инлайн-клавиатура выбора режима после подтверждения второго игрока (get_compare_mode_kb):
+       [ 🏆 За всю карьеру ] [ 🗓 По сезонам ] | [ ❌ Отмена ].
+     - Быстрое переключение режима прямо из экрана сравнения (get_compare_screen_kb):
+       [ 🗓 Сравнить по сезонам ] (в режиме карьеры) / [ 🏆 Сравнить за всю карьеру ] (в режиме сезона).
+  2. Метрики влияния и задействования в таблице Head-to-Head:
+     - В PlayerCompareItemDTO добавлены поля usage_pct, plus_minus, on_off_diff.
+     - В верстке сравнения (format_head_to_head_screen / format_comparison_table) добавлен 3-й блок:
+       «📊 Влияние и задействование:»
+       * USG% (Usage Rate, больше = 🟢)
+       * +/- (Plus/Minus per game, больше = 🟢)
+       * On/Off (On/Off Net Rating Differential, больше = 🟢)
+     - Контроль геометрии моноширинной сетки: строго <= 30 символов на строку.
+     - Доменный EraGuard: для исторических сезонов до 1996 года выводится прочерк « — ».
+  3. USG% и компактные подсказки (Tooltips) в карточках игроков:
+     - На главном экране карточки игрока (format_player_card_text / format_bio_summary) добавлена строка:
+       `⏱ XX.X MIN │ +/- +X.X │ USG% XX.X%`.
+     - В подвале сообщения карточки текущего сезона и окна расширенной аналитики (format_advanced_stats) добавлен компактный блок подсказок:
+       `💡 Краткая справка:`
+       `• USG% — доля завершенных атак команды (20% среднее, 30%+ лидер)`
+       `• TS% — истинный процент попаданий с учетом 3-очковых и штрафных (норма ~57%)`
+       `• eFG% — эффективность бросков с дуги (бонус +50% за трехочковый)`
+       `• GmSc — продуктивность матча (10 старт, 20+ All-Star, 30+ суперзвезда)`
+       `• AST/TOV — передач на потерю (от 2.5 — элитный контроль)`
+       `• +/- — баланс очков команды при нахождении игрока на паркете`
+     - Сохранена инлайн-кнопка перехода в полный глоссарий: [ 💡 Справка по статам ].
+  4. Пирамида тестирования расширена с 450 до 470 тестов (+20 новых тестов, 100% pass: Unit: 336, Integration: 45, E2E: 89).
 
 
 2. ТЕХНОЛОГИЧЕСКИЙ СТЕК
@@ -225,8 +257,13 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   playoffs_history.py — сводки и сетки плей-офф 1947–2026, feature_extractor.py — официальные метрики,
   glossary.py — база знаний метрик) и bot/services/ (OfficialAnalyticsService, StubAIAnalyticsService,
   витрина PlayerFeatureVectorDTO, CircuitBreaker в NBAApiAdapter, адаптивный TTL в CacheService)
-- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (450 тестов: Unit: 322, Integration: 45, E2E: 83, 100% pass)
-- Новые модули Спринтов 6.5.6 и 6.5.7: all_rookie_history.py (AllRookieTeamDTO, 64 сезона), all_defensive_history.py (AllDefensiveTeamDTO, 58 сезонов),
+- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (470 тестов: Unit: 336, Integration: 45, E2E: 89, 100% pass)
+- Новые модули Спринтов 6.5.6, 6.5.7 и 6.6: HeadToHeadCompareDTO (career/season modes), PlayerCompareItemDTO (usage_pct, plus_minus, on_off_diff),
+  grid_formatter.py (format_comparison_impact_table, 3-й блок влияния <= 30 симв.),
+  keyboards/player.py (get_compare_mode_kb, get_compare_screen_kb mode switch),
+  handlers/compare.py (prompt_compare_mode, handle_compare_mode_choice),
+  handlers/player.py (METRICS_TOOLTIPS_BLOCK, USG% в карточке),
+  all_rookie_history.py (AllRookieTeamDTO, 64 сезона), all_defensive_history.py (AllDefensiveTeamDTO, 58 сезонов),
   расширение awards_history.py (полные награды 2024-25 и 2025-26, guard 2026-27),
   расширение playoffs_history.py (полные 15 серий 2024-25 и 2025-26),
   реестр FORCED_RETIRED_PLAYER_IDS в player.py (Chris Paul id=101108 ⚪️),
@@ -2323,5 +2360,88 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
 - [x] Поддержаны фильтры F.text.in_(["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary"]).
 - [x] Заголовок экрана справки: «💡 Справка по статам: Разбор баскетбольных терминов и метрик».
 - [x] Набор тестов расширен до 450 тестов (Unit: 322, Integration: 45, E2E: 83) со 100% успехом (pytest pass rate 100%).
+- [x] Документация README.md и ОПИСАНИЕ_ПРОЕКТА.txt полностью актуализирована во всех разделах.
+================================================================================
+
+================================================================================
+15. РЕЗУЛЬТАТЫ И АРХИТЕКТУРА СПРИНТА 6.6 (HEAD-TO-HEAD 2.0 & ACCESSIBLE TOOLTIPS)
+--------------------------------------------------------------------------------
+1. Режимы прямого сравнения игроков (Head-to-Head 2.0):
+- В схеме bot/schemas/compare.py расширен HeadToHeadCompareDTO полем:
+  compare_mode: Literal["career", "season"] = "career".
+- Реализованы два режима сопоставления:
+  * «🏆 За всю карьеру»: агрегированные средние показатели карьеры из PlayerCareerStats (Career Regular Season averages).
+  * «🗓 По сезонам»: сопоставление конкретных сезонов игроков (например, Curry '24-25 vs LeBron '23-24).
+- Инлайн-клавиатура выбора режима после подтверждения второго игрока (get_compare_mode_kb):
+  [ 🏆 За всю карьеру ] [ 🗓 По сезонам ]
+  [ ❌ Отмена ]
+- Бесшовное переключение режима прямо из экрана сравнения (get_compare_screen_kb):
+  кнопка [ 🗓 Сравнить по сезонам ] при просмотре карьеры и кнопка [ 🏆 Сравнить за всю карьеру ] при просмотре сезона.
+
+2. Добавление метрик USG%, +/- и On/Off в таблицу сравнения:
+- В PlayerCompareItemDTO добавлены поля:
+  * usage_pct: Optional[float] = None
+  * plus_minus: Optional[float] = None
+  * on_off_diff: Optional[float] = None
+- В верстке сравнения (format_head_to_head_screen / format_comparison_table / format_comparison_impact_table) внедрен 3-й блок:
+  «📊 Влияние и задействование:»
+  * USG% (доля атак, больше = 🟢)
+  * +/- (плюс/минус за игру, больше = 🟢)
+  * On/Off (On/Off Net Rating Differential, больше = 🟢)
+- Контроль геометрии моноширинной сетки: строго <= 30 символов на строку (Adaptive Monospace Grid).
+- Доменный EraGuard: для исторических сезонов до 1996 года (до эры play-by-play) выводится прочерк « — ».
+
+3. USG% и понятная текстовая расшифровка метрик (Tooltips) в карточках игроков:
+- В карточке игрока (format_player_card_text / format_bio_summary) на главном экране текущего сезона добавлена объединенная строка:
+  ⏱ XX.X MIN │ +/- +X.X │ USG% XX.X%
+- В подвале сообщения карточки текущего сезона и экрана расширенной аналитики (format_advanced_stats) внедрен компактный блок объяснений (METRICS_TOOLTIPS_BLOCK):
+  💡 Краткая справка:
+  • USG% — доля завершенных атак команды (20% среднее, 30%+ лидер)
+  • TS% — истинный процент попаданий с учетом 3-очковых и штрафных (норма ~57%)
+  • eFG% — эффективность бросков с дуги (бонус +50% за трехочковый)
+  • GmSc — продуктивность матча (10 старт, 20+ All-Star, 30+ суперзвезда)
+  • AST/TOV — передач на потерю (от 2.5 — элитный контроль)
+  • +/- — баланс очков команды при нахождении игрока на паркете
+- Сохранена инлайн-кнопка перехода в полный глоссарий: [ 💡 Справка по статам ] (action="glossary") в get_player_card_kb и get_advanced_stats_kb.
+
+4. Пирамида автоматизированного тестирования (+20 тестов, итого 470 тестов, 100% pass):
+- tests/unit/test_compare_career_and_season.py (8 тестов):
+  * test_build_compare_dto_career_mode
+  * test_build_compare_dto_season_mode
+  * test_impact_metrics_usg_green_indicator
+  * test_impact_metrics_plus_minus_green_indicator
+  * test_impact_metrics_on_off_diff_green_indicator
+  * test_monospace_grid_strictly_under_or_equal_30_chars
+  * test_historical_era_guard_pre_1996_outputs_dash
+  * test_compare_dto_frozen_immutability
+- tests/unit/test_player_card_usg_and_tooltips.py (6 тестов):
+  * test_player_card_includes_usg_pct
+  * test_player_card_includes_metrics_tooltips_block
+  * test_advanced_stats_includes_metrics_tooltips_block
+  * test_format_pct_val_validation_for_usg
+  * test_player_card_safe_handling_inactive_and_missing_usg
+  * test_glossary_button_in_keyboards
+- tests/e2e/test_compare_modes_flow.py (6 тестов):
+  * test_e2e_start_compare_triggers_fsm
+  * test_e2e_prompt_compare_mode_keyboard
+  * test_e2e_select_career_mode_renders_table_with_impact_metrics
+  * test_e2e_switch_to_season_mode_renders_season_table
+  * test_e2e_switch_back_to_career_mode
+  * test_e2e_compare_mode_cancel_restores_card
+
+ЧЕКЛИСТ ПРИЕМКИ СПРИНТА 6.6:
+- [x] Расширен HeadToHeadCompareDTO полем compare_mode: Literal["career", "season"] = "career".
+- [x] Реализованы режимы «🏆 За всю карьеру» (PlayerCareerStats) и «🗓 По сезонам» (сопоставление сезонов).
+- [x] Инлайн-клавиатура get_compare_mode_kb: [ 🏆 За всю карьеру ] [ 🗓 По сезонам ].
+- [x] Переключение режима прямо из экрана сравнения в get_compare_screen_kb.
+- [x] В PlayerCompareItemDTO добавлены поля usage_pct, plus_minus, on_off_diff.
+- [x] В таблице сравнения добавлен 3-й блок «📊 Влияние и задействование:» с индикатором 🟢.
+- [x] Геометрия строк моноширинной сетки строго <= 30 символов на строку.
+- [x] EraGuard: вывод прочерка « — » для сезонов до 1996 года.
+- [x] На главном экране карточки игрока выведен USG% (⏱ XX.X MIN │ +/- +X.X │ USG% XX.X%).
+- [x] В подвале карточки и расширенной статистики добавлен компактный блок METRICS_TOOLTIPS_BLOCK (USG%, TS%, eFG%, GmSc, AST/TOV, +/-).
+- [x] Сохранена инлайн-кнопка перехода в полный глоссарий [ 💡 Справка по статам ].
+- [x] Реализованы 20 новых тестов (8 unit compare, 6 unit card/tooltips, 6 e2e compare flow).
+- [x] Набор тестов расширен до 470 тестов (Unit: 336, Integration: 45, E2E: 89) со 100% успехом (pytest pass rate 100%).
 - [x] Документация README.md и ОПИСАНИЕ_ПРОЕКТА.txt полностью актуализирована во всех разделах.
 ================================================================================

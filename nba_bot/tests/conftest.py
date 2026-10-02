@@ -381,6 +381,44 @@ class MockStatsProvider(BaseStatsProvider):
         )
 
     async def get_career_stats(self, player_id: int) -> PlayerCareerStatsDTO:
+        if player_id == 201939:
+            return PlayerCareerStatsDTO(
+                gp_total=950,
+                min_total=32000.0,
+                pts_total=23500.0,
+                reb_total=4500.0,
+                ast_total=6000.0,
+                stl_total=1400.0,
+                blk_total=250.0,
+                fg_pct=0.475,
+                fg3_pct=0.426,
+                ft_pct=0.910,
+                pts_per_game=24.8,
+                reb_per_game=4.7,
+                ast_per_game=6.4,
+                stl_per_game=1.5,
+                blk_per_game=0.3,
+                min_per_game=34.2,
+            )
+        elif player_id == 1629029:
+            return PlayerCareerStatsDTO(
+                gp_total=400,
+                min_total=14000.0,
+                pts_total=11500.0,
+                reb_total=3400.0,
+                ast_total=3300.0,
+                stl_total=450.0,
+                blk_total=180.0,
+                fg_pct=0.470,
+                fg3_pct=0.347,
+                ft_pct=0.747,
+                pts_per_game=28.7,
+                reb_per_game=8.7,
+                ast_per_game=8.3,
+                stl_per_game=1.2,
+                blk_per_game=0.5,
+                min_per_game=34.9,
+            )
         return PlayerCareerStatsDTO(
             gp_total=1500,
             min_total=56000.0,
@@ -410,6 +448,8 @@ class MockStatsProvider(BaseStatsProvider):
         ]
 
     async def get_season_detail(self, player_id: int, season_id: str) -> PlayerSeasonStatsDTO:
+        if season_id == "2024-25":
+            return await self.get_current_season_stats(player_id)
         return PlayerSeasonStatsDTO(
             season=season_id,
             team_abbreviation="NBA",
@@ -465,6 +505,7 @@ class MockStatsProvider(BaseStatsProvider):
             corner_3p_pct=42.0,
             def_box_plus_minus=1.8,
             on_court_diff=11.2,
+            on_off_differential=8.4,
         )
 
     async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> TeamRosterDTO:

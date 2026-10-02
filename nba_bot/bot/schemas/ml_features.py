@@ -18,6 +18,7 @@ class OfficialMetricsDTO(BaseModel):
     on_court_net_rating: Optional[float] = Field(default=None, description="Team Net Rating with player on court")
     off_court_net_rating: Optional[float] = Field(default=None, description="Team Net Rating with player off court")
     on_off_differential: Optional[float] = Field(default=None, description="On/Off Net Rating Differential (On - Off)")
+    usage_pct: Optional[float] = Field(default=None, description="Usage Percentage (USG%)")
 
 
 class PlayerFeatureVectorDTO(BaseModel):

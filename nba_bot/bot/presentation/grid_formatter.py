@@ -295,6 +295,7 @@ def _format_stat_pair(
     is_rate: bool = False,
     is_ratio: bool = False,
     lower_is_better: bool = False,
+    is_plus_minus: bool = False,
 ) -> tuple[str, str]:
     """Format numeric stats and assign green advantage indicator 🟢.
 
@@ -303,7 +304,9 @@ def _format_stat_pair(
     """
     def _fmt(v: Optional[float]) -> str:
         if v is None:
-            return "—"
+            return " — " if is_plus_minus else "—"
+        if is_plus_minus:
+            return format_plus_minus(v, placeholder=" — ")
         if is_pct or is_rate:
             return format_pct_val(v).strip()
         elif is_ratio:
@@ -379,29 +382,65 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
     return basic_grid, adv_grid
 
 
+def format_comparison_impact_table(compare_dto: HeadToHeadCompareDTO) -> str:
+    """Generate strictly validated monospace table (<= 30 chars/line) for USG%, +/-, and On/Off differential.
+
+    Columns: МЕТРИКА (10) | P1 (9) | P2 (9). Delimiter: " " -> Exactly 30 characters.
+    """
+    p1 = compare_dto.player_1
+    p2 = compare_dto.player_2
+
+    col_widths = [10, 9, 9]
+    col_align = ["left", "right", "right"]
+
+    p1_lbl = _get_short_label(p1.player_name)
+    p2_lbl = _get_short_label(p2.player_name)
+    headers = ["МЕТРИКА", p1_lbl, p2_lbl]
+
+    impact_rows: list[list[str]] = [
+        ["USG%", *_format_stat_pair(p1.usage_pct, p2.usage_pct, is_pct=True)],
+        ["+/-", *_format_stat_pair(p1.plus_minus, p2.plus_minus, is_plus_minus=True)],
+        ["On/Off", *_format_stat_pair(p1.on_off_diff, p2.on_off_diff, is_plus_minus=True)],
+    ]
+    return render_table(headers, impact_rows, col_widths, col_align=col_align, delimiter=" ")
+
+
 def format_head_to_head_grid(compare_dto: HeadToHeadCompareDTO) -> str:
     """Render combined monospace head-to-head grid."""
     basic_table, advanced_table = format_head_to_head_tables(compare_dto)
-    return f"{basic_table}\n\n{advanced_table}"
+    impact_table = format_comparison_impact_table(compare_dto)
+    return f"{basic_table}\n\n{advanced_table}\n\n{impact_table}"
 
 
 def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
     """Render complete Telegram-ready Head-to-Head comparison screen with strict <= 30 monospace tables."""
     p1 = compare_dto.player_1
     p2 = compare_dto.player_2
-    season = p1.season
+    mode = getattr(compare_dto, "compare_mode", "career")
+
+    if p1.season and p1.season.lower() not in ("career", "all", "вся карьера"):
+        season_header = p1.season if p1.season == p2.season else f"{p1.season} vs {p2.season}"
+    else:
+        season_header = "КАРЬЕРА"
 
     basic_table, advanced_table = format_head_to_head_tables(compare_dto)
+    impact_table = format_comparison_impact_table(compare_dto)
+
+    mode_badge = "🏆 За всю карьеру" if mode == "career" else "🗓 По сезонам"
 
     lines = [
-        f"⚖️ <b>СРАВНЕНИЕ ИГРОКОВ ({season})</b>",
+        f"⚖️ <b>СРАВНЕНИЕ ИГРОКОВ ({season_header})</b>",
         f"<b>{p1.player_name}</b> vs <b>{p2.player_name}</b>",
+        f"<i>Режим: {mode_badge}</i>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "📊 <b>Базовая статистика:</b>",
         f"<pre>{basic_table}</pre>",
         "",
         "🎯 <b>Официальная эффективность:</b>",
         f"<pre>{advanced_table}</pre>",
+        "",
+        "📊 <b>Влияние и задействование:</b>",
+        f"<pre>{impact_table}</pre>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -409,6 +448,10 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
         "<i>Инференс собственной LLM-модели для глубокого скаутинга будет подключен после этапа обучения.</i>",
     ]
     return "\n".join(lines)
+
+
+# Public alias for technical specification
+format_comparison_table = format_head_to_head_screen
 
 
 def format_scoreboard_view(scoreboard: Any, date_label: Optional[str] = None) -> str:
