@@ -2,7 +2,13 @@
 from abc import ABC, abstractmethod
 from typing import Optional
 
-from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO, SeasonPlayoffsSummaryDTO
+from bot.schemas.archive import (
+    AllDefensiveTeamDTO,
+    AllNBATeamDTO,
+    AllRookieTeamDTO,
+    AllStarGameSummaryDTO,
+    SeasonPlayoffsSummaryDTO,
+)
 from bot.schemas.scoreboard import ScoreboardDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
@@ -235,6 +241,16 @@ class BaseStatsProvider(ABC):
             StatsServiceUnavailableError: On external network failure or rate limits.
         """
         pass
+
+    async def get_all_rookie_team(self, season: str) -> Optional[AllRookieTeamDTO]:
+        """Retrieve All-Rookie 1st team for a specific season."""
+        from bot.analytics.rules.all_rookie_history import get_all_rookie_team
+        return get_all_rookie_team(season)
+
+    async def get_all_defensive_team(self, season: str) -> Optional[AllDefensiveTeamDTO]:
+        """Retrieve All-Defensive 1st and 2nd teams for a specific season."""
+        from bot.analytics.rules.all_defensive_history import get_all_defensive_team
+        return get_all_defensive_team(season)
 
     @abstractmethod
     async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:

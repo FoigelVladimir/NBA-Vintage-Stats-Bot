@@ -1,6 +1,8 @@
 from bot.schemas.archive import (
+    AllDefensiveTeamDTO,
     AllNBAPlayerDTO,
     AllNBATeamDTO,
+    AllRookieTeamDTO,
     AllStarGameFormat,
     AllStarGameSummaryDTO,
     AllStarPlayerDTO,
@@ -65,6 +67,8 @@ __all__ = [
     "MLInferenceResultDTO",
     "AllNBAPlayerDTO",
     "AllNBATeamDTO",
+    "AllRookieTeamDTO",
+    "AllDefensiveTeamDTO",
     "AllStarPlayerDTO",
     "AllStarPlayerPerformanceDTO",
     "AllStarGameSummaryDTO",

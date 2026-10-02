@@ -430,6 +430,7 @@ async def test_e2e_decade_2020s_includes_2024_25_and_2025_26(test_session_maker)
     btn_texts = [btn.text for row in markup.inline_keyboard for btn in row]
     assert any("2024-25" in t for t in btn_texts)
     assert any("2025-26" in t for t in btn_texts)
+    assert any("2026-27" in t for t in btn_texts)
 
 
 @pytest.mark.asyncio

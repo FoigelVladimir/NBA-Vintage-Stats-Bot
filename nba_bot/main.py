@@ -99,7 +99,18 @@ async def main() -> None:
 
     # Drop pending updates and start polling
     try:
-        await bot.delete_webhook(drop_pending_updates=True)
+        for attempt in range(1, 6):
+            try:
+                await bot.delete_webhook(drop_pending_updates=True)
+                break
+            except Exception as e:
+                if "Unauthorized" in str(e) or "Token is invalid" in str(e):
+                    raise
+                if attempt < 5:
+                    logging.warning(f"Failed to delete webhook on attempt {attempt}/5 ({e}). Retrying in 2s...")
+                    await asyncio.sleep(2)
+                else:
+                    logging.warning("Proceeding to start_polling without delete_webhook due to network timeout.")
         await dp.start_polling(bot)
     except Exception as e:
         if "Unauthorized" in str(e) or "Token is invalid" in str(e):

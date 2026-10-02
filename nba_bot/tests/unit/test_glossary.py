@@ -74,7 +74,7 @@ def test_metric_explanation_dto_immutability():
 def test_format_glossary_text_helpers():
     """Verify visual presentation formatters for glossary overview and metric detail."""
     hub_text = format_glossary_hub()
-    assert "БАЗА ЗНАНИЙ И ГЛОССАРИЙ АНАЛИТИКИ NBA" in hub_text
+    assert "Справка по статам: Разбор баскетбольных терминов и метрик" in hub_text
     assert "TS%" in hub_text
 
     metric = get_metric_explanation("TS%")

@@ -185,6 +185,46 @@ def get_player_card_kb(
                 decade=decade,
             ).pack(),
         )
+    elif back_to.startswith("allrookie_") or back_to.startswith("all_rookie"):
+        from bot.keyboards.archive import ArchiveRookieCallback
+        clean = back_to.replace("all_rookie:", "allrookie_").replace("all_rookie_", "allrookie_")
+        parts = clean.split("_")
+        if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
+            season_id = f"{parts[1]}-{parts[2]}"
+            decade = parts[3] if len(parts) > 3 else _resolve_decade_from_season(season_id)
+        elif len(parts) >= 2 and "-" in parts[1]:
+            season_id = parts[1]
+            decade = parts[2] if len(parts) > 2 else _resolve_decade_from_season(season_id)
+        else:
+            season_id = "2003-04"
+            decade = "2000s"
+        back_btn = InlineKeyboardButton(
+            text="⬅️ В сборную новичков",
+            callback_data=ArchiveRookieCallback(
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        )
+    elif back_to.startswith("alldef_") or back_to.startswith("all_defensive") or back_to.startswith("alldefensive_"):
+        from bot.keyboards.archive import ArchiveDefensiveCallback
+        clean = back_to.replace("all_defensive:", "alldef_").replace("all_defensive_", "alldef_").replace("alldefensive_", "alldef_")
+        parts = clean.split("_")
+        if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
+            season_id = f"{parts[1]}-{parts[2]}"
+            decade = parts[3] if len(parts) > 3 else _resolve_decade_from_season(season_id)
+        elif len(parts) >= 2 and "-" in parts[1]:
+            season_id = parts[1]
+            decade = parts[2] if len(parts) > 2 else _resolve_decade_from_season(season_id)
+        else:
+            season_id = "1995-96"
+            decade = "1990s"
+        back_btn = InlineKeyboardButton(
+            text="⬅️ В защитные сборные",
+            callback_data=ArchiveDefensiveCallback(
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        )
     elif back_to.startswith("hist_roster_") or back_to.startswith("hist_roster:"):
         from bot.keyboards.archive import ArchiveRosterCallback
         clean_back = back_to.replace("hist_roster:", "hist_roster_")
@@ -447,16 +487,17 @@ def get_compare_candidates_kb(player1_id: int, candidates: Sequence[Any]) -> Inl
         if isinstance(c, dict):
             c_id = int(c.get("id") or 0)
             name = str(c.get("full_name") or "Player")
-            team = str(c.get("team") or c.get("team_name") or "")
+            is_active = bool(c.get("is_active", False))
         else:
             c_id = int(getattr(c, "id", getattr(c, "player_id", 0)))
             name = str(getattr(c, "full_name", getattr(c, "name", "Player")))
-            team = str(getattr(c, "team", getattr(c, "team_name", "")))
+            is_active = bool(getattr(c, "is_active", False))
 
-        label = f"{name} ({team})" if team else name
+        badge = "🟢" if is_active else "⚪️"
+        btn_text = f"{badge} {name}"
         rows.append([
             InlineKeyboardButton(
-                text=label,
+                text=btn_text,
                 callback_data=CompareNavCallback(action="pick", p1=player1_id, p2=c_id).pack(),
             )
         ])

@@ -143,6 +143,17 @@ SAMPLE_SEASONS_DATA = [
     {
         "season_id": "2025-26",
         "decade": "2020s",
+        "champion_name": "Oklahoma City Thunder",
+        "champion_team_id": 1610612760,
+        "runner_up_name": "Boston Celtics",
+        "finals_score": "4-3",
+        "finals_mvp": "Shai Gilgeous-Alexander",
+        "season_mvp": "Shai Gilgeous-Alexander",
+        "scoring_leader": "Luka Doncic (33.1)",
+    },
+    {
+        "season_id": "2026-27",
+        "decade": "2020s",
         "champion_name": "TBD / In-Progress",
         "champion_team_id": None,
         "runner_up_name": "TBD",

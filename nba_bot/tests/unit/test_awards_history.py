@@ -146,8 +146,104 @@ def test_format_season_card_text_era_filtering():
     assert "Clutch POY:" not in text_95
 
 
-def test_get_season_awards_2025_26_and_future_returns_none():
+def test_get_season_awards_2026_27_and_future_returns_none():
     """Verify active and future seasons return None from awards registry."""
-    assert get_season_awards("2025-26") is None
     assert get_season_awards("2026-27") is None
+    assert get_season_awards("2027-28") is None
     assert get_season_awards("invalid-season") is None
+    # 2024-25 and 2025-26 are now completed
+    assert get_season_awards("2024-25") is not None
+    assert get_season_awards("2025-26") is not None
+
+
+def test_season_awards_2023_24_full_ground_truth():
+    """Verify authentic historical 2023-24 awards with 0% synthetic data."""
+    awards = get_season_awards("2023-24")
+    assert awards is not None
+    assert awards.mvp == "Nikola Jokic"
+    assert awards.finals_mvp == "Jaylen Brown"
+    assert awards.dpoy == "Rudy Gobert"
+    assert awards.roty == "Victor Wembanyama"
+    assert awards.sixth_man == "Naz Reid"
+    assert awards.mip == "Tyrese Maxey"
+    assert awards.clutch_poy == "Stephen Curry"
+    assert "Luka Doncic" in (awards.scoring_leader or "")
+    assert awards.coty == "Mark Daigneault"
+
+
+def test_season_awards_2024_25_and_2025_26_completed():
+    """Verify 2024-25 and 2025-26 awards are officially recorded."""
+    awards_24 = get_season_awards("2024-25")
+    assert awards_24 is not None
+    assert awards_24.mvp == "Nikola Jokic"
+    assert awards_24.finals_mvp == "Jayson Tatum"
+    assert awards_24.dpoy == "Victor Wembanyama"
+    assert awards_24.roty == "Stephon Castle"
+
+    awards_25 = get_season_awards("2025-26")
+    assert awards_25 is not None
+    assert awards_25.mvp == "Shai Gilgeous-Alexander"
+    assert awards_25.finals_mvp == "Shai Gilgeous-Alexander"
+    assert awards_25.dpoy == "Victor Wembanyama"
+    assert awards_25.roty == "Cooper Flagg"
+
+
+def test_coty_historical_era_guard_pre_1962():
+    """Verify Coach of the Year is None for all seasons prior to 1962-63."""
+    for season in ["1946-47", "1948-49", "1954-55", "1960-61", "1961-62"]:
+        awards = get_season_awards(season)
+        assert awards is not None, f"Season {season} should exist in registry"
+        assert awards.coty is None, f"COTY must be None for pre-1962 season {season}"
+
+
+def test_coty_first_inaugural_winner_1962_63():
+    """Verify inaugural Coach of the Year in 1962-63 is Harry Gallatin."""
+    awards = get_season_awards("1962-63")
+    assert awards is not None
+    assert awards.coty == "Harry Gallatin"
+
+
+def test_coty_legendary_coaches_presence():
+    """Verify iconic NBA coaches are properly recorded in COTY registry."""
+    auerbach = get_season_awards("1964-65")
+    assert auerbach is not None and auerbach.coty == "Red Auerbach"
+
+    riley_90 = get_season_awards("1989-90")
+    assert riley_90 is not None and riley_90.coty == "Pat Riley"
+
+    jackson_96 = get_season_awards("1995-96")
+    assert jackson_96 is not None and jackson_96.coty == "Phil Jackson"
+
+    pop_03 = get_season_awards("2002-03")
+    assert pop_03 is not None and pop_03.coty == "Gregg Popovich"
+
+    kerr_16 = get_season_awards("2015-16")
+    assert kerr_16 is not None and kerr_16.coty == "Steve Kerr"
+
+    brown_23 = get_season_awards("2022-23")
+    assert brown_23 is not None and brown_23.coty == "Mike Brown"
+
+    daigneault_24 = get_season_awards("2023-24")
+    assert daigneault_24 is not None and daigneault_24.coty == "Mark Daigneault"
+
+
+def test_format_season_card_text_coty_display():
+    """Verify format_season_card_text formats COTY when present and omits when None."""
+    # 1995-96 with Phil Jackson
+    text_96 = format_season_card_text(
+        season_id="1995-96",
+        champion_name="Chicago Bulls",
+        runner_up_name="Seattle SuperSonics",
+        finals_score="4-2",
+    )
+    assert "👔 <b>Тренер года:</b> Phil Jackson" in text_96
+
+    # 1960-61 pre-COTY era
+    text_61 = format_season_card_text(
+        season_id="1960-61",
+        champion_name="Boston Celtics",
+        runner_up_name="St. Louis Hawks",
+        finals_score="4-1",
+    )
+    assert "Тренер года:" not in text_61
+

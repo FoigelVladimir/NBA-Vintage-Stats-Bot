@@ -23,7 +23,7 @@ router = Router(name="glossary_router")
 def format_glossary_hub() -> str:
     """Format intro screen for the metrics knowledge hub."""
     return (
-        "📚 <b>БАЗА ЗНАНИЙ И ГЛОССАРИЙ АНАЛИТИКИ NBA</b>\n"
+        "💡 <b>Справка по статам: Разбор баскетбольных терминов и метрик</b>\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         "Официальные стандарты NBA и Basketball-Reference.\n\n"
         "В современной баскетбольной аналитике базовый бокс-скор (PTS/REB/AST) "
@@ -55,7 +55,7 @@ def format_metric_detail(metric: MetricExplanationDTO) -> str:
 
 
 @router.message(Command("glossary"))
-@router.message(F.text.in_({"📚 База знаний / Глоссарий", "Глоссарий", "База знаний"}))
+@router.message(F.text.in_(["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary", "Глоссарий", "База знаний"]))
 async def handle_glossary_command(message: Message) -> None:
     """Handle /glossary command or menu button click."""
     text = format_glossary_hub()

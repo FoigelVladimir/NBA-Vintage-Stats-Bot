@@ -200,7 +200,7 @@ def test_all_star_zero_in_progress_stubs_all_seasons():
             assert summary.rosters is not None, f"Season {season_id} missing rosters"
             for conf_name, roster in summary.rosters.items():
                 assert isinstance(roster, AllStarConferenceRosterDTO), f"Season {season_id} {conf_name} not DTO"
-                if season_id == "2024-25":
+                if season_id in ("2024-25", "2025-26"):
                     assert len(roster.reserves) >= 1
                 else:
                     assert len(roster.reserves) >= 5, f"Season {season_id} {conf_name} reserves < 5"

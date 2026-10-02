@@ -3,14 +3,19 @@ from typing import Any, Sequence
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
 
 from bot.keyboards.archive import (
+    ArchiveDefensiveCallback,
     ArchiveNavCallback,
     ArchivePlayoffsCallback,
+    ArchiveRookieCallback,
     ArchiveRosterCallback,
     ArchiveStandingsCallback,
+    get_all_defensive_kb,
     get_all_nba_kb,
+    get_all_rookie_kb,
     get_all_star_kb,
     get_archive_playoffs_kb,
     get_archive_roster_kb,
+    get_archive_season_kb,
     get_archive_standings_kb,
     get_decade_seasons_kb,
     get_decades_kb,
@@ -62,7 +67,7 @@ def get_main_keyboard(favorite_team_tri: Optional[str] = None) -> ReplyKeyboardM
 
     rows.extend([
         [KeyboardButton(text="🏀 Команды"), KeyboardButton(text="📦 Архив сезонов")],
-        [KeyboardButton(text="📅 Матчи дня"), KeyboardButton(text="📚 База знаний / Глоссарий")],
+        [KeyboardButton(text="📅 Матчи дня"), KeyboardButton(text="💡 Справка по статам")],
     ])
 
     return ReplyKeyboardMarkup(
@@ -115,18 +120,23 @@ __all__ = [
     "get_team_roster_kb",
     "get_team_stats_kb",
     "get_standings_kb",
+    "ArchiveDefensiveCallback",
     "ArchiveNavCallback",
     "ArchivePlayoffsCallback",
+    "ArchiveRookieCallback",
     "ArchiveRosterCallback",
     "ArchiveStandingsCallback",
-    "get_decades_kb",
-    "get_decade_seasons_kb",
-    "get_season_card_kb",
-    "get_archive_roster_kb",
+    "get_all_defensive_kb",
     "get_all_nba_kb",
+    "get_all_rookie_kb",
     "get_all_star_kb",
-    "get_archive_standings_kb",
     "get_archive_playoffs_kb",
+    "get_archive_roster_kb",
+    "get_archive_season_kb",
+    "get_archive_standings_kb",
+    "get_decade_seasons_kb",
+    "get_decades_kb",
+    "get_season_card_kb",
     "CompareNavCallback",
     "get_compare_cancel_kb",
     "get_compare_candidates_kb",

@@ -4,7 +4,7 @@ from typing import Any, Final, Optional, Sequence
 from rapidfuzz import fuzz
 
 from bot.database.models import Player
-from bot.database.repositories.player import PlayerRepository
+from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS, PlayerRepository
 from bot.schemas.player import PlayerSearchResult
 from bot.utils.transliteration import (
     has_cyrillic,
@@ -81,6 +81,9 @@ class PlayerSearchService:
                 last_name = getattr(p, "last_name", "")
                 is_active = bool(getattr(p, "is_active", False))
                 team_id = getattr(p, "team_id", None)
+
+            if p_id in FORCED_RETIRED_PLAYER_IDS:
+                is_active = False
 
             record = {
                 "id": p_id,

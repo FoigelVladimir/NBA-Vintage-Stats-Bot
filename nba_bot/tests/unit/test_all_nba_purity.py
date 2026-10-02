@@ -8,13 +8,14 @@ from bot.database.seed_all_nba_data import build_default_all_nba
 from bot.schemas.archive import AllNBAPlayerDTO, AllNBATeamDTO
 
 
-def test_all_nba_coverage_79_seasons():
-    """Verify that ALL_NBA_HISTORICAL_ROSTERS covers all 79 seasons from 1946-47 through 2024-25."""
-    assert len(ALL_NBA_HISTORICAL_ROSTERS) == 79
+def test_all_nba_coverage_80_seasons():
+    """Verify that ALL_NBA_HISTORICAL_ROSTERS covers all 80 seasons from 1946-47 through 2025-26."""
+    assert len(ALL_NBA_HISTORICAL_ROSTERS) == 80
     assert "1946-47" in ALL_NBA_HISTORICAL_ROSTERS
     assert "1987-88" in ALL_NBA_HISTORICAL_ROSTERS
     assert "1988-89" in ALL_NBA_HISTORICAL_ROSTERS
     assert "2024-25" in ALL_NBA_HISTORICAL_ROSTERS
+    assert "2025-26" in ALL_NBA_HISTORICAL_ROSTERS
 
 
 def test_all_nba_teams_count_and_player_counts():

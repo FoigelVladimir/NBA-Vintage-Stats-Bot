@@ -95,6 +95,13 @@ async def handle_archive_button(message: Message) -> None:
     await cmd_archive_menu(message)
 
 
+@router.message(F.text.in_(["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary"]))
+async def handle_glossary_button(message: Message) -> None:
+    """Delegate to Metrics Glossary Hub handler."""
+    from bot.handlers.glossary import handle_glossary_command
+    await handle_glossary_command(message)
+
+
 @router.callback_query(F.data.startswith("player_"))
 async def handle_player_callback(
     callback: CallbackQuery,

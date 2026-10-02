@@ -228,8 +228,13 @@ def format_game_log(
     else:
         slice_badge = "🏆 Матчи Плей-офф" if is_po else "🏀 Регулярный чемпионат"
 
+    if not bio.is_active:
+        header_title = f"📜 <b>ЗАКЛЮЧИТЕЛЬНЫЕ МАТЧИ КАРЬЕРЫ: {bio.name}</b>"
+    else:
+        header_title = f"📅 <b>ПОСЛЕДНИЕ МАТЧИ: {bio.name}</b>"
+
     lines = [
-        f"📅 <b>ПОСЛЕДНИЕ МАТЧИ: {bio.name}</b>",
+        header_title,
         f"Срез: <b>{slice_badge}</b>",
         "",
     ]

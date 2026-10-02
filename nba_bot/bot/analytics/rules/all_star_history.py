@@ -3703,6 +3703,47 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
             ),
         },
     ),
+    "2025-26": AllStarHistoryRecord(
+        season_id="2025-26",
+        year=2026,
+        team_1_name="Team USA",
+        team_1_score=42,
+        team_2_name="Team World",
+        team_2_score=39,
+        mvp_name="Anthony Edwards",
+        host_city="Los Angeles",
+        format_type=AllStarGameFormat.TOURNAMENT_4_TEAMS,
+        is_cancelled=False,
+        status=ASG_PLAYED,
+        rosters={
+            "Team USA": AllStarConferenceRosterDTO(
+                conference="Team USA",
+                starters=[
+                    AllStarPlayerPerformanceDTO(player_id=1630162, full_name="Anthony Edwards", team_name="Minnesota Timberwolves", position="G", pts=21),
+                    AllStarPlayerPerformanceDTO(player_id=1628369, full_name="Jayson Tatum", team_name="Boston Celtics", position="F", pts=8),
+                    AllStarPlayerPerformanceDTO(player_id=201939, full_name="Stephen Curry", team_name="Golden State Warriors", position="G", pts=5),
+                    AllStarPlayerPerformanceDTO(player_id=201142, full_name="Kevin Durant", team_name="Phoenix Suns", position="F", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=203076, full_name="Anthony Davis", team_name="Los Angeles Lakers", position="C", pts=4),
+                ],
+                reserves=[
+                    AllStarPlayerPerformanceDTO(player_id=1630178, full_name="Tyrese Maxey", team_name="Philadelphia 76ers", position="G", pts=0),
+                ],
+            ),
+            "Team World": AllStarConferenceRosterDTO(
+                conference="Team World",
+                starters=[
+                    AllStarPlayerPerformanceDTO(player_id=203999, full_name="Nikola Jokić", team_name="Denver Nuggets", position="C", pts=10),
+                    AllStarPlayerPerformanceDTO(player_id=1629029, full_name="Luka Dončić", team_name="Dallas Mavericks", position="G", pts=12),
+                    AllStarPlayerPerformanceDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", team_name="Oklahoma City Thunder", position="G", pts=8),
+                    AllStarPlayerPerformanceDTO(player_id=203507, full_name="Giannis Antetokounmpo", team_name="Milwaukee Bucks", position="F", pts=5),
+                    AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="San Antonio Spurs", position="C", pts=4),
+                ],
+                reserves=[
+                    AllStarPlayerPerformanceDTO(player_id=1630532, full_name="Franz Wagner", team_name="Orlando Magic", position="F", pts=0),
+                ],
+            ),
+        },
+    ),
 }
 
 def get_all_star_history_record(season: str) -> Optional[AllStarHistoryRecord]:
@@ -3745,7 +3786,7 @@ def get_all_star_history_record(season: str) -> Optional[AllStarHistoryRecord]:
                 status=ASG_NOT_ESTABLISHED,
                 rosters=None,
             )
-        elif start_year >= 2025:
+        elif start_year >= 2026:
             return AllStarHistoryRecord(
                 season_id=clean,
                 year=start_year + 1,
@@ -3775,7 +3816,7 @@ def get_all_star_summary(season: str) -> AllStarGameSummaryDTO:
     except Exception:
         pass
 
-    status = ASG_UPCOMING if (start_year is not None and start_year >= 2025) else ASG_NOT_ESTABLISHED
+    status = ASG_UPCOMING if (start_year is not None and start_year >= 2026) else ASG_NOT_ESTABLISHED
 
     return AllStarGameSummaryDTO(
         season=season,

@@ -119,6 +119,13 @@ def format_standings_text(conference: str, standings: LeagueStandingsDTO) -> str
     teams_list = standings.east if conf_key == "east" else standings.west
     conf_ru = "Восточная" if conf_key == "east" else "Западная"
 
+    if not teams_list:
+        return (
+            f"🏆 <b>Турнирная таблица NBA ({conf_ru} конференция)</b>\n\n"
+            "🏀 Регулярный чемпионат NBA 2025-26 еще не стартовал.\n"
+            "Таблица начнет обновляться с первого игрового дня лиги."
+        )
+
     from bot.presentation.grid_formatter import format_standings_table
     standings_data = [
         {

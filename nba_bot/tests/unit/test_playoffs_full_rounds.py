@@ -1,0 +1,96 @@
+"""Unit tests for full 4-round playoffs brackets and modern era completeness."""
+import pytest
+
+from bot.analytics.rules.playoffs_history import (
+    CURATED_PLAYOFFS_SERIES,
+    build_playoffs_summary,
+)
+from bot.presentation.grid_formatter import format_playoffs_summary_view
+
+
+def test_playoffs_2018_19_all_four_rounds_present_without_missing_notice():
+    """Verify season 2018-19 contains complete series for all 4 rounds without 'Нет данных для раунда'."""
+    summary = build_playoffs_summary("2018-19", "Toronto Raptors", "Golden State Warriors", "4-2")
+    assert len(summary.series) == 15
+
+    for rf in ("finals", "conf_finals", "semis", "round1"):
+        rendered = format_playoffs_summary_view(summary, round_filter=rf)
+        assert "Нет данных для раунда" not in rendered
+        assert "<pre>" in rendered
+
+
+def test_playoffs_2018_19_first_round_and_semifinals_series():
+    """Verify reference series for 1st round and conference semifinals in 2018-19."""
+    summary = build_playoffs_summary("2018-19", "Toronto Raptors", "Golden State Warriors", "4-2")
+    r1_view = format_playoffs_summary_view(summary, round_filter="round1")
+    semis_view = format_playoffs_summary_view(summary, round_filter="semis")
+
+    # Round 1 series
+    assert "MIL  4-0  DET" in r1_view
+    assert "TOR  4-1  ORL" in r1_view
+    assert "PHI  4-1  BKN" in r1_view
+    assert "BOS  4-0  IND" in r1_view
+    assert "GSW  4-2  LAC" in r1_view
+    assert "DEN  4-3  SAS" in r1_view
+    assert "POR  4-1  OKC" in r1_view
+    assert "HOU  4-1  UTA" in r1_view
+
+    # Semifinals series
+    assert "MIL  4-1  BOS" in semis_view
+    assert "TOR  4-3  PHI" in semis_view
+    assert "GSW  4-2  HOU" in semis_view
+    assert "POR  4-3  DEN" in semis_view
+
+
+def test_playoffs_2018_19_conference_finals_and_nba_finals():
+    """Verify reference series for conference finals and NBA Finals in 2018-19."""
+    summary = build_playoffs_summary("2018-19", "Toronto Raptors", "Golden State Warriors", "4-2")
+    cf_view = format_playoffs_summary_view(summary, round_filter="conf_finals")
+    fin_view = format_playoffs_summary_view(summary, round_filter="finals")
+
+    assert "TOR  4-2  MIL" in cf_view
+    assert "GSW  4-0  POR" in cf_view
+    assert "TOR  4-2  GSW" in fin_view
+
+
+def test_playoffs_no_missing_notice_for_modern_era_seasons():
+    """Verify that any modern era season (1984–2024) has no 'Нет данных для раунда' for any of the 4 rounds."""
+    test_seasons = [
+        ("1989-90", "Detroit Pistons", "Portland Trail Blazers", "4-1"),
+        ("1992-93", "Chicago Bulls", "Phoenix Suns", "4-2"),
+        ("2003-04", "Detroit Pistons", "Los Angeles Lakers", "4-1"),
+        ("2007-08", "Boston Celtics", "Los Angeles Lakers", "4-2"),
+        ("2013-14", "San Antonio Spurs", "Miami Heat", "4-1"),
+        ("2020-21", "Milwaukee Bucks", "Phoenix Suns", "4-2"),
+    ]
+
+    for season_id, champ, runner, score in test_seasons:
+        summary = build_playoffs_summary(season_id, champ, runner, score)
+        for rf in ("finals", "conf_finals", "semis", "round1"):
+            rendered = format_playoffs_summary_view(summary, round_filter=rf)
+            assert "Нет данных для раунда" not in rendered, f"Failed for season {season_id} round {rf}"
+
+
+def test_playoffs_curated_registry_includes_key_modern_seasons():
+    """Verify that CURATED_PLAYOFFS_SERIES contains complete 15-series brackets for iconic seasons."""
+    for s_id in ("1995-96", "2015-16", "2017-18", "2018-19", "2023-24"):
+        assert s_id in CURATED_PLAYOFFS_SERIES
+        series = CURATED_PLAYOFFS_SERIES[s_id]
+        assert len(series) == 15
+        rounds = {s.round_name for s in series}
+        assert "Finals" in rounds
+        assert "ECF" in rounds
+        assert "WCF" in rounds
+
+
+def test_playoffs_vintage_pre_1984_era_preserves_finals_and_notice_for_unrecorded_rounds():
+    """Verify that vintage seasons before 16-team era (e.g. 1969-70) cleanly show notice for unrecorded early rounds."""
+    summary = build_playoffs_summary("1969-70", "New York Knicks", "Los Angeles Lakers", "4-3")
+    assert len(summary.series) == 1
+    assert summary.series[0].round_name == "Finals"
+
+    finals_view = format_playoffs_summary_view(summary, round_filter="finals")
+    assert "NYK  4-3  LAL" in finals_view
+
+    r1_view = format_playoffs_summary_view(summary, round_filter="round1")
+    assert "Нет данных для раунда" in r1_view

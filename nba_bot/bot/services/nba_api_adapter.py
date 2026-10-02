@@ -426,7 +426,11 @@ class NBAApiAdapter(BaseStatsProvider):
         cache_key = self.cache.build_key(player_id, "bio")
         cached = await self.cache.get(cache_key)
         if cached:
-            return PlayerBioDTO.model_validate(cached)
+            dto = PlayerBioDTO.model_validate(cached)
+            from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+            if player_id in FORCED_RETIRED_PLAYER_IDS and dto.is_active:
+                dto = dto.model_copy(update={"is_active": False})
+            return dto
 
         def _fetch():
             endpoint = commonplayerinfo.CommonPlayerInfo(
@@ -445,6 +449,9 @@ class NBAApiAdapter(BaseStatsProvider):
             raise StatsServiceUnavailableError("Не удалось разобрать данные биографии игрока.") from e
 
         is_active = str(row_dict.get("ROSTERSTATUS", "")).lower() == "active"
+        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+        if player_id in FORCED_RETIRED_PLAYER_IDS:
+            is_active = False
         ttl = TTL_DYNAMIC if is_active else TTL_STATIC
 
         bio_dto = PlayerBioDTO(

@@ -60,8 +60,8 @@ def test_bracket_finals_filtering():
 
 def test_bracket_filtering_empty_round_displays_notice_and_no_finals():
     """Verify that when early rounds are not available, notice is shown and Finals is NOT displayed."""
-    # 1997-98 only has curated Finals, ECF, and WCF; round1 is absent
-    summary = build_playoffs_summary("1997-98", "Chicago Bulls", "Utah Jazz", "4-2")
+    # Vintage season (e.g. 1974-75) has only Finals; round1 is absent
+    summary = build_playoffs_summary("1974-75", "Golden State Warriors", "Washington Bullets", "4-0")
     r1_view = format_playoffs_summary_view(summary, round_filter="round1")
 
     assert "1-й раунд плей-офф" in r1_view
@@ -69,9 +69,9 @@ def test_bracket_filtering_empty_round_displays_notice_and_no_finals():
     # Finals series must NOT appear in 1st round view
     assert "Finals" not in r1_view
 
-    # Non-curated historical season (e.g. 1974-75) has only Finals
-    summary_75 = build_playoffs_summary("1974-75", "Golden State Warriors", "Washington Bullets", "4-0")
-    semis_view = format_playoffs_summary_view(summary_75, round_filter="semis")
+    # Non-curated historical vintage season (e.g. 1970-71) has only Finals
+    summary_70 = build_playoffs_summary("1970-71", "Milwaukee Bucks", "Baltimore Bullets", "4-0")
+    semis_view = format_playoffs_summary_view(summary_70, round_filter="semis")
     assert "Нет данных для раунда" in semis_view
     assert "Finals" not in semis_view
 

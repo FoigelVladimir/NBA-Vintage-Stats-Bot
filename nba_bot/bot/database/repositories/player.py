@@ -1,11 +1,25 @@
 """Player repository for interacting with the players table."""
-from typing import Any, Optional, Sequence
+from typing import Any, Final, Optional, Sequence
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.models import Player
 from bot.database.repositories.base import BaseRepository
+
+# Explicit list of veteran / retired players whose status must be strictly False (⚪️)
+FORCED_RETIRED_PLAYER_IDS: Final[set[int]] = {
+    101108,  # Chris Paul
+    2546,    # Carmelo Anthony
+    201933,  # Blake Griffin
+    200765,  # Rajon Rondo
+    201565,  # Derrick Rose
+    202322,  # John Wall
+    202689,  # Kemba Walker
+    2730,    # Dwight Howard
+    2738,    # Andre Iguodala
+    201609,  # Goran Dragic
+}
 
 
 class PlayerRepository(BaseRepository[Player]):
@@ -14,18 +28,40 @@ class PlayerRepository(BaseRepository[Player]):
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(Player, session)
 
+    def _sanitize_player(self, player: Optional[Player]) -> Optional[Player]:
+        """Enforce strict retirement status for forced retired players."""
+        if player and player.id in FORCED_RETIRED_PLAYER_IDS:
+            player.is_active = False
+        return player
+
+    async def get_by_id(self, entity_id: Any) -> Optional[Player]:
+        """Fetch player by ID with forced retirement protection."""
+        player = await super().get_by_id(entity_id)
+        return self._sanitize_player(player)
+
+    async def get_all(self, limit: Optional[int] = None, offset: Optional[int] = None) -> Sequence[Player]:
+        """Fetch all players with forced retirement protection."""
+        players = await super().get_all(limit=limit, offset=offset)
+        for p in players:
+            if p.id in FORCED_RETIRED_PLAYER_IDS:
+                p.is_active = False
+        return players
+
     async def get_active_players(self) -> Sequence[Player]:
-        """Retrieve only currently active NBA players.
+        """Retrieve only currently active NBA players excluding forced retired veterans.
 
         Returns:
             Sequence of active Player records.
         """
-        stmt = select(Player).where(Player.is_active.is_(True))
+        stmt = select(Player).where(
+            Player.is_active.is_(True),
+            Player.id.not_in(FORCED_RETIRED_PLAYER_IDS),
+        )
         result = await self.session.execute(stmt)
         return result.scalars().all()
 
     async def get_by_name(self, full_name: str) -> Optional[Player]:
-        """Find a player by exact full_name.
+        """Find a player by exact full_name with forced retirement protection.
 
         Args:
             full_name: Full name string (e.g. 'LeBron James').
@@ -35,7 +71,8 @@ class PlayerRepository(BaseRepository[Player]):
         """
         stmt = select(Player).where(Player.full_name == full_name)
         result = await self.session.execute(stmt)
-        return result.scalar_one_or_none()
+        player = result.scalar_one_or_none()
+        return self._sanitize_player(player)
 
     async def bulk_upsert(self, players_data: list[dict[str, Any]], chunk_size: int = 500) -> int:
         """Insert or update player records in chunks using SQLite ON CONFLICT DO UPDATE.
@@ -52,6 +89,10 @@ class PlayerRepository(BaseRepository[Player]):
 
         for i in range(0, len(players_data), chunk_size):
             chunk = players_data[i:i + chunk_size]
+            for p in chunk:
+                if p.get("id") in FORCED_RETIRED_PLAYER_IDS:
+                    p["is_active"] = False
+
             stmt = insert(Player).values(chunk)
             stmt = stmt.on_conflict_do_update(
                 index_elements=[Player.id],

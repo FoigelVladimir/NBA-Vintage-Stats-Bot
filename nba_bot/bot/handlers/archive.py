@@ -7,14 +7,21 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
+from bot.analytics.rules.all_defensive_history import get_all_defensive_team
+from bot.analytics.rules.all_rookie_history import get_all_rookie_team
+from bot.analytics.rules.awards_history import get_season_awards
 from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 from bot.database.repositories.archive import ArchiveRepository
 from bot.keyboards import (
+    ArchiveDefensiveCallback,
     ArchiveNavCallback,
     ArchivePlayoffsCallback,
+    ArchiveRookieCallback,
     ArchiveRosterCallback,
     ArchiveStandingsCallback,
+    get_all_defensive_kb,
     get_all_nba_kb,
+    get_all_rookie_kb,
     get_all_star_kb,
     get_archive_playoffs_kb,
     get_archive_roster_kb,
@@ -28,9 +35,10 @@ from bot.presentation.grid_formatter import (
     format_playoffs_summary_view,
     format_standings_grid,
 )
-from bot.analytics.rules.awards_history import get_season_awards
 from bot.schemas.archive import (
+    AllDefensiveTeamDTO,
     AllNBATeamDTO,
+    AllRookieTeamDTO,
     AllStarGameFormat,
     AllStarGameSummaryDTO,
     SeasonAwardsDTO,
@@ -94,11 +102,11 @@ def format_season_card_text(
     except Exception:
         pass
 
-    if season_id == "2025-26" or (start_year is not None and start_year >= 2025):
+    if (start_year is not None and start_year >= 2026) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
         lines = [
             f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            f"🏀 Сезон NBA {season_id} находится в процессе. Итоговые награды, чемпион и сетка плей-офф будут сформированы по завершении чемпионата.",
+            f"🏀 Сезон NBA {season_id} находится в процессе (предсезонка). Итоговые награды, чемпион и сетка плей-офф будут сформированы по завершении чемпионата.",
         ]
         return "\n".join(lines)
 
@@ -129,6 +137,8 @@ def format_season_card_text(
             lines.append(f"📈 <b>MIP:</b> {awards.mip}")
         if awards.clutch_poy:
             lines.append(f"❄️ <b>Clutch POY:</b> {awards.clutch_poy}")
+        if awards.coty:
+            lines.append(f"👔 <b>Тренер года:</b> {awards.coty}")
         if awards.scoring_leader:
             lines.append(f"🎯 <b>Лидер по очкам:</b> {awards.scoring_leader}")
     else:
@@ -298,6 +308,18 @@ async def callback_archive_all_nba(
     decade = callback_data.decade or "1990s"
 
     try:
+        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+    except Exception:
+        start_year = 2000
+
+    if start_year >= 2026:
+        await callback.answer(
+            f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
+            show_alert=True,
+        )
+        return
+
+    try:
         teams = await stats_provider.get_historical_all_nba(season_id)
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
@@ -348,6 +370,154 @@ async def callback_archive_all_nba(
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 
+# 4.1 All-Rookie 1st Team
+@router.callback_query(ArchiveRookieCallback.filter())
+@router.callback_query(ArchiveNavCallback.filter(F.action == "all_rookie"))
+async def callback_archive_all_rookie(
+    callback: CallbackQuery,
+    callback_data: Union[ArchiveRookieCallback, ArchiveNavCallback],
+) -> None:
+    """Display All-Rookie 1st team with clickable player profiles."""
+    await callback.answer()
+    season_id = getattr(callback_data, "season_id", None) or "1995-96"
+    decade = getattr(callback_data, "decade", None) or "1990s"
+
+    try:
+        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+    except Exception:
+        start_year = 2000
+
+    if start_year >= 2026:
+        await callback.answer(
+            f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
+            show_alert=True,
+        )
+        return
+
+    if start_year < 1962:
+        lines = [
+            f"👶 <b>1-я Сборная новичков NBA ({season_id})</b>",
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+            "ℹ️ Сборная новичков NBA не вручалась до сезона 1962–63.",
+        ]
+        text = "\n".join(lines)
+        kb = get_all_rookie_kb(season_id=season_id, rookie_team=None, decade=decade)
+        await safe_edit_content(callback, text=text, reply_markup=kb)
+        return
+
+    try:
+        rookie_team = await stats_provider.get_all_rookie_team(season_id)
+    except StatsServiceUnavailableError as exc:
+        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        return
+    except Exception as exc:
+        logger.error(f"Failed to load All-Rookie team for {season_id}: {exc}", exc_info=True)
+        rookie_team = get_all_rookie_team(season_id)
+
+    if not rookie_team or not rookie_team.players:
+        lines = [
+            f"👶 <b>1-я Сборная новичков NBA ({season_id})</b>",
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+            "ℹ️ Сборная новичков NBA не вручалась до сезона 1962–63.",
+        ]
+        text = "\n".join(lines)
+        kb = get_all_rookie_kb(season_id=season_id, rookie_team=None, decade=decade)
+        await safe_edit_content(callback, text=text, reply_markup=kb)
+        return
+
+    lines = [
+        f"👶 <b>1-я Сборная новичков NBA ({season_id})</b>",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "<b>🥇 1-я сборная новичков:</b>",
+    ]
+    for p in rookie_team.players:
+        tm = getattr(p, "team_abbreviation", None) or getattr(p, "team_name", "")
+        team_str = f", {tm}" if tm else ""
+        lines.append(f"• <b>{p.full_name}</b> ({p.position}{team_str})")
+
+    lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
+    text = "\n".join(lines)
+    kb = get_all_rookie_kb(season_id=season_id, rookie_team=rookie_team, decade=decade)
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+# 4.2 All-Defensive Teams
+@router.callback_query(ArchiveDefensiveCallback.filter())
+@router.callback_query(ArchiveNavCallback.filter(F.action == "all_defensive"))
+async def callback_archive_all_defensive(
+    callback: CallbackQuery,
+    callback_data: Union[ArchiveDefensiveCallback, ArchiveNavCallback],
+) -> None:
+    """Display All-Defensive 1st and 2nd teams with clickable player profiles."""
+    await callback.answer()
+    season_id = getattr(callback_data, "season_id", None) or "1995-96"
+    decade = getattr(callback_data, "decade", None) or "1990s"
+
+    try:
+        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+    except Exception:
+        start_year = 2000
+
+    if start_year >= 2026:
+        await callback.answer(
+            f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
+            show_alert=True,
+        )
+        return
+
+    if start_year < 1968:
+        lines = [
+            f"🛡 <b>Сборные лучших защитников NBA ({season_id})</b>",
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+            "ℹ️ Сборные лучших защитников NBA не вручались до сезона 1968–69.",
+        ]
+        text = "\n".join(lines)
+        kb = get_all_defensive_kb(season_id=season_id, def_team=None, decade=decade)
+        await safe_edit_content(callback, text=text, reply_markup=kb)
+        return
+
+    try:
+        def_team = await stats_provider.get_all_defensive_team(season_id)
+    except StatsServiceUnavailableError as exc:
+        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        return
+    except Exception as exc:
+        logger.error(f"Failed to load All-Defensive team for {season_id}: {exc}", exc_info=True)
+        def_team = get_all_defensive_team(season_id)
+
+    if not def_team or (not def_team.first_team and not def_team.second_team):
+        lines = [
+            f"🛡 <b>Сборные лучших защитников NBA ({season_id})</b>",
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+            "ℹ️ Сборные лучших защитников NBA не вручались до сезона 1968–69.",
+        ]
+        text = "\n".join(lines)
+        kb = get_all_defensive_kb(season_id=season_id, def_team=None, decade=decade)
+        await safe_edit_content(callback, text=text, reply_markup=kb)
+        return
+
+    lines = [
+        f"🛡 <b>Сборные лучших защитников NBA ({season_id})</b>",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "<b>🥇 1-я сборная All-Defensive:</b>",
+    ]
+    for p in def_team.first_team:
+        tm = getattr(p, "team_abbreviation", None) or getattr(p, "team_name", "")
+        team_str = f", {tm}" if tm else ""
+        lines.append(f"• <b>{p.full_name}</b> ({p.position}{team_str})")
+
+    lines.append("\n<b>🥈 2-я сборная All-Defensive:</b>")
+    for p in def_team.second_team:
+        tm = getattr(p, "team_abbreviation", None) or getattr(p, "team_name", "")
+        team_str = f", {tm}" if tm else ""
+        lines.append(f"• <b>{p.full_name}</b> ({p.position}{team_str})")
+
+    lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
+    text = "\n".join(lines)
+    kb = get_all_defensive_kb(season_id=season_id, def_team=def_team, decade=decade)
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
 # 5. All-Star Game Summary
 @router.callback_query(ArchiveNavCallback.filter(F.action == "all_star"))
 async def callback_archive_all_star(
@@ -378,8 +548,8 @@ async def callback_archive_all_star(
         await safe_edit_content(callback, text=text, reply_markup=kb)
         return
 
-    # Active / future season check: ASG not yet held (2025-26 and later)
-    if start_year is not None and start_year >= 2025:
+    # Active / future season check: ASG not yet held (2026-27 and later)
+    if start_year is not None and start_year >= 2026:
         lines = [
             f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -580,6 +750,18 @@ async def callback_archive_playoffs(
         decade = callback_data.decade or "1990s"
 
     try:
+        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+    except Exception:
+        start_year = 2000
+
+    if start_year >= 2026:
+        await callback.answer(
+            f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
+            show_alert=True,
+        )
+        return
+
+    try:
         summary = await stats_provider.get_playoffs_summary(season_id)
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
@@ -615,5 +797,8 @@ callback_archive_roster_view = callback_archive_roster
 callback_archive_standings_view = callback_archive_standings
 callback_archive_playoffs_view = callback_archive_playoffs
 callback_archive_global_menu = callback_arch_global_menu
+callback_archive_rookie_view = callback_archive_all_rookie
+callback_archive_defensive_view = callback_archive_all_defensive
+
 
 

@@ -169,6 +169,42 @@ async def handle_second_player_input(
     if not query:
         return
 
+    # Guard: if user clicked a persistent main menu button or typed a command while in FSM
+    system_menu_targets: set[str] = {
+        "🏀 Команды", "📦 Архив сезонов", "📜 Архив сезонов",
+        "📅 Матчи дня", "📚 База знаний / Глоссарий", "💡 Справка по статам",
+        "🔍 Поиск игрока", "Главное меню", "🏠 Главное меню",
+    }
+    if query in system_menu_targets or query.startswith("/") or query.startswith("⭐ Мой клуб"):
+        await state.clear()
+        if query == "🏀 Команды" or query == "/teams":
+            from bot.handlers.team import cmd_teams_hub
+            await cmd_teams_hub(message)
+            return
+        elif query in ("📦 Архив сезонов", "📜 Архив сезонов") or query == "/archive":
+            from bot.handlers.archive import cmd_archive_menu
+            await cmd_archive_menu(message)
+            return
+        elif query == "📅 Матчи дня" or query == "/games":
+            from bot.handlers.game import cmd_games
+            await cmd_games(message)
+            return
+        elif query in ("📚 База знаний / Глоссарий", "💡 Справка по статам", "Глоссарий") or query == "/glossary":
+            from bot.handlers.glossary import handle_glossary_command
+            await handle_glossary_command(message)
+            return
+        elif query == "🔍 Поиск игрока":
+            await message.answer("✍️ Введите имя или фамилию игрока (например, <i>Curry</i> или <i>Леброн</i>):")
+            return
+        elif query.startswith("⭐ Мой клуб"):
+            from bot.handlers.team import cmd_favorite_team
+            await cmd_favorite_team(message)
+            return
+        elif query in ("/start", "/menu", "Главное меню", "🏠 Главное меню"):
+            from bot.keyboards import get_main_keyboard
+            await message.answer("🏠 Главное меню NBA Stats Bot:", reply_markup=get_main_keyboard())
+            return
+
     data = await state.get_data()
     p1_id = int(data.get("player1_id") or 0)
 

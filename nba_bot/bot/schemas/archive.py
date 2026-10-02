@@ -76,6 +76,7 @@ class AllStarPlayerPerformanceDTO(BaseModel):
     player_id: int = Field(..., description="NBA Person ID")
     full_name: str = Field(..., description="Player full name")
     team_name: str = Field(..., description="Conference or drafted team name")
+    team_abbreviation: Optional[str] = Field(default="", description="Team abbreviation (e.g. CHI, LAL)")
     position: Optional[str] = Field(default="", description="Player position (G, F, C, etc.)")
     pts: Optional[int] = Field(default=0, description="Points scored")
     reb: Optional[int] = Field(default=0, description="Total rebounds")
@@ -222,4 +223,22 @@ class SeasonAwardsDTO(BaseModel):
     mip: Optional[str] = Field(default=None, description="Most Improved Player (established 1985-86)")
     clutch_poy: Optional[str] = Field(default=None, description="Jerry West Clutch Player of the Year (established 2022-23)")
     scoring_leader: Optional[str] = Field(default=None, description="NBA Scoring Leader (since 1946-47)")
+    coty: Optional[str] = Field(default=None, description="Coach of the Year (established 1962-63)")
+
+
+class AllRookieTeamDTO(BaseModel):
+    """Immutable representation of the NBA 1st All-Rookie Team."""
+    model_config = ConfigDict(frozen=True)
+
+    season: str = Field(..., description="Season label (e.g. 1995-96)")
+    players: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="5 selected rookie players")
+
+
+class AllDefensiveTeamDTO(BaseModel):
+    """Immutable representation of the NBA All-Defensive 1st and 2nd Teams."""
+    model_config = ConfigDict(frozen=True)
+
+    season: str = Field(..., description="Season label (e.g. 1995-96)")
+    first_team: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="5 players of 1st All-Defensive team")
+    second_team: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="5 players of 2nd All-Defensive team")
 

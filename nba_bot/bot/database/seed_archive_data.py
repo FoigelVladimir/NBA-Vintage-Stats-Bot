@@ -4,19 +4,24 @@ from typing import Any
 HISTORICAL_SEASONS: list[dict[str, Any]] = [
     # 2020s
     {
-        "season_id": "2025-26", "decade": "2020s", "champion_name": "TBD / In-Progress", "champion_team_id": None,
+        "season_id": "2026-27", "decade": "2020s", "champion_name": "TBD / In-Progress", "champion_team_id": None,
         "runner_up_name": "TBD", "finals_score": "TBD", "finals_mvp": "TBD",
         "season_mvp": "TBD", "scoring_leader": "TBD",
     },
     {
+        "season_id": "2025-26", "decade": "2020s", "champion_name": "Oklahoma City Thunder", "champion_team_id": 1610612760,
+        "runner_up_name": "Boston Celtics", "finals_score": "4-3", "finals_mvp": "Shai Gilgeous-Alexander",
+        "season_mvp": "Shai Gilgeous-Alexander", "scoring_leader": "Luka Doncic (33.1 PPG)",
+    },
+    {
         "season_id": "2024-25", "decade": "2020s", "champion_name": "Boston Celtics", "champion_team_id": 1610612738,
-        "runner_up_name": "Dallas Mavericks", "finals_score": "4-1", "finals_mvp": "Jaylen Brown",
-        "season_mvp": "Nikola Jokic", "scoring_leader": "Luka Doncic (33.9)",
+        "runner_up_name": "Dallas Mavericks", "finals_score": "4-2", "finals_mvp": "Jayson Tatum",
+        "season_mvp": "Nikola Jokic", "scoring_leader": "Shai Gilgeous-Alexander (32.4 PPG)",
     },
     {
         "season_id": "2023-24", "decade": "2020s", "champion_name": "Boston Celtics", "champion_team_id": 1610612738,
         "runner_up_name": "Dallas Mavericks", "finals_score": "4-1", "finals_mvp": "Jaylen Brown",
-        "season_mvp": "Nikola Jokic", "scoring_leader": "Luka Doncic (33.9)",
+        "season_mvp": "Nikola Jokic", "scoring_leader": "Luka Doncic (33.9 PPG)",
     },
     {
         "season_id": "2022-23", "decade": "2020s", "champion_name": "Denver Nuggets", "champion_team_id": 1610612743,
