@@ -84,7 +84,7 @@ async def test_season_2026_27_direct_honors_callbacks_show_alerts():
 
 def test_completed_seasons_2024_25_and_2025_26_display_full_buttons():
     """Verify completed seasons 2024-25 and 2025-26 display All-NBA, All-Defensive, All-Rookie, and Playoffs."""
-    for s_id, c_name in [("2024-25", "Boston Celtics"), ("2025-26", "Oklahoma City Thunder")]:
+    for s_id, c_name in [("2024-25", "Oklahoma City Thunder"), ("2025-26", "Oklahoma City Thunder")]:
         kb = get_season_card_kb(s_id, "2020s", champ_team_id=1, champ_name=c_name)
         flat_texts = [btn.text for row in kb.inline_keyboard for btn in row]
 

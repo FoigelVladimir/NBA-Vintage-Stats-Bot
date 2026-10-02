@@ -14,14 +14,14 @@ HISTORICAL_SEASONS: list[dict[str, Any]] = [
         "season_mvp": "Shai Gilgeous-Alexander", "scoring_leader": "Luka Doncic (33.1 PPG)",
     },
     {
-        "season_id": "2024-25", "decade": "2020s", "champion_name": "Boston Celtics", "champion_team_id": 1610612738,
-        "runner_up_name": "Dallas Mavericks", "finals_score": "4-2", "finals_mvp": "Jayson Tatum",
-        "season_mvp": "Nikola Jokic", "scoring_leader": "Shai Gilgeous-Alexander (32.4 PPG)",
+        "season_id": "2024-25", "decade": "2020s", "champion_name": "Oklahoma City Thunder", "champion_team_id": 1610612760,
+        "runner_up_name": "Indiana Pacers", "finals_score": "4-3", "finals_mvp": "Shai Gilgeous-Alexander",
+        "season_mvp": "Shai Gilgeous-Alexander", "scoring_leader": "Shai Gilgeous-Alexander (32.7 PPG)",
     },
     {
         "season_id": "2023-24", "decade": "2020s", "champion_name": "Boston Celtics", "champion_team_id": 1610612738,
         "runner_up_name": "Dallas Mavericks", "finals_score": "4-1", "finals_mvp": "Jaylen Brown",
-        "season_mvp": "Nikola Jokic", "scoring_leader": "Luka Doncic (33.9 PPG)",
+        "season_mvp": "Nikola Jokic", "scoring_leader": "Luka Dončić (33.9 PPG)",
     },
     {
         "season_id": "2022-23", "decade": "2020s", "champion_name": "Denver Nuggets", "champion_team_id": 1610612743,

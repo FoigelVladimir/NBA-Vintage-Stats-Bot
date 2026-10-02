@@ -2235,16 +2235,16 @@ ALL_NBA_HISTORICAL_ROSTERS: dict[str, list[AllNBATeamDTO]] = {
             ],
         ),
     ],
-    "2023-24": [
+"2023-24": [
         AllNBATeamDTO(
             season="2023-24",
             team_number=1,
             players=[
+                AllNBAPlayerDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", position="G", team_abbreviation="OKC"),
+                AllNBAPlayerDTO(player_id=1629029, full_name="Luka Dončić", position="G", team_abbreviation="DAL"),
                 AllNBAPlayerDTO(player_id=203507, full_name="Giannis Antetokounmpo", position="F", team_abbreviation="MIL"),
                 AllNBAPlayerDTO(player_id=1628369, full_name="Jayson Tatum", position="F", team_abbreviation="BOS"),
                 AllNBAPlayerDTO(player_id=203999, full_name="Nikola Jokić", position="C", team_abbreviation="DEN"),
-                AllNBAPlayerDTO(player_id=1629029, full_name="Luka Dončić", position="G", team_abbreviation="DAL"),
-                AllNBAPlayerDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", position="G", team_abbreviation="OKC"),
             ],
         ),
         AllNBATeamDTO(
@@ -2270,7 +2270,7 @@ ALL_NBA_HISTORICAL_ROSTERS: dict[str, list[AllNBATeamDTO]] = {
             ],
         ),
     ],
-    "2024-25": [
+"2024-25": [
         AllNBATeamDTO(
             season="2024-25",
             team_number=1,
@@ -2286,7 +2286,7 @@ ALL_NBA_HISTORICAL_ROSTERS: dict[str, list[AllNBATeamDTO]] = {
             season="2024-25",
             team_number=2,
             players=[
-                AllNBAPlayerDTO(player_id=201939, full_name="Stephen Curry", position="G", team_abbreviation="GSW"),
+                AllNBAPlayerDTO(player_id=1628378, full_name="Donovan Mitchell", position="G", team_abbreviation="CLE"),
                 AllNBAPlayerDTO(player_id=1630162, full_name="Anthony Edwards", position="G", team_abbreviation="MIN"),
                 AllNBAPlayerDTO(player_id=2544, full_name="LeBron James", position="F", team_abbreviation="LAL"),
                 AllNBAPlayerDTO(player_id=201142, full_name="Kevin Durant", position="F", team_abbreviation="PHX"),
@@ -2298,10 +2298,10 @@ ALL_NBA_HISTORICAL_ROSTERS: dict[str, list[AllNBATeamDTO]] = {
             team_number=3,
             players=[
                 AllNBAPlayerDTO(player_id=1628973, full_name="Jalen Brunson", position="G", team_abbreviation="NYK"),
-                AllNBAPlayerDTO(player_id=1628378, full_name="Donovan Mitchell", position="G", team_abbreviation="CLE"),
+                AllNBAPlayerDTO(player_id=201939, full_name="Stephen Curry", position="G", team_abbreviation="GSW"),
                 AllNBAPlayerDTO(player_id=1627759, full_name="Jaylen Brown", position="F", team_abbreviation="BOS"),
                 AllNBAPlayerDTO(player_id=1641705, full_name="Victor Wembanyama", position="C", team_abbreviation="SAS"),
-                AllNBAPlayerDTO(player_id=1628389, full_name="Bam Adebayo", position="C", team_abbreviation="MIA"),
+                AllNBAPlayerDTO(player_id=1630596, full_name="Evan Mobley", position="C", team_abbreviation="CLE"),
             ],
         ),
     ],

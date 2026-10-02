@@ -945,7 +945,7 @@ ALL_DEFENSIVE_HISTORICAL_REGISTRY: dict[str, AllDefensiveTeamDTO] = {
             AllStarPlayerPerformanceDTO(player_id=1628389, full_name="Bam Adebayo", team_name="MIA", position="G"),
         ],
     ),
-    "2023-24": AllDefensiveTeamDTO(
+"2023-24": AllDefensiveTeamDTO(
         season="2023-24",
         first_team=[
             AllStarPlayerPerformanceDTO(player_id=203497, full_name="Rudy Gobert", team_name="MIN", position="C"),
@@ -962,21 +962,21 @@ ALL_DEFENSIVE_HISTORICAL_REGISTRY: dict[str, AllDefensiveTeamDTO] = {
             AllStarPlayerPerformanceDTO(player_id=201950, full_name="Jrue Holiday", team_name="BOS", position="G"),
         ],
     ),
-    "2024-25": AllDefensiveTeamDTO(
+"2024-25": AllDefensiveTeamDTO(
         season="2024-25",
         first_team=[
-            AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="SAS", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=203497, full_name="Rudy Gobert", team_name="MIN", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1628389, full_name="Bam Adebayo", team_name="MIA", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1630596, full_name="Evan Mobley", team_name="CLE", position="C"),
+            AllStarPlayerPerformanceDTO(player_id=1630700, full_name="Dyson Daniels", team_name="ATL", position="G"),
+            AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="SAS", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1628389, full_name="Bam Adebayo", team_name="MIA", position="C"),
             AllStarPlayerPerformanceDTO(player_id=1630529, full_name="Herbert Jones", team_name="NOP", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1627936, full_name="Alex Caruso", team_name="OKC", position="G"),
         ],
         second_team=[
+            AllStarPlayerPerformanceDTO(player_id=1627936, full_name="Alex Caruso", team_name="OKC", position="G"),
             AllStarPlayerPerformanceDTO(player_id=203076, full_name="Anthony Davis", team_name="LAL", position="C"),
             AllStarPlayerPerformanceDTO(player_id=1628401, full_name="Derrick White", team_name="BOS", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=201950, full_name="Jrue Holiday", team_name="BOS", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1630591, full_name="Jalen Suggs", team_name="ORL", position="G"),
             AllStarPlayerPerformanceDTO(player_id=1630183, full_name="Jaden McDaniels", team_name="MIN", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1630591, full_name="Jalen Suggs", team_name="ORL", position="G"),
         ],
     ),
     "2025-26": AllDefensiveTeamDTO(

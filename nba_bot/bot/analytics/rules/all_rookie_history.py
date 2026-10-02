@@ -620,7 +620,7 @@ ALL_ROOKIE_HISTORICAL_REGISTRY: dict[str, AllRookieTeamDTO] = {
             AllStarPlayerPerformanceDTO(player_id=1631114, full_name="Jalen Williams", team_name="OKC", position="G"),
         ],
     ),
-    "2023-24": AllRookieTeamDTO(
+"2023-24": AllRookieTeamDTO(
         season="2023-24",
         players=[
             AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="SAS", position="C"),
@@ -630,7 +630,7 @@ ALL_ROOKIE_HISTORICAL_REGISTRY: dict[str, AllRookieTeamDTO] = {
             AllStarPlayerPerformanceDTO(player_id=1641764, full_name="Brandin Podziemski", team_name="GSW", position="G"),
         ],
     ),
-    "2024-25": AllRookieTeamDTO(
+"2024-25": AllRookieTeamDTO(
         season="2024-25",
         players=[
             AllStarPlayerPerformanceDTO(player_id=1642264, full_name="Stephon Castle", team_name="SAS", position="G"),

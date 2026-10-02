@@ -41,10 +41,10 @@ def test_seasons_2024_25_and_2025_26_valid_champions_in_seed_data():
     # 2024-25
     assert "2024-25" in seasons_by_id
     s_24 = seasons_by_id["2024-25"]
-    assert s_24["champion_name"] == "Boston Celtics"
-    assert s_24["runner_up_name"] == "Dallas Mavericks"
-    assert s_24["finals_score"] == "4-2"
-    assert s_24["champion_team_id"] == 1610612738
+    assert s_24["champion_name"] == "Oklahoma City Thunder"
+    assert s_24["runner_up_name"] == "Indiana Pacers"
+    assert s_24["finals_score"] == "4-3"
+    assert s_24["champion_team_id"] == 1610612760
 
     # 2025-26
     assert "2025-26" in seasons_by_id
@@ -68,15 +68,15 @@ def test_seasons_2024_25_and_2025_26_awards_not_none():
     # 2024-25
     awards_24 = get_season_awards("2024-25")
     assert awards_24 is not None
-    assert awards_24.mvp == "Nikola Jokic"
-    assert awards_24.finals_mvp == "Jayson Tatum"
-    assert awards_24.dpoy == "Victor Wembanyama"
+    assert awards_24.mvp == "Shai Gilgeous-Alexander"
+    assert awards_24.finals_mvp == "Shai Gilgeous-Alexander"
+    assert awards_24.dpoy == "Evan Mobley"
     assert awards_24.roty == "Stephon Castle"
     assert awards_24.sixth_man == "Payton Pritchard"
-    assert awards_24.mip == "Cade Cunningham"
-    assert awards_24.clutch_poy == "Shai Gilgeous-Alexander"
+    assert awards_24.mip == "Dyson Daniels"
+    assert awards_24.clutch_poy == "Jalen Brunson"
     assert awards_24.coty == "Kenny Atkinson"
-    assert awards_24.scoring_leader == "Shai Gilgeous-Alexander (32.4 PPG)"
+    assert awards_24.scoring_leader == "Shai Gilgeous-Alexander (32.7 PPG)"
 
     # 2025-26
     awards_25 = get_season_awards("2025-26")
@@ -130,7 +130,7 @@ def test_seasons_2024_25_and_2025_26_all_defensive_teams():
     assert len(def_24.first_team) == 5
     assert len(def_24.second_team) == 5
     first_24_names = [p.full_name for p in def_24.first_team]
-    assert "Rudy Gobert" in first_24_names
+    assert "Evan Mobley" in first_24_names
     assert "Victor Wembanyama" in first_24_names
 
     def_25 = get_all_defensive_team("2025-26")
@@ -187,8 +187,8 @@ def test_seasons_2024_25_and_2025_26_playoffs_brackets_full_15_series():
     assert series_24 is not None
     assert len(series_24) == 15
     finals_24 = [s for s in series_24 if s.round_name == "Finals"][0]
-    assert finals_24.winner == "BOS"
-    assert finals_24.score == "4-2"
+    assert finals_24.winner == "OKC"
+    assert finals_24.score == "4-3"
 
     series_25 = CURATED_PLAYOFFS_SERIES.get("2025-26")
     assert series_25 is not None
@@ -197,8 +197,8 @@ def test_seasons_2024_25_and_2025_26_playoffs_brackets_full_15_series():
     assert finals_25.winner == "OKC"
     assert finals_25.score == "4-3"
 
-    summary_24 = build_playoffs_summary("2024-25", "Boston Celtics", "Dallas Mavericks", "4-2")
-    assert summary_24.champion == "Boston Celtics"
+    summary_24 = build_playoffs_summary("2024-25", "Oklahoma City Thunder", "Indiana Pacers", "4-3")
+    assert summary_24.champion == "Oklahoma City Thunder"
     assert len(summary_24.series) == 15
 
     summary_25 = build_playoffs_summary("2025-26", "Oklahoma City Thunder", "Boston Celtics", "4-3")
@@ -229,7 +229,7 @@ def test_season_2026_27_active_in_progress_banner_and_button_isolation():
     assert any("All-Star Game" in t for t in flat_26)
 
     # 2024-25 and 2025-26 keyboards must have all buttons enabled
-    kb_24 = get_season_card_kb("2024-25", "2020s", champ_team_id=1610612738, champ_name="Boston Celtics")
+    kb_24 = get_season_card_kb("2024-25", "2020s", champ_team_id=1610612760, champ_name="Oklahoma City Thunder")
     flat_24 = [btn.text for row in kb_24.inline_keyboard for btn in row]
     assert any("All-NBA" in t for t in flat_24)
     assert any("All-Defensive" in t for t in flat_24)

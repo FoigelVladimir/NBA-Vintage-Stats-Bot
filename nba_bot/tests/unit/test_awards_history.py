@@ -175,9 +175,9 @@ def test_season_awards_2024_25_and_2025_26_completed():
     """Verify 2024-25 and 2025-26 awards are officially recorded."""
     awards_24 = get_season_awards("2024-25")
     assert awards_24 is not None
-    assert awards_24.mvp == "Nikola Jokic"
-    assert awards_24.finals_mvp == "Jayson Tatum"
-    assert awards_24.dpoy == "Victor Wembanyama"
+    assert awards_24.mvp == "Shai Gilgeous-Alexander"
+    assert awards_24.finals_mvp == "Shai Gilgeous-Alexander"
+    assert awards_24.dpoy == "Evan Mobley"
     assert awards_24.roty == "Stephon Castle"
 
     awards_25 = get_season_awards("2025-26")

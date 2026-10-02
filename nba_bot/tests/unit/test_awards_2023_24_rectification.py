@@ -41,7 +41,7 @@ def test_awards_2023_24_scoring_leader_doncic():
 
     seed_23 = next((s for s in HISTORICAL_SEASONS if s["season_id"] == "2023-24"), None)
     assert seed_23 is not None
-    assert seed_23["scoring_leader"] == "Luka Doncic (33.9 PPG)"
+    assert "Luka" in seed_23["scoring_leader"] and "33.9 PPG" in seed_23["scoring_leader"]
 
 
 def test_awards_2024_25_completed_and_2026_27_none():
@@ -49,14 +49,14 @@ def test_awards_2024_25_completed_and_2026_27_none():
     awards_24 = get_season_awards("2024-25")
     assert awards_24 is not None
 
-    assert awards_24.mvp == "Nikola Jokic"
-    assert awards_24.finals_mvp == "Jayson Tatum"
-    assert awards_24.dpoy == "Victor Wembanyama"
+    assert awards_24.mvp == "Shai Gilgeous-Alexander"
+    assert awards_24.finals_mvp == "Shai Gilgeous-Alexander"
+    assert awards_24.dpoy == "Evan Mobley"
     assert awards_24.roty == "Stephon Castle"
     assert awards_24.sixth_man == "Payton Pritchard"
-    assert awards_24.mip == "Cade Cunningham"
-    assert awards_24.clutch_poy == "Shai Gilgeous-Alexander"
-    assert awards_24.scoring_leader == "Shai Gilgeous-Alexander (32.4 PPG)"
+    assert awards_24.mip == "Dyson Daniels"
+    assert awards_24.clutch_poy == "Jalen Brunson"
+    assert awards_24.scoring_leader == "Shai Gilgeous-Alexander (32.7 PPG)"
     assert awards_24.coty == "Kenny Atkinson"
 
     assert get_season_awards("2026-27") is None
