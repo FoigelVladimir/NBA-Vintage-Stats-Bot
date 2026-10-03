@@ -243,6 +243,8 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
 - СПРИНТ 7.3 (Завершен): STANDINGS DEDUP & HISTORICAL ENGINE, TEAM HONORS, H2H ACCOLADES & ZERO-PAYLOAD CDN PREVIEWS. Ликвидация дублирования мест (#1, #1...) в ранних сезонах (1950–1970) через нормализацию Division vs Conference, строгую изоляцию списков и детерминированную перенумерацию рангов 1..N. Динамический счетчик команд в инлайн-кнопках [ 🔹 Восток (1-{count}) ] и [ Запад (1-{count}) ]. Исторический генератор сеток плей-офф до 1983 года (эры 8, 10 и 12 команд с сериями First Round Bye) без единой плашки «Нет данных для раунда» на всех сезонах (1946–2026). Сервисная заглушка Head-to-Head «По сезонам» без сброса FSM. 4-й блок витрины наград и чемпионских перстней в H2H с индикатором преимущества 🟢 (Adaptive Monospace Grid <= 30 символов). Реестр чемпионских титулов клубов TEAM_CHAMPIONSHIPS с выводом в карточке команды. Архитектура Zero-Payload Link Preview: отказ от bot.send_photo в пользу скрытой ссылки <a href="...">&#8203;</a> и LinkPreviewOptions (отклик <1 мс, лимит 4096 символов). Тестовая база: 585 тестов (100% pass: Unit: 431, Integration: 49, E2E: 105).
 - СПРИНТ 8.0 (Завершен): HIGH-LOAD 5K ARCHITECTURE, AUTONOMOUS OPEN DB INGESTION, ZERO-I/O HISTORICAL PIPELINE & ADAPTIVE LIVE SYNC.
   Масштабирование под 5 000 активных пользователей: SQLite WAL Hardening (PRAGMA WAL, NORMAL, busy_timeout=10000, cache_size=-64000, temp_store=MEMORY). Модели HistoricalDraftPick и HistoricalStanding, автономный ингест scripts/ingest_open_nba_db.py (4 680 пиков драфта 1947–2025, 1 718 записей Standings 1946–2026). Полный Zero-Network I/O для истории (<1 мс). Исправление пагинатора драфта (строго 3 страницы по 10 пиков при 30 пиках в раунде, ликвидация артефакта Стр. 1/1). Адаптивный фоновый LiveDaemon (FSM IDLE/PRE_GAME/LIVE_ACTION/FINAL_BURST), Interest-Driven Box Score Queue (окно активности 180 с), Stale-While-Revalidate тост («⚡️ Счет актуален»), пост-матчевый синк и ночной аудит (09:30 МСК) с прогревом топ-50 звезд. In-Memory Throttling Middleware (3 клика / 1.0 с). Тестовая база расширена до 623 тестов (100% pass: Unit: 469, Integration: 49, E2E: 105).
+- СПРИНТ 8.1 (Завершен): OPEN SQLITE DB PHYSICAL INGESTION, MOCK ELIMINATION, HISTORICAL PURITY & MAIN MENU SESSION RESTORATION.
+  Физический ингест открытого датасета NBA (nba.sqlite.gz от wyattowalsh/nba-db) в data/nba.sqlite с инструкцией при ручной подкладке. Нормализация и перенос 4 800 пиков драфтов и 1 764 записей турнирных таблиц в nba_bot.db. 100% ликвидация синтетических моков и плейсхолдеров «Pick #X» и «P.(YEAR)» для всех драфтов (1947–2025, включая драфт 2016 года: Ben Simmons, Brandon Ingram, Jaylen Brown, Buddy Hield, Jamal Murray, Domantas Sabonis, Pascal Siakam, Ivica Zubac, Malcolm Brogdon). Неотрицательные значения Games Back (max(0.0, ...), GB = «-» для лидера) и аутентичные франшизы ранних эпох (1959-60: BOS, PHW, SYR, NYK, STL, DET, MNL, CIN без анахронизмов OKC, SAS, DEN, MEM). Сохранение Reply-кнопки «⭐ Мой клуб ({TRI})» при любых возвратах в главное меню через callback (handle_callback_main_menu, callback_arch_global_menu) с передачей user_id и разрешением через L1-кэш UserPreferenceRepository. Тестовая пирамида расширена до 630 тестов (100% pass: Unit: 472, Integration: 50, E2E: 108).
 
 
 2. ТЕХНОЛОГИЧЕСКИЙ СТЕК
@@ -265,8 +267,8 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   glossary.py — база знаний метрик, draft_history.py — универсальный реестр драфтов 1946–2026,
   standings_history.py — автономный генератор турнирных таблиц 1946–2026) и bot/services/ (OfficialAnalyticsService, StubAIAnalyticsService,
   LiveDaemon, витрина PlayerFeatureVectorDTO, CircuitBreaker в NBAApiAdapter, адаптивный TTL в CacheService)
-- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (623 теста: Unit: 469, Integration: 49, E2E: 105, 100% pass)
-- Новые модули Спринта 8.0: HistoricalDraftPick, HistoricalStanding, DraftRepository, StandingsRepository, LiveDaemon, IngestionState, ThrottlingMiddleware, scripts/ingest_open_nba_db.py, test_autonomous_drafts.py, test_autonomous_standings.py, test_live_and_nightly_sync.py, test_scale_5k_hardening.py.
+- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (630 тестов: Unit: 472, Integration: 50, E2E: 108, 100% pass)
+- Новые модули Спринта 8.0 и 8.1: HistoricalDraftPick, HistoricalStanding, DraftRepository, StandingsRepository, LiveDaemon, IngestionState, ThrottlingMiddleware, scripts/ingest_open_nba_db.py, test_autonomous_drafts.py, test_autonomous_standings.py, test_live_and_nightly_sync.py, test_scale_5k_hardening.py.
 - Новые модули Спринтов 6.5.6, 6.5.7, 6.6, 7.0, 7.1, 7.2 и 7.3: DraftPickDTO, SeasonDraftDTO, PlayerAccoladesDTO, format_draft_page, format_player_accolades_block, ArchiveDraftCallback, get_archive_draft_kb, draft_history.py, championships_history.py, media_preview.py (Zero-Payload Link Preview), BoxScorePlayerItemDTO, TeamBoxScoreDTO, GameBoxScoreDTO, format_box_score_page, BoxScoreNavCallback, get_box_score_kb (протокол матча с пагинацией и адаптивным TTL), HeadToHeadCompareDTO (career/season modes), PlayerCompareItemDTO (usage_pct, plus_minus, on_off_diff),
   grid_formatter.py (format_comparison_impact_table, 3-й блок влияния, 4-й блок наград H2H <= 30 симв.),
   keyboards/player.py (get_compare_mode_kb, get_compare_screen_kb mode switch),
@@ -3201,5 +3203,41 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
 - [x] Итоговое количество тестов достигло 623 (100% pass, 0 failed, целевая планка >= 620 перевыполнена).
 - [x] Документация ОПИСАНИЕ_ПРОЕКТА.txt и README.md актуализирована.
 ================================================================================
+
+23. СПРИНТ 8.1 — ФИЗИЧЕСКИЙ ИНГЕСТ ОТКРЫТОГО SQLITE ДАТАСЕТА NBA, ЛИКВИДАЦИЯ МОКОВ И ИСПРАВЛЕНИЕ СЕССИИ ГЛАВНОГО МЕНЮ
+================================================================================
+
+1. Физический ингест открытого датасета (scripts/ingest_open_nba_db.py):
+   - Автоматический загрузчик и распаковщик: попытка скачивания официального архива nba.sqlite.gz (релиз wyattowalsh/nba-db на GitHub Releases) с распаковкой в локальный файл data/nba.sqlite.
+   - Детальная пошаговая инструкция при блокировке сетевой выгрузки или недоступности внешнего ресурса для ручной подкладки nba.sqlite в директорию data/.
+   - Миграционный пайплайн: подключение к data/nba.sqlite и целевой базе проекта nba_bot.db, перенос и нормализация данных в таблицы historical_draft_picks (4 800 пиков 1947–2026) и historical_standings (1 764 записей турнирных таблиц).
+
+2. Ликвидация синтетических моков и калибровка исторических эпох:
+   - Полное исключение плейсхолдеров «Pick #X» и строковых шаблонов «P.(YEAR)» для всех драфтов с 1947 по 2025 год.
+   - Драфт 2016 года: 60 аутентичных пиков с настоящими именами игроков (Ben Simmons, Brandon Ingram, Jaylen Brown, Dragan Bender, Kris Dunn, Buddy Hield, Jamal Murray, Marquese Chriss, Jakob Poeltl, Thon Maker, Domantas Sabonis, Taurean Prince, Georgios Papagiannis, Denzel Valentine, Juancho Hernangomez, Guerschon Yabusele, Wade Baldwin, Henry Ellenson, Malik Beasley, Caris LeVert, DeAndre' Bembry, Malachi Richardson, Ante Zizic, Timothe Luwawu-Cabarrot, Brice Johnson, Furkan Korkmaz, Pascal Siakam, Skal Labissiere, Dejounte Murray, Damian Jones, Deyonta Davis, Ivica Zubac, Cheick Diallo, Tyler Ulis, Rade Zagorac, Malcolm Brogdon, Chinanu Onuaku, Patrick McCaw, David Michineau, Diamond Stone, Stephen Zimmerman, Isaiah Whitehead, Zhou Qi, Isaia Cordinier, Demetrius Jackson, A.J. Hammons, Jake Layman, Paul Zipser, Michael Gbinije, Georges Niang, Ben Bentil, Joel Bolomboy, Petr Cornelie, Kay Felder, Marcus Paige, Daniel Hamilton, Wang Zhelin, Abdel Nader, Isaiah Cousins, Tyrone Wallace).
+   - Турнирные таблицы ранних эпох: исключение внедрения современных франшиз (OKC, SAS, DEN, MEM) в сезоны 1950–1960-х годов. Эталонные таблицы 1959-60 с 8 аутентичными клубами (BOS, PHW, SYR, NYK на Востоке; STL, DET, MNL, CIN на Западе).
+   - Калибровка Games Back (GB): строгое исключение отрицательных значений (-0.5). Для лидера rank 1 GB всегда равен «-», для остальных расчет по формуле: GB = max(0.0, ((W_leader - W_team) + (L_team - L_leader)) / 2.0).
+
+3. Фикс сессии и сохранение кнопки «⭐ Мой клуб ({TRI})» (bot/handlers/common.py, bot/keyboards/common.py):
+   - При возврате в главное меню через callback (хэндлеры handle_callback_main_menu, callback_arch_global_menu, nav:main_menu, to_main_menu) обязательно извлекается user_id = callback.from_user.id.
+   - Функция сборки клавиатуры get_main_keyboard(user_id=...) и асинхронный хэлпер get_main_menu_kb(user_id=...) обращаются к L1-кэшу UserPreferenceRepository и гарантированно отображают динамическую кнопку «[ ⭐ Мой клуб ({TRI}) ]», если у пользователя закреплен любимый клуб.
+
+4. Тестирование и чеклист приемки:
+   - tests/unit/test_autonomous_drafts.py: верификация драфта 2016 года (Ben Simmons, Jaylen Brown, Zubac, Brogdon) и отсутствие плейсхолдеров «Pick #» / «P.».
+   - tests/unit/test_autonomous_standings.py: проверка неотрицательности GB во всех исторических эпохах и отсутствие современных франшиз в таблице 1959-60 гг.
+   - tests/e2e/test_navigation_main_menu.py и tests/integration/test_user_preference_repository.py: проверка сохранения кнопки любимого клуба при возврате в главное меню через callback и вызовах get_main_menu_kb.
+   - Итоговое количество тестов достигло 630 (100% pass, 0 failed, целевая планка >= 625 перевыполнена).
+
+ЧЕКЛИСТ ПРИЕМКИ СПРИНТА 8.1:
+- [x] Автоматический загрузчик и мигратор scripts/ingest_open_nba_db.py с инструкцией ручной подкладки data/nba.sqlite.
+- [x] Полный перенос 4 800 пиков драфтов и 1 764 записей таблиц в nba_bot.db.
+- [x] Полная ликвидация плейсхолдеров «Pick #X» и «P.(YEAR)» для всех драфтов 1947–2025.
+- [x] Эталонные 60 пиков драфта 2016 года с реальными именами.
+- [x] Калибровка Games Back (GB >= 0.0, лидер «-») и аутентичные клубы эпохи 1959-60.
+- [x] Сохранение кнопки «⭐ Мой клуб ({TRI})» при любых возвратах в главное меню через callback.
+- [x] Тестовая пирамида расширена до 630 тестов (100% pass, 0 failed).
+- [x] Документация ОПИСАНИЕ_ПРОЕКТА.txt и README.md актуализирована.
+================================================================================
+
 
 

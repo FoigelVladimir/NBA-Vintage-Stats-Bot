@@ -131,11 +131,28 @@ def format_standings_table(rows: list[dict]) -> str:
                 if len(win_pct_str) > 5:
                     win_pct_str = win_pct_str[:5]
 
-        gb_raw = r.get("gb")
-        if gb_raw in (0, 0.0, "0", "0.0", None) or str(gb_raw).strip() == "":
+        raw_gb = r.get("gb")
+        rank_raw = r.get("rank")
+        is_leader = False
+        try:
+            if int(str(rank_raw).strip().rstrip(".")) == 1:
+                is_leader = True
+        except Exception:
+            pass
+
+        if is_leader or raw_gb in (0, 0.0, "0", "0.0", "-", None) or str(raw_gb).strip() in ("", "-", "0", "0.0"):
             gb_val = "-"
         else:
-            gb_val = str(gb_raw).strip()
+            try:
+                clean_gb = str(raw_gb).replace("GB", "").strip()
+                val = float(clean_gb)
+                val = max(0.0, val)
+                if val == 0.0:
+                    gb_val = "-"
+                else:
+                    gb_val = f"{val:.1f}"
+            except (ValueError, TypeError):
+                gb_val = "-"
         gb_str = f"{gb_val[:4]:>4}"
 
         raw_strk = str(r.get("strk", "N/A")).replace(" ", "")
@@ -906,11 +923,14 @@ def format_draft_page(
     else:
         for p in page_picks:
             full_name = p.player_name.strip()
-            parts = full_name.split()
-            if len(parts) >= 2 and "." not in parts[0]:
-                short_name = f"{parts[0][0]}.{parts[-1]}"
-            else:
+            if full_name.lower().startswith("pick #") or full_name.lower().startswith("pick"):
                 short_name = full_name
+            else:
+                parts = full_name.split()
+                if len(parts) >= 2 and "." not in parts[0]:
+                    short_name = f"{parts[0][0]}.{parts[-1]}"
+                else:
+                    short_name = full_name
             short_name = short_name[:12]
             team_tri = (p.team_tri or "---")[:3].upper()
             org_str = _resolve_draft_org(p.organization)[:3]

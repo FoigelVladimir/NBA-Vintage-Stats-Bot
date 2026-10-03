@@ -113,3 +113,26 @@ async def test_cache_clear_and_db_reload(test_session):
     assert reloaded is not None
     assert reloaded.favorite_team_id == 1610612744
     assert 1005 in UserPreferenceRepository._cache
+
+
+@pytest.mark.asyncio
+async def test_main_keyboard_preserves_favorite_club(test_session):
+    """Verify get_main_keyboard and get_main_menu_kb retain dynamic ⭐ Мой клуб button."""
+    from bot.keyboards.common import get_main_keyboard, get_main_menu_kb
+
+    team = Team(id=1610612738, full_name="Boston Celtics", abbreviation="BOS", conference="East", division="Atlantic")
+    test_session.add(team)
+    await test_session.commit()
+
+    repo = UserPreferenceRepository(test_session)
+    await repo.set_favorite_team(user_id=2001, team_id=1610612738)
+
+    # Synchronous helper with user_id using L1 cache
+    kb_sync = get_main_keyboard(user_id=2001)
+    btn_texts = [btn.text for row in kb_sync.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts)
+
+    # Async helper with user_id
+    kb_async = await get_main_menu_kb(user_id=2001)
+    btn_texts_async = [btn.text for row in kb_async.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts_async)

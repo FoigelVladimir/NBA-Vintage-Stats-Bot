@@ -137,3 +137,55 @@ def test_standings_season_2025_26_knicks_championship_context():
     assert st.east[0].wins == 61
     assert st.west[0].abbreviation == "SAS"
     assert st.west[0].wins == 60
+
+
+def test_historical_standings_gb_never_negative():
+    """Verify that GB is strictly non-negative (max(0.0, ...)) across all historical eras."""
+    from bot.presentation.grid_formatter import format_standings_grid
+
+    sample_seasons = [
+        "1949-50", "1954-55", "1959-60", "1966-67", "1972-73",
+        "1983-84", "1997-98", "2007-08", "2016-17", "2024-25"
+    ]
+    for s in sample_seasons:
+        st = get_historical_standings(s)
+        assert st is not None
+        for conf_teams in [st.east, st.west]:
+            assert len(conf_teams) > 0
+            # Rank 1 leader must have GB = "-"
+            assert conf_teams[0].games_back == "-"
+
+            for t in conf_teams:
+                gb_str = str(t.games_back)
+                # Must never be negative like "-0.5" or "-1.0"
+                assert not gb_str.startswith("-0"), f"Season {s} team {t.abbreviation} has negative GB: {gb_str}"
+                if gb_str != "-":
+                    val = float(gb_str)
+                    assert val >= 0.0, f"Season {s} team {t.abbreviation} GB is < 0: {val}"
+
+            # Verify grid formatter output has no negative numbers in GB column
+            rendered = format_standings_grid(conf_teams)
+            lines = rendered.splitlines()
+            for line in lines:
+                assert "-0." not in line, f"Rendered line has negative GB: {line}"
+
+
+def test_standings_early_era_authentic_clubs_no_modern_anachronisms():
+    """Verify 1959-60 standings strictly contain authentic 8 clubs of that era without modern clubs."""
+    st = get_historical_standings("1959-60")
+    assert st is not None
+
+    authentic_east = {"BOS", "PHW", "SYR", "NYK"}
+    authentic_west = {"STL", "DET", "MNL", "CIN"}
+
+    east_tris = {t.abbreviation for t in st.east}
+    west_tris = {t.abbreviation for t in st.west}
+
+    assert east_tris == authentic_east
+    assert west_tris == authentic_west
+
+    # Guarantee zero modern franchises
+    modern_anachronisms = {"OKC", "SAS", "DEN", "MEM", "MIA", "ORL", "TOR", "NOP", "CHA", "MIN"}
+    all_1959_tris = east_tris | west_tris
+    for modern_tri in modern_anachronisms:
+        assert modern_tri not in all_1959_tris, f"Anachronistic modern club {modern_tri} found in 1959-60 standings!"

@@ -38,7 +38,27 @@ from bot.database.session import get_session, init_db
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-OPEN_NBA_DB_URL = "https://raw.githubusercontent.com/wyattowalsh/nba-db/master/data/nba.sqlite.gz"
+OPEN_NBA_DB_URL = "https://github.com/wyattowalsh/nba-db/releases/download/v2024.10.22/nba.sqlite.gz"
+DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "nba.sqlite"
+
+
+def print_manual_placement_instructions(dest_path: Path) -> None:
+    """Print clear detailed manual placement instructions when download is blocked."""
+    divider = "=" * 80
+    msg = f"""
+{divider}
+ℹ️ ИНСТРУКЦИЯ ПО РУЧНОЙ ПОДКЛАДКЕ ФАЙЛА nba.sqlite В ДИРЕКТОРИЮ data/
+{divider}
+Сетевая выкачка открытого релиза заблокирована или недоступна в данном окружении.
+Чтобы использовать локальный SQLite датасет:
+1. Скачайте архив базы вручную по ссылке:
+   https://github.com/wyattowalsh/nba-db/releases/download/v2024.10.22/nba.sqlite.gz
+   (или зеркало на Kaggle: https://www.kaggle.com/datasets/wyattowalsh/basketball)
+2. Распакуйте файл nba.sqlite в директорию: {dest_path.parent}
+3. Целевой путь файла: {dest_path.resolve()}
+4. Повторите запуск ингеста: python scripts/ingest_open_nba_db.py
+{divider}"""
+    print(msg)
 
 
 def verify_sqlite_file(file_path: Path) -> bool:
@@ -55,6 +75,7 @@ def verify_sqlite_file(file_path: Path) -> bool:
 
 def download_open_db(dest_path: Path) -> bool:
     """Attempt downloading open NBA SQLite archive from public repository."""
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
     gz_path = dest_path.with_suffix(".sqlite.gz")
     try:
         logger.info(f"🌐 Попытка скачивания открытого архива базы NBA: {OPEN_NBA_DB_URL}...")
@@ -73,9 +94,11 @@ def download_open_db(dest_path: Path) -> bool:
             logger.info("✅ Открытая база успешно скачана и проверена на целостность.")
             return True
         logger.warning("⚠️ Скачанный файл не прошел валидацию SQLite заголовка.")
+        print_manual_placement_instructions(dest_path)
         return False
     except Exception as exc:
-        logger.warning(f"⚠️ Скачивание внешнего архива завершилось с ошибкой: {exc}. Переход в автономный режим генератора.")
+        logger.warning(f"⚠️ Скачивание внешнего архива завершилось с ошибкой: {exc}.")
+        print_manual_placement_instructions(dest_path)
         if gz_path.exists():
             gz_path.unlink()
         return False
@@ -127,7 +150,7 @@ async def ingest_from_open_sqlite(source_path: Path) -> tuple[int, int]:
     return p_count, s_count
 
 
-async def run_autonomous_generation(start_year: int = 1947, end_year: int = 2024) -> tuple[int, int]:
+async def run_autonomous_generation(start_year: int = 1947, end_year: int = 2025) -> tuple[int, int]:
     """Run pure-Python autonomous fallback generator guaranteeing full classes and standings."""
     logger.info(f"⚙️ Запуск автономного генератора драфтов и таблиц ({start_year}–{end_year})...")
     picks_data: list[dict] = []
@@ -186,7 +209,7 @@ async def run_autonomous_generation(start_year: int = 1947, end_year: int = 2024
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description="NBA Open DB Ingestion and Migration Script")
-    parser.add_argument("--db-path", type=str, default="/tmp/nba.sqlite", help="Local path to downloaded open NBA sqlite db")
+    parser.add_argument("--db-path", type=str, default=str(DEFAULT_DB_PATH), help="Local path to downloaded open NBA sqlite db")
     parser.add_argument("--download", action="store_true", help="Download open NBA database archive from remote")
     parser.add_argument("--force-fallback", action="store_true", help="Directly invoke autonomous generator without external I/O")
     args = parser.parse_args()
@@ -205,7 +228,7 @@ async def main() -> None:
                 return
 
     # Fallback to high-fidelity autonomous generator
-    p_cnt, s_cnt = await run_autonomous_generation(1947, 2024)
+    p_cnt, s_cnt = await run_autonomous_generation(1947, 2025)
     print(f"🎉 База nba_bot.db успешно обогащена эталонными историческими данными ({p_cnt} пиков, {s_cnt} таблиц).")
 
 

@@ -63,23 +63,7 @@ from bot.keyboards.scoreboard import (
 from bot.schemas.player import PlayerSearchResult
 
 
-def get_main_keyboard(favorite_team_tri: Optional[str] = None) -> ReplyKeyboardMarkup:
-    """Return the persistent main reply keyboard with navigation hubs and optional favorite team."""
-    rows: list[list[KeyboardButton]] = [
-        [KeyboardButton(text="🔍 Поиск игрока")],
-    ]
-    if favorite_team_tri:
-        rows.append([KeyboardButton(text=f"⭐ Мой клуб ({favorite_team_tri})")])
-
-    rows.extend([
-        [KeyboardButton(text="🏀 Команды"), KeyboardButton(text="📦 Архив сезонов")],
-        [KeyboardButton(text="📅 Матчи дня"), KeyboardButton(text="💡 Справка по статам")],
-    ])
-
-    return ReplyKeyboardMarkup(
-        keyboard=rows,
-        resize_keyboard=True
-    )
+from bot.keyboards.common import get_main_keyboard, get_main_menu_kb
 
 
 def get_players_inline_keyboard(
@@ -111,6 +95,7 @@ def get_players_inline_keyboard(
 
 __all__ = [
     "get_main_keyboard",
+    "get_main_menu_kb",
     "get_players_inline_keyboard",
     "PlayerNavCallback",
     "get_player_card_kb",

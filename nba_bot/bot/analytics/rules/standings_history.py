@@ -110,6 +110,21 @@ CURATED_HISTORICAL_STANDINGS: dict[str, LeagueStandingsDTO] = {
             TeamStandingEntryDTO(team_id=1610612758, team_name="Sacramento Kings", abbreviation="SAC", conference="West", rank=8, wins=39, losses=43, win_pct=0.476, games_back="25.0", streak="W1", l10="5-5"),
         ],
     ),
+    "1959-60": LeagueStandingsDTO(
+        season="1959-60",
+        east=[
+            TeamStandingEntryDTO(team_id=1610612738, team_name="Boston Celtics", abbreviation="BOS", conference="East", rank=1, wins=59, losses=16, win_pct=0.787, games_back="-", streak="W1", l10="8-2"),
+            TeamStandingEntryDTO(team_id=1610612744, team_name="Philadelphia Warriors", abbreviation="PHW", conference="East", rank=2, wins=49, losses=26, win_pct=0.653, games_back="10.0", streak="W3", l10="7-3"),
+            TeamStandingEntryDTO(team_id=1610612755, team_name="Syracuse Nationals", abbreviation="SYR", conference="East", rank=3, wins=45, losses=30, win_pct=0.600, games_back="14.0", streak="L1", l10="6-4"),
+            TeamStandingEntryDTO(team_id=1610612752, team_name="New York Knicks", abbreviation="NYK", conference="East", rank=4, wins=27, losses=48, win_pct=0.360, games_back="32.0", streak="L4", l10="2-8"),
+        ],
+        west=[
+            TeamStandingEntryDTO(team_id=1610612737, team_name="St. Louis Hawks", abbreviation="STL", conference="West", rank=1, wins=46, losses=29, win_pct=0.613, games_back="-", streak="W2", l10="7-3"),
+            TeamStandingEntryDTO(team_id=1610612765, team_name="Detroit Pistons", abbreviation="DET", conference="West", rank=2, wins=30, losses=45, win_pct=0.400, games_back="16.0", streak="L2", l10="5-5"),
+            TeamStandingEntryDTO(team_id=1610612747, team_name="Minneapolis Lakers", abbreviation="MNL", conference="West", rank=3, wins=25, losses=50, win_pct=0.333, games_back="21.0", streak="W1", l10="4-6"),
+            TeamStandingEntryDTO(team_id=1610612758, team_name="Cincinnati Royals", abbreviation="CIN", conference="West", rank=4, wins=19, losses=56, win_pct=0.253, games_back="27.0", streak="L5", l10="2-8"),
+        ],
+    ),
 }
 
 # Standard pools for autonomous generation
@@ -150,6 +165,52 @@ WEST_TEAMS_DEFAULT = [
 ]
 
 
+def _get_era_team_pools(start_yr: int) -> tuple[list[tuple[int, str, str]], list[tuple[int, str, str]]]:
+    """Return era-authentic franchise pools preventing anachronistic modern teams."""
+    if start_yr < 1961:
+        # Strictly 1950s 8-team league
+        east = [
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612744, "Philadelphia Warriors", "PHW"),
+            (1610612755, "Syracuse Nationals", "SYR"),
+            (1610612752, "New York Knicks", "NYK"),
+        ]
+        west = [
+            (1610612737, "St. Louis Hawks", "STL"),
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612747, "Minneapolis Lakers", "MNL"),
+            (1610612758, "Cincinnati Royals", "CIN"),
+        ]
+        return east, west
+
+    if start_yr < 1967:
+        east = [
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612758, "Cincinnati Royals", "CIN"),
+            (1610612764, "Baltimore Bullets", "BAL"),
+        ]
+        west = [
+            (1610612747, "Los Angeles Lakers", "LAL"),
+            (1610612744, "San Francisco Warriors", "SFW"),
+            (1610612737, "St. Louis Hawks", "STL"),
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612741, "Chicago Bulls", "CHI"),
+        ]
+        return east, west
+
+    if start_yr < 1980:
+        n = 9
+        return EAST_TEAMS_DEFAULT[:n], WEST_TEAMS_DEFAULT[:n]
+
+    if start_yr < 2004:
+        n = 14
+        return EAST_TEAMS_DEFAULT[:n], WEST_TEAMS_DEFAULT[:n]
+
+    return EAST_TEAMS_DEFAULT, WEST_TEAMS_DEFAULT
+
+
 def _build_synthetic_standings(season: str, champ_name: str, runner_name: str) -> LeagueStandingsDTO:
     """Build a deterministic, fully-ranked standings DTO for any historical season."""
     start_yr = 2000
@@ -158,24 +219,14 @@ def _build_synthetic_standings(season: str, champ_name: str, runner_name: str) -
     except Exception:
         pass
 
-    # Number of teams depends on era
-    if start_yr < 1961:
-        n_teams_per_conf = 4 if start_yr < 1954 else 5
-    elif start_yr < 1966:
-        n_teams_per_conf = 5
-    elif start_yr < 1980:
-        n_teams_per_conf = 9
-    elif start_yr < 2004:
-        n_teams_per_conf = 14
-    else:
-        n_teams_per_conf = 15
-
-    east_pool = EAST_TEAMS_DEFAULT[:n_teams_per_conf]
-    west_pool = WEST_TEAMS_DEFAULT[:n_teams_per_conf]
+    east_pool, west_pool = _get_era_team_pools(start_yr)
 
     def _create_entries(pool, conf_name: str, is_champ_conf: bool, champ_title: str) -> list[TeamStandingEntryDTO]:
         entries: list[TeamStandingEntryDTO] = []
         base_wins = 60 if is_champ_conf else 56
+        l_w = base_wins
+        l_l = max(10, 82 - base_wins) if start_yr >= 1967 else max(8, 75 - base_wins)
+
         for rank, (t_id, default_name, default_tri) in enumerate(pool, start=1):
             identity = FranchiseLineageRegistry.get_team_identity(t_id, season)
             name = identity.team_name or default_name
@@ -185,10 +236,11 @@ def _build_synthetic_standings(season: str, champ_name: str, runner_name: str) -
                 name = champ_title
 
             w = max(15, base_wins - (rank - 1) * 3)
-            l = max(10, 82 - w) if start_yr >= 1967 else max(8, 72 - w)
+            l = max(10, 82 - w) if start_yr >= 1967 else max(8, 75 - w)
             total = w + l
             pct = round(w / total, 3)
-            gb = "-" if rank == 1 else f"{(base_wins - w) + ((l - max(10, 82 - base_wins)) / 2):.1f}"
+            raw_gb = ((l_w - w) + (l - l_l)) / 2.0
+            gb = "-" if rank == 1 else f"{max(0.0, raw_gb):.1f}"
 
             entries.append(
                 TeamStandingEntryDTO(

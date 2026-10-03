@@ -148,3 +148,73 @@ async def test_main_menu_callback_resets_fsm_state():
     assert mock_state.clear.called
     assert cb.answer.called
     assert cb.message.answer.called
+
+
+@pytest.mark.asyncio
+async def test_main_menu_callback_preserves_favorite_team_button():
+    """Verify returning to main menu via callback preserves the ⭐ Мой клуб (BOS) button."""
+    from bot.database.repositories.user_preference_repository import UserPreferenceRepository
+    from bot.schemas.user_preference import UserPreferenceDTO
+
+    user_id = 777123
+    UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(
+        user_id=user_id,
+        favorite_team_id=1610612738,  # BOS
+        tz_offset_hours=3,
+    )
+
+    cb = create_mock_callback("to_main_menu", user_id=user_id)
+
+    await handle_callback_main_menu(cb)
+
+    assert cb.message.answer.called
+    reply_markup = cb.message.answer.call_args.kwargs.get("reply_markup")
+    assert reply_markup is not None
+
+    btn_texts = [btn.text for row in reply_markup.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_archive_global_menu_callback_preserves_favorite_team_button():
+    """Verify returning to main menu from archive preserves the ⭐ Мой клуб (LAL) button."""
+    from bot.database.repositories.user_preference_repository import UserPreferenceRepository
+    from bot.schemas.user_preference import UserPreferenceDTO
+
+    user_id = 888123
+    UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(
+        user_id=user_id,
+        favorite_team_id=1610612747,  # LAL
+        tz_offset_hours=3,
+    )
+
+    cb = create_mock_callback("nav:main_menu", user_id=user_id)
+
+    await callback_arch_global_menu(cb)
+
+    assert cb.message.answer.called
+    reply_markup = cb.message.answer.call_args.kwargs.get("reply_markup")
+    assert reply_markup is not None
+
+    btn_texts = [btn.text for row in reply_markup.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (LAL)" in text for text in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_get_main_menu_kb_resolver():
+    """Verify get_main_menu_kb resolves user_id and builds correct button."""
+    from bot.database.repositories.user_preference_repository import UserPreferenceRepository
+    from bot.schemas.user_preference import UserPreferenceDTO
+    from bot.keyboards.common import get_main_menu_kb
+
+    user_id = 999123
+    UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(
+        user_id=user_id,
+        favorite_team_id=1610612744,  # GSW
+        tz_offset_hours=3,
+    )
+
+    kb = await get_main_menu_kb(user_id=user_id)
+    btn_texts = [btn.text for row in kb.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (GSW)" in text for text in btn_texts)
+

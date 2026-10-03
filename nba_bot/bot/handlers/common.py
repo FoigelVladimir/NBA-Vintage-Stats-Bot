@@ -175,13 +175,23 @@ async def handle_callback_main_menu(
     if state:
         await state.clear()
 
+    user_id = callback.from_user.id if callback.from_user else None
     fav_tri = None
-    if user_pref_repo and callback.from_user and team_repo:
-        pref = await user_pref_repo.get_user_preference(callback.from_user.id)
-        if pref and pref.favorite_team_id:
-            team = await team_repo.get_by_id(pref.favorite_team_id)
-            if team:
-                fav_tri = team.abbreviation
+    if user_id:
+        if user_pref_repo and team_repo:
+            pref = await user_pref_repo.get_user_preference(user_id)
+            if pref and pref.favorite_team_id:
+                team = await team_repo.get_by_id(pref.favorite_team_id)
+                if team:
+                    fav_tri = team.abbreviation
+        if not fav_tri:
+            from bot.database.repositories.user_preference_repository import UserPreferenceRepository
+            pref = UserPreferenceRepository._cache.get(user_id)
+            if pref and pref.favorite_team_id:
+                from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
+                ident = FranchiseLineageRegistry.get_team_identity(pref.favorite_team_id)
+                if ident and ident.abbreviation:
+                    fav_tri = ident.abbreviation
 
     welcome_text = (
         "👋 <b>Добро пожаловать в NBA Stats Bot!</b>\n\n"
@@ -193,4 +203,6 @@ async def handle_callback_main_menu(
         "🔍 Чтобы найти игрока, просто напишите его имя (например, <i>Леброн</i> или <i>Curry</i>)."
     )
     if callback.message:
-        await callback.message.answer(welcome_text, reply_markup=get_main_keyboard(fav_tri))
+        from bot.keyboards.common import get_main_menu_kb
+        reply_markup = await get_main_menu_kb(favorite_team_tri=fav_tri, user_id=user_id)
+        await callback.message.answer(welcome_text, reply_markup=reply_markup)

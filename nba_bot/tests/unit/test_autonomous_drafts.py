@@ -161,3 +161,42 @@ async def test_draft_repository_bulk_upsert_and_retrieve():
         assert len(db_picks) >= 1
         first = db_picks[0]
         assert first.player_name == "Zaccharie Risacher"
+
+
+def test_draft_2016_no_placeholders_and_real_names():
+    """Verify that draft 2016 contains authentic 60 picks with real player names and zero placeholders."""
+    draft = get_historical_draft("2016")
+    assert draft is not None
+    assert draft.draft_year == 2016
+    assert len(draft.picks) == 60
+
+    r1 = [p for p in draft.picks if p.round_num == 1]
+    r2 = [p for p in draft.picks if p.round_num == 2]
+    assert len(r1) == 30
+    assert len(r2) == 30
+
+    # Ground-truth authentic picks for 2016
+    assert r1[0].player_name == "Ben Simmons"
+    assert r1[1].player_name == "Brandon Ingram"
+    assert r1[2].player_name == "Jaylen Brown"
+    assert r1[5].player_name == "Buddy Hield"
+    assert r1[6].player_name == "Jamal Murray"
+    assert r1[10].player_name == "Domantas Sabonis"
+    assert r1[26].player_name == "Pascal Siakam"
+
+    # Round 2 key picks
+    assert r2[1].player_name == "Ivica Zubac"
+    assert r2[5].player_name == "Malcolm Brogdon"
+
+    # Strict check: zero synthetic placeholders anywhere in the draft class
+    for p in draft.picks:
+        assert not p.player_name.startswith("Pick #"), f"Found placeholder in pick {p.overall_pick}: {p.player_name}"
+        assert "P.(" not in p.player_name, f"Found placeholder P.( in pick {p.overall_pick}: {p.player_name}"
+        assert p.player_name != f"Pick #{p.overall_pick}"
+
+    # Verify grid formatting doesn't produce P.(2016) or Pick #
+    page1 = format_draft_page(draft, round_num=1, page=1, per_page=10)
+    assert "Simmons" in page1
+    assert "Brown" in page1
+    assert "Pick #" not in page1
+    assert "P.(" not in page1

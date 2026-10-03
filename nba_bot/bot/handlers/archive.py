@@ -765,10 +765,11 @@ async def callback_archive_draft(
 async def callback_arch_global_menu(callback: CallbackQuery) -> None:
     """Return to the global bot menu from archive hub."""
     await callback.answer()
+    user_id = callback.from_user.id if callback.from_user else None
     if callback.message:
         await callback.message.answer(
             "🏠 Главное меню NBA Stats Bot:",
-            reply_markup=get_main_keyboard(),
+            reply_markup=get_main_keyboard(user_id=user_id),
         )
 
 
