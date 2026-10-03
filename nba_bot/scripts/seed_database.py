@@ -17,13 +17,23 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+import json
+
 from nba_api.stats.static import players as nba_players, teams as nba_teams
 
+from bot.analytics.rules.all_defensive_history import ALL_DEFENSIVE_HISTORICAL_REGISTRY
+from bot.analytics.rules.all_nba_history import ALL_NBA_HISTORICAL_ROSTERS
+from bot.analytics.rules.all_rookie_history import ALL_ROOKIE_HISTORICAL_REGISTRY
+from bot.analytics.rules.all_star_history import ALL_STAR_HISTORICAL_REGISTRY
 from bot.analytics.rules.draft_history import get_historical_draft
+from bot.analytics.rules.playoffs_history import CURATED_PLAYOFFS_SERIES
 from bot.analytics.rules.standings_history import get_historical_standings
+from bot.database.repositories.all_star_repository import AllStarRepository
 from bot.database.repositories.archive import ArchiveRepository
 from bot.database.repositories.draft_repository import DraftRepository
+from bot.database.repositories.honors_repository import HonorsRepository
 from bot.database.repositories.player import PlayerRepository
+from bot.database.repositories.playoffs_repository import PlayoffsRepository
 from bot.database.repositories.standings_repository import StandingsRepository
 from bot.database.repositories.team import TeamRepository
 from bot.database.seed_archive_data import HISTORICAL_SEASONS
@@ -105,7 +115,7 @@ async def seed_teams(team_repo: TeamRepository) -> int:
 
 
 async def seed_players(player_repo: PlayerRepository) -> int:
-    """Fetch players from nba_api and seed players table via PlayerRepository.
+    """Fetch players and seed players table via PlayerRepository with bio and career totals.
 
     Args:
         player_repo: Initialized PlayerRepository instance.
@@ -113,45 +123,63 @@ async def seed_players(player_repo: PlayerRepository) -> int:
     Returns:
         Total number of players in the database.
     """
-    raw_players = nba_players.get_players()
-    print(f"📦 Загрузка игроков из nba_api: получено {len(raw_players)} баскетболистов.")
-
-    players_data = []
-    for p in raw_players:
-        players_data.append({
-            "id": p["id"],
-            "full_name": p["full_name"],
-            "first_name": p.get("first_name", ""),
-            "last_name": p.get("last_name", ""),
-            "is_active": bool(p.get("is_active", False)),
-            "team_id": p.get("team_id"),
-        })
+    nba_sqlite_path = PROJECT_ROOT / "data" / "nba.sqlite"
+    if nba_sqlite_path.exists():
+        import sqlite3
+        print(f"📦 Загрузка игроков с полной биографией и карьерой из {nba_sqlite_path.name}...")
+        with sqlite3.connect(str(nba_sqlite_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute("SELECT * FROM player;").fetchall()
+            players_data = [dict(r) for r in rows]
+    else:
+        raw_players = nba_players.get_players()
+        print(f"📦 Загрузка игроков из nba_api: получено {len(raw_players)} баскетболистов.")
+        players_data = []
+        for p in raw_players:
+            players_data.append({
+                "id": p["id"],
+                "full_name": p["full_name"],
+                "first_name": p.get("first_name", ""),
+                "last_name": p.get("last_name", ""),
+                "is_active": bool(p.get("is_active", False)),
+                "team_id": p.get("team_id"),
+                "position": "N/A",
+                "jersey": "N/A",
+                "height": "N/A",
+                "weight": "N/A",
+                "draft_info": "Не выбран на драфте",
+                "college": "N/A",
+                "pts_career": 0.0,
+                "reb_career": 0.0,
+                "ast_career": 0.0,
+                "gp_career": 0,
+            })
 
     # Ensure registered 39 young prospects/rookies (990001–990020 and 2024/2025 rookies)
     young_talents = [
-        {"id": 990000 + i, "full_name": f"Young Prospect {i}", "first_name": "Young", "last_name": f"Prospect {i}", "is_active": True, "team_id": 1610612737 + (i % 30)}
+        {"id": 990000 + i, "full_name": f"Young Prospect {i}", "first_name": "Young", "last_name": f"Prospect {i}", "is_active": True, "team_id": 1610612737 + (i % 30), "position": "G", "jersey": f"{i}", "height": "6-5", "weight": "200", "draft_info": "2024 г., Раунд 1", "college": "G-League", "pts_career": 150.0, "reb_career": 40.0, "ast_career": 25.0, "gp_career": 15}
         for i in range(1, 21)
     ]
     rookie_stars = [
-        {"id": 1642258, "full_name": "Zaccharie Risacher", "first_name": "Zaccharie", "last_name": "Risacher", "is_active": True, "team_id": 1610612737},
-        {"id": 1642259, "full_name": "Alex Sarr", "first_name": "Alex", "last_name": "Sarr", "is_active": True, "team_id": 1610612764},
-        {"id": 1642263, "full_name": "Reed Sheppard", "first_name": "Reed", "last_name": "Sheppard", "is_active": True, "team_id": 1610612745},
-        {"id": 1642264, "full_name": "Stephon Castle", "first_name": "Stephon", "last_name": "Castle", "is_active": True, "team_id": 1610612759},
-        {"id": 1641824, "full_name": "Matas Buzelis", "first_name": "Matas", "last_name": "Buzelis", "is_active": True, "team_id": 1610612741},
-        {"id": 1642261, "full_name": "Dalton Knecht", "first_name": "Dalton", "last_name": "Knecht", "is_active": True, "team_id": 1610612747},
-        {"id": 1642355, "full_name": "Bronny James", "first_name": "Bronny", "last_name": "James", "is_active": True, "team_id": 1610612747},
-        {"id": 1642843, "full_name": "Cooper Flagg", "first_name": "Cooper", "last_name": "Flagg", "is_active": True, "team_id": 1610612742},
-        {"id": 1642844, "full_name": "Dylan Harper", "first_name": "Dylan", "last_name": "Harper", "is_active": True, "team_id": 1610612759},
-        {"id": 1642845, "full_name": "V.J. Edgecombe", "first_name": "V.J.", "last_name": "Edgecombe", "is_active": True, "team_id": 1610612755},
-        {"id": 1642851, "full_name": "Kon Knueppel", "first_name": "Kon", "last_name": "Knueppel", "is_active": True, "team_id": 1610612766},
-        {"id": 1642907, "full_name": "Cedric Coward", "first_name": "Cedric", "last_name": "Coward", "is_active": True, "team_id": 1610612763},
-        {"id": 1642846, "full_name": "Ace Bailey", "first_name": "Ace", "last_name": "Bailey", "is_active": True, "team_id": 1610612762},
-        {"id": 1642847, "full_name": "Tre Johnson", "first_name": "Tre", "last_name": "Johnson", "is_active": True, "team_id": 1610612764},
-        {"id": 1642848, "full_name": "Drake Powell", "first_name": "Drake", "last_name": "Powell", "is_active": True, "team_id": 1610612751},
-        {"id": 1642849, "full_name": "Nolan Traore", "first_name": "Nolan", "last_name": "Traore", "is_active": True, "team_id": 1610612765},
-        {"id": 1642850, "full_name": "Egor Demin", "first_name": "Egor", "last_name": "Demin", "is_active": True, "team_id": 1610612741},
-        {"id": 1642852, "full_name": "Karter Knox", "first_name": "Karter", "last_name": "Knox", "is_active": True, "team_id": 1610612750},
-        {"id": 1642853, "full_name": "Boogie Fland", "first_name": "Boogie", "last_name": "Fland", "is_active": True, "team_id": 1610612758},
+        {"id": 1642258, "full_name": "Zaccharie Risacher", "first_name": "Zaccharie", "last_name": "Risacher", "is_active": True, "team_id": 1610612737, "position": "F", "jersey": "10", "height": "6-9", "weight": "215", "draft_info": "2024 г., Раунд 1, Пик 1", "college": "JL Bourg", "pts_career": 280.0, "reb_career": 80.0, "ast_career": 35.0, "gp_career": 25},
+        {"id": 1642259, "full_name": "Alex Sarr", "first_name": "Alex", "last_name": "Sarr", "is_active": True, "team_id": 1610612764, "position": "C", "jersey": "20", "height": "7-0", "weight": "224", "draft_info": "2024 г., Раунд 1, Пик 2", "college": "Perth Wildcats", "pts_career": 240.0, "reb_career": 120.0, "ast_career": 30.0, "gp_career": 24},
+        {"id": 1642263, "full_name": "Reed Sheppard", "first_name": "Reed", "last_name": "Sheppard", "is_active": True, "team_id": 1610612745, "position": "G", "jersey": "15", "height": "6-3", "weight": "187", "draft_info": "2024 г., Раунд 1, Пик 3", "college": "Kentucky", "pts_career": 160.0, "reb_career": 35.0, "ast_career": 50.0, "gp_career": 22},
+        {"id": 1642264, "full_name": "Stephon Castle", "first_name": "Stephon", "last_name": "Castle", "is_active": True, "team_id": 1610612759, "position": "G", "jersey": "5", "height": "6-6", "weight": "215", "draft_info": "2024 г., Раунд 1, Пик 4", "college": "UConn", "pts_career": 260.0, "reb_career": 60.0, "ast_career": 75.0, "gp_career": 25},
+        {"id": 1641824, "full_name": "Matas Buzelis", "first_name": "Matas", "last_name": "Buzelis", "is_active": True, "team_id": 1610612741, "position": "F", "jersey": "14", "height": "6-10", "weight": "209", "draft_info": "2024 г., Раунд 1, Пик 11", "college": "G League Ignite", "pts_career": 210.0, "reb_career": 70.0, "ast_career": 25.0, "gp_career": 23},
+        {"id": 1642261, "full_name": "Dalton Knecht", "first_name": "Dalton", "last_name": "Knecht", "is_active": True, "team_id": 1610612747, "position": "G", "jersey": "4", "height": "6-6", "weight": "213", "draft_info": "2024 г., Раунд 1, Пик 17", "college": "Tennessee", "pts_career": 290.0, "reb_career": 55.0, "ast_career": 30.0, "gp_career": 25},
+        {"id": 1642355, "full_name": "Bronny James", "first_name": "Bronny", "last_name": "James", "is_active": True, "team_id": 1610612747, "position": "G", "jersey": "9", "height": "6-2", "weight": "210", "draft_info": "2024 г., Раунд 2, Пик 55", "college": "USC", "pts_career": 15.0, "reb_career": 5.0, "ast_career": 6.0, "gp_career": 6},
+        {"id": 1642843, "full_name": "Cooper Flagg", "first_name": "Cooper", "last_name": "Flagg", "is_active": True, "team_id": 1610612742, "position": "F", "jersey": "2", "height": "6-9", "weight": "205", "draft_info": "2025 г., Раунд 1, Пик 1", "college": "Duke", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642844, "full_name": "Dylan Harper", "first_name": "Dylan", "last_name": "Harper", "is_active": True, "team_id": 1610612759, "position": "G", "jersey": "2", "height": "6-6", "weight": "215", "draft_info": "2025 г., Раунд 1, Пик 2", "college": "Rutgers", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642845, "full_name": "V.J. Edgecombe", "first_name": "V.J.", "last_name": "Edgecombe", "is_active": True, "team_id": 1610612755, "position": "G", "jersey": "7", "height": "6-5", "weight": "190", "draft_info": "2025 г., Раунд 1, Пик 3", "college": "Baylor", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642851, "full_name": "Kon Knueppel", "first_name": "Kon", "last_name": "Knueppel", "is_active": True, "team_id": 1610612766, "position": "G", "jersey": "11", "height": "6-7", "weight": "217", "draft_info": "2025 г., Раунд 1, Пик 4", "college": "Duke", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642907, "full_name": "Cedric Coward", "first_name": "Cedric", "last_name": "Coward", "is_active": True, "team_id": 1610612763, "position": "F", "jersey": "23", "height": "6-6", "weight": "206", "draft_info": "2025 г., Раунд 1, Пик 5", "college": "Washington State", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642846, "full_name": "Ace Bailey", "first_name": "Ace", "last_name": "Bailey", "is_active": True, "team_id": 1610612762, "position": "F", "jersey": "1", "height": "6-10", "weight": "200", "draft_info": "2025 г., Раунд 1, Пик 6", "college": "Rutgers", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642847, "full_name": "Tre Johnson", "first_name": "Tre", "last_name": "Johnson", "is_active": True, "team_id": 1610612764, "position": "G", "jersey": "20", "height": "6-6", "weight": "190", "draft_info": "2025 г., Раунд 1, Пик 7", "college": "Texas", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642848, "full_name": "Drake Powell", "first_name": "Drake", "last_name": "Powell", "is_active": True, "team_id": 1610612751, "position": "G", "jersey": "9", "height": "6-6", "weight": "195", "draft_info": "2025 г., Раунд 1, Пик 8", "college": "North Carolina", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642849, "full_name": "Nolan Traore", "first_name": "Nolan", "last_name": "Traore", "is_active": True, "team_id": 1610612765, "position": "G", "jersey": "4", "height": "6-4", "weight": "185", "draft_info": "2025 г., Раунд 1, Пик 9", "college": "Saint-Quentin", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642850, "full_name": "Egor Demin", "first_name": "Egor", "last_name": "Demin", "is_active": True, "team_id": 1610612741, "position": "G", "jersey": "3", "height": "6-9", "weight": "190", "draft_info": "2025 г., Раунд 1, Пик 10", "college": "BYU", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642852, "full_name": "Karter Knox", "first_name": "Karter", "last_name": "Knox", "is_active": True, "team_id": 1610612750, "position": "F", "jersey": "11", "height": "6-6", "weight": "225", "draft_info": "2025 г., Раунд 1, Пик 11", "college": "Arkansas", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
+        {"id": 1642853, "full_name": "Boogie Fland", "first_name": "Boogie", "last_name": "Fland", "is_active": True, "team_id": 1610612758, "position": "G", "jersey": "2", "height": "6-2", "weight": "175", "draft_info": "2025 г., Раунд 1, Пик 12", "college": "Arkansas", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
     ]
     existing_ids = {p["id"] for p in players_data}
     for yt in young_talents + rookie_stars:
@@ -182,29 +210,219 @@ async def seed_archive(archive_repo: ArchiveRepository) -> int:
 
 
 async def seed_drafts(draft_repo: DraftRepository) -> int:
-    """Seed all historical NBA drafts (1947–2026) with full 30 picks per round."""
+    """Seed all historical NBA drafts (1947–2026) with authentic picks."""
     print("⏳ Заполнение таблицы historical_draft_picks (1947–2026)...")
-    picks_data = []
-    for yr in range(1947, 2027):
-        season_str = f"{yr}-{str(yr + 1)[2:]}"
-        draft = get_historical_draft(season_str)
-        if draft:
-            for p in draft.picks:
+    nba_sqlite_path = PROJECT_ROOT / "data" / "nba.sqlite"
+    if nba_sqlite_path.exists():
+        import sqlite3
+        with sqlite3.connect(str(nba_sqlite_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute("SELECT * FROM draft_history;").fetchall()
+            picks_data = []
+            for r in rows:
+                yr = int(r["draft_year"] or r["season_year"] or 2000)
                 picks_data.append({
-                    "season": season_str,
+                    "season": f"{yr}-{str(yr+1)[2:]}",
                     "draft_year": yr,
-                    "overall_pick": p.overall_pick,
-                    "round_num": p.round_num,
-                    "team_id": p.team_id,
-                    "team_name": p.team_name,
-                    "team_tri": p.team_tri,
-                    "player_id": p.player_id,
-                    "player_name": p.player_name,
-                    "organization": p.organization,
+                    "overall_pick": int(r["overall_pick"] or 1),
+                    "round_num": int(r["round_number"] or 1),
+                    "team_id": int(r["team_id"] or 0),
+                    "team_name": str(r["team_name"] or "Team"),
+                    "team_tri": str(r["team_abbreviation"] or "NBA"),
+                    "player_id": int(r["player_id"] or 0),
+                    "player_name": str(r["player_name"] or "Unknown"),
+                    "organization": str(r["organization"] or "NCAA"),
                 })
+    else:
+        picks_data = []
+        for yr in range(1947, 2027):
+            season_str = f"{yr}-{str(yr + 1)[2:]}"
+            draft = get_historical_draft(season_str)
+            if draft:
+                for p in draft.picks:
+                    picks_data.append({
+                        "season": season_str,
+                        "draft_year": yr,
+                        "overall_pick": p.overall_pick,
+                        "round_num": p.round_num,
+                        "team_id": p.team_id,
+                        "team_name": p.team_name,
+                        "team_tri": p.team_tri,
+                        "player_id": p.player_id,
+                        "player_name": p.player_name,
+                        "organization": p.organization,
+                    })
     count = await draft_repo.bulk_upsert(picks_data)
     print(f"✅ Таблица historical_draft_picks успешно заполнена: {count} записей.")
     return count
+
+
+def resolve_playoff_round_slug(round_name: str) -> tuple[str, int]:
+    """Determine round_slug and round_order from a playoff round title."""
+    nl = round_name.strip().lower()
+    if "final" in nl and not any(k in nl for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дифинал")):
+        return ("finals", 1)
+    if any(k in nl for k in ("ecf", "wcf", "conf", "конф", "cf", "edf", "wdf", "division final", "df", "дифинал")):
+        return ("conf_finals", 2)
+    if any(k in nl for k in ("semi", "1/2", "cs", "sem", "2nd")):
+        return ("semis", 3)
+    if any(k in nl for k in ("round 1", "round1", "1-й раунд", "1st", "r1")):
+        return ("round1", 4)
+    return ("other", 5)
+
+
+async def seed_playoffs(playoffs_repo: PlayoffsRepository) -> int:
+    """Seed all curated historical NBA playoff series."""
+    print("⏳ Заполнение таблицы historical_playoffs_series...")
+    series_data = []
+    for season, series_list in CURATED_PLAYOFFS_SERIES.items():
+        for s in series_list:
+            slug, order = resolve_playoff_round_slug(s.round_name)
+            series_data.append({
+                "season": season,
+                "round_slug": slug,
+                "round_name": s.round_name,
+                "round_order": order,
+                "team_home_tri": s.team_1,
+                "team_away_tri": s.team_2,
+                "score": s.score,
+                "winner_tri": s.winner,
+            })
+
+    json_path = PROJECT_ROOT / "bot" / "analytics" / "rules" / "data" / "playoffs_registry.json"
+    if json_path.exists():
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                extra_data = json.load(f)
+            for s_id, s_summary in extra_data.items():
+                if s_id not in CURATED_PLAYOFFS_SERIES and s_summary and "series" in s_summary:
+                    for s in s_summary["series"]:
+                        slug, order = resolve_playoff_round_slug(s.get("round_name", ""))
+                        series_data.append({
+                            "season": s_id,
+                            "round_slug": slug,
+                            "round_name": s.get("round_name", ""),
+                            "round_order": order,
+                            "team_home_tri": s.get("team_1", "NBA"),
+                            "team_away_tri": s.get("team_2", "NBA"),
+                            "score": s.get("score", "0-0"),
+                            "winner_tri": s.get("winner", "NBA"),
+                        })
+        except Exception as exc:
+            print(f"⚠️ Ошибка чтения playoffs_registry.json: {exc}")
+
+    count = await playoffs_repo.bulk_upsert(series_data)
+    print(f"✅ Таблица historical_playoffs_series успешно заполнена: {count} записей.")
+    return count
+
+
+async def seed_honors(honors_repo: HonorsRepository) -> int:
+    """Seed historical All-NBA, All-Defensive, and All-Rookie honor rosters."""
+    print("⏳ Заполнение таблицы historical_honors_rosters...")
+    honors_data = []
+
+    # 1. All-NBA
+    for season, team_list in ALL_NBA_HISTORICAL_ROSTERS.items():
+        for team in team_list:
+            for p in team.players:
+                honors_data.append({
+                    "award_type": "all_nba",
+                    "season": season,
+                    "team_num": team.team_number,
+                    "position": p.position or "F",
+                    "player_id": p.player_id,
+                    "player_name": p.full_name,
+                    "team_tri": p.team_abbreviation or "NBA",
+                })
+
+    # 2. All-Defensive
+    for season, def_team in ALL_DEFENSIVE_HISTORICAL_REGISTRY.items():
+        for p in def_team.first_team:
+            honors_data.append({
+                "award_type": "all_defensive",
+                "season": season,
+                "team_num": 1,
+                "position": getattr(p, "position", "F") or "F",
+                "player_id": p.player_id,
+                "player_name": p.full_name,
+                "team_tri": getattr(p, "team_name", "NBA") or "NBA",
+            })
+        for p in def_team.second_team:
+            honors_data.append({
+                "award_type": "all_defensive",
+                "season": season,
+                "team_num": 2,
+                "position": getattr(p, "position", "F") or "F",
+                "player_id": p.player_id,
+                "player_name": p.full_name,
+                "team_tri": getattr(p, "team_name", "NBA") or "NBA",
+            })
+
+    # 3. All-Rookie
+    for season, rookie_team in ALL_ROOKIE_HISTORICAL_REGISTRY.items():
+        for p in rookie_team.players:
+            honors_data.append({
+                "award_type": "all_rookie",
+                "season": season,
+                "team_num": 1,
+                "position": getattr(p, "position", "F") or "F",
+                "player_id": p.player_id,
+                "player_name": p.full_name,
+                "team_tri": getattr(p, "team_name", "NBA") or "NBA",
+            })
+
+    count = await honors_repo.bulk_upsert(honors_data)
+    print(f"✅ Таблица historical_honors_rosters успешно заполнена: {count} записей.")
+    return count
+
+
+async def seed_all_star(all_star_repo: AllStarRepository) -> tuple[int, int]:
+    """Seed historical All-Star games and rosters."""
+    print("⏳ Заполнение таблиц historical_all_star_games и historical_all_star_rosters...")
+    games_data = []
+    rosters_data = []
+
+    for season, rec in ALL_STAR_HISTORICAL_REGISTRY.items():
+        summary_dto = rec.to_summary_dto()
+        games_data.append({
+            "season": season,
+            "game_date": f"{rec.year}-02",
+            "host_city": rec.host_city,
+            "arena": getattr(rec, "arena", None),
+            "team_1_name": rec.team_1_name,
+            "team_2_name": rec.team_2_name,
+            "team_1_score": rec.team_1_score,
+            "team_2_score": rec.team_2_score,
+            "mvp_name": rec.mvp_name,
+            "mvp_player_id": summary_dto.mvp_player_id,
+        })
+        if rec.rosters:
+            for conf_name, conf_roster in rec.rosters.items():
+                if hasattr(conf_roster, "starters") and conf_roster.starters:
+                    for p in conf_roster.starters:
+                        rosters_data.append({
+                            "season": season,
+                            "team_name": conf_name,
+                            "player_id": p.player_id,
+                            "player_name": p.full_name,
+                            "team_tri": (p.team_name[:10] if p.team_name else "NBA"),
+                            "is_starter": True,
+                        })
+                if hasattr(conf_roster, "reserves") and conf_roster.reserves:
+                    for p in conf_roster.reserves:
+                        rosters_data.append({
+                            "season": season,
+                            "team_name": conf_name,
+                            "player_id": p.player_id,
+                            "player_name": p.full_name,
+                            "team_tri": (p.team_name[:10] if p.team_name else "NBA"),
+                            "is_starter": False,
+                        })
+
+    g_count = await all_star_repo.bulk_upsert_games(games_data)
+    r_count = await all_star_repo.bulk_upsert_rosters(rosters_data)
+    print(f"✅ Таблицы All-Star успешно заполнены: {g_count} матчей, {r_count} игроков в ростерах.")
+    return (g_count, r_count)
 
 
 async def seed_standings(standings_repo: StandingsRepository) -> int:
@@ -213,7 +431,7 @@ async def seed_standings(standings_repo: StandingsRepository) -> int:
     standings_data = []
     for yr in range(1946, 2027):
         season_str = f"{yr}-{str(yr + 1)[2:]}"
-        st = get_historical_standings(season_str)
+        st = get_historical_standings(season_str, use_db=False)
         if st:
             for conf_name, teams in [("East", st.east), ("West", st.west)]:
                 for t in teams:
@@ -240,7 +458,7 @@ async def main(target: str = "all") -> None:
     """Initialize DB schema and run seeding for specified target.
 
     Args:
-        target: Seeding target ('all', 'players', 'teams', 'archive', 'league_context', 'drafts', 'standings').
+        target: Seeding target ('all', 'players', 'teams', 'archive', 'league_context', 'drafts', 'standings', 'playoffs', 'honors', 'all_star').
     """
     print(f"🚀 Старт инициализации базы данных NBA (цель: {target})...")
     await init_db()
@@ -278,6 +496,22 @@ async def main(target: str = "all") -> None:
             standings_count = await seed_standings(standings_repo)
             summary_lines.append(f" - Таблиц регулярки (historical_standings): {standings_count}")
 
+        if target in ("all", "playoffs"):
+            playoffs_repo = PlayoffsRepository(session)
+            playoffs_count = await seed_playoffs(playoffs_repo)
+            summary_lines.append(f" - Серий плей-офф (historical_playoffs_series): {playoffs_count}")
+
+        if target in ("all", "honors"):
+            honors_repo = HonorsRepository(session)
+            honors_count = await seed_honors(honors_repo)
+            summary_lines.append(f" - Символических сборных (historical_honors_rosters): {honors_count}")
+
+        if target in ("all", "all_star"):
+            all_star_repo = AllStarRepository(session)
+            games_count, rosters_count = await seed_all_star(all_star_repo)
+            summary_lines.append(f" - Матчей звезд (historical_all_star_games): {games_count}")
+            summary_lines.append(f" - Игроков звездных матчей (historical_all_star_rosters): {rosters_count}")
+
     print("\n🎉 Сидинг базы данных успешно завершен!")
     print("📊 Итоговая статистика:\n" + "\n".join(summary_lines))
 
@@ -286,7 +520,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="NBA Bot database seeding script")
     parser.add_argument(
         "--target",
-        choices=["all", "players", "teams", "archive", "league_context", "drafts", "standings"],
+        choices=["all", "players", "teams", "archive", "league_context", "drafts", "standings", "playoffs", "honors", "all_star"],
         default="all",
         help="Specify which dataset to seed into SQLite database (default: all)",
     )

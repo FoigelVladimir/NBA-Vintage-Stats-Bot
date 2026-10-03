@@ -8,9 +8,10 @@ from aiogram.types import CallbackQuery, Message
 from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.team import TeamRepository
 from bot.database.repositories.user_preference_repository import UserPreferenceRepository
-from bot.keyboards import get_main_keyboard, get_players_inline_keyboard
+from bot.keyboards import get_main_keyboard, get_main_menu_kb_for_user, get_players_inline_keyboard
 from bot.schemas.player import PlayerDetail
 from bot.services.player_search import PlayerSearchService
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = Router(name="common_router")
 player_search_service = PlayerSearchService()
@@ -21,6 +22,7 @@ async def handle_cmd_start(
     message: Message,
     user_pref_repo: Optional[UserPreferenceRepository] = None,
     team_repo: Optional[TeamRepository] = None,
+    session: Optional[AsyncSession] = None,
 ) -> None:
     """Handle /start command by welcoming the user and presenting main navigation.
 
@@ -28,14 +30,10 @@ async def handle_cmd_start(
         message: Incoming aiogram Message object.
         user_pref_repo: Optional UserPreferenceRepository.
         team_repo: Optional TeamRepository.
+        session: Optional SQLAlchemy AsyncSession.
     """
-    fav_tri = None
-    if user_pref_repo and message.from_user and team_repo:
-        pref = await user_pref_repo.get_user_preference(message.from_user.id)
-        if pref and pref.favorite_team_id:
-            team = await team_repo.get_by_id(pref.favorite_team_id)
-            if team:
-                fav_tri = team.abbreviation
+    user_id = message.from_user.id if message.from_user else None
+    reply_kb = await get_main_menu_kb_for_user(user_id=user_id, session=session)
 
     welcome_text = (
         "👋 <b>Добро пожаловать в NBA Stats Bot!</b>\n\n"
@@ -46,7 +44,7 @@ async def handle_cmd_start(
         "• Исторический архив сезонов и чемпионов\n\n"
         "🔍 Чтобы найти игрока, просто напишите его имя (например, <i>Леброн</i> или <i>Curry</i>)."
     )
-    await message.answer(welcome_text, reply_markup=get_main_keyboard(fav_tri))
+    await message.answer(welcome_text, reply_markup=reply_kb)
 
 
 @router.message(Command("help"))
@@ -169,6 +167,7 @@ async def handle_callback_main_menu(
     state: Optional[FSMContext] = None,
     user_pref_repo: Optional[UserPreferenceRepository] = None,
     team_repo: Optional[TeamRepository] = None,
+    session: Optional[AsyncSession] = None,
 ) -> None:
     """Handle returning to main menu via inline button: reset state, edit or send main menu."""
     await callback.answer()
@@ -176,22 +175,7 @@ async def handle_callback_main_menu(
         await state.clear()
 
     user_id = callback.from_user.id if callback.from_user else None
-    fav_tri = None
-    if user_id:
-        if user_pref_repo and team_repo:
-            pref = await user_pref_repo.get_user_preference(user_id)
-            if pref and pref.favorite_team_id:
-                team = await team_repo.get_by_id(pref.favorite_team_id)
-                if team:
-                    fav_tri = team.abbreviation
-        if not fav_tri:
-            from bot.database.repositories.user_preference_repository import UserPreferenceRepository
-            pref = UserPreferenceRepository._cache.get(user_id)
-            if pref and pref.favorite_team_id:
-                from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
-                ident = FranchiseLineageRegistry.get_team_identity(pref.favorite_team_id)
-                if ident and ident.abbreviation:
-                    fav_tri = ident.abbreviation
+    reply_markup = await get_main_menu_kb_for_user(user_id=user_id, session=session)
 
     welcome_text = (
         "👋 <b>Добро пожаловать в NBA Stats Bot!</b>\n\n"
@@ -203,6 +187,4 @@ async def handle_callback_main_menu(
         "🔍 Чтобы найти игрока, просто напишите его имя (например, <i>Леброн</i> или <i>Curry</i>)."
     )
     if callback.message:
-        from bot.keyboards.common import get_main_menu_kb
-        reply_markup = await get_main_menu_kb(favorite_team_tri=fav_tri, user_id=user_id)
         await callback.message.answer(welcome_text, reply_markup=reply_markup)

@@ -218,3 +218,114 @@ async def test_get_main_menu_kb_resolver():
     btn_texts = [btn.text for row in kb.keyboard for btn in row if hasattr(btn, "text")]
     assert any("⭐ Мой клуб (GSW)" in text for text in btn_texts)
 
+
+@pytest.mark.asyncio
+async def test_player_card_menu_preserves_favorite_team_button():
+    """Verify navigating back to main menu from player card preserves ⭐ Мой клуб (BOS)."""
+    from bot.database.repositories.user_preference_repository import UserPreferenceRepository
+    from bot.schemas.user_preference import UserPreferenceDTO
+    from bot.handlers.player import handle_player_nav_callback
+    from bot.keyboards.player import PlayerNavCallback
+
+    user_id = 3001
+    UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(
+        user_id=user_id,
+        favorite_team_id=1610612738,  # BOS
+        tz_offset_hours=3,
+    )
+
+    cb_data = PlayerNavCallback(player_id=2544, action="menu")
+    cb = create_mock_callback(cb_data.pack(), user_id=user_id)
+    mock_state = AsyncMock()
+
+    await handle_player_nav_callback(cb, cb_data, state=mock_state)
+
+    assert cb.answer.called
+    assert mock_state.clear.called
+    assert cb.message.answer.called
+    sent_text = cb.message.answer.call_args[0][0]
+    assert "Главное меню" in sent_text
+    reply_markup = cb.message.answer.call_args.kwargs.get("reply_markup")
+    assert reply_markup is not None
+    btn_texts = [btn.text for row in reply_markup.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_teams_hub_menu_preserves_favorite_team_button():
+    """Verify navigating back to main menu from teams hub preserves ⭐ Мой клуб (BOS)."""
+    from bot.database.repositories.user_preference_repository import UserPreferenceRepository
+    from bot.schemas.user_preference import UserPreferenceDTO
+    from bot.handlers.team import callback_main_menu
+
+    user_id = 3002
+    UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(
+        user_id=user_id,
+        favorite_team_id=1610612738,  # BOS
+        tz_offset_hours=3,
+    )
+
+    cb = create_mock_callback("team:1610612738:menu:East:1", user_id=user_id)
+    mock_state = AsyncMock()
+
+    await callback_main_menu(cb, state=mock_state)
+
+    assert cb.answer.called
+    assert mock_state.clear.called
+    assert cb.message.answer.called
+    reply_markup = cb.message.answer.call_args.kwargs.get("reply_markup")
+    assert reply_markup is not None
+    btn_texts = [btn.text for row in reply_markup.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_cmd_start_preserves_favorite_team_button():
+    """Verify /start command sends keyboard with ⭐ Мой клуб (BOS) for configured user."""
+    from bot.database.repositories.user_preference_repository import UserPreferenceRepository
+    from bot.schemas.user_preference import UserPreferenceDTO
+    from bot.handlers.common import handle_cmd_start
+
+    user_id = 3003
+    UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(
+        user_id=user_id,
+        favorite_team_id=1610612738,  # BOS
+        tz_offset_hours=3,
+    )
+
+    msg = create_mock_message("/start", user_id=user_id)
+    await handle_cmd_start(msg)
+
+    assert msg.answer.called
+    reply_markup = msg.answer.call_args.kwargs.get("reply_markup")
+    assert reply_markup is not None
+    btn_texts = [btn.text for row in reply_markup.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_compare_flow_exit_preserves_favorite_team_button():
+    """Verify exiting compare player 2 input via 'Главное меню' preserves ⭐ Мой клуб (BOS)."""
+    from bot.database.repositories.user_preference_repository import UserPreferenceRepository
+    from bot.schemas.user_preference import UserPreferenceDTO
+    from bot.handlers.compare import handle_second_player_input
+
+    user_id = 3004
+    UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(
+        user_id=user_id,
+        favorite_team_id=1610612738,  # BOS
+        tz_offset_hours=3,
+    )
+
+    msg = create_mock_message("Главное меню", user_id=user_id)
+    mock_state = AsyncMock()
+
+    await handle_second_player_input(msg, state=mock_state)
+
+    assert mock_state.clear.called
+    assert msg.answer.called
+    reply_markup = msg.answer.call_args.kwargs.get("reply_markup")
+    assert reply_markup is not None
+    btn_texts = [btn.text for row in reply_markup.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts)
+

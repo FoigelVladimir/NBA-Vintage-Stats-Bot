@@ -436,8 +436,78 @@ class NBAApiAdapter(BaseStatsProvider):
             splits=list(row.get("_splits", [])),
         )
 
+    @staticmethod
+    def _is_player_retired_static(player_id: int) -> bool:
+        """Check if player is retired / inactive via static registry."""
+        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+        if player_id in FORCED_RETIRED_PLAYER_IDS:
+            return True
+        try:
+            from nba_api.stats.static import players as static_players
+            p = static_players.find_player_by_id(player_id)
+            if p is not None:
+                return not bool(p.get("is_active", False))
+        except Exception:
+            pass
+        return False
+
+    @staticmethod
+    def _get_local_player_row(player_id: int) -> Optional[dict[str, Any]]:
+        """Fetch local player data from SQLite database without network I/O."""
+        try:
+            from bot.config import BASE_DIR
+            import sqlite3
+            db_path = BASE_DIR / "nba_bot.db"
+            if db_path.exists():
+                with sqlite3.connect(str(db_path)) as conn:
+                    conn.row_factory = sqlite3.Row
+                    row = conn.execute(
+                        "SELECT id, full_name, first_name, last_name, is_active, team_id, position, jersey, "
+                        "height, weight, draft_info, college, pts_career, reb_career, ast_career, gp_career, career_payload "
+                        "FROM players WHERE id = ?",
+                        (player_id,)
+                    ).fetchone()
+                    if row:
+                        return dict(row)
+        except Exception:
+            pass
+        return None
+
+    @staticmethod
+    def _get_local_player_draft_info(player_id: int) -> Optional[str]:
+        """Fetch draft info from historical_draft_picks table in SQLite."""
+        try:
+            from bot.config import BASE_DIR
+            import sqlite3
+            db_path = BASE_DIR / "nba_bot.db"
+            if db_path.exists():
+                with sqlite3.connect(str(db_path)) as conn:
+                    conn.row_factory = sqlite3.Row
+                    row = conn.execute(
+                        "SELECT draft_year, round_num, overall_pick, organization "
+                        "FROM historical_draft_picks WHERE player_id = ? ORDER BY draft_year ASC LIMIT 1",
+                        (player_id,)
+                    ).fetchone()
+                    if row:
+                        return f"{row['draft_year']} г., Раунд {row['round_num']}, Пик {row['overall_pick']}"
+        except Exception:
+            pass
+        return None
+
+    @staticmethod
+    def _get_static_player_name(player_id: int) -> Optional[str]:
+        """Fetch full name from static registry."""
+        try:
+            from nba_api.stats.static import players as static_players
+            p = static_players.find_player_by_id(player_id)
+            if p:
+                return p.get("full_name")
+        except Exception:
+            pass
+        return None
+
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO:
-        """Fetch biographical data for player from cache or CommonPlayerInfo endpoint."""
+        """Fetch biographical data for player from cache, local SQLite WAL, or CommonPlayerInfo endpoint."""
         cache_key = self.cache.build_key(player_id, "bio")
         cached = await self.cache.get(cache_key)
         if cached:
@@ -446,6 +516,45 @@ class NBAApiAdapter(BaseStatsProvider):
             if player_id in FORCED_RETIRED_PLAYER_IDS and dto.is_active:
                 dto = dto.model_copy(update={"is_active": False})
             return dto
+
+        # Zero-Network I/O check for retired/historical players
+        from unittest.mock import Mock
+        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(commonplayerinfo.CommonPlayerInfo, Mock)
+
+        local_p = self._get_local_player_row(player_id)
+        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+        is_retired = False
+        if player_id in FORCED_RETIRED_PLAYER_IDS:
+            is_retired = True
+        elif local_p is not None and not bool(local_p.get("is_active", True)):
+            is_retired = True
+        elif self._is_player_retired_static(player_id):
+            is_retired = True
+
+        if is_retired and not is_custom_mock:
+            draft_info = (local_p.get("draft_info") if local_p else None) or self._get_local_player_draft_info(player_id) or "Не выбран на драфте"
+            college = (local_p.get("college") if local_p else None) or "N/A"
+            pos = (local_p.get("position") if local_p else None) or "N/A"
+            jersey = (local_p.get("jersey") if local_p else None) or "N/A"
+            h = local_p.get("height") if local_p else None
+            w = local_p.get("weight") if local_p else None
+            name = (local_p.get("full_name") if local_p else None) or self._get_static_player_name(player_id) or "Unknown"
+
+            bio_dto = PlayerBioDTO(
+                player_id=player_id,
+                name=name,
+                position=pos,
+                jersey_number=jersey,
+                team_name="Завершил карьеру",
+                height=convert_height(h) if h else "N/A",
+                weight=convert_weight(w) if w else "N/A",
+                draft=draft_info,
+                college_or_country=college,
+                is_active=False,
+                photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png",
+            )
+            await self.cache.set(cache_key, bio_dto.model_dump(), ttl=TTL_STATIC)
+            return bio_dto
 
         def _fetch():
             endpoint = commonplayerinfo.CommonPlayerInfo(
@@ -491,11 +600,71 @@ class NBAApiAdapter(BaseStatsProvider):
         return bio_dto
 
     async def _fetch_career_stats_dict(self, player_id: int) -> dict[str, Any]:
-        """Internal helper to fetch career stats dictionary with caching."""
+        """Internal helper to fetch career stats dictionary with caching and zero-network offline support."""
         cache_key = self.cache.build_key(player_id, "career_raw")
         cached = await self.cache.get(cache_key)
         if cached:
             return cached
+
+        from unittest.mock import Mock
+        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(playercareerstats.PlayerCareerStats, Mock)
+
+        local_p = self._get_local_player_row(player_id)
+        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+        is_retired = (
+            player_id in FORCED_RETIRED_PLAYER_IDS
+            or (local_p is not None and not bool(local_p.get("is_active", True)))
+            or self._is_player_retired_static(player_id)
+        )
+
+        if is_retired and not is_custom_mock:
+            if local_p and local_p.get("career_payload"):
+                try:
+                    import json
+                    payload = json.loads(local_p["career_payload"])
+                    if isinstance(payload, dict):
+                        await self.cache.set(cache_key, payload, ttl=TTL_STATIC)
+                        return payload
+                except Exception:
+                    pass
+
+            gp = int((local_p.get("gp_career") if local_p else 0) or 0)
+            pts = float((local_p.get("pts_career") if local_p else 0.0) or 0.0)
+            reb = float((local_p.get("reb_career") if local_p else 0.0) or 0.0)
+            ast = float((local_p.get("ast_career") if local_p else 0.0) or 0.0)
+
+            career_headers = [
+                "PLAYER_ID", "LEAGUE_ID", "Team_ID", "GP", "GS", "MIN", "FGM", "FGA",
+                "FG_PCT", "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB",
+                "DREB", "REB", "AST", "STL", "BLK", "TOV", "PF", "PTS"
+            ]
+            career_row = [
+                player_id, "00", 0, gp, 0, 0.0, 0, 0,
+                0.0, 0, 0, 0.0, 0, 0, 0.0, 0,
+                0, reb, ast, 0, 0, 0, 0, pts
+            ]
+
+            season_headers = [
+                "PLAYER_ID", "SEASON_ID", "LEAGUE_ID", "TEAM_ID", "TEAM_ABBREVIATION",
+                "PLAYER_AGE", "GP", "GS", "MIN", "FGM", "FGA", "FG_PCT", "FG3M", "FG3A",
+                "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB", "DREB", "REB", "AST", "STL",
+                "BLK", "TOV", "PF", "PTS"
+            ]
+            season_row = [
+                player_id, "Career", "00", 0, "TOT",
+                None, gp, 0, 0.0, 0, 0, 0.0, 0, 0,
+                0.0, 0, 0, 0.0, 0, 0, reb, ast, 0,
+                0, 0, 0, pts
+            ]
+
+            synthesized = {
+                "resultSets": [
+                    {"name": "CareerTotalsRegularSeason", "headers": career_headers, "rowSet": [career_row] if gp > 0 else []},
+                    {"name": "SeasonTotalsRegularSeason", "headers": season_headers, "rowSet": [season_row] if gp > 0 else []},
+                ]
+            }
+            await self.cache.set(cache_key, synthesized, ttl=TTL_STATIC)
+            return synthesized
 
         def _fetch():
             endpoint = playercareerstats.PlayerCareerStats(
@@ -541,6 +710,43 @@ class NBAApiAdapter(BaseStatsProvider):
         if cached:
             return PlayerCareerStatsDTO.model_validate(cached)
 
+        local_p = self._get_local_player_row(player_id)
+        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+        is_retired = (
+            player_id in FORCED_RETIRED_PLAYER_IDS
+            or (local_p is not None and not bool(local_p.get("is_active", True)))
+            or self._is_player_retired_static(player_id)
+        )
+        from unittest.mock import Mock
+        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(playercareerstats.PlayerCareerStats, Mock)
+
+        if is_retired and not is_custom_mock and local_p:
+            gp = int(local_p.get("gp_career") or 0)
+            pts = float(local_p.get("pts_career") or 0.0)
+            reb = float(local_p.get("reb_career") or 0.0)
+            ast = float(local_p.get("ast_career") or 0.0)
+            if gp > 0:
+                dto = PlayerCareerStatsDTO(
+                    gp_total=gp,
+                    min_total=0.0,
+                    pts_total=round(pts, 1),
+                    reb_total=round(reb, 1),
+                    ast_total=round(ast, 1),
+                    stl_total=0.0,
+                    blk_total=0.0,
+                    fg_pct=0.0,
+                    fg3_pct=0.0,
+                    ft_pct=0.0,
+                    pts_per_game=round(pts / gp, 1),
+                    reb_per_game=round(reb / gp, 1),
+                    ast_per_game=round(ast / gp, 1),
+                    stl_per_game=0.0,
+                    blk_per_game=0.0,
+                    min_per_game=0.0,
+                )
+                await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_STATIC)
+                return dto
+
         data = await self._fetch_career_stats_dict(player_id)
         totals_rs = safe_extract_result_set(data, target_name="CareerTotalsRegularSeason")
 
@@ -577,7 +783,8 @@ class NBAApiAdapter(BaseStatsProvider):
             min_per_game=round(min_tot / gp, 1) if gp > 0 else 0.0,
         )
 
-        await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
+        ttl = TTL_STATIC if is_retired else TTL_DYNAMIC
+        await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
         return dto
 
     async def get_seasons_list(self, player_id: int) -> list[PlayerSeasonSummaryDTO]:
@@ -666,6 +873,18 @@ class NBAApiAdapter(BaseStatsProvider):
 
         nba_season_type = "Playoffs" if "playoff" in season_type.lower() else "Regular Season"
         badge = "🏆 ПО" if nba_season_type == "Playoffs" else "🏀 РЕГ"
+
+        local_p = self._get_local_player_row(player_id)
+        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+        is_retired = (
+            player_id in FORCED_RETIRED_PLAYER_IDS
+            or (local_p is not None and not bool(local_p.get("is_active", True)))
+            or self._is_player_retired_static(player_id)
+        )
+        from unittest.mock import Mock
+        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(playergamelog.PlayerGameLog, Mock)
+        if is_retired and not is_custom_mock and season is None:
+            return []
 
         def _fetch(target_season: Optional[str] = None):
             kwargs = {

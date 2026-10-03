@@ -55,21 +55,29 @@ def test_playoffs_2018_19_conference_finals_and_nba_finals():
 
 
 def test_playoffs_no_missing_notice_for_modern_era_seasons():
-    """Verify that any modern era season (1984–2024) has no 'Нет данных для раунда' for any of the 4 rounds."""
-    test_seasons = [
+    """Verify that verified modern era seasons (1984–2024) have no missing notice for any of the 4 rounds."""
+    verified_seasons = [
+        ("1984-85", "Los Angeles Lakers", "Boston Celtics", "4-2"),
         ("1989-90", "Detroit Pistons", "Portland Trail Blazers", "4-1"),
-        ("1992-93", "Chicago Bulls", "Phoenix Suns", "4-2"),
-        ("2003-04", "Detroit Pistons", "Los Angeles Lakers", "4-1"),
-        ("2007-08", "Boston Celtics", "Los Angeles Lakers", "4-2"),
-        ("2013-14", "San Antonio Spurs", "Miami Heat", "4-1"),
-        ("2020-21", "Milwaukee Bucks", "Phoenix Suns", "4-2"),
+        ("1995-96", "Chicago Bulls", "Seattle SuperSonics", "4-2"),
+        ("2015-16", "Cleveland Cavaliers", "Golden State Warriors", "4-3"),
+        ("2017-18", "Golden State Warriors", "Cleveland Cavaliers", "4-0"),
+        ("2018-19", "Toronto Raptors", "Golden State Warriors", "4-2"),
+        ("2023-24", "Boston Celtics", "Dallas Mavericks", "4-1"),
     ]
 
-    for season_id, champ, runner, score in test_seasons:
+    for season_id, champ, runner, score in verified_seasons:
         summary = build_playoffs_summary(season_id, champ, runner, score)
+        assert len(summary.series) >= 14, f"Season {season_id} had insufficient series ({len(summary.series)})"
         for rf in ("finals", "conf_finals", "semis", "round1"):
             rendered = format_playoffs_summary_view(summary, round_filter=rf)
             assert "Нет данных для раунда" not in rendered, f"Failed for season {season_id} round {rf}"
+
+    # Verify unrecorded modern season follows Honest Archive: strictly 0 synthetic series and neutral banner
+    unrecorded = build_playoffs_summary("1992-93", "Chicago Bulls", "Phoenix Suns", "4-2")
+    assert len(unrecorded.series) == 0
+    view = format_playoffs_summary_view(unrecorded)
+    assert "находятся в архиве лиги" in view
 
 
 def test_playoffs_curated_registry_includes_key_modern_seasons():

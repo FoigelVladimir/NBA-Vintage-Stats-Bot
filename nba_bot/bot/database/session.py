@@ -52,6 +52,34 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
             await session.close()
 
 async def init_db():
-    """Create all database tables."""
+    """Create all database tables and ensure backward-compatible column migrations."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+        def _migrate_columns(sync_conn):
+            try:
+                res = sync_conn.exec_driver_sql("PRAGMA table_info(players);").fetchall()
+                existing_cols = {row[1] for row in res}
+                new_columns = [
+                    ("position", "TEXT"),
+                    ("jersey", "TEXT"),
+                    ("height", "TEXT"),
+                    ("weight", "TEXT"),
+                    ("draft_info", "TEXT"),
+                    ("college", "TEXT"),
+                    ("pts_career", "REAL"),
+                    ("reb_career", "REAL"),
+                    ("ast_career", "REAL"),
+                    ("gp_career", "INTEGER"),
+                    ("career_payload", "JSON"),
+                ]
+                for col_name, col_type in new_columns:
+                    if col_name not in existing_cols:
+                        try:
+                            sync_conn.exec_driver_sql(f"ALTER TABLE players ADD COLUMN {col_name} {col_type};")
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+
+        await conn.run_sync(_migrate_columns)

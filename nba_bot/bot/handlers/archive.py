@@ -5,7 +5,9 @@ from typing import Optional, Union
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.analytics.rules.all_defensive_history import get_all_defensive_team
 from bot.analytics.rules.all_rookie_history import get_all_rookie_team
@@ -709,8 +711,24 @@ async def callback_archive_playoffs(
         await callback.message.answer("⚠️ Ошибка при загрузке сетки плей-офф.")
         return
 
+    avail_rounds = None
+    if summary and summary.series:
+        avail_rounds = []
+        has_r1 = any(any(k in s.round_name.lower() for k in ("r1", "round 1", "round1", "1-й раунд", "1st")) for s in summary.series)
+        has_semis = any(any(k in s.round_name.lower() for k in ("sem", "semi", "1/2", "cs", "2nd")) for s in summary.series)
+        has_cf = any(any(k in s.round_name.lower() for k in ("conf f", "ecf", "wcf", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал")) and not any(k in s.round_name.lower() for k in ("semi", "1/2", "cs")) for s in summary.series)
+        has_finals = any("final" in s.round_name.lower() and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дифинал")) for s in summary.series)
+        if has_r1:
+            avail_rounds.append("round1")
+        if has_semis:
+            avail_rounds.append("semis")
+        if has_cf:
+            avail_rounds.append("conf_finals")
+        if has_finals:
+            avail_rounds.append("finals")
+
     text = format_playoffs_summary_view(summary, round_filter=round_filter)
-    kb = get_archive_playoffs_kb(season_id=season_id, round_filter=round_filter, decade=decade)
+    kb = get_archive_playoffs_kb(season_id=season_id, round_filter=round_filter, decade=decade, available_rounds=avail_rounds)
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 
@@ -762,14 +780,22 @@ async def callback_archive_draft(
 
 # 9. Global Main Menu Return
 @router.callback_query(F.data.in_(["arch_main_menu", "nav:main_menu", "main_menu"]))
-async def callback_arch_global_menu(callback: CallbackQuery) -> None:
+async def callback_arch_global_menu(
+    callback: CallbackQuery,
+    state: Optional[FSMContext] = None,
+    session: Optional[AsyncSession] = None,
+) -> None:
     """Return to the global bot menu from archive hub."""
     await callback.answer()
+    if state:
+        await state.clear()
     user_id = callback.from_user.id if callback.from_user else None
+    from bot.keyboards.common import get_main_menu_kb_for_user
+    reply_kb = await get_main_menu_kb_for_user(user_id=user_id, session=session)
     if callback.message:
         await callback.message.answer(
             "🏠 Главное меню NBA Stats Bot:",
-            reply_markup=get_main_keyboard(user_id=user_id),
+            reply_markup=reply_kb,
         )
 
 

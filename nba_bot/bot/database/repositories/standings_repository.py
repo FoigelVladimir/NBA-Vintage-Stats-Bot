@@ -32,6 +32,26 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
                 deduped.append(r)
         return deduped
 
+    async def get_by_season_and_conference(self, season: str, conference: str) -> Sequence[HistoricalStanding]:
+        """Fetch standings entries for a specific season and conference ordered by rank."""
+        stmt = (
+            select(HistoricalStanding)
+            .where(
+                HistoricalStanding.season == season,
+                HistoricalStanding.conference == conference,
+            )
+            .order_by(HistoricalStanding.rank.asc())
+        )
+        result = await self.session.execute(stmt)
+        rows = result.scalars().all()
+        seen = set()
+        deduped = []
+        for r in rows:
+            if r.rank not in seen:
+                seen.add(r.rank)
+                deduped.append(r)
+        return deduped
+
     async def bulk_upsert(self, standings_data: list[dict[str, Any]]) -> int:
         """Insert or update historical standings records with idempotency."""
         if not standings_data:

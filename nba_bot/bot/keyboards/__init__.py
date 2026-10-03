@@ -63,7 +63,11 @@ from bot.keyboards.scoreboard import (
 from bot.schemas.player import PlayerSearchResult
 
 
-from bot.keyboards.common import get_main_keyboard, get_main_menu_kb
+from bot.keyboards.common import (
+    get_main_keyboard,
+    get_main_menu_kb,
+    get_main_menu_kb_for_user,
+)
 
 
 def get_players_inline_keyboard(
@@ -96,6 +100,7 @@ def get_players_inline_keyboard(
 __all__ = [
     "get_main_keyboard",
     "get_main_menu_kb",
+    "get_main_menu_kb_for_user",
     "get_players_inline_keyboard",
     "PlayerNavCallback",
     "get_player_card_kb",

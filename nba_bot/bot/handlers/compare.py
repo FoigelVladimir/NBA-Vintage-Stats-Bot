@@ -304,8 +304,10 @@ async def handle_second_player_input(
             await cmd_favorite_team(message)
             return
         elif query in ("/start", "/menu", "Главное меню", "🏠 Главное меню"):
-            from bot.keyboards import get_main_keyboard
-            await message.answer("🏠 Главное меню NBA Stats Bot:", reply_markup=get_main_keyboard())
+            from bot.keyboards.common import get_main_menu_kb_for_user
+            user_id = message.from_user.id if message.from_user else None
+            reply_kb = await get_main_menu_kb_for_user(user_id=user_id)
+            await message.answer("🏠 Главное меню NBA Stats Bot:", reply_markup=reply_kb)
             return
 
     data = await state.get_data()

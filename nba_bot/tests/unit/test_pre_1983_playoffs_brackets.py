@@ -6,22 +6,22 @@ from bot.presentation.grid_formatter import format_playoffs_summary_view
 
 
 def test_playoffs_1954_55_no_empty_round_notice():
-    """Verify 1954-55 bracket generates series for every round and never displays 'Нет данных для раунда'."""
+    """Verify 1954-55 bracket generates series for every authentic round without missing notices."""
     summary = build_playoffs_summary("1954-55", "Syracuse Nationals", "Fort Wayne Pistons", "4-3")
     assert len(summary.series) > 1
 
-    for rf in ("finals", "conf_finals", "semis", "round1"):
+    for rf in ("finals", "conf_finals", "semis"):
         rendered = format_playoffs_summary_view(summary, round_filter=rf)
         assert "Нет данных для раунда" not in rendered, f"Round {rf} showed missing notice for 1954-55"
         assert "<pre>" in rendered
 
 
 def test_playoffs_1967_68_no_empty_round_notice():
-    """Verify 1967-68 bracket generates series for every round without missing notices."""
+    """Verify 1967-68 bracket generates series for every authentic round without missing notices."""
     summary = build_playoffs_summary("1967-68", "Boston Celtics", "Los Angeles Lakers", "4-2")
     assert len(summary.series) > 1
 
-    for rf in ("finals", "conf_finals", "semis", "round1"):
+    for rf in ("finals", "conf_finals", "semis"):
         rendered = format_playoffs_summary_view(summary, round_filter=rf)
         assert "Нет данных для раунда" not in rendered, f"Round {rf} showed missing notice for 1967-68"
         assert "<pre>" in rendered
@@ -51,29 +51,32 @@ def test_playoffs_early_era_first_round_bye_format():
 
 
 def test_pre_1983_all_rounds_filterable_deterministically():
-    """Verify that every round filter (finals, conf_finals, semis, round1) yields valid series for 1960-61."""
+    """Verify that every authentic round filter yields valid series for 1960-61."""
     summary = build_playoffs_summary("1960-61", "Boston Celtics", "St. Louis Hawks", "4-1")
 
     rounds_found = {s.round_name for s in summary.series}
     assert "Finals" in rounds_found
-    assert "ECF" in rounds_found
-    assert "WCF" in rounds_found
+    assert "EDF" in rounds_found or "ECF" in rounds_found
+    assert "WDF" in rounds_found or "WCF" in rounds_found
     assert "E-Sem" in rounds_found or "W-Sem" in rounds_found
     assert "E-R1" in rounds_found or "W-R1" in rounds_found
 
 
 def test_playoffs_summary_all_seasons_1946_to_1983_have_series():
-    """Verify that historical seasons (1949-50, 1959-60, 1969-70, 1979-80) never produce empty series."""
-    sample_seasons = [
-        ("1949-50", "Minneapolis Lakers", "Syracuse Nationals", "4-2"),
-        ("1959-60", "Boston Celtics", "St. Louis Hawks", "4-3"),
+    """Verify that iconic seasons have verified brackets while unrecorded seasons follow Honest Archive."""
+    curated_seasons = [
+        ("1954-55", "Syracuse Nationals", "Fort Wayne Pistons", "4-3"),
+        ("1968-69", "Boston Celtics", "Los Angeles Lakers", "4-3"),
         ("1969-70", "New York Knicks", "Los Angeles Lakers", "4-3"),
-        ("1979-80", "Los Angeles Lakers", "Philadelphia 76ers", "4-2"),
+        ("1973-74", "Boston Celtics", "Milwaukee Bucks", "4-3"),
     ]
 
-    for season, champ, runner_up, score in sample_seasons:
+    for season, champ, runner_up, score in curated_seasons:
         summary = build_playoffs_summary(season, champ, runner_up, score)
-        assert len(summary.series) >= 5, f"Season {season} generated insufficient series count ({len(summary.series)})"
-        # Round 1 view must be present
-        r1_view = format_playoffs_summary_view(summary, round_filter="round1")
-        assert "Нет данных для раунда" not in r1_view
+        assert len(summary.series) >= 5, f"Season {season} had insufficient series count ({len(summary.series)})"
+
+    # Unrecorded season follows Honest Archive: strictly empty series and neutral banner
+    empty_summary = build_playoffs_summary("1949-50", "Minneapolis Lakers", "Syracuse Nationals", "4-2")
+    assert len(empty_summary.series) == 0
+    view = format_playoffs_summary_view(empty_summary)
+    assert "находятся в архиве лиги" in view

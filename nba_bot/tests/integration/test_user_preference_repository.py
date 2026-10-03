@@ -118,7 +118,7 @@ async def test_cache_clear_and_db_reload(test_session):
 @pytest.mark.asyncio
 async def test_main_keyboard_preserves_favorite_club(test_session):
     """Verify get_main_keyboard and get_main_menu_kb retain dynamic ⭐ Мой клуб button."""
-    from bot.keyboards.common import get_main_keyboard, get_main_menu_kb
+    from bot.keyboards.common import get_main_keyboard, get_main_menu_kb, get_main_menu_kb_for_user
 
     team = Team(id=1610612738, full_name="Boston Celtics", abbreviation="BOS", conference="East", division="Atlantic")
     test_session.add(team)
@@ -136,3 +136,41 @@ async def test_main_keyboard_preserves_favorite_club(test_session):
     kb_async = await get_main_menu_kb(user_id=2001)
     btn_texts_async = [btn.text for row in kb_async.keyboard for btn in row if hasattr(btn, "text")]
     assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts_async)
+
+    # Centralized helper get_main_menu_kb_for_user with session
+    kb_for_user = await get_main_menu_kb_for_user(user_id=2001, session=test_session)
+    btn_texts_for_user = [btn.text for row in kb_for_user.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts_for_user)
+
+
+@pytest.mark.asyncio
+async def test_get_main_menu_kb_for_user_db_fallback(test_session):
+    """Verify get_main_menu_kb_for_user falls back to DB query on L1 cache miss."""
+    from bot.keyboards.common import get_main_menu_kb_for_user
+
+    team = Team(id=1610612747, full_name="Los Angeles Lakers", abbreviation="LAL", conference="West", division="Pacific")
+    test_session.add(team)
+    await test_session.commit()
+
+    repo = UserPreferenceRepository(test_session)
+    await repo.set_favorite_team(user_id=2002, team_id=1610612747)
+
+    # Clear L1 cache to simulate cache eviction/restart
+    UserPreferenceRepository.clear_cache()
+    assert 2002 not in UserPreferenceRepository._cache
+
+    kb = await get_main_menu_kb_for_user(user_id=2002, session=test_session)
+    btn_texts = [btn.text for row in kb.keyboard for btn in row if hasattr(btn, "text")]
+    assert any("⭐ Мой клуб (LAL)" in text for text in btn_texts)
+
+
+@pytest.mark.asyncio
+async def test_get_main_menu_kb_for_user_without_favorite():
+    """Verify get_main_menu_kb_for_user without favorite team returns standard grid."""
+    from bot.keyboards.common import get_main_menu_kb_for_user
+
+    kb = await get_main_menu_kb_for_user(user_id=None)
+    btn_texts = [btn.text for row in kb.keyboard for btn in row if hasattr(btn, "text")]
+    assert not any("⭐ Мой клуб" in text for text in btn_texts)
+    assert any("🔍 Поиск игрока" in text for text in btn_texts)
+    assert any("🏀 Команды" in text for text in btn_texts)

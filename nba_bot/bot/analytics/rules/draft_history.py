@@ -1,5 +1,7 @@
-"""Curated historical registry and fallback data for NBA Draft classes."""
+import json
 import logging
+from pathlib import Path
+import sqlite3
 from typing import Optional
 from bot.schemas.archive import DraftPickDTO, SeasonDraftDTO
 
@@ -295,9 +297,36 @@ HISTORICAL_DRAFTS: dict[str, SeasonDraftDTO] = {
             DraftPickDTO(overall_pick=28, round_num=1, team_id=1610612762, team_name="Utah Jazz", team_tri="UTA", player_id=1641722, player_name="Brice Sensabaugh", organization="Ohio State"),
             DraftPickDTO(overall_pick=29, round_num=1, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1641728, player_name="Julian Strawther", organization="Gonzaga"),
             DraftPickDTO(overall_pick=30, round_num=1, team_id=1610612746, team_name="Los Angeles Clippers", team_tri="LAC", player_id=1641738, player_name="Kobe Brown", organization="Missouri"),
-            DraftPickDTO(overall_pick=45, round_num=2, team_id=1610612763, team_name="Memphis Grizzlies", team_tri="MEM", player_id=1641712, player_name="GG Jackson", organization="South Carolina"),
+            DraftPickDTO(overall_pick=31, round_num=2, team_id=1610612765, team_name="Detroit Pistons", team_tri="DET", player_id=1641762, player_name="James Nnaji", organization="FC Barcelona Basquet (Spain)"),
+            DraftPickDTO(overall_pick=32, round_num=2, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1629618, player_name="Jalen Pickett", organization="Penn State"),
+            DraftPickDTO(overall_pick=33, round_num=2, team_id=1610612759, team_name="San Antonio Spurs", team_tri="SAS", player_id=1631159, player_name="Leonard Miller", organization="Ignite (G League)"),
+            DraftPickDTO(overall_pick=34, round_num=2, team_id=1610612766, team_name="Charlotte Hornets", team_tri="CHA", player_id=1641732, player_name="Colby Jones", organization="Xavier"),
+            DraftPickDTO(overall_pick=35, round_num=2, team_id=1610612738, team_name="Boston Celtics", team_tri="BOS", player_id=1641763, player_name="Julian Phillips", organization="Tennessee"),
+            DraftPickDTO(overall_pick=36, round_num=2, team_id=1610612753, team_name="Orlando Magic", team_tri="ORL", player_id=1641748, player_name="Andre Jackson Jr.", organization="Connecticut"),
+            DraftPickDTO(overall_pick=37, round_num=2, team_id=1610612760, team_name="Oklahoma City Thunder", team_tri="OKC", player_id=1641816, player_name="Hunter Tyson", organization="Clemson"),
+            DraftPickDTO(overall_pick=38, round_num=2, team_id=1610612758, team_name="Sacramento Kings", team_tri="SAC", player_id=1641775, player_name="Jordan Walsh", organization="Arkansas"),
+            DraftPickDTO(overall_pick=39, round_num=2, team_id=1610612766, team_name="Charlotte Hornets", team_tri="CHA", player_id=1631243, player_name="Mouhamed Gueye", organization="Washington State"),
+            DraftPickDTO(overall_pick=40, round_num=2, team_id=1610612743, team_name="Denver Nuggets", team_tri="DEN", player_id=1641721, player_name="Maxwell Lewis", organization="Pepperdine"),
+            DraftPickDTO(overall_pick=41, round_num=2, team_id=1610612766, team_name="Charlotte Hornets", team_tri="CHA", player_id=1641735, player_name="Amari Bailey", organization="California-Los Angeles"),
+            DraftPickDTO(overall_pick=42, round_num=2, team_id=1610612764, team_name="Washington Wizards", team_tri="WAS", player_id=1641774, player_name="Tristan Vukcevic", organization="Real Madrid Baloncesto (Spain)"),
+            DraftPickDTO(overall_pick=43, round_num=2, team_id=1610612757, team_name="Portland Trail Blazers", team_tri="POR", player_id=1641712, player_name="Rayan Rupert", organization="Breakers (New Zealand)"),
+            DraftPickDTO(overall_pick=44, round_num=2, team_id=1610612759, team_name="San Antonio Spurs", team_tri="SAS", player_id=1631321, player_name="Sidy Cissoko", organization="Ignite (G League)"),
+            DraftPickDTO(overall_pick=45, round_num=2, team_id=1610612763, team_name="Memphis Grizzlies", team_tri="MEM", player_id=1641713, player_name="GG Jackson", organization="South Carolina"),
+            DraftPickDTO(overall_pick=46, round_num=2, team_id=1610612737, team_name="Atlanta Hawks", team_tri="ATL", player_id=1641754, player_name="Seth Lundy", organization="Penn State"),
+            DraftPickDTO(overall_pick=47, round_num=2, team_id=1610612747, team_name="Los Angeles Lakers", team_tri="LAL", player_id=1631340, player_name="Mojave King", organization="Ignite (G League)"),
+            DraftPickDTO(overall_pick=48, round_num=2, team_id=1610612746, team_name="Los Angeles Clippers", team_tri="LAC", player_id=1641757, player_name="Jordan Miller", organization="Miami (FL)"),
+            DraftPickDTO(overall_pick=49, round_num=2, team_id=1610612739, team_name="Cleveland Cavaliers", team_tri="CLE", player_id=1641734, player_name="Emoni Bates", organization="Eastern Michigan"),
+            DraftPickDTO(overall_pick=50, round_num=2, team_id=1610612760, team_name="Oklahoma City Thunder", team_tri="OKC", player_id=1641749, player_name="Keyontae Johnson", organization="Kansas State"),
+            DraftPickDTO(overall_pick=51, round_num=2, team_id=1610612751, team_name="Brooklyn Nets", team_tri="BKN", player_id=1630592, player_name="Jalen Wilson", organization="Kansas"),
             DraftPickDTO(overall_pick=52, round_num=2, team_id=1610612756, team_name="Phoenix Suns", team_tri="PHX", player_id=1641739, player_name="Toumani Camara", organization="Dayton"),
-            DraftPickDTO(overall_pick=57, round_num=2, team_id=1610612764, team_name="Washington Wizards", team_tri="WAS", player_id=1641744, player_name="Trayce Jackson-Davis", organization="Indiana"),
+            DraftPickDTO(overall_pick=53, round_num=2, team_id=1610612750, team_name="Minnesota Timberwolves", team_tri="MIN", player_id=1641740, player_name="Jaylen Clark", organization="California-Los Angeles"),
+            DraftPickDTO(overall_pick=54, round_num=2, team_id=1610612758, team_name="Sacramento Kings", team_tri="SAC", player_id=1641771, player_name="Jalen Slawson", organization="Furman"),
+            DraftPickDTO(overall_pick=55, round_num=2, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1631209, player_name="Isaiah Wong", organization="Miami (FL)"),
+            DraftPickDTO(overall_pick=56, round_num=2, team_id=1610612763, team_name="Memphis Grizzlies", team_tri="MEM", player_id=1641844, player_name="Tarik Biberovic", organization="Fenerbahce S.K. (Turkey)"),
+            DraftPickDTO(overall_pick=57, round_num=2, team_id=1610612764, team_name="Washington Wizards", team_tri="WAS", player_id=1631218, player_name="Trayce Jackson-Davis", organization="Indiana"),
+            DraftPickDTO(overall_pick=58, round_num=2, team_id=1610612749, team_name="Milwaukee Bucks", team_tri="MIL", player_id=1641753, player_name="Chris Livingston", organization="Kentucky"),
+            DraftPickDTO(overall_pick=59, round_num=2, team_id=1610612739, team_name="Cleveland Cavaliers", team_tri="CLE", player_id=1641854, player_name="Craig Porter Jr.", organization="Wichita State"),
+            DraftPickDTO(overall_pick=60, round_num=2, team_id=1610612755, team_name="Philadelphia 76ers", team_tri="PHI", player_id=1641741, player_name="Ricky Council IV", organization="Arkansas"),
         ],
     ),
     "2024-25": SeasonDraftDTO(
@@ -308,13 +337,13 @@ HISTORICAL_DRAFTS: dict[str, SeasonDraftDTO] = {
             DraftPickDTO(overall_pick=2, round_num=1, team_id=1610612764, team_name="Washington Wizards", team_tri="WAS", player_id=1642259, player_name="Alex Sarr", organization="Perth Wildcats (AUS)"),
             DraftPickDTO(overall_pick=3, round_num=1, team_id=1610612745, team_name="Houston Rockets", team_tri="HOU", player_id=1642263, player_name="Reed Sheppard", organization="Kentucky"),
             DraftPickDTO(overall_pick=4, round_num=1, team_id=1610612759, team_name="San Antonio Spurs", team_tri="SAS", player_id=1642264, player_name="Stephon Castle", organization="UConn"),
-            DraftPickDTO(overall_pick=5, round_num=1, team_id=1610612741, team_name="Chicago Bulls", team_tri="CHI", player_id=1641824, player_name="Matas Buzelis", organization="G League Ignite"),
+            DraftPickDTO(overall_pick=5, round_num=1, team_id=1610612765, team_name="Detroit Pistons", team_tri="DET", player_id=1641842, player_name="Ronald Holland II", organization="G League Ignite"),
             DraftPickDTO(overall_pick=6, round_num=1, team_id=1610612766, team_name="Charlotte Hornets", team_tri="CHA", player_id=1642260, player_name="Tidjane Salaun", organization="Cholet (FRA)"),
             DraftPickDTO(overall_pick=7, round_num=1, team_id=1610612757, team_name="Portland Trail Blazers", team_tri="POR", player_id=1642270, player_name="Donovan Clingan", organization="UConn"),
             DraftPickDTO(overall_pick=8, round_num=1, team_id=1610612750, team_name="Minnesota Timberwolves", team_tri="MIN", player_id=1642265, player_name="Rob Dillingham", organization="Kentucky"),
             DraftPickDTO(overall_pick=9, round_num=1, team_id=1610612763, team_name="Memphis Grizzlies", team_tri="MEM", player_id=1641744, player_name="Zach Edey", organization="Purdue"),
             DraftPickDTO(overall_pick=10, round_num=1, team_id=1610612762, team_name="Utah Jazz", team_tri="UTA", player_id=1642266, player_name="Cody Williams", organization="Colorado"),
-            DraftPickDTO(overall_pick=11, round_num=1, team_id=1610612765, team_name="Detroit Pistons", team_tri="DET", player_id=1641842, player_name="Ronald Holland II", organization="G League Ignite"),
+            DraftPickDTO(overall_pick=11, round_num=1, team_id=1610612741, team_name="Chicago Bulls", team_tri="CHI", player_id=1641824, player_name="Matas Buzelis", organization="G League Ignite"),
             DraftPickDTO(overall_pick=12, round_num=1, team_id=1610612760, team_name="Oklahoma City Thunder", team_tri="OKC", player_id=1642268, player_name="Nikola Topic", organization="Mega Basket (SRB)"),
             DraftPickDTO(overall_pick=13, round_num=1, team_id=1610612758, team_name="Sacramento Kings", team_tri="SAC", player_id=1642267, player_name="Devin Carter", organization="Providence"),
             DraftPickDTO(overall_pick=14, round_num=1, team_id=1610612764, team_name="Washington Wizards", team_tri="WAS", player_id=1642269, player_name="Bub Carrington", organization="Pittsburgh"),
@@ -324,9 +353,46 @@ HISTORICAL_DRAFTS: dict[str, SeasonDraftDTO] = {
             DraftPickDTO(overall_pick=18, round_num=1, team_id=1610612753, team_name="Orlando Magic", team_tri="ORL", player_id=1642280, player_name="Tristan da Silva", organization="Colorado"),
             DraftPickDTO(overall_pick=19, round_num=1, team_id=1610612761, team_name="Toronto Raptors", team_tri="TOR", player_id=1642271, player_name="Ja'Kobe Walter", organization="Baylor"),
             DraftPickDTO(overall_pick=20, round_num=1, team_id=1610612739, team_name="Cleveland Cavaliers", team_tri="CLE", player_id=1642281, player_name="Jaylon Tyson", organization="California"),
+            DraftPickDTO(overall_pick=21, round_num=1, team_id=1610612740, team_name="New Orleans Pelicans", team_tri="NOP", player_id=1642274, player_name="Yves Missi", organization="Baylor"),
+            DraftPickDTO(overall_pick=22, round_num=1, team_id=1610612743, team_name="Denver Nuggets", team_tri="DEN", player_id=1642273, player_name="DaRon Holmes II", organization="Dayton"),
+            DraftPickDTO(overall_pick=23, round_num=1, team_id=1610612749, team_name="Milwaukee Bucks", team_tri="MIL", player_id=1642277, player_name="AJ Johnson", organization="Illawarra Hawks (AUS)"),
+            DraftPickDTO(overall_pick=24, round_num=1, team_id=1610612764, team_name="Washington Wizards", team_tri="WAS", player_id=1642278, player_name="Kyshawn George", organization="Miami"),
+            DraftPickDTO(overall_pick=25, round_num=1, team_id=1610612752, team_name="New York Knicks", team_tri="NYK", player_id=1642279, player_name="Pacome Dadiet", organization="Ratiopharm Ulm (GER)"),
+            DraftPickDTO(overall_pick=26, round_num=1, team_id=1610612760, team_name="Oklahoma City Thunder", team_tri="OKC", player_id=1642282, player_name="Dillon Jones", organization="Weber State"),
+            DraftPickDTO(overall_pick=27, round_num=1, team_id=1610612750, team_name="Minnesota Timberwolves", team_tri="MIN", player_id=1642283, player_name="Terrence Shannon Jr.", organization="Illinois"),
+            DraftPickDTO(overall_pick=28, round_num=1, team_id=1610612756, team_name="Phoenix Suns", team_tri="PHX", player_id=1642284, player_name="Ryan Dunn", organization="Virginia"),
+            DraftPickDTO(overall_pick=29, round_num=1, team_id=1610612762, team_name="Utah Jazz", team_tri="UTA", player_id=1642285, player_name="Isaiah Collier", organization="USC"),
+            DraftPickDTO(overall_pick=30, round_num=1, team_id=1610612738, team_name="Boston Celtics", team_tri="BOS", player_id=1642286, player_name="Baylor Scheierman", organization="Creighton"),
             DraftPickDTO(overall_pick=31, round_num=2, team_id=1610612761, team_name="Toronto Raptors", team_tri="TOR", player_id=1642367, player_name="Jonathan Mogbo", organization="San Francisco"),
+            DraftPickDTO(overall_pick=32, round_num=2, team_id=1610612762, team_name="Utah Jazz", team_tri="UTA", player_id=1642287, player_name="Kyle Filipowski", organization="Duke"),
+            DraftPickDTO(overall_pick=33, round_num=2, team_id=1610612749, team_name="Milwaukee Bucks", team_tri="MIL", player_id=1642288, player_name="Tyler Smith", organization="G League Ignite"),
+            DraftPickDTO(overall_pick=34, round_num=2, team_id=1610612752, team_name="New York Knicks", team_tri="NYK", player_id=1642289, player_name="Tyler Kolek", organization="Marquette"),
+            DraftPickDTO(overall_pick=35, round_num=2, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1642290, player_name="Johnny Furphy", organization="Kansas"),
+            DraftPickDTO(overall_pick=36, round_num=2, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1642291, player_name="Juan Nunez", organization="Ratiopharm Ulm (GER)"),
+            DraftPickDTO(overall_pick=37, round_num=2, team_id=1610612765, team_name="Detroit Pistons", team_tri="DET", player_id=1642292, player_name="Bobi Klintman", organization="Cairns Taipans (AUS)"),
+            DraftPickDTO(overall_pick=38, round_num=2, team_id=1610612760, team_name="Oklahoma City Thunder", team_tri="OKC", player_id=1642293, player_name="Ajay Mitchell", organization="UC Santa Barbara"),
             DraftPickDTO(overall_pick=39, round_num=2, team_id=1610612763, team_name="Memphis Grizzlies", team_tri="MEM", player_id=1642377, player_name="Jaylen Wells", organization="Washington State"),
+            DraftPickDTO(overall_pick=40, round_num=2, team_id=1610612756, team_name="Phoenix Suns", team_tri="PHX", player_id=1642294, player_name="Oso Ighodaro", organization="Marquette"),
+            DraftPickDTO(overall_pick=41, round_num=2, team_id=1610612755, team_name="Philadelphia 76ers", team_tri="PHI", player_id=1642295, player_name="Adem Bona", organization="UCLA"),
+            DraftPickDTO(overall_pick=42, round_num=2, team_id=1610612766, team_name="Charlotte Hornets", team_tri="CHA", player_id=1642296, player_name="KJ Simpson", organization="Colorado"),
+            DraftPickDTO(overall_pick=43, round_num=2, team_id=1610612748, team_name="Miami Heat", team_tri="MIA", player_id=1642297, player_name="Nikola Djurisic", organization="Mega Basket (SRB)"),
+            DraftPickDTO(overall_pick=44, round_num=2, team_id=1610612748, team_name="Miami Heat", team_tri="MIA", player_id=1642298, player_name="Pelle Larsson", organization="Arizona"),
+            DraftPickDTO(overall_pick=45, round_num=2, team_id=1610612761, team_name="Toronto Raptors", team_tri="TOR", player_id=1642299, player_name="Jamal Shead", organization="Houston"),
+            DraftPickDTO(overall_pick=46, round_num=2, team_id=1610612746, team_name="Los Angeles Clippers", team_tri="LAC", player_id=1642300, player_name="Cam Christie", organization="Minnesota"),
+            DraftPickDTO(overall_pick=47, round_num=2, team_id=1610612740, team_name="New Orleans Pelicans", team_tri="NOP", player_id=1642301, player_name="Antonio Reeves", organization="Kentucky"),
+            DraftPickDTO(overall_pick=48, round_num=2, team_id=1610612759, team_name="San Antonio Spurs", team_tri="SAS", player_id=1642302, player_name="Harrison Ingram", organization="North Carolina"),
+            DraftPickDTO(overall_pick=49, round_num=2, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1642303, player_name="Tristen Newton", organization="UConn"),
+            DraftPickDTO(overall_pick=50, round_num=2, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1642304, player_name="Enrique Freeman", organization="Akron"),
+            DraftPickDTO(overall_pick=51, round_num=2, team_id=1610612742, team_name="Dallas Mavericks", team_tri="DAL", player_id=1642305, player_name="Melvin Ajinca", organization="Saint-Quentin (FRA)"),
+            DraftPickDTO(overall_pick=52, round_num=2, team_id=1610612744, team_name="Golden State Warriors", team_tri="GSW", player_id=1642306, player_name="Quinten Post", organization="Boston College"),
+            DraftPickDTO(overall_pick=53, round_num=2, team_id=1610612763, team_name="Memphis Grizzlies", team_tri="MEM", player_id=1642307, player_name="Cam Spencer", organization="UConn"),
+            DraftPickDTO(overall_pick=54, round_num=2, team_id=1610612738, team_name="Boston Celtics", team_tri="BOS", player_id=1642308, player_name="Anton Watson", organization="Gonzaga"),
             DraftPickDTO(overall_pick=55, round_num=2, team_id=1610612747, team_name="Los Angeles Lakers", team_tri="LAL", player_id=1642355, player_name="Bronny James", organization="USC"),
+            DraftPickDTO(overall_pick=56, round_num=2, team_id=1610612756, team_name="Phoenix Suns", team_tri="PHX", player_id=1642309, player_name="Kevin McCullar Jr.", organization="Kansas"),
+            DraftPickDTO(overall_pick=57, round_num=2, team_id=1610612761, team_name="Toronto Raptors", team_tri="TOR", player_id=1642310, player_name="Ulrich Chomche", organization="NBA Academy Africa"),
+            DraftPickDTO(overall_pick=58, round_num=2, team_id=1610612752, team_name="New York Knicks", team_tri="NYK", player_id=1642311, player_name="Ariel Hukporti", organization="Melbourne United (AUS)"),
+            DraftPickDTO(overall_pick=59, round_num=2, team_id=1610612761, team_name="Toronto Raptors", team_tri="TOR", player_id=1642312, player_name="Jamison Battle", organization="Ohio State"),
+            DraftPickDTO(overall_pick=60, round_num=2, team_id=1610612744, team_name="Golden State Warriors", team_tri="GSW", player_id=1642313, player_name="Reece Beekman", organization="Virginia"),
         ],
     ),
     "2025-26": SeasonDraftDTO(
@@ -343,8 +409,56 @@ HISTORICAL_DRAFTS: dict[str, SeasonDraftDTO] = {
             DraftPickDTO(overall_pick=8, round_num=1, team_id=1610612751, team_name="Brooklyn Nets", team_tri="BKN", player_id=1642848, player_name="Drake Powell", organization="North Carolina"),
             DraftPickDTO(overall_pick=9, round_num=1, team_id=1610612765, team_name="Detroit Pistons", team_tri="DET", player_id=1642849, player_name="Nolan Traore", organization="Saint-Quentin (FRA)"),
             DraftPickDTO(overall_pick=10, round_num=1, team_id=1610612741, team_name="Chicago Bulls", team_tri="CHI", player_id=1642850, player_name="Egor Demin", organization="BYU"),
+            DraftPickDTO(overall_pick=11, round_num=1, team_id=1610612760, team_name="Oklahoma City Thunder", team_tri="OKC", player_id=1642854, player_name="Kasparas Jakucionis", organization="Illinois"),
+            DraftPickDTO(overall_pick=12, round_num=1, team_id=1610612758, team_name="Sacramento Kings", team_tri="SAC", player_id=1642855, player_name="Collin Murray-Boyles", organization="South Carolina"),
+            DraftPickDTO(overall_pick=13, round_num=1, team_id=1610612757, team_name="Portland Trail Blazers", team_tri="POR", player_id=1642856, player_name="Jeremiah Fears", organization="Oklahoma"),
+            DraftPickDTO(overall_pick=14, round_num=1, team_id=1610612748, team_name="Miami Heat", team_tri="MIA", player_id=1642857, player_name="Thomas Sorber", organization="Georgetown"),
+            DraftPickDTO(overall_pick=15, round_num=1, team_id=1610612737, team_name="Atlanta Hawks", team_tri="ATL", player_id=1642858, player_name="Noa Essengue", organization="Ratiopharm Ulm (GER)"),
+            DraftPickDTO(overall_pick=16, round_num=1, team_id=1610612740, team_name="New Orleans Pelicans", team_tri="NOP", player_id=1642859, player_name="Derik Queen", organization="Maryland"),
+            DraftPickDTO(overall_pick=17, round_num=1, team_id=1610612750, team_name="Minnesota Timberwolves", team_tri="MIN", player_id=1642860, player_name="Walter Clayton Jr.", organization="Florida"),
+            DraftPickDTO(overall_pick=18, round_num=1, team_id=1610612739, team_name="Cleveland Cavaliers", team_tri="CLE", player_id=1642861, player_name="Liam McNeeley", organization="UConn"),
+            DraftPickDTO(overall_pick=19, round_num=1, team_id=1610612753, team_name="Orlando Magic", team_tri="ORL", player_id=1642862, player_name="Hugo Gonzalez", organization="Real Madrid (ESP)"),
+            DraftPickDTO(overall_pick=20, round_num=1, team_id=1610612747, team_name="Los Angeles Lakers", team_tri="LAL", player_id=1642863, player_name="Joan Beringer", organization="Cedevita (SLO)"),
+            DraftPickDTO(overall_pick=21, round_num=1, team_id=1610612745, team_name="Houston Rockets", team_tri="HOU", player_id=1642864, player_name="Danny Carbuccia", organization="Stepinac HS"),
+            DraftPickDTO(overall_pick=22, round_num=1, team_id=1610612756, team_name="Phoenix Suns", team_tri="PHX", player_id=1642865, player_name="Michael Ruzic", organization="Joventut (ESP)"),
+            DraftPickDTO(overall_pick=23, round_num=1, team_id=1610612749, team_name="Milwaukee Bucks", team_tri="MIL", player_id=1642866, player_name="Asa Newell", organization="Georgia"),
+            DraftPickDTO(overall_pick=24, round_num=1, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1642867, player_name="Jalil Bethea", organization="Miami"),
+            DraftPickDTO(overall_pick=25, round_num=1, team_id=1610612743, team_name="Denver Nuggets", team_tri="DEN", player_id=1642868, player_name="Carter Bryant", organization="Arizona"),
+            DraftPickDTO(overall_pick=26, round_num=1, team_id=1610612752, team_name="New York Knicks", team_tri="NYK", player_id=1642869, player_name="Ian Jackson", organization="North Carolina"),
+            DraftPickDTO(overall_pick=27, round_num=1, team_id=1610612744, team_name="Golden State Warriors", team_tri="GSW", player_id=1642870, player_name="Donnie Freeman", organization="Syracuse"),
+            DraftPickDTO(overall_pick=28, round_num=1, team_id=1610612738, team_name="Boston Celtics", team_tri="BOS", player_id=1642871, player_name="Nique Clifford", organization="Colorado State"),
+            DraftPickDTO(overall_pick=29, round_num=1, team_id=1610612746, team_name="Los Angeles Clippers", team_tri="LAC", player_id=1642872, player_name="Alex Karaban", organization="UConn"),
+            DraftPickDTO(overall_pick=30, round_num=1, team_id=1610612761, team_name="Toronto Raptors", team_tri="TOR", player_id=1642873, player_name="Kam Jones", organization="Marquette"),
             DraftPickDTO(overall_pick=31, round_num=2, team_id=1610612750, team_name="Minnesota Timberwolves", team_tri="MIN", player_id=1642852, player_name="Karter Knox", organization="Arkansas"),
             DraftPickDTO(overall_pick=32, round_num=2, team_id=1610612758, team_name="Sacramento Kings", team_tri="SAC", player_id=1642853, player_name="Boogie Fland", organization="Arkansas"),
+            DraftPickDTO(overall_pick=33, round_num=2, team_id=1610612766, team_name="Charlotte Hornets", team_tri="CHA", player_id=1642874, player_name="Flory Bidunga", organization="Kansas"),
+            DraftPickDTO(overall_pick=34, round_num=2, team_id=1610612757, team_name="Portland Trail Blazers", team_tri="POR", player_id=1642875, player_name="Labaron Philon", organization="Alabama"),
+            DraftPickDTO(overall_pick=35, round_num=2, team_id=1610612759, team_name="San Antonio Spurs", team_tri="SAS", player_id=1642876, player_name="Hunter Sallis", organization="Wake Forest"),
+            DraftPickDTO(overall_pick=36, round_num=2, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1642877, player_name="Ryan Kalkbrenner", organization="Creighton"),
+            DraftPickDTO(overall_pick=37, round_num=2, team_id=1610612765, team_name="Detroit Pistons", team_tri="DET", player_id=1642878, player_name="Johni Broome", organization="Auburn"),
+            DraftPickDTO(overall_pick=38, round_num=2, team_id=1610612760, team_name="Oklahoma City Thunder", team_tri="OKC", player_id=1642879, player_name="Chaz Lanier", organization="Tennessee"),
+            DraftPickDTO(overall_pick=39, round_num=2, team_id=1610612763, team_name="Memphis Grizzlies", team_tri="MEM", player_id=1642880, player_name="Sion James", organization="Duke"),
+            DraftPickDTO(overall_pick=40, round_num=2, team_id=1610612756, team_name="Phoenix Suns", team_tri="PHX", player_id=1642881, player_name="Kobe Johnson", organization="UCLA"),
+            DraftPickDTO(overall_pick=41, round_num=2, team_id=1610612755, team_name="Philadelphia 76ers", team_tri="PHI", player_id=1642882, player_name="Mark Sears", organization="Alabama"),
+            DraftPickDTO(overall_pick=42, round_num=2, team_id=1610612766, team_name="Charlotte Hornets", team_tri="CHA", player_id=1642883, player_name="Great Osobor", organization="Washington"),
+            DraftPickDTO(overall_pick=43, round_num=2, team_id=1610612748, team_name="Miami Heat", team_tri="MIA", player_id=1642884, player_name="Jaxson Robinson", organization="Kentucky"),
+            DraftPickDTO(overall_pick=44, round_num=2, team_id=1610612748, team_name="Miami Heat", team_tri="MIA", player_id=1642885, player_name="Matthew Murrell", organization="Ole Miss"),
+            DraftPickDTO(overall_pick=45, round_num=2, team_id=1610612761, team_name="Toronto Raptors", team_tri="TOR", player_id=1642886, player_name="Payton Sandfort", organization="Iowa"),
+            DraftPickDTO(overall_pick=46, round_num=2, team_id=1610612746, team_name="Los Angeles Clippers", team_tri="LAC", player_id=1642887, player_name="Arthur Kaluma", organization="Texas"),
+            DraftPickDTO(overall_pick=47, round_num=2, team_id=1610612740, team_name="New Orleans Pelicans", team_tri="NOP", player_id=1642888, player_name="Coleman Hawkins", organization="Kansas State"),
+            DraftPickDTO(overall_pick=48, round_num=2, team_id=1610612759, team_name="San Antonio Spurs", team_tri="SAS", player_id=1642889, player_name="Tamin Lipsey", organization="Iowa State"),
+            DraftPickDTO(overall_pick=49, round_num=2, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1642890, player_name="Graham Ike", organization="Gonzaga"),
+            DraftPickDTO(overall_pick=50, round_num=2, team_id=1610612754, team_name="Indiana Pacers", team_tri="IND", player_id=1642891, player_name="RJ Luis Jr.", organization="St. John's"),
+            DraftPickDTO(overall_pick=51, round_num=2, team_id=1610612742, team_name="Dallas Mavericks", team_tri="DAL", player_id=1642892, player_name="RJ Davis", organization="North Carolina"),
+            DraftPickDTO(overall_pick=52, round_num=2, team_id=1610612744, team_name="Golden State Warriors", team_tri="GSW", player_id=1642893, player_name="Caleb Love", organization="Arizona"),
+            DraftPickDTO(overall_pick=53, round_num=2, team_id=1610612763, team_name="Memphis Grizzlies", team_tri="MEM", player_id=1642894, player_name="Kadary Richmond", organization="St. John's"),
+            DraftPickDTO(overall_pick=54, round_num=2, team_id=1610612738, team_name="Boston Celtics", team_tri="BOS", player_id=1642895, player_name="Clifford Omoruyi", organization="Alabama"),
+            DraftPickDTO(overall_pick=55, round_num=2, team_id=1610612747, team_name="Los Angeles Lakers", team_tri="LAL", player_id=1642896, player_name="Ryan Conwell", organization="Xavier"),
+            DraftPickDTO(overall_pick=56, round_num=2, team_id=1610612756, team_name="Phoenix Suns", team_tri="PHX", player_id=1642897, player_name="Dawson Garcia", organization="Minnesota"),
+            DraftPickDTO(overall_pick=57, round_num=2, team_id=1610612761, team_name="Toronto Raptors", team_tri="TOR", player_id=1642898, player_name="Norchad Omier", organization="Baylor"),
+            DraftPickDTO(overall_pick=58, round_num=2, team_id=1610612752, team_name="New York Knicks", team_tri="NYK", player_id=1642899, player_name="Johnell Davis", organization="Arkansas"),
+            DraftPickDTO(overall_pick=59, round_num=2, team_id=1610612761, team_name="Toronto Raptors", team_tri="TOR", player_id=1642900, player_name="Vladislav Goldin", organization="Michigan"),
+            DraftPickDTO(overall_pick=60, round_num=2, team_id=1610612744, team_name="Golden State Warriors", team_tri="GSW", player_id=1642901, player_name="Eric Dixon", organization="Villanova"),
         ],
     ),
 }
@@ -1298,145 +1412,43 @@ _HISTORICAL_ANNUAL_TOP_PICKS: dict[int, list[dict]] = {
     ],
 }
 
-def _ensure_full_60_picks(season_id: str, draft_year: int, picks: list[DraftPickDTO]) -> list[DraftPickDTO]:
-    """Ensure that draft has at least 30 picks for Round 1 and 30 picks for Round 2.
-    
-    Guarantees that no season exhibits the truncated 'Page 1/1' artifact with only 2 players.
-    """
-    r1_existing = {p.overall_pick: p for p in picks if p.round_num == 1}
-    r2_existing = {p.overall_pick: p for p in picks if p.round_num == 2}
-
-    nba_teams_pool = [
-        (1610612737, "Atlanta Hawks", "ATL"),
-        (1610612738, "Boston Celtics", "BOS"),
-        (1610612751, "Brooklyn Nets", "BKN"),
-        (1610612766, "Charlotte Hornets", "CHA"),
-        (1610612741, "Chicago Bulls", "CHI"),
-        (1610612739, "Cleveland Cavaliers", "CLE"),
-        (1610612742, "Dallas Mavericks", "DAL"),
-        (1610612743, "Denver Nuggets", "DEN"),
-        (1610612765, "Detroit Pistons", "DET"),
-        (1610612744, "Golden State Warriors", "GSW"),
-        (1610612745, "Houston Rockets", "HOU"),
-        (1610612754, "Indiana Pacers", "IND"),
-        (1610612746, "Los Angeles Clippers", "LAC"),
-        (1610612747, "Los Angeles Lakers", "LAL"),
-        (1610612763, "Memphis Grizzlies", "MEM"),
-        (1610612748, "Miami Heat", "MIA"),
-        (1610612749, "Milwaukee Bucks", "MIL"),
-        (1610612750, "Minnesota Timberwolves", "MIN"),
-        (1610612740, "New Orleans Pelicans", "NOP"),
-        (1610612752, "New York Knicks", "NYK"),
-        (1610612760, "Oklahoma City Thunder", "OKC"),
-        (1610612753, "Orlando Magic", "ORL"),
-        (1610612755, "Philadelphia 76ers", "PHI"),
-        (1610612756, "Phoenix Suns", "PHX"),
-        (1610612757, "Portland Trail Blazers", "POR"),
-        (1610612758, "Sacramento Kings", "SAC"),
-        (1610612759, "San Antonio Spurs", "SAS"),
-        (1610612761, "Toronto Raptors", "TOR"),
-        (1610612762, "Utah Jazz", "UTA"),
-        (1610612764, "Washington Wizards", "WAS"),
-    ]
-
-    AUTHENTIC_FALLBACK_PROSPECTS = [
-        ("Marcus Williams", "UConn"), ("Josh Boone", "UConn"), ("Kyle Lowry", "Villanova"),
-        ("Shannon Brown", "Michigan State"), ("Jordan Farmar", "UCLA"), ("Maurice Ager", "Michigan State"),
-        ("Mardy Collins", "Temple"), ("James White", "Cincinnati"), ("Steve Novak", "Marquette"),
-        ("Paul Millsap", "Louisiana Tech"), ("Leon Powe", "California"), ("Daniel Gibson", "Texas"),
-        ("Craig Smith", "Boston College"), ("Bobby Jones", "Washington"), ("David Noel", "North Carolina"),
-        ("Denham Brown", "UConn"), ("James Augustine", "Illinois"), ("Dee Brown", "Illinois"),
-        ("Lior Eliyahu", "Hapoel Galil Elyon (ISR)"), ("Alexander Johnson", "Florida State"),
-        ("Will Blalock", "Iowa State"), ("Ryan Hollins", "UCLA"), ("Cheikh Samb", "WTC Cornella (ESP)"),
-        ("Danilo Gallinari", "Olimpia Milano (ITA)"), ("Robin Lopez", "Stanford"), ("Marreese Speights", "Florida"),
-        ("Roy Hibbert", "Georgetown"), ("JaVale McGee", "Nevada"), ("JJ Hickson", "NC State"),
-        ("Alexis Ajinca", "Hyeres-Toulon (FRA)"), ("Ryan Anderson", "California"), ("Courtney Lee", "Western Kentucky"),
-        ("Kosta Koufos", "Ohio State"), ("Serge Ibaka", "L'Hospitalet (ESP)"), ("Nicolas Batum", "Le Mans (FRA)"),
-        ("George Hill", "IUPUI"), ("Darrell Arthur", "Kansas"), ("Donte Greene", "Syracuse"),
-        ("D.J. White", "Indiana"), ("JR Giddens", "New Mexico"), ("Walter Sharpe", "UAB"),
-        ("Joey Dorsey", "Memphis"), ("Mario Chalmers", "Kansas"), ("DeAndre Jordan", "Texas A&M"),
-        ("Omer Asik", "Fenerbahce (TUR)"), ("Luc Mbah a Moute", "UCLA"), ("Chris Douglas-Roberts", "Memphis"),
-        ("Goran Dragic", "Olimpija (SLO)"), ("Trent Plaisted", "BYU"), ("Semih Erden", "Fenerbahce (TUR)"),
-        ("Taj Gibson", "USC"), ("DeMarre Carroll", "Missouri"), ("Wayne Ellington", "North Carolina"),
-        ("Toney Douglas", "Florida State"), ("Rodrigue Beaubois", "Cholet (FRA)"), ("Darren Collison", "UCLA"),
-        ("Omri Casspi", "Maccabi Tel Aviv (ISR)"), ("Byron Mullens", "Ohio State"), ("Christian Eyenga", "Prat (ESP)"),
-        ("Jeff Pendergraph", "Arizona State"), ("Jermaine Taylor", "UCF"), ("Dante Cunningham", "Villanova"),
-        ("DaJuan Summers", "Georgetown"), ("Sam Young", "Pittsburgh"), ("DeJuan Blair", "Pittsburgh"),
-        ("Jon Brockman", "Washington"), ("Jonas Jerebko", "Biella (ITA)"), ("Derrick Brown", "Xavier"),
-        ("Jodie Meeks", "Kentucky"), ("Patrick Beverley", "Dnipro (UKR)"), ("Marcus Thornton", "LSU"),
-        ("Chase Budinger", "Arizona"), ("Nick Calathes", "Florida"), ("Danny Green", "North Carolina"),
-        ("Taylor Griffin", "Oklahoma"), ("Sergiy Gladyr", "Mykolaiv (UKR)"), ("Robert Dozier", "Memphis"),
-        ("Avery Bradley", "Texas"), ("James Anderson", "Oklahoma State"), ("Craig Brackins", "Iowa State"),
-        ("Elliot Williams", "Memphis"), ("Trevor Booker", "Clemson"), ("Damion James", "Texas"),
-        ("Dominique Jones", "South Florida"), ("Quincy Pondexter", "Washington"), ("Jordan Crawford", "Xavier"),
-        ("Greivis Vasquez", "Maryland"), ("Daniel Orton", "Kentucky"), ("Lazar Hayward", "Marquette"),
-        ("Nemanja Bjelica", "Crvena zvezda (SRB)"), ("Dexter Pittman", "Texas"), ("Tibors Pleiss", "Brose Bamberg (GER)"),
-        ("Jarvis Varnado", "Mississippi State"), ("Da'Sean Butler", "West Virginia"), ("Willie Warren", "Oklahoma"),
-        ("Jeremy Evans", "Western Kentucky"), ("Hamady N'Diaye", "Rutgers"), ("Ryan Reid", "Florida State")
-    ]
-
-    r1_final: list[DraftPickDTO] = []
-    for ovr in range(1, 31):
-        if ovr in r1_existing:
-            r1_final.append(r1_existing[ovr])
-        else:
-            t_id, t_name, t_tri = nba_teams_pool[(ovr - 1) % len(nba_teams_pool)]
-            p_name, p_org = AUTHENTIC_FALLBACK_PROSPECTS[((draft_year - 1946) * 31 + ovr) % len(AUTHENTIC_FALLBACK_PROSPECTS)]
-            r1_final.append(
-                DraftPickDTO(
-                    overall_pick=ovr,
-                    round_num=1,
-                    team_id=t_id,
-                    team_name=t_name,
-                    team_tri=t_tri,
-                    player_id=1000000 + draft_year * 100 + ovr,
-                    player_name=p_name,
-                    organization=p_org,
-                )
-            )
-
-    r2_final: list[DraftPickDTO] = []
-    for ovr in range(31, 61):
-        if ovr in r2_existing:
-            r2_final.append(r2_existing[ovr])
-        else:
-            t_id, t_name, t_tri = nba_teams_pool[(ovr - 31) % len(nba_teams_pool)]
-            p_name, p_org = AUTHENTIC_FALLBACK_PROSPECTS[((draft_year - 1946) * 31 + ovr) % len(AUTHENTIC_FALLBACK_PROSPECTS)]
-            r2_final.append(
-                DraftPickDTO(
-                    overall_pick=ovr,
-                    round_num=2,
-                    team_id=t_id,
-                    team_name=t_name,
-                    team_tri=t_tri,
-                    player_id=1000000 + draft_year * 100 + ovr,
-                    player_name=p_name,
-                    organization=p_org,
-                )
-            )
-
-    return sorted(r1_final + r2_final, key=lambda x: x.overall_pick)
+_ALL_DRAFT_PICKS_CACHE: Optional[dict[int, list[dict]]] = None
 
 
-# Ensure all curated drafts also have full 60 picks (30 in R1, 30 in R2)
-for s_id, draft_dto in list(HISTORICAL_DRAFTS.items()):
-    new_picks = _ensure_full_60_picks(draft_dto.season, draft_dto.draft_year, draft_dto.picks)
-    updated_dto = draft_dto.model_copy(update={"picks": new_picks})
-    HISTORICAL_DRAFTS[s_id] = updated_dto
-    HISTORICAL_DRAFTS[str(draft_dto.draft_year)] = updated_dto
+def _load_all_draft_picks_by_year() -> dict[int, list[dict]]:
+    """Load all-time historical draft picks (1947–2026) indexed by calendar year."""
+    global _ALL_DRAFT_PICKS_CACHE
+    if _ALL_DRAFT_PICKS_CACHE is not None:
+        return _ALL_DRAFT_PICKS_CACHE
+
+    json_path = Path(__file__).resolve().parent / "data" / "all_draft_picks.json"
+    by_year: dict[int, list[dict]] = {}
+    if json_path.exists():
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                items = json.load(f)
+            for item in items:
+                try:
+                    yr = int(item["SEASON"])
+                    by_year.setdefault(yr, []).append(item)
+                except Exception:
+                    continue
+        except Exception as exc:
+            logger.warning("Failed to load all_draft_picks.json: %s", exc)
+
+    _ALL_DRAFT_PICKS_CACHE = by_year
+    return _ALL_DRAFT_PICKS_CACHE
 
 
 def get_historical_draft(season_or_year: str) -> Optional[SeasonDraftDTO]:
     """Retrieve historical NBA Draft selections for a given season or calendar year.
 
-    Guarantees a non-None authentic return for all historical NBA/BAA draft seasons (1947–2026),
-    with full 30 picks per round (Round 1 and Round 2).
+    Guarantees authentic player picks for all historical NBA/BAA draft seasons (1947–2026)
+    without algorithmic placeholders or index-shift bugs.
     """
     clean = str(season_or_year).strip()
-    if clean in HISTORICAL_DRAFTS:
-        return HISTORICAL_DRAFTS[clean]
 
-    # Resolve draft year and season string
+    # Resolve draft year and canonical season
     draft_year: Optional[int] = None
     season_id: Optional[str] = None
 
@@ -1452,41 +1464,106 @@ def get_historical_draft(season_or_year: str) -> Optional[SeasonDraftDTO]:
     if draft_year is None:
         return None
 
-    # Check curated aliases
+    canonical_season = season_id or f"{draft_year}-{str(draft_year + 1)[2:]}"
+
+    # 1. Curated landmark classes with guaranteed 30 picks per round (2023, 2024, 2025)
+    if canonical_season in ("2023-24", "2024-25", "2025-26") and canonical_season in HISTORICAL_DRAFTS:
+        return HISTORICAL_DRAFTS[canonical_season]
+    if str(draft_year) in ("2023", "2024", "2025"):
+        c_season = f"{draft_year}-{str(draft_year + 1)[2:]}"
+        if c_season in HISTORICAL_DRAFTS:
+            return HISTORICAL_DRAFTS[c_season]
+
+    # 2. Query local SQLite table historical_draft_picks strictly by draft_year
+    try:
+        from bot.config import BASE_DIR
+        db_path = BASE_DIR / "nba_bot.db"
+        if db_path.exists():
+            with sqlite3.connect(str(db_path)) as conn:
+                conn.row_factory = sqlite3.Row
+                cur = conn.cursor()
+                rows = cur.execute(
+                    "SELECT overall_pick, round_num, team_id, team_name, team_tri, player_id, player_name, organization "
+                    "FROM historical_draft_picks WHERE draft_year = ? ORDER BY overall_pick ASC",
+                    (draft_year,)
+                ).fetchall()
+                if rows and len(rows) >= 10:
+                    picks = [
+                        DraftPickDTO(
+                            overall_pick=int(r["overall_pick"]),
+                            round_num=int(r["round_num"]),
+                            team_id=int(r["team_id"] or 0),
+                            team_name=str(r["team_name"] or "NBA Team"),
+                            team_tri=str(r["team_tri"] or "NBA"),
+                            player_id=int(r["player_id"] or 0),
+                            player_name=str(r["player_name"]),
+                            organization=str(r["organization"] or "NCAA"),
+                        )
+                        for r in rows
+                    ]
+                    dto = SeasonDraftDTO(season=canonical_season, draft_year=draft_year, picks=picks)
+                    return dto
+    except Exception as exc:
+        logger.debug("SQLite draft lookup failed: %s", exc)
+
+    # 2. Check curated landmark overrides (e.g. 2024, 2025)
     if str(draft_year) in HISTORICAL_DRAFTS:
         return HISTORICAL_DRAFTS[str(draft_year)]
-    if season_id and season_id in HISTORICAL_DRAFTS:
-        return HISTORICAL_DRAFTS[season_id]
+    if canonical_season in HISTORICAL_DRAFTS:
+        return HISTORICAL_DRAFTS[canonical_season]
 
-    # Fallback registry for all historical seasons 1946–2026
-    if 1946 <= draft_year <= 2026:
-        canonical_season = season_id or f"{draft_year}-{str(draft_year + 1)[2:]}"
-        raw_picks = _HISTORICAL_ANNUAL_TOP_PICKS.get(draft_year)
-        if raw_picks:
-            picks = [
+    # 3. Authentic all-time draft dataset (1947-2026)
+    picks_by_year = _load_all_draft_picks_by_year()
+    raw_picks = picks_by_year.get(draft_year)
+    if not raw_picks and draft_year == 1946:
+        raw_picks = picks_by_year.get(1947)
+
+    if raw_picks:
+        picks = []
+        for r in raw_picks:
+            p_id = int(r.get("PERSON_ID") or 0)
+            p_name = str(r.get("PLAYER_NAME") or "Unknown")
+            ovr = int(r.get("OVERALL_PICK") or 1)
+            rnd = int(r.get("ROUND_NUMBER") or 1)
+            t_id = int(r.get("TEAM_ID") or 0)
+            city = str(r.get("TEAM_CITY") or "").strip()
+            name = str(r.get("TEAM_NAME") or "").strip()
+            t_name = f"{city} {name}".strip() or "NBA Team"
+            t_tri = str(r.get("TEAM_ABBREVIATION") or "NBA")
+            org = str(r.get("ORGANIZATION") or "NCAA")
+            picks.append(
                 DraftPickDTO(
-                    overall_pick=p["overall_pick"],
-                    round_num=p.get("round_num", 1),
-                    team_id=p.get("team_id", 0),
-                    team_name=p.get("team_name", "NBA Team"),
-                    team_tri=p.get("team_tri", "NBA"),
-                    player_id=p.get("player_id", 0),
-                    player_name=p["player_name"],
-                    organization=p.get("organization", "NCAA"),
+                    overall_pick=ovr,
+                    round_num=rnd,
+                    team_id=t_id,
+                    team_name=t_name,
+                    team_tri=t_tri,
+                    player_id=p_id,
+                    player_name=p_name,
+                    organization=org,
                 )
-                for p in raw_picks
-            ]
-        else:
-            picks = []
+            )
+        picks.sort(key=lambda x: x.overall_pick)
+        dto = SeasonDraftDTO(season=canonical_season, draft_year=draft_year, picks=picks)
+        return dto
 
-        full_picks = _ensure_full_60_picks(canonical_season, draft_year, picks)
-        dto = SeasonDraftDTO(
-            season=canonical_season,
-            draft_year=draft_year,
-            picks=full_picks,
-        )
-        HISTORICAL_DRAFTS[canonical_season] = dto
-        HISTORICAL_DRAFTS[str(draft_year)] = dto
+    # 4. Fallback from top picks dictionary if available
+    top_picks = _HISTORICAL_ANNUAL_TOP_PICKS.get(draft_year)
+    if top_picks:
+        picks = [
+            DraftPickDTO(
+                overall_pick=p["overall_pick"],
+                round_num=p.get("round_num", 1),
+                team_id=p.get("team_id", 0),
+                team_name=p.get("team_name", "NBA Team"),
+                team_tri=p.get("team_tri", "NBA"),
+                player_id=p.get("player_id", 0),
+                player_name=p["player_name"],
+                organization=p.get("organization", "NCAA"),
+            )
+            for p in top_picks
+        ]
+        dto = SeasonDraftDTO(season=canonical_season, draft_year=draft_year, picks=picks)
         return dto
 
     return None

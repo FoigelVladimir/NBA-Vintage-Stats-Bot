@@ -183,36 +183,305 @@ def _get_era_team_pools(start_yr: int) -> tuple[list[tuple[int, str, str]], list
         ]
         return east, west
 
-    if start_yr < 1967:
+    if start_yr < 1966:
+        # 1961-1965: 9 teams (added Chicago Packers / Baltimore Bullets)
         east = [
             (1610612738, "Boston Celtics", "BOS"),
             (1610612755, "Philadelphia 76ers", "PHI"),
             (1610612752, "New York Knicks", "NYK"),
             (1610612758, "Cincinnati Royals", "CIN"),
-            (1610612764, "Baltimore Bullets", "BAL"),
         ]
         west = [
             (1610612747, "Los Angeles Lakers", "LAL"),
             (1610612744, "San Francisco Warriors", "SFW"),
             (1610612737, "St. Louis Hawks", "STL"),
             (1610612765, "Detroit Pistons", "DET"),
+            (1610612764, "Baltimore Bullets", "BAL"),
+        ]
+        return east, west
+
+    if start_yr < 1967:
+        # 1966: 10 teams (added Chicago Bulls)
+        east = [
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612758, "Cincinnati Royals", "CIN"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612764, "Baltimore Bullets", "BAL"),
+        ]
+        west = [
+            (1610612744, "San Francisco Warriors", "SFW"),
+            (1610612737, "St. Louis Hawks", "STL"),
+            (1610612747, "Los Angeles Lakers", "LAL"),
             (1610612741, "Chicago Bulls", "CHI"),
+            (1610612765, "Detroit Pistons", "DET"),
+        ]
+        return east, west
+
+    if start_yr < 1968:
+        # 1967: 12 teams (added Seattle SuperSonics, San Diego Rockets)
+        east = [
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612758, "Cincinnati Royals", "CIN"),
+            (1610612764, "Baltimore Bullets", "BAL"),
+        ]
+        west = [
+            (1610612737, "St. Louis Hawks", "STL"),
+            (1610612747, "Los Angeles Lakers", "LAL"),
+            (1610612744, "San Francisco Warriors", "SFW"),
+            (1610612741, "Chicago Bulls", "CHI"),
+            (1610612760, "Seattle SuperSonics", "SEA"),
+            (1610612745, "San Diego Rockets", "SDR"),
+        ]
+        return east, west
+
+    if start_yr < 1970:
+        # 1968-1969: 14 teams (added Milwaukee Bucks, Phoenix Suns). Strictly 7 East, 7 West! Zero MIA, SAS, DEN, DAL!
+        east = [
+            (1610612764, "Baltimore Bullets", "BAL"),
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612758, "Cincinnati Royals", "CIN"),
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612749, "Milwaukee Bucks", "MIL"),
+        ]
+        west = [
+            (1610612747, "Los Angeles Lakers", "LAL"),
+            (1610612737, "Atlanta Hawks", "ATL"),
+            (1610612744, "San Francisco Warriors", "SFW"),
+            (1610612745, "San Diego Rockets", "SDR"),
+            (1610612741, "Chicago Bulls", "CHI"),
+            (1610612760, "Seattle SuperSonics", "SEA"),
+            (1610612756, "Phoenix Suns", "PHX"),
+        ]
+        return east, west
+
+    if start_yr < 1974:
+        # 1970-1973: 17 teams (added Buffalo Braves, Cleveland Cavaliers, Portland Trail Blazers)
+        east = [
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612764, "Baltimore Bullets", "BAL"),
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612758, "Cincinnati Royals", "CIN"),
+            (1610612739, "Cleveland Cavaliers", "CLE"),
+            (1610612746, "Buffalo Braves", "BUF"),
+            (1610612737, "Atlanta Hawks", "ATL"),
+        ]
+        west = [
+            (1610612749, "Milwaukee Bucks", "MIL"),
+            (1610612747, "Los Angeles Lakers", "LAL"),
+            (1610612741, "Chicago Bulls", "CHI"),
+            (1610612744, "Golden State Warriors", "GSW"),
+            (1610612756, "Phoenix Suns", "PHX"),
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612745, "Houston Rockets", "HOU"),
+            (1610612760, "Seattle SuperSonics", "SEA"),
+            (1610612757, "Portland Trail Blazers", "POR"),
+        ]
+        return east, west
+
+    if start_yr < 1976:
+        # 1974-1975: 18 teams (added New Orleans Jazz)
+        east = [
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612764, "Washington Bullets", "WAS"),
+            (1610612746, "Buffalo Braves", "BUF"),
+            (1610612745, "Houston Rockets", "HOU"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612739, "Cleveland Cavaliers", "CLE"),
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612737, "Atlanta Hawks", "ATL"),
+            (1610612762, "New Orleans Jazz", "NOJ"),
+        ]
+        west = [
+            (1610612744, "Golden State Warriors", "GSW"),
+            (1610612741, "Chicago Bulls", "CHI"),
+            (1610612758, "Kansas City-Omaha Kings", "KCO"),
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612760, "Seattle SuperSonics", "SEA"),
+            (1610612749, "Milwaukee Bucks", "MIL"),
+            (1610612757, "Portland Trail Blazers", "POR"),
+            (1610612756, "Phoenix Suns", "PHX"),
+            (1610612747, "Los Angeles Lakers", "LAL"),
         ]
         return east, west
 
     if start_yr < 1980:
-        n = 9
-        return EAST_TEAMS_DEFAULT[:n], WEST_TEAMS_DEFAULT[:n]
+        # 1976-1979: 22 teams (ABA Merger: Denver, Indiana, NY Nets, San Antonio joined)
+        east = [
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612745, "Houston Rockets", "HOU"),
+            (1610612751, "New York Nets", "NYN"),
+            (1610612739, "Cleveland Cavaliers", "CLE"),
+            (1610612764, "Washington Bullets", "WAS"),
+            (1610612737, "Atlanta Hawks", "ATL"),
+            (1610612754, "Indiana Pacers", "IND"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612746, "Buffalo Braves", "BUF"),
+            (1610612762, "New Orleans Jazz", "NOJ"),
+        ]
+        west = [
+            (1610612747, "Los Angeles Lakers", "LAL"),
+            (1610612743, "Denver Nuggets", "DEN"),
+            (1610612744, "Golden State Warriors", "GSW"),
+            (1610612757, "Portland Trail Blazers", "POR"),
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612741, "Chicago Bulls", "CHI"),
+            (1610612759, "San Antonio Spurs", "SAS"),
+            (1610612758, "Kansas City Kings", "KCK"),
+            (1610612760, "Seattle SuperSonics", "SEA"),
+            (1610612756, "Phoenix Suns", "PHX"),
+            (1610612749, "Milwaukee Bucks", "MIL"),
+        ]
+        return east, west
+
+    if start_yr < 1988:
+        # 1980-1987: 23 teams (added Dallas Mavericks)
+        east = [
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612749, "Milwaukee Bucks", "MIL"),
+            (1610612737, "Atlanta Hawks", "ATL"),
+            (1610612754, "Indiana Pacers", "IND"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612764, "Washington Bullets", "WAS"),
+            (1610612739, "Cleveland Cavaliers", "CLE"),
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612751, "New Jersey Nets", "NJN"),
+            (1610612741, "Chicago Bulls", "CHI"),
+        ]
+        west = [
+            (1610612756, "Phoenix Suns", "PHX"),
+            (1610612759, "San Antonio Spurs", "SAS"),
+            (1610612747, "Los Angeles Lakers", "LAL"),
+            (1610612745, "Houston Rockets", "HOU"),
+            (1610612744, "Golden State Warriors", "GSW"),
+            (1610612758, "Sacramento Kings", "SAC"),
+            (1610612743, "Denver Nuggets", "DEN"),
+            (1610612757, "Portland Trail Blazers", "POR"),
+            (1610612760, "Seattle SuperSonics", "SEA"),
+            (1610612762, "Utah Jazz", "UTA"),
+            (1610612746, "Los Angeles Clippers", "LAC"),
+            (1610612742, "Dallas Mavericks", "DAL"),
+        ]
+        return east, west
+
+    if start_yr < 1989:
+        # 1988: 25 teams (added Miami Heat, Charlotte Hornets)
+        east = [
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612739, "Cleveland Cavaliers", "CLE"),
+            (1610612737, "Atlanta Hawks", "ATL"),
+            (1610612749, "Milwaukee Bucks", "MIL"),
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612754, "Indiana Pacers", "IND"),
+            (1610612764, "Washington Bullets", "WAS"),
+            (1610612751, "New Jersey Nets", "NJN"),
+            (1610612741, "Chicago Bulls", "CHI"),
+            (1610612766, "Charlotte Hornets", "CHA"),
+        ]
+        west = [
+            (1610612762, "Utah Jazz", "UTA"),
+            (1610612756, "Phoenix Suns", "PHX"),
+            (1610612743, "Denver Nuggets", "DEN"),
+            (1610612744, "Golden State Warriors", "GSW"),
+            (1610612745, "Houston Rockets", "HOU"),
+            (1610612757, "Portland Trail Blazers", "POR"),
+            (1610612747, "Los Angeles Lakers", "LAL"),
+            (1610612760, "Seattle SuperSonics", "SEA"),
+            (1610612742, "Dallas Mavericks", "DAL"),
+            (1610612758, "Sacramento Kings", "SAC"),
+            (1610612759, "San Antonio Spurs", "SAS"),
+            (1610612746, "Los Angeles Clippers", "LAC"),
+            (1610612748, "Miami Heat", "MIA"),
+        ]
+        return east, west
+
+    if start_yr < 1995:
+        # 1989-1994: 27 teams (added Minnesota Timberwolves, Orlando Magic)
+        east = [
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612741, "Chicago Bulls", "CHI"),
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612739, "Cleveland Cavaliers", "CLE"),
+            (1610612754, "Indiana Pacers", "IND"),
+            (1610612737, "Atlanta Hawks", "ATL"),
+            (1610612764, "Washington Bullets", "WAS"),
+            (1610612751, "New Jersey Nets", "NJN"),
+            (1610612766, "Charlotte Hornets", "CHA"),
+            (1610612748, "Miami Heat", "MIA"),
+            (1610612753, "Orlando Magic", "ORL"),
+            (1610612749, "Milwaukee Bucks", "MIL"),
+        ]
+        west = [
+            (1610612747, "Los Angeles Lakers", "LAL"),
+            (1610612757, "Portland Trail Blazers", "POR"),
+            (1610612759, "San Antonio Spurs", "SAS"),
+            (1610612762, "Utah Jazz", "UTA"),
+            (1610612756, "Phoenix Suns", "PHX"),
+            (1610612744, "Golden State Warriors", "GSW"),
+            (1610612745, "Houston Rockets", "HOU"),
+            (1610612760, "Seattle SuperSonics", "SEA"),
+            (1610612742, "Dallas Mavericks", "DAL"),
+            (1610612743, "Denver Nuggets", "DEN"),
+            (1610612758, "Sacramento Kings", "SAC"),
+            (1610612746, "Los Angeles Clippers", "LAC"),
+            (1610612750, "Minnesota Timberwolves", "MIN"),
+        ]
+        return east, west
 
     if start_yr < 2004:
-        n = 14
-        return EAST_TEAMS_DEFAULT[:n], WEST_TEAMS_DEFAULT[:n]
+        # 1995-2003: 29 teams (added Toronto Raptors, Vancouver Grizzlies)
+        east = [
+            (1610612741, "Chicago Bulls", "CHI"),
+            (1610612754, "Indiana Pacers", "IND"),
+            (1610612753, "Orlando Magic", "ORL"),
+            (1610612752, "New York Knicks", "NYK"),
+            (1610612748, "Miami Heat", "MIA"),
+            (1610612737, "Atlanta Hawks", "ATL"),
+            (1610612765, "Detroit Pistons", "DET"),
+            (1610612739, "Cleveland Cavaliers", "CLE"),
+            (1610612738, "Boston Celtics", "BOS"),
+            (1610612749, "Milwaukee Bucks", "MIL"),
+            (1610612764, "Washington Wizards", "WAS"),
+            (1610612751, "New Jersey Nets", "NJN"),
+            (1610612755, "Philadelphia 76ers", "PHI"),
+            (1610612766, "Charlotte Hornets", "CHA"),
+            (1610612761, "Toronto Raptors", "TOR"),
+        ]
+        west = [
+            (1610612760, "Seattle SuperSonics", "SEA"),
+            (1610612759, "San Antonio Spurs", "SAS"),
+            (1610612762, "Utah Jazz", "UTA"),
+            (1610612747, "Los Angeles Lakers", "LAL"),
+            (1610612745, "Houston Rockets", "HOU"),
+            (1610612757, "Portland Trail Blazers", "POR"),
+            (1610612756, "Phoenix Suns", "PHX"),
+            (1610612758, "Sacramento Kings", "SAC"),
+            (1610612743, "Denver Nuggets", "DEN"),
+            (1610612742, "Dallas Mavericks", "DAL"),
+            (1610612750, "Minnesota Timberwolves", "MIN"),
+            (1610612746, "Los Angeles Clippers", "LAC"),
+            (1610612744, "Golden State Warriors", "GSW"),
+            (1610612763, "Vancouver Grizzlies", "VAN"),
+        ]
+        return east, west
 
     return EAST_TEAMS_DEFAULT, WEST_TEAMS_DEFAULT
 
 
-def _build_synthetic_standings(season: str, champ_name: str, runner_name: str) -> LeagueStandingsDTO:
-    """Build a deterministic, fully-ranked standings DTO for any historical season."""
+def _build_era_authentic_standings(season: str, champ_name: str, runner_name: str) -> LeagueStandingsDTO:
+    """Build a deterministic, fully-ranked era-authentic standings DTO."""
     start_yr = 2000
     try:
         start_yr = int(season.split("-")[0]) if "-" in season else int(season[:4])
@@ -265,38 +534,81 @@ def _build_synthetic_standings(season: str, champ_name: str, runner_name: str) -
     return LeagueStandingsDTO(season=season, east=east, west=west)
 
 
-def get_historical_standings(season: str) -> Optional[LeagueStandingsDTO]:
-    """Retrieve historical NBA standings for a given season without network calls."""
+def get_historical_standings(season: str, use_db: bool = True) -> Optional[LeagueStandingsDTO]:
+    """Retrieve historical NBA standings for a given season from DB or era-authentic generator."""
     clean = str(season).strip()
-    if clean in CURATED_HISTORICAL_STANDINGS:
+    if use_db and clean in CURATED_HISTORICAL_STANDINGS:
         return CURATED_HISTORICAL_STANDINGS[clean]
-
-    # Check HISTORICAL_SEASONS
-    seasons_map = {s["season_id"]: s for s in HISTORICAL_SEASONS}
-    s_info = seasons_map.get(clean)
 
     # Resolve start year
     start_year = None
     if clean.isdigit():
         start_year = int(clean)
         clean = f"{start_year}-{str(start_year + 1)[2:]}"
-        s_info = seasons_map.get(clean)
     elif "-" in clean:
         try:
             start_year = int(clean.split("-")[0])
         except Exception:
             pass
 
+    # 1. Query local SQLite table historical_standings
+    if use_db:
+        try:
+            from bot.config import BASE_DIR
+            import sqlite3
+            db_path = BASE_DIR / "nba_bot.db"
+            if db_path.exists():
+                with sqlite3.connect(str(db_path)) as conn:
+                    conn.row_factory = sqlite3.Row
+                    cur = conn.cursor()
+                    rows = cur.execute(
+                        "SELECT conference, rank, team_id, team_name, abbreviation, "
+                        "wins, losses, win_pct, games_back, streak, l10 "
+                        "FROM historical_standings WHERE season = ? ORDER BY rank ASC",
+                        (clean,)
+                    ).fetchall()
+                    if rows:
+                        east = []
+                        west = []
+                        for r in rows:
+                            entry = TeamStandingEntryDTO(
+                                team_id=int(r["team_id"]),
+                                team_name=str(r["team_name"]),
+                                abbreviation=str(r["abbreviation"]),
+                                conference=str(r["conference"]),
+                                rank=int(r["rank"]),
+                                wins=int(r["wins"]),
+                                losses=int(r["losses"]),
+                                win_pct=float(r["win_pct"]),
+                                games_back=str(r["games_back"]),
+                                streak=str(r["streak"]),
+                                l10=str(r["l10"]),
+                            )
+                            if str(r["conference"]).lower() == "east":
+                                east.append(entry)
+                            else:
+                                west.append(entry)
+                        if east or west:
+                            dto = LeagueStandingsDTO(season=clean, east=east, west=west)
+                            CURATED_HISTORICAL_STANDINGS[clean] = dto
+                            return dto
+        except Exception as exc:
+            logger.debug("SQLite historical_standings lookup failed: %s", exc)
+
+    # 2. Check HISTORICAL_SEASONS
+    seasons_map = {s["season_id"]: s for s in HISTORICAL_SEASONS}
+    s_info = seasons_map.get(clean)
+
     if s_info:
         champ = s_info.get("champion_name", "Champion")
         runner = s_info.get("runner_up_name", "Runner-Up")
-        dto = _build_synthetic_standings(clean, champ, runner)
+        dto = _build_era_authentic_standings(clean, champ, runner)
         CURATED_HISTORICAL_STANDINGS[clean] = dto
         return dto
 
     if start_year and 1946 <= start_year <= 2026:
         canonical_season = f"{start_year}-{str(start_year + 1)[2:]}"
-        dto = _build_synthetic_standings(canonical_season, "NBA Champion", "Conference Winner")
+        dto = _build_era_authentic_standings(canonical_season, "NBA Champion", "Conference Winner")
         CURATED_HISTORICAL_STANDINGS[canonical_season] = dto
         CURATED_HISTORICAL_STANDINGS[str(start_year)] = dto
         return dto

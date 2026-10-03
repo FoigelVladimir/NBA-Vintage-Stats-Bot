@@ -4,7 +4,9 @@ from typing import Any, Optional
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, LinkPreviewOptions
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.repositories.player import PlayerRepository
 from bot.presentation.media_preview import (
@@ -645,7 +647,9 @@ async def handle_legacy_player_select(
 @router.callback_query(PlayerNavCallback.filter())
 async def handle_player_nav_callback(
     callback: CallbackQuery,
-    callback_data: PlayerNavCallback
+    callback_data: PlayerNavCallback,
+    state: Optional[FSMContext] = None,
+    session: Optional[AsyncSession] = None,
 ) -> None:
     """Handle 5-branch navigation interactions within player card."""
     player_id = callback_data.player_id
@@ -726,11 +730,15 @@ async def handle_player_nav_callback(
                 )
 
         elif action == "menu":
-            from bot.keyboards import get_main_keyboard
+            if state:
+                await state.clear()
+            from bot.keyboards.common import get_main_menu_kb_for_user
+            user_id = callback.from_user.id if callback.from_user else None
+            reply_kb = await get_main_menu_kb_for_user(user_id=user_id, session=session)
             if callback.message:
                 await callback.message.answer(
                     "🏠 Главное меню NBA Stats Bot:",
-                    reply_markup=get_main_keyboard()
+                    reply_markup=reply_kb,
                 )
 
     except StatsServiceUnavailableError as exc:

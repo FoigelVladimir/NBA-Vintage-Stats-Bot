@@ -1,13 +1,13 @@
 # 🏀 NBA Stats Telegram Bot
-
+`
 Асинхронный высокопроизводительный Telegram-бот на базе **Python 3.13** и **aiogram 3.x**, предоставляющий мгновенный доступ к актуальной и исторической статистике Национальной Баскетбольной Ассоциации (NBA).
-
-Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (630 тестов: Unit: 472, Integration: 50, E2E: 108, 100% pass).
-
+`
+Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (655 тестов: Unit: 491, Integration: 52, E2E: 112, 100% pass).
+`
 ---
-
+`
 ## 🛠 Технологический стек
-
+`
 * **Язык и рантайм:** Python 3.13 / 3.11+
 * **Telegram-фреймворк:** `aiogram >= 3.4.0` (Router, Filters, Middlewares, FSM, Typed CallbackData)
 * **База данных и ORM:** SQLite (режим WAL, 64 МБ RAM-кэш, busy_timeout 10с), `SQLAlchemy >= 2.0` (асинхронный движок), `aiosqlite`, `greenlet`
@@ -16,12 +16,12 @@
 * **Поисковый движок:** `rapidfuzz` (WRatio, токенизация, нормализация европейской диакритики)
 * **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, `championships_history.py`, `draft_history.py`, `standings_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`, `LiveDaemon`)
 * **Сетевая защита и масштабирование:** Паттерн `CircuitBreaker` в `NBAApiAdapter`, `ThrottlingMiddleware` (in-memory rate limiting 3 клика / 1.0с), Zero-Network I/O для исторического архива
-* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (630 тестов: Unit: 472, Integration: 50, E2E: 108, 100% pass)
-
+* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (655 тестов: Unit: 491, Integration: 52, E2E: 112, 100% pass)
+`
 ---
-
+`
 ## ✨ Ключевые возможности
-
+`
 * **Табло игрового дня и Live-матчи (Scoreboard Hub):** Мониторинг матчей текущего, вчерашнего и завтрашнего дней с поддержкой статусов (`🟢 LIVE`, `🏁 FINAL`, `⏳ SCHEDULED`), четвертей, текущего игрового таймера и овертаймов.
 * **Автоматическая конвертация часовых поясов:** Точный перевод американского восточного времени (US/Eastern) в UTC и Московское время (МСК / UTC+3) с настраиваемым смещением.
 * **Ультракороткое адаптивное кэширование (Adaptive TTL):** 45 секунд для дней с активными онлайн-играми (LIVE), 15 минут для предстоящих матчей (SCHEDULED) и 12 часов для завершенных игровых дней (FINAL).
@@ -35,6 +35,7 @@
 * **Единый процентный стандарт (Unified Percent Formatting):** Все проценты форматируются строго по единому шаблону `XX.X%` (напр., `40.1%`, `8.0%`, `100.0%`) с полным исключением устаревшего американского формата `.401`.
 * **Хаб «Команды» (Teams Hub):** Составы клубов, аналитика (Pace, ORTG, DRTG, Net Rating), турнирные таблицы конференций и сквозная навигация (Cross-Linking) между ростером и карточками игроков с сохранением контекста возврата.
 * **Хаб «Архив и история» (1946–2026):** Полный исторический архив за 80 сезонов NBA (включая 2024-25 и актуальный сезон 2025-26), навигация по 8 декадам, карточки финалов, сборные All-NBA, турнирные таблицы регулярки и сетки плей-офф.
+* **Реляционная SQL-First архитектура архива и принцип Honest Archive:** Полное исключение процедурных моков и генераторов серий; реляционные таблицы SQLite WAL (`historical_playoffs_series` на 240 серий, `historical_honors_rosters` на 1 890 наград, `historical_all_star_games` на 76 матчей, `historical_all_star_rosters` на 1 505 игроков, `historical_standings` на 1 729 записей, `historical_draft_picks` на 8 439 пиков); принцип Honest Archive с нейтральной плашкой («ℹ️ Данные официального протокола за сезон {season} находятся в архиве лиги.») и строкой «Нет данных для раунда» (<= 30 знаков); динамический UI эпох (адаптивные кнопки раундов плей-офф, размер конференций 1-N, скрытие наград до момента их исторического учреждения).
 * **Исторические турнирные таблицы и сетки плей-офф (Standings & Playoffs Brackets):** Просмотр турнирной таблицы регулярного сезона с нормализацией три-кодов под эпоху (`FranchiseLineageRegistry`) и сводки серий плей-офф (моноширинная сетка <= 30 символов) с инлайн-кнопками `[ 📊 Таблица регулярки ]` | `[ 🏆 Сетка плей-офф ]` и бесшовным возвратом в карточку сезона.
 * **Награда «Тренер года» (Coach of the Year / COTY 1962–2024):** Официальные обладатели награды за все 62 сезона с соблюдением EraGuard (до 1962-63 награда строго равна None) и вывод в карточке сезона `👔 Тренер года: {awards.coty}`.
 * **Символические сборные новичков (All-Rookie 1st Team 1962–2024):** Полный реестр первых сборных новичков за все 62 сезона (1962-63 ... 2023-24) по 5 игроков с реальными `player_id`, моноширинный вывод, инлайн-кнопки перехода в профиль игрока и контекстный возврат `[ ⬅️ В сборную новичков ]`.
@@ -52,36 +53,36 @@
 * **Принудительный статус завершивших карьеру (Forced Retired Veterans):** Гарантированное отображение `is_active=False` и значка `⚪️` для завершивших карьеру ветеранов (Chris Paul id=101108, Carmelo Anthony, Blake Griffin, Rajon Rondo и др.) с адаптивным заголовком логов `📜 ЗАКЛЮЧИТЕЛЬНЫЕ МАТЧИ КАРЬЕРЫ: {player_name}`.
 * **Защита FSM второго игрока и обновленная справка:** Перехват системных кнопок меню во время FSM-сравнения (`state.clear()`), префиксы статуса `🟢`/`⚪️` в выборе кандидатов, сервисная плашка при пустом старте регулярки 2025-26 и переименование кнопки справки в `[ 💡 Справка по статам ]`.
 * **Строгое разделение слоев данных:** 100% соответствие официальным формулам NBA (Game Score, TS%, eFG%, AST/TOV) и изолированная точка расширения под интеграцию ML/LLM моделей (AI Lab).
-
+`
 ---
-
-## 🚀 Хронология разработки (Спринты 1–8.0)
-
+`
+## 🚀 Хронология разработки (Спринты 1–8.4)
+`
 ### Спринт 1: Фундамент данных и нечеткий поиск
 * Реализован слой доступа к данным через паттерн **Repository** (`BaseRepository[ModelType]`, `PlayerRepository`, `TeamRepository`).
 * Развернута база данных SQLite (`nba_bot.db`, ~352 КБ) с сидингом реестра из 5 103 игроков и 30 клубов NBA с 1946 года.
 * Спроектирован многоуровневый алгоритм поиска `player_search.py`: фонетическая транслитерация (*«Леброн»* $\to$ *«lebron»*), удаление диакритики (*Dončić* $\to$ *Doncic*) и ранжирование через `rapidfuzz` (<120–150 мс).
 * Базовое покрытие тестами: 50 тестов.
-
+`
 ### Спринт 2: Интеграция API, кэширование и карточка игрока
 * Реализован адаптер `NBAApiAdapter` над библиотекой `nba_api` с инверсией зависимостей через ABC-контракт `BaseStatsProvider`.
 * Блокирующий ввод-вывод библиотеки изолирован с помощью `asyncio.to_thread`.
 * Выстроена система сетевой устойчивости: семафор очереди `asyncio.Semaphore(1)` с паузой от 1.0–1.5 с, Exponential Backoff с Jitter (до 3 попыток) и мягкая деградация `StatsServiceUnavailableError`.
 * Внедрен двухуровневый `CacheService`: динамический TTL (12 часов) для текущих игр и перманентный кэш (`ttl=None`) для завершенных сезонов и биографий (<1 мс).
 * Спроектирована интерактивная карточка игрока с 5 экранами: Текущий сезон, Карьера, Сезоны с пагинацией (>8 сезонов), Game Log и Advanced Stats.
-
+`
 ### Спринт 3: Хаб «Команды» (Teams Hub) и Cross-Linking
 * Контракт провайдера расширен методами получения ростеров (`get_team_roster`), турнирных таблиц (`get_standings` через `LeagueStandingsV3`) и командных рейтингов (`get_team_stats` через `TeamEstimatedMetrics`).
 * Реализована сквозная навигация (Cross-Linking Entities): переход из ростера в карточку игрока с динамической трансформацией кнопки «Назад» в `[ ⬅️ В ростер команды ]` без потери контекста.
 * Настроено дифференцированное кэширование: ростеры и статистика клубов — 12 часов, таблица Standings — 2 часа.
 * Набор тестов расширен до 89.
-
+`
 ### Спринт 4: Хаб «Архив и история» (1946–2024) и Feature Store
 * Создана ORM-модель `SeasonArchive` и предзагружена база данных из 78 исторических сезонов ассоциации по 8 декадам с временем отклика карточек <1 мс.
 * Добавлены исторические срезы сборных All-NBA (1-я, 2-я и 3-я сборные) и Матчей Всех Звезд с поддержкой сквозных переходов в карточки легенд лиги.
 * Сформирован каркас Feature Store (`bot/analytics/`) и витрина признаков `PlayerFeatureVectorDTO` для подготовки датасета под обучение нейросетей.
 * Набор тестов расширен до 110.
-
+`
 ### Спринт 5: UI/UX Grid, официальные формулы, Head-to-Head и сетевой патч
 * **Adaptive Monospace Grid:** Внедрен модуль `bot/presentation/grid_formatter.py` со строгим лимитом ширины строк моноширинных таблиц $\le 28–30$ знаков. Турнирная таблица откалибрована ровно в 28 символов (` # KOM   W-L  WIN%   GB STRK`), процент побед переведен в формат `73.2%`, а серии `STRK` нормализованы без внутренних пробелов.
 * **Сегментация Regular Season / Playoffs:** Добавлена контекстная маркировка игровых логов (`🏀 РЕГ`, `🏆 ПО`), инлайн-переключатель срезов и изолированное кэширование по ключам `stats:{id}:gamelog:regular` и `stats:{id}:gamelog:playoffs`.
@@ -98,7 +99,7 @@
 * **Изоляция AI Lab:** Выделен `OfficialAnalyticsService` для детерминированных спортивных расчетов и заглушка `StubAIAnalyticsService` под инференс собственной LLM.
 * **Head-to-Head сравнение:** FSM-сценарий выбора второго игрока через нечеткий поиск, параллельный сбор данных (`asyncio.gather`), моноширинная верстка (30 символов) и динамический индикатор `🟢` (с инверсией для показателя потерь TOV).
 * **Тестовое покрытие:** Общее число автоматизированных проверок доведено до **155 (100% pass)**.
-
+`
 ### Спринт 6.1: Доменный фундамент исторических эпох и контекст лиги (Era Rules & League Context)
 * **Чистый доменный слой (Domain Layer, Zero I/O, O(1)):**
   * `EraRuleFlag(IntFlag)`: битовые маски для проверки правил регламента и доступности метрик (`HAS_3PT_LINE`, `HAS_SHOT_CLOCK`, `TRACKS_BLOCKS_STEALS`, `TRACKS_OFF_DEF_REBOUNDS`, `TRACKS_TURNOVERS`, `ZONE_DEFENSE_ALLOWED`, `PLAY_IN_TOURNAMENT`, `IN_SEASON_TOURNAMENT`).
@@ -115,7 +116,7 @@
 * **Строгие Pydantic v2 DTO:**
   * `EraCapabilitiesDTO` и `SeasonLeagueContextDTO` (`model_config = ConfigDict(frozen=True)`).
 * **Тестовая пирамида:** Расширена до **178 тестов (100% pass)** (Unit: 103, Integration: 28, E2E: 47).
-
+`
 ### Спринт 6.2: Trade Resolver, Advanced Merge, On/Off & Plus-Minus, Glossary Hub, Unified Percent Formatting & Circuit Breaker
 * **Multi-Team Splits & TOT Resolution (Обработка обменов):**
   * В эндпоинтах `PlayerCareerStats` строки `'TOT'` нормализуются в агрегированную статистику сезона без дублирования матчей и очков.
@@ -144,7 +145,7 @@
   * Реализован автомат состояний (`CLOSED`, `OPEN`, `HALF_OPEN`) в `NBAApiAdapter`.
   * При 5 последовательных таймаутах/ошибках предохранитель размыкается на 120 секунд, мгновенно возвращая `StatsServiceUnavailableError` без блокировки worker-пула потоков.
 * **Тестовая пирамида:** Расширена до **200 тестов (100% pass)** (Unit: 125, Integration: 28, E2E: 47).
-
+`
 ### Спринт 6.2.1: Exhaustive Numerical Hardening & Ground-Truth Verification
 * **Исчерпывающий Unit-сьют для чисел и процентов (`test_exhaustive_numbers.py`):**
   * Экстремальная комбинаторика `format_pct_val` (0.0 $\to$ ` 0.0%`, 1.0 $\to$ `100.0%`, 0.0001 $\to$ ` 0.0%`, 0.08 $\to$ ` 8.0%`, 0.0805 $\to$ ` 8.1%`, 0.401 $\to$ `40.1%`, 0.4019 $\to$ `40.2%`, 0.5 $\to$ `50.0%`, 0.9999 $\to$ `100.0%`, 1.50 $\to$ `150.0%` граничный случай TS%, отрицательные -0.05 $\to$ `-5.0%`, None $\to$ ` — `).
@@ -167,7 +168,7 @@
     - 2024 ASG (Gainbridge Fieldhouse): East 211 — 186 West, Damian Lillard MVP (39 PTS, 11 3PM).
   * Интерактивная навигация карточек участников ASG: выбор сезона $\to$ протокол матча $\to$ клик по участнику $\to$ карточка игрока $\to$ контекстный возврат `[ ⬅️ В All-Star Game ]`.
 * **Тестовая пирамида:** Расширена до **246 тестов (100% pass)** (Unit: 164, Integration: 28, E2E: 54).
-
+`
 ### Спринт 6.3: Historical Rosters, Franchise Lineage & Tournament Formats
 * **Параметризация ростеров по сезонам (Historical Rosters):**
   * Расширен контракт `BaseStatsProvider.get_team_roster(team_id, season: Optional[str] = None) -> TeamRosterDTO` и адаптер `NBAApiAdapter` с обращением к эндпоинту `commonteamroster` (`Season=season`).
@@ -197,7 +198,7 @@
   * Сквозной контекст `back_to="hist_roster_{team_id}_{clean_season}"` с кнопкой бесшовного возврата в карточке игрока `[ ⬅️ В ростер сезона 1995-96 ]`.
   * В заголовке ростера выводятся точный исторический три-код и стилизованный эмодзи-бейдж (напр. `🟢 Seattle SuperSonics (SEA)`).
 * **Тестовая пирамида:** Расширена до **276 тестов (100% pass)** (Unit: 185, Integration: 34, E2E: 57).
-
+`
 ### Спринт 6.4: Scoreboard, Live-Matches, Ultra-Short Caching & User Favorites
 * **Табло игрового дня (Scoreboard Hub):**
   * Расширен контракт `BaseStatsProvider.get_scoreboard(game_date: Optional[str] = None) -> ScoreboardDTO` и адаптер `NBAApiAdapter` на базе эндпоинта `scoreboardv2.ScoreboardV2`.
@@ -222,7 +223,7 @@
   * Статусы и таймеры четко позиционированы (`🟢 LIVE │ Q4 02:15`, `🏁 FINAL/OT`, `⏳ 03:00 МСК`).
   * Инлайн-навигатор по датам `[ ◀️ Вчера ] [ 🔄 Обновить ] [ Завтра ▶️ ]` и выбор матча для мгновенного перехода в карточки играющих команд.
 * **Тестовая пирамида:** Расширена до **306 тестов (100% pass)** (Unit: 199, Integration: 45, E2E: 62).
-
+`
 ### Спринт 6.5: Historical Standings, Playoffs Brackets, Archive Extension & Data Purity Hotfix
 * **Исторические турнирные таблицы и сетки плей-офф (Standings & Playoffs Brackets):**
   * Расширен контракт `BaseStatsProvider.get_standings(season: Optional[str] = None) -> LeagueStandingsDTO` и адаптер `NBAApiAdapter` с передачей параметра `Season` в `LeagueStandingsV3`.
@@ -246,7 +247,7 @@
   * Полностью искоренена генерация фиктивных участников вида «East All-Star 1», «All-Star MVP».
   * При отсутствии детального состава игроков выводится реальный счет и MVP, а вместо пустых кнопок отображается примечание: `ℹ️ Детальный протокол игроков матча находится в обработке.`
 * **Тестовая пирамида:** Расширена до **337 тестов (100% pass)** (Unit: 225, Integration: 45, E2E: 67).
-
+`
 ### Спринт 6.5.1: UI/UX Hardening (All-NBA Purity, Paginated Standings & Bracket Rounds)
 * **All-NBA & All-Star Data Hardening & Purity:**
   * Функция `build_default_all_nba` полностью очищена от генерации фиктивных мок-заглушек вида `"All-NBA Guard 1 (G, NBA)"`.
@@ -270,7 +271,7 @@
   * Расширен реестр `CURATED_PLAYOFFS_SERIES` (2017-18, 1995-96, 2015-16, 2023-24) с полным набором серий от 1-го раунда до Финала NBA.
   * По умолчанию открывается экран `[ 🏆 Финал NBA ]` с возможностью быстрого перелистывания сетки назад к 1-му раунду.
 * **Тестовая пирамида:** Доведена до **351 теста (100% pass)** (Unit: 239, Integration: 45, E2E: 67).
-
+`
 ### Спринт 6.5.2: Historical Data Hardening: Full All-NBA & All-Star Rosters, Brackets & Conferences
 * **All-Star Game: Стартеры, резервисты и исторический регламент (1951–2025):**
   * Расширены DTO `AllStarConferenceRosterDTO` (`starters`, `reserves`, `all_players`) и `AllStarGameSummaryDTO` (`status`, `rosters`).
@@ -288,7 +289,7 @@
   * В `get_all_nba_kb` сборные разделены стильными медалями (🥇, 🥈, 🥉).
   * В `get_all_star_kb` ростеры распаковываются на стартеров и резервистов с бесшовным переходом в профили игроков и контекстным возвратом `[ ⬅️ В All-Star Game ]`.
 * **Тестовая пирамида:** Расширена до **367 тестов (100% pass)** (Unit: 253, Integration: 45, E2E: 69).
-
+`
 ### Спринт 6.5.3: Era Awards, Bracket Filter Fix, Current Season Guards & Global Navigation
 * **Фильтрация сетки плей-офф по раундам (Bracket Filter Fix):**
   * В `bot/presentation/grid_formatter.py` ликвидирован ошибочный fallback на Финал при выборе ранних раундов (1-й раунд, 1/2 конференций, финалы конференций).
@@ -310,7 +311,7 @@
   * Устранены зависания кнопки «Главное меню» в скорборде матчей дня (`scoreboard.py`), глоссарии (`glossary.py`) и архивных экранах (`archive.py`).
   * Колбэк унифицирован в `nav:main_menu`, зарегистрирован глобальный хэндлер в `bot/handlers/common.py` (`F.data.in_(["main_menu", "nav:main_menu", "to_main_menu", "arch_main_menu", "menu_home"])`), сбрасывающий FSM-состояние и отправляющий приветственное меню с Reply-клавиатурой и любимой командой.
 * **Тестовая пирамида:** Доведена до **391 теста (100% pass)** (Unit: 271, Integration: 45, E2E: 75).
-
+`
 ### Спринт 6.5.5: Historical Honors & Purity (COTY, All-Rookie, All-Defensive, 2023-24/2024-25 Rectification)
 * **Ректификация чистоты данных 2023-24 и 2024-25 (Purity Rectification):**
   * В `seed_archive_data.py` и `awards_history.py` зафиксированы 100% эталонные итоги сезона 2023-24: Boston Celtics 4-1 Dallas Mavericks, MVP Nikola Jokic, Finals MVP Jaylen Brown, DPOY Rudy Gobert, ROTY Victor Wembanyama, 6th Man Naz Reid, MIP Tyrese Maxey, Clutch POY Stephen Curry, Scoring Leader Luka Doncic (33.9 PPG), Coach of the Year Mark Daigneault.
@@ -334,7 +335,7 @@
   * Динамический EraGuard: кнопка All-Defensive рендерится только для `start_year >= 1968`, All-Rookie — для `start_year >= 1962`, All-Star — для `start_year >= 1950`.
   * В карточке игрока поддержаны контекстные кнопки возврата `[ ⬅️ В сборную новичков ]` и `[ ⬅️ В защитные сборные ]`.
 * **Тестовая пирамида:** Расширена до **417 тестов (100% pass)** (Unit: 293, Integration: 45, E2E: 79).
-
+`
 ### Спринт 6.5.6: Ground-Truth Rectification, Playoffs Bracket Completion, Season 2025-26 UI Guards & UX Hardening
 * **Ликвидация заглушки «Нет данных для раунда»:**
   * Реестр `CURATED_PLAYOFFS_SERIES` дополнен эталонными 15 сериями сезона 2018-19:
@@ -358,7 +359,7 @@
   * В Game Log завершивших карьеру игроков выводится адаптированный заголовок: `📜 ЗАКЛЮЧИТЕЛЬНЫЕ МАТЧИ КАРЬЕРЫ: {player_name}`.
   * Кнопка глоссария в главном меню переименована в `[ 💡 Справка по статам ]`.
 * **Тестовая пирамида:** Расширена до **437 тестов (100% pass)** (Unit: 313, Integration: 45, E2E: 79).
-
+`
 ### Спринт 6.5.7: Timeline Rectification: Seasons 2024-25 & 2025-26 Completion, 2026-27 Active Guard & Glossary Renaming
 * **Хронологическая калибровка рантайма (Октябрь 2026 года):**
   * Сняты статусы «TBD / In-Progress» с сезонов 2024-25 и 2025-26.
@@ -381,7 +382,7 @@
   * Фильтры хэндлеров принимают: `["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary"]`.
   * В шапке раздела выводится заголовок: `💡 Справка по статам: Разбор баскетбольных терминов и метрик`.
 * **Тестовая пирамида:** Расширена до **450 тестов (100% pass)** (Unit: 322, Integration: 45, E2E: 83).
-
+`
 ### Спринт 6.6: Head-to-Head 2.0 (Career vs Season, USG%, +/-, On/Off) & Accessible Metrics Tooltips
 * **Модуль сравнения игроков Head-to-Head 2.0 (`bot/schemas/compare.py`, `bot/handlers/compare.py`):**
   * Расширен `HeadToHeadCompareDTO` типизированным полем `compare_mode: Literal["career", "season"] = "career"`.
@@ -414,7 +415,7 @@
     `• +/- — баланс очков команды при нахождении игрока на паркете`
   * Сохранена инлайн-кнопка перехода в полный глоссарий: `[ 💡 Справка по статам ]`.
 * **Тестовая пирамида:** Расширена до **470 тестов (100% pass)** (Unit: 336, Integration: 45, E2E: 89).
-
+`
 ### Спринт 7.0: Scoreboard Timezone & Date Rectification + Team-by-Team Box Score Paginator
 * **Ликвидация рассинхрона календарных дат (Timezone Rectification US/Eastern ↔ MSK):**
   * Разделение понятий даты: `nba_game_date` (ET) для запросов к nba_api и `display_date_msk` (UTC+3) для отображения пользователю.
@@ -441,7 +442,7 @@
   * Контекстная кнопка возврата из карточки игрока: `[ ⬅️ В протокол матча ]`.
   * Кнопка `[ 📊 Протокол матча (Box Score) ]` в карточке матча с защитным алертом для неначавшихся игр: `⏳ Протокол матча будет доступен после начала игры.`.
 * **Тестовая пирамида:** Расширена до **509 тестов (100% pass)** (Unit: 357, Integration: 49, E2E: 103).
-
+`
 ### Спринт 7.1: Full Canonical Archive Ingestion (Seasons 2024-25 & 2025-26) across all 6 Tabs & Complete ASG Protocols
 * **Полное устранение сервисных заглушек синхронизации:**
   * Ликвидированы любые заглушки вида «Данные синхронизируются с серверами NBA...» в сезонах 2024-25 и 2025-26.
@@ -470,7 +471,7 @@
   * Схемы Pydantic DTO `AllStarConferenceRosterDTO` и `AllStarGameSummaryDTO` расширены полями `injury_replacements` и `injury_notes`.
   * Все 39 игроков занесены в базу данных `players` SQLite с валидными ID.
 * **Тестовая пирамида:** Расширена до **522 тестов (100% pass)** (Unit: 370, Integration: 49, E2E: 103).
-
+`
 ### Спринт 7.2: Draft History Hub, Player Career Accolades & Multi-Team ASG Tournaments
 * **Хаб драфта NBA (Draft History Hub 1947–2024):**
   * Полный реестр драфтов ассоциации с 1947 по 2024 год: Top-5 пиков каждого года, раунды, клубы, колледжи и знаковые «кражи» драфта (Kobe Bryant #13, Steve Nash #15, Nikola Jokic #41, Giannis #15, Kawhi #15, Manu Ginobili #57 и др.).
@@ -509,11 +510,26 @@
   * **Калибровка Games Back (GB) и аутентичные франшизы ранних эпох:** Исключение любых отрицательных значений GB (`max(0.0, ...)`), фиксация GB = «-» для лидера дивизиона/конференции. Для турнирных таблиц ранних эпох (1950–1960-е) зафиксированы строго аутентичные клубы тех лет (BOS, PHW, SYR, NYK, STL, DET, MNL, CIN) без современных франшиз (OKC, SAS, DEN, MEM).
   * **Фикс сессии и Reply-кнопки «⭐ Мой клуб ({TRI})»:** Сохранение любимого клуба пользователя при любых возвратах в главное меню через callback (`handle_callback_main_menu`, `callback_arch_global_menu`) с передачей `user_id = callback.from_user.id` и асинхронной/синхронной сборкой `get_main_menu_kb(user_id=user_id)` через L1-кэш `UserPreferenceRepository`.
   * **Тестовая пирамида:** Расширена до **630 тестов (100% pass, 0 failed)** (+7 новых тестов: Unit: 472, Integration: 50, E2E: 108).
-
+* **Спринт 8.2 — Централизация главного меню и сквозное сохранение кнопки «⭐ Мой клуб ({TRI})»:**
+  * Реализован централизованный асинхронный компонент `get_main_menu_kb_for_user(user_id, session)` с поддержкой L1 In-Memory кэша преференций и отказоустойчивого DB fallback.
+  * Сквозное сохранение динамической кнопки «⭐ Мой клуб ({TRI})» во всех точках возврата (карточка игрока, хаб команд, архив, FSM Head-to-Head).
+* **Спринт 8.3 — Физический открытый датасет NBA (>100 МБ), Zero-Network I/O карточек игроков и Safe Live-Sync:**
+  * **Физический локальный датасет (`data/nba.sqlite` > 100 МБ, `data/nba.sqlite.gz`):** Развернут и верифицирован файл объемом 116.29 МБ с эталонным сжатым архивом 1.65 МБ и автономной физической генерацией при отсутствии сетевого доступа.
+  * **3-сторонняя автоматическая миграция (`scripts/ingest_open_nba_db.py`):** 8 439 аутентичных пиков драфта (1947–2026), 5 103 игроков с биографией и карьерными тоталами, 1 764 записей турнирных таблиц с `games_back >= 0.0`.
+  * **Zero-Network I/O для карточек ветеранов и легенд:** Заблокированы сетевые вызовы к stats.nba.com для завершивших карьеру игроков (`is_active == False`). Загрузка биографии и карьерных показателей из SQLite WAL за < 1–3 мс без баннеров перегрузки серверов.
+  * **Safe Live-Sync через `LiveDaemon`:** Пользовательские клики («Матчи дня», «Протокол матча», «Обновить») читают только локальную БД и кэш; фоновый демон является единственным опрашивающим процессом (polling каждые 25–30 с во время live-игр).
+  * **Тестовая пирамида:** Все **636 тестов (100% pass, 0 failed)** выполняются со 100% успехом.
+* **Спринт 8.4 — Реляционная SQL-First архитектура архива, принцип Honest Archive и Dynamic Era UI:**
+  * **Искоренение процедурных мок-генераторов:** Окончательно удалены генераторы вымышленных серий плей-офф (`_generate_default_modern_playoffs_series`, `_generate_historical_early_playoffs_series`) и сдвинутых таблиц Standings. Внедрен принцип «Честного архива» (Honest Archive): при физическом отсутствии протокола в `nba_bot.db` выводится нейтральная плашка `ℹ️ Данные официального протокола за сезон {season} находятся в архиве лиги.` и аккуратная строка моноширинной сетки `Нет данных для раунда` (<= 30 знаков) с сокрытием кнопок игроков.
+  * **Новые реляционные модели и SQL-репозитории:** Таблицы `historical_playoffs_series` (240 серий) $\to$ `PlayoffsRepository`, `historical_honors_rosters` (1 890 наград) $\to$ `HonorsRepository`, `historical_all_star_games` (76 матчей) и `historical_all_star_rosters` (1 505 игроков) $\to$ `AllStarRepository`, `historical_standings` (1 729 записей) $\to$ `StandingsRepository`, `historical_draft_picks` (8 439 пиков) $\to$ `DraftRepository`.
+  * **Динамический интерфейс эпох (Dynamic Era UI):** `get_archive_playoffs_kb` динамически адаптирует кнопки раундов под эпоху (сезон 1954-55 скрывает «1-й раунд»); `get_archive_standings_kb` выводит точный размер конференций `[ Восток (1-N) ]` и `[ Запад (1-N) ]` (1968-69 содержит ровно 14 клубов: 7 Восток и 7 Запад без современных франшиз); `get_season_card_kb` динамически скрывает кнопки наград до их исторического учреждения (All-Defensive < 1968, All-Rookie < 1962, All-Star < 1950).
+  * **Zero-Network I/O:** Все исторические протоколы и карточки ветеранов (`is_active == False`) обслуживаются исключительно из локальной базы SQLite в режиме WAL за < 1 мс без единого внешнего HTTP-запроса.
+  * **Тестовая пирамида:** Расширена до **655 тестов (100% pass, 0 failed)** (+19 новых тестов в `test_zero_hallucination_integrity.py`).
+`
 ---
-
+`
 ## 📂 Структура проекта
-
+`
 ```text
 nba_bot/
 ├── bot/
@@ -538,9 +554,9 @@ nba_bot/
 │   │   ├── __init__.py          # Экспорт компонентов верстки
 │   │   └── grid_formatter.py    # Сетка <= 30 знаков, format_pct_val, format_scoreboard_view, format_standings_table, format_playoffs_summary_view, format_all_star_summary_view
 │   ├── database/                # Слой базы данных SQLite / SQLAlchemy
-│   │   ├── repositories/        # Репозитории (base.py, player.py, team.py, archive.py, league_context_repository.py, user_preference_repository.py, draft_repository.py, standings_repository.py)
+│   │   ├── repositories/        # Репозитории (base.py, player.py, team.py, archive.py, league_context_repository.py, user_preference_repository.py, draft_repository.py, standings_repository.py, playoffs_repository.py, honors_repository.py, all_star_repository.py)
 │   │   ├── base.py              # DeclarativeBase SQLAlchemy
-│   │   ├── models.py            # ORM-модели (Player, Team, SeasonArchive, SeasonLeagueContext, UserPreference, HistoricalDraftPick, HistoricalStanding)
+│   │   ├── models.py            # ORM-модели (Player, Team, SeasonArchive, SeasonLeagueContext, UserPreference, HistoricalDraftPick, HistoricalStanding, HistoricalPlayoffSeries, HistoricalHonorsRoster, HistoricalAllStarGame, HistoricalAllStarRoster)
 │   │   ├── session.py           # AsyncEngine, sessionmaker
 │   │   ├── seed_archive_data.py # 80 исторических сезонов NBA (1946–2026, эталонный 2023-24, чистый 2024-25)
 │   │   ├── seed_all_nba_data.py # Исторические составы сборных All-NBA и All-Star
@@ -588,9 +604,10 @@ nba_bot/
 ├── scripts/
 │   ├── seed_database.py         # Селективный сидинг БД (--target all/players/teams/archive/league_context)
 │   └── ingest_open_nba_db.py    # Автономный ингест SQLite для исторических драфтов и таблиц
-├── tests/                       # 630 тестов (Unit: 472, Integration: 50, E2E: 108, 100% pass)
+├── tests/                       # 655 тестов (Unit: 491, Integration: 52, E2E: 112, 100% pass)
 │   ├── conftest.py              # Фикстуры SQLite in-memory, MockStatsProvider
-│   ├── unit/                    # 472 модульных тестов
+│   ├── unit/                    # 491 модульный тест
+│   │   ├── test_zero_hallucination_integrity.py # 19 тестов: SQL-First целостность архива, Zero-Hallucination, Honest Archive, Dynamic Era UI
 │   │   ├── test_autonomous_drafts.py          # 11 тестов: автономный ингест драфтов, 30 пиков/раунд, драфт 2016 без заглушек, пагинация 1/3, Zero-I/O
 │   │   ├── test_autonomous_standings.py       # 10 тестов: автономный ингест таблиц 1946–2026, неотрицательный GB, клубы 1959 года, ранги 1..N, Circuit Breaker resilience
 │   │   ├── test_live_and_nightly_sync.py      # 12 тестов: FSM демона, интервалы поллинга, очередь, тосты, post-game sync, аудит
@@ -636,7 +653,7 @@ nba_bot/
 │   │   ├── test_transliteration.py
 │   │   ├── test_ui_grid.py
 │   │   └── test_unified_formatting.py
-│   ├── integration/             # 49 интеграционных тестов
+│   ├── integration/             # 52 интеграционных теста
 │   │   ├── test_boxscore_cache.py             # 4 теста: адаптивный TTL протоколов (45с LIVE / 15м / 12ч)
 │   │   ├── test_repositories.py
 │   │   ├── test_cache_service.py
@@ -648,7 +665,7 @@ nba_bot/
 │   │   ├── test_historical_rosters_cache.py
 │   │   ├── test_user_preference_repository.py # 6 тестов: L1-кэш, CRUD фаворитов, смещение TZ
 │   │   └── test_adaptive_cache_scoreboard.py  # 5 тестов: адаптивный TTL 45с / 15м / 12ч
-│   └── e2e/                     # 105 сквозных сценариев
+│   └── e2e/                     # 112 сквозных сценариев
 │       ├── test_draft_and_accolades_flows.py  # 10 тестов: навигация по драфту, витрина достижений, 3 команды ASG
 │       ├── test_boxscore_flows.py             # 6 тестов: протокол матча, пагинация, переключение команд, возврат
 │       ├── test_compare_modes_flow.py         # 6 тестов: интерактивное переключение режимов сравнения карьера/сезон
@@ -669,12 +686,21 @@ nba_bot/
 ├── test_search.py               # Скрипт проверки нечеткого поиска
 ├── tgbot.py                     # Стартовый скрипт-шорткат
 └── main.py                      # Главная точка входа приложения
-
+`
 ## 🧪 Пирамида автоматизированного тестирования
-
-Проект покрыт **630 тестами** (100% pass: Unit: 472, Integration: 50, E2E: 108):
-
-### Unit-тесты (472 теста)
+`
+Проект покрыт **655 тестами** (100% pass: Unit: 491, Integration: 52, E2E: 112):
+`
+### Unit-тесты (491 тест)
+* **Целостность архива, SQL-First и Zero-Hallucination — Спринт 8.4 (`test_zero_hallucination_integrity.py`, 19 тестов):**
+  - Верификация чистоты турнирных таблиц без анахронизмов (1968-69: строго 14 клубов, 7 Восток, 7 Запад; отсутствие MIA, SAS, DEN, DAL).
+  - Неотрицательные значения Games Back (GB >= 0.0, у лидера "-").
+  - 100% аутентичные серии плей-офф знаковых сезонов (1954-55 Nationals чемпион, 1968-69 Celtics 4-3 Lakers, 1973-74 Celtics 4-3 Bucks, 1984-85 Lakers 4-2 Celtics, 1995-96 Bulls 4-2 SuperSonics, 2015-16 Cavaliers 4-3 Warriors, 2023-24 Celtics 4-1 Mavericks).
+  - Честный архивный баннер на несыгранные/незаписанные плей-офф с моноширинной строкой `│  Нет данных для раунда  │` (длина $\le 30$ знаков).
+  - 0% мок-игроков и плейсхолдеров во всех символических сборных (All-NBA, All-Defensive, All-Rookie) и Матчах Звезд.
+  - Динамические клавиатуры плей-офф (сокрытие «1-й раунд» для 1954-55), конференций (`1-7` для 1968-69) и карточки сезона (сокрытие All-Defensive < 1968, All-Rookie < 1962, All-Star < 1950).
+  - Zero-Network I/O бенчмарк для завершивших карьеру игроков (< 5 мс из SQLite WAL).
+  - Полная интеграция и верификация связки реляционных моделей и репозиториев базы данных (`PlayoffsRepository`, `HonorsRepository`, `AllStarRepository`, `StandingsRepository`, `DraftRepository`).
 * **Автономные исторические драфты и пагинация — Спринт 8.0 & 8.1 (`test_autonomous_drafts.py`, 11 тестов):**
   - Полнота 30 пиков на раунд для сезонов 2005, 2019, 2023, 2024, 2025.
   - Драфт 2016 года: 60 аутентичных пиков с реальными именами (Simmons, Ingram, Brown, Hield, Murray, Sabonis, Siakam, Zubac, Brogdon) и 100% отсутствие заглушек «Pick #X» и «P.(YEAR)».
@@ -845,8 +871,8 @@ nba_bot/
   - `ASG_UPCOMING` для сезона 2025-26 вместо лексикографического бага.
   - Отсутствие текста о Бостоне 1951 г. в сообщении для 2025-26.
   - Плашка «в процессе» в карточке сезона 2025-26.
-
-### Integration-тесты (50 тестов)
+`
+### Integration-тесты (52 теста)
 * **Адаптивный TTL кэширования протоколов матчей (`test_boxscore_cache.py`, 4 теста):**
   - Валидация ультракороткого TTL = 45 с для LIVE-игр.
   - Валидация TTL = 15 мин при предстоящих играх (SCHEDULED).
@@ -864,8 +890,8 @@ nba_bot/
 * Перманентное кэширование исторических ростеров (`test_historical_rosters_cache.py`, 6 тестов).
 * L1 In-Memory кэш `LeagueContextRepository` (7 тестов).
 * Двухуровневый кэш `CacheService` и изоляция Game Log (11 тестов).
-
-### End-to-End тесты (108 тестов)
+`
+### End-to-End тесты (112 тестов)
 * **NBA Draft History Hub, Player Accolades & 3-Team ASG — Спринт 7.2 (`test_draft_and_accolades_flows.py`, 10 тестов):**
   - Сезон 2024-25: клик по `[ 🎓 Драфт года ]` открывает моноширинную таблицу драфта 2024 (Раунд 1) ровно в 28 символов в строке.
   - Пагинация драфта `[ След ▶️ ]` переключает на страницу 2 (пики 11–20: Topic, Knecht).
@@ -919,12 +945,17 @@ nba_bot/
   - Протоколы All-Star Games (1998 Jordan MVP, 2020 Kawhi Leonard MVP, 2024 Lillard MVP) с математикой FG%, 3PM, очков и подборов в условиях 100% сетевой изоляции.
   - Полный сквозной пользовательский флоу: архивный ASG $\to$ выбор участника $\to$ просмотр профиля игрока $\to$ возврат по `[ ⬅️ В All-Star Game ]`.
 * Моноширинный рендеринг таблицы Standings и серий плей-офф (`test_ui_and_playoffs_flows.py`, 5 тестов).
-* **Глобальная навигация, сохранение сессии и ORTG/DRTG роутинг — Спринт 6.5.3 & 8.1 (`test_navigation_main_menu.py`, 9 тестов):**
+* **Глобальная навигация, централизация главного меню и сохранение кнопки клуба — Спринт 6.5.3, 8.1 & 8.2 (`test_navigation_main_menu.py`, 13 тестов):**
+  - Централизованный асинхронный билдер `get_main_menu_kb_for_user(user_id, session)` с L1-кэшем и DB fallback.
   - Возврат в главное меню из Scoreboard по `nav:main_menu`.
   - Возврат в главное меню из Glossary по `nav:main_menu`.
   - Возврат в главное меню из Archive по `nav:main_menu`.
-  - Сохранение кнопки `[ ⭐ Мой клуб ({TRI}) ]` при возврате в главное меню через callback (`handle_callback_main_menu`).
+  - Сохранение кнопки `[ ⭐ Мой клуб ({TRI}) ]` при возврате из карточки игрока (`handle_player_nav_callback`, action="menu").
+  - Сохранение кнопки `[ ⭐ Мой клуб ({TRI}) ]` при возврате из хаба команд (`callback_main_menu`, action="menu").
+  - Сохранение кнопки `[ ⭐ Мой клуб ({TRI}) ]` при вызове команды `/start` (`handle_cmd_start`).
+  - Сохранение кнопки `[ ⭐ Мой клуб ({TRI}) ]` при сбросе/выходе из FSM Head-to-Head (`handle_second_player_input`).
   - Сохранение кнопки `[ ⭐ Мой клуб ({TRI}) ]` при возврате из архива (`callback_arch_global_menu`).
+  - Сохранение кнопки `[ ⭐ Мой клуб ({TRI}) ]` при возврате в главное меню через callback (`handle_callback_main_menu`).
   - Асинхронное и синхронное построение `get_main_menu_kb(user_id=...)` из L1-кэша.
   - Корректная маршрутизация метрики `ORTG_DRTG` через `GlossaryNavCallback` без HTML-ошибки.
   - Обработка прямого колбэка `glossary:ORTG_DRTG` через fallback-хэндлер `F.data.startswith("glossary:")`.
@@ -937,7 +968,7 @@ nba_bot/
 ### 1. Клонирование репозитория и настройка окружения
 
 ```bash
-git clone [https://github.com/your-username/nba-stats-bot.git](https://github.com/your-username/nba-stats-bot.git)
+git clone https://github.com/your-username/nba-stats-bot.git
 cd nba-stats-bot
 
 python -m venv .venv
@@ -949,6 +980,7 @@ python -m venv .venv
 source .venv/bin/activate
 
 pip install -r requirements.txt
+```
 
 ### 2. Конфигурация (.env)
 
@@ -959,20 +991,25 @@ BOT_TOKEN=your_telegram_bot_token_here
 DATABASE_URL=sqlite+aiosqlite:///nba_bot/nba_bot.db
 CACHE_TTL_HOURS=12
 DEBUG=False
+```
 
-### 3. Сидинг базы данных
+### 3. Ингест открытой базы данных NBA (>100 МБ) и сидинг
 
-Инициализируйте локальную базу данных историческими данными:
+Разверните физический датасет (116 МБ) и выполните миграцию сущностей:
 
 ```bash
-python nba_bot/scripts/seed_database.py
+python nba_bot/scripts/ingest_open_nba_db.py
+python nba_bot/scripts/seed_database.py --target all
+```
 
 ### 4. Запуск тестов
 
 ```bash
 pytest nba_bot
+```
 
 ### 5. Запуск бота
 
 ```bash
 python tgbot.py
+```

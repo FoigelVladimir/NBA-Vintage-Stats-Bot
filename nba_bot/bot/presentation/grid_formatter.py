@@ -753,6 +753,28 @@ def format_playoffs_summary_view(
     }
     round_label = round_title_map.get(round_filter, "🏆 Финал NBA")
 
+    # Honest Archive banner when no series exist for this season
+    if not playoffs_summary.series:
+        header_parts = [
+            f"🏆 <b>СЕТКА ПЛЕЙ-ОФФ: СЕЗОН {playoffs_summary.season}</b>",
+        ]
+        if playoffs_summary.champion and playoffs_summary.champion != "TBD":
+            champ_line = f"🥇 Чемпион: <b>{playoffs_summary.champion}</b>"
+            if playoffs_summary.finals_score and playoffs_summary.finals_score != "TBD":
+                champ_line += f" (Финал: {playoffs_summary.finals_score})"
+            header_parts.append(champ_line)
+        header_parts.append(f"📍 Раунд: <b>{round_label}</b>")
+        header_parts.append(f"\nℹ️ Данные официального протокола за сезон {playoffs_summary.season} находятся в архиве лиги.")
+
+        table_lines = [
+            "┌────────┬─────────────────┐",
+            "│ РАУНД  │  СЕРИЯ / СЧЕТ   │",
+            "├────────┼─────────────────┤",
+            f"│ {'Нет данных для раунда':^24} │",
+            "└────────┴─────────────────┘",
+        ]
+        return "\n".join(header_parts) + "\n\n<pre>\n" + "\n".join(table_lines) + "\n</pre>"
+
     header_parts = [
         f"🏆 <b>СЕТКА ПЛЕЙ-ОФФ: СЕЗОН {playoffs_summary.season}</b>",
         f"🥇 Чемпион: <b>{playoffs_summary.champion}</b>",
@@ -782,12 +804,12 @@ def format_playoffs_summary_view(
         filtered_series = [
             s for s in playoffs_summary.series
             if "final" in s.round_name.lower()
-            and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs"))
+            and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дифинал"))
         ]
     elif round_filter == "conf_finals":
         filtered_series = [
             s for s in playoffs_summary.series
-            if any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf f", "финал конф", "cf", "conf final"))
+            if any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf f", "финал конф", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал"))
             and not any(k in s.round_name.lower() for k in ("semi", "1/2", "cs"))
         ]
     elif round_filter == "semis":
@@ -809,10 +831,10 @@ def format_playoffs_summary_view(
     else:
         for entry in filtered_series:
             nl = entry.round_name.strip().lower()
-            if "final" in nl and not any(k in nl for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs")):
+            if "final" in nl and not any(k in nl for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дифинал")):
                 round_col = "Finals"
-            elif any(k in nl for k in ("conf f", "ecf", "wcf", "cf", "conf final")):
-                if nl in ("ecf", "wcf"):
+            elif any(k in nl for k in ("conf f", "ecf", "wcf", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал")):
+                if nl in ("ecf", "wcf", "edf", "wdf"):
                     round_col = entry.round_name.strip().upper()[:6].ljust(6)
                 else:
                     round_col = "Conf F"

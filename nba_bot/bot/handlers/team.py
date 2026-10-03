@@ -5,7 +5,9 @@ from typing import Optional
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message, LinkPreviewOptions
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.repositories.team import TeamRepository
 from bot.presentation.media_preview import (
@@ -18,6 +20,7 @@ from bot.keyboards import (
     TeamNavCallback,
     get_conference_teams_kb,
     get_main_keyboard,
+    get_main_menu_kb_for_user,
     get_standings_kb,
     get_team_card_kb,
     get_team_roster_kb,
@@ -444,21 +447,20 @@ async def callback_main_menu(
     callback: CallbackQuery,
     user_pref_repo: Optional[UserPreferenceRepository] = None,
     team_repo: Optional[TeamRepository] = None,
+    session: Optional[AsyncSession] = None,
+    state: Optional[FSMContext] = None,
 ) -> None:
     """Return to the global bot menu with favorite team button if configured."""
     await callback.answer()
-    fav_tri = None
-    if user_pref_repo and callback.from_user and team_repo:
-        pref = await user_pref_repo.get_user_preference(callback.from_user.id)
-        if pref and pref.favorite_team_id:
-            team = await team_repo.get_by_id(pref.favorite_team_id)
-            if team:
-                fav_tri = team.abbreviation
+    if state:
+        await state.clear()
+    user_id = callback.from_user.id if callback.from_user else None
+    reply_kb = await get_main_menu_kb_for_user(user_id=user_id, session=session)
 
     if callback.message:
         await callback.message.answer(
             "🏠 Главное меню NBA Stats Bot:",
-            reply_markup=get_main_keyboard(fav_tri),
+            reply_markup=reply_kb,
         )
 
 
@@ -469,17 +471,19 @@ async def cmd_my_favorite_team(
     message: Message,
     team_repo: TeamRepository,
     user_pref_repo: Optional[UserPreferenceRepository] = None,
+    session: Optional[AsyncSession] = None,
 ) -> None:
     """Display user's favorite team card directly."""
     user_id = message.from_user.id if message.from_user else 0
     pref = await user_pref_repo.get_user_preference(user_id) if user_pref_repo else None
 
     if not pref or not pref.favorite_team_id:
+        reply_kb = await get_main_menu_kb_for_user(user_id=user_id, session=session)
         await message.answer(
             "⭐ <b>Любимый клуб не выбран</b>\n\n"
             "Чтобы закрепить любимую команду, откройте раздел <b>🏀 Команды</b>, "
             "выберите клуб и нажмите кнопку <i>«⭐ Сделать любимым клубом»</i>.",
-            reply_markup=get_main_keyboard(),
+            reply_markup=reply_kb,
         )
         return
 
@@ -518,3 +522,7 @@ async def cmd_my_favorite_team(
     text = photo_prefix + text
     kb = get_team_card_kb(team_id=team.id, conference=team.conference, is_favorite=True)
     await message.answer(text, reply_markup=kb, link_preview_options=link_preview_options)
+
+
+# Alias for cross-module router calls
+cmd_favorite_team = cmd_my_favorite_team

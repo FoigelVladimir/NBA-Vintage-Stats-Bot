@@ -87,13 +87,24 @@ class PlayerRepository(BaseRepository[Player]):
         if not players_data:
             return 0
 
+        all_keys = (
+            "id", "full_name", "first_name", "last_name", "is_active", "team_id",
+            "position", "jersey", "height", "weight", "draft_info", "college",
+            "pts_career", "reb_career", "ast_career", "gp_career", "career_payload"
+        )
         for i in range(0, len(players_data), chunk_size):
             chunk = players_data[i:i + chunk_size]
+            norm_chunk = []
             for p in chunk:
-                if p.get("id") in FORCED_RETIRED_PLAYER_IDS:
-                    p["is_active"] = False
+                item = dict(p)
+                for k in all_keys:
+                    if k not in item:
+                        item[k] = None
+                if item.get("id") in FORCED_RETIRED_PLAYER_IDS:
+                    item["is_active"] = False
+                norm_chunk.append(item)
 
-            stmt = insert(Player).values(chunk)
+            stmt = insert(Player).values(norm_chunk)
             stmt = stmt.on_conflict_do_update(
                 index_elements=[Player.id],
                 set_={
@@ -102,6 +113,17 @@ class PlayerRepository(BaseRepository[Player]):
                     "last_name": stmt.excluded.last_name,
                     "is_active": stmt.excluded.is_active,
                     "team_id": stmt.excluded.team_id,
+                    "position": stmt.excluded.position,
+                    "jersey": stmt.excluded.jersey,
+                    "height": stmt.excluded.height,
+                    "weight": stmt.excluded.weight,
+                    "draft_info": stmt.excluded.draft_info,
+                    "college": stmt.excluded.college,
+                    "pts_career": stmt.excluded.pts_career,
+                    "reb_career": stmt.excluded.reb_career,
+                    "ast_career": stmt.excluded.ast_career,
+                    "gp_career": stmt.excluded.gp_career,
+                    "career_payload": stmt.excluded.career_payload,
                 }
             )
             await self.session.execute(stmt)

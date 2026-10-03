@@ -16,6 +16,17 @@ class Player(Base):
     last_name: Mapped[str] = mapped_column(String(50), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     team_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    position: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    jersey: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    height: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    weight: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    draft_info: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    college: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    pts_career: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    reb_career: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    ast_career: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    gp_career: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    career_payload: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     def __repr__(self) -> str:
         return f"<Player(id={self.id}, full_name='{self.full_name}', is_active={self.is_active})>"
@@ -137,4 +148,75 @@ class HistoricalStanding(Base):
 
     def __repr__(self) -> str:
         return f"<HistoricalStanding(season='{self.season}', conf='{self.conference}', rank={self.rank}, team='{self.abbreviation}')>"
+
+
+class HistoricalPlayoffSeries(Base):
+    """Model representing authentic historical NBA playoff series."""
+    __tablename__ = "historical_playoffs_series"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    season: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    round_slug: Mapped[str] = mapped_column(String(30), index=True, nullable=False)  # "finals", "conf_finals", "semis", "round1"
+    round_name: Mapped[str] = mapped_column(String(50), nullable=False)  # "Finals", "ECF", "WCF", "E-Sem", "W-Sem", "E-R1", "W-R1"
+    round_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    team_home_tri: Mapped[str] = mapped_column(String(10), nullable=False)
+    team_away_tri: Mapped[str] = mapped_column(String(10), nullable=False)
+    score: Mapped[str] = mapped_column(String(20), nullable=False)
+    winner_tri: Mapped[str] = mapped_column(String(10), nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<HistoricalPlayoffSeries(season='{self.season}', round='{self.round_slug}', {self.team_home_tri} vs {self.team_away_tri}, score='{self.score}')>"
+
+
+class HistoricalHonorsRoster(Base):
+    """Model representing historical All-NBA, All-Defensive, and All-Rookie team rosters."""
+    __tablename__ = "historical_honors_rosters"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    award_type: Mapped[str] = mapped_column(String(30), index=True, nullable=False)  # "all_nba", "all_defensive", "all_rookie"
+    season: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    team_num: Mapped[int] = mapped_column(Integer, default=1, nullable=False)  # 1, 2, 3
+    position: Mapped[str] = mapped_column(String(20), default="F", nullable=False)
+    player_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    player_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    team_tri: Mapped[str] = mapped_column(String(10), default="NBA", nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<HistoricalHonorsRoster(award='{self.award_type}', season='{self.season}', team={self.team_num}, player='{self.player_name}')>"
+
+
+class HistoricalAllStarGame(Base):
+    """Model representing historical NBA All-Star Game results and MVP."""
+    __tablename__ = "historical_all_star_games"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    season: Mapped[str] = mapped_column(String(20), unique=True, index=True, nullable=False)
+    game_date: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    host_city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    arena: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    team_1_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    team_2_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    team_1_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    team_2_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    mvp_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    mvp_player_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    def __repr__(self) -> str:
+        return f"<HistoricalAllStarGame(season='{self.season}', {self.team_1_name} {self.team_1_score}-{self.team_2_score} {self.team_2_name}, mvp='{self.mvp_name}')>"
+
+
+class HistoricalAllStarRoster(Base):
+    """Model representing historical NBA All-Star rosters."""
+    __tablename__ = "historical_all_star_rosters"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    season: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    team_name: Mapped[str] = mapped_column(String(100), nullable=False)  # "East All-Stars" | "West All-Stars"
+    player_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    player_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    team_tri: Mapped[str] = mapped_column(String(10), default="NBA", nullable=False)
+    is_starter: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<HistoricalAllStarRoster(season='{self.season}', team='{self.team_name}', player='{self.player_name}', starter={self.is_starter})>"
 

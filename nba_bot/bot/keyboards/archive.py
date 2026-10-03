@@ -181,7 +181,7 @@ def _format_team_short_label(team_name: str) -> str:
 
 def get_season_card_kb(
     season_id: str,
-    decade: str,
+    decade: str = "2020s",
     champ_team_id: Optional[int] = None,
     champ_name: Optional[str] = None,
     runner_up_team_id: Optional[int] = None,
@@ -785,69 +785,99 @@ def get_archive_playoffs_kb(
     season_id: str,
     round_filter: str = "finals",
     decade: str = "2020s",
+    available_rounds: Optional[list[str]] = None,
 ) -> InlineKeyboardMarkup:
-    """Build navigation keyboard for playoffs bracket rounds."""
-    r1_text = "🔹 1-й раунд" if round_filter == "round1" else "1-й раунд"
-    semis_text = "🔹 1/2 Конференций" if round_filter == "semis" else "1/2 Конференций"
-    cf_text = "🔹 Финалы Конференций" if round_filter == "conf_finals" else "Финалы Конференций"
-    fin_text = "🔹 🏆 Финал NBA" if round_filter == "finals" else "🏆 Финал NBA"
+    """Build navigation keyboard for playoffs bracket rounds, dynamically adapting to era."""
+    try:
+        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+    except Exception:
+        start_year = 2000
 
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=r1_text,
-                    callback_data=ArchivePlayoffsCallback(
-                        season_id=season_id,
-                        round_filter="round1",
-                        decade=decade,
-                    ).pack(),
-                ),
-                InlineKeyboardButton(
-                    text=semis_text,
-                    callback_data=ArchivePlayoffsCallback(
-                        season_id=season_id,
-                        round_filter="semis",
-                        decade=decade,
-                    ).pack(),
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text=cf_text,
-                    callback_data=ArchivePlayoffsCallback(
-                        season_id=season_id,
-                        round_filter="conf_finals",
-                        decade=decade,
-                    ).pack(),
-                ),
-                InlineKeyboardButton(
-                    text=fin_text,
-                    callback_data=ArchivePlayoffsCallback(
-                        season_id=season_id,
-                        round_filter="finals",
-                        decade=decade,
-                    ).pack(),
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text=f"⬅️ В карточку сезона {season_id}",
-                    callback_data=ArchiveNavCallback(
-                        action="season",
-                        decade=decade,
-                        season_id=season_id,
-                    ).pack(),
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text="🏠 Главное меню",
-                    callback_data="arch_main_menu",
-                )
-            ],
-        ]
-    )
+    if available_rounds is None:
+        if start_year < 1974:
+            available_rounds = ["semis", "conf_finals", "finals"]
+        else:
+            available_rounds = ["round1", "semis", "conf_finals", "finals"]
+
+    avail_set = set(available_rounds)
+    round_buttons: list[InlineKeyboardButton] = []
+
+    if "round1" in avail_set:
+        r1_text = "🔹 1-й раунд" if round_filter == "round1" else "1-й раунд"
+        round_buttons.append(
+            InlineKeyboardButton(
+                text=r1_text,
+                callback_data=ArchivePlayoffsCallback(
+                    season_id=season_id,
+                    round_filter="round1",
+                    decade=decade,
+                ).pack(),
+            )
+        )
+
+    if "semis" in avail_set:
+        semis_lbl = "1/2 Дивизиона" if start_year < 1970 else "1/2 Конференций"
+        semis_text = f"🔹 {semis_lbl}" if round_filter == "semis" else semis_lbl
+        round_buttons.append(
+            InlineKeyboardButton(
+                text=semis_text,
+                callback_data=ArchivePlayoffsCallback(
+                    season_id=season_id,
+                    round_filter="semis",
+                    decade=decade,
+                ).pack(),
+            )
+        )
+
+    if "conf_finals" in avail_set:
+        cf_lbl = "Финалы Дивизионов" if start_year < 1970 else "Финалы Конференций"
+        cf_text = f"🔹 {cf_lbl}" if round_filter == "conf_finals" else cf_lbl
+        round_buttons.append(
+            InlineKeyboardButton(
+                text=cf_text,
+                callback_data=ArchivePlayoffsCallback(
+                    season_id=season_id,
+                    round_filter="conf_finals",
+                    decade=decade,
+                ).pack(),
+            )
+        )
+
+    if "finals" in avail_set:
+        fin_text = "🔹 🏆 Финал NBA" if round_filter == "finals" else "🏆 Финал NBA"
+        round_buttons.append(
+            InlineKeyboardButton(
+                text=fin_text,
+                callback_data=ArchivePlayoffsCallback(
+                    season_id=season_id,
+                    round_filter="finals",
+                    decade=decade,
+                ).pack(),
+            )
+        )
+
+    rows: list[list[InlineKeyboardButton]] = []
+    for i in range(0, len(round_buttons), 2):
+        rows.append(round_buttons[i : i + 2])
+
+    rows.append([
+        InlineKeyboardButton(
+            text=f"⬅️ В карточку сезона {season_id}",
+            callback_data=ArchiveNavCallback(
+                action="season",
+                decade=decade,
+                season_id=season_id,
+            ).pack(),
+        )
+    ])
+    rows.append([
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data="arch_main_menu",
+        )
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def get_archive_draft_kb(
