@@ -19,8 +19,12 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from nba_api.stats.static import players as nba_players, teams as nba_teams
 
+from bot.analytics.rules.draft_history import get_historical_draft
+from bot.analytics.rules.standings_history import get_historical_standings
 from bot.database.repositories.archive import ArchiveRepository
+from bot.database.repositories.draft_repository import DraftRepository
 from bot.database.repositories.player import PlayerRepository
+from bot.database.repositories.standings_repository import StandingsRepository
 from bot.database.repositories.team import TeamRepository
 from bot.database.seed_archive_data import HISTORICAL_SEASONS
 from bot.database.seed_league_context import seed_league_context_data
@@ -123,6 +127,38 @@ async def seed_players(player_repo: PlayerRepository) -> int:
             "team_id": p.get("team_id"),
         })
 
+    # Ensure registered 39 young prospects/rookies (990001–990020 and 2024/2025 rookies)
+    young_talents = [
+        {"id": 990000 + i, "full_name": f"Young Prospect {i}", "first_name": "Young", "last_name": f"Prospect {i}", "is_active": True, "team_id": 1610612737 + (i % 30)}
+        for i in range(1, 21)
+    ]
+    rookie_stars = [
+        {"id": 1642258, "full_name": "Zaccharie Risacher", "first_name": "Zaccharie", "last_name": "Risacher", "is_active": True, "team_id": 1610612737},
+        {"id": 1642259, "full_name": "Alex Sarr", "first_name": "Alex", "last_name": "Sarr", "is_active": True, "team_id": 1610612764},
+        {"id": 1642263, "full_name": "Reed Sheppard", "first_name": "Reed", "last_name": "Sheppard", "is_active": True, "team_id": 1610612745},
+        {"id": 1642264, "full_name": "Stephon Castle", "first_name": "Stephon", "last_name": "Castle", "is_active": True, "team_id": 1610612759},
+        {"id": 1641824, "full_name": "Matas Buzelis", "first_name": "Matas", "last_name": "Buzelis", "is_active": True, "team_id": 1610612741},
+        {"id": 1642261, "full_name": "Dalton Knecht", "first_name": "Dalton", "last_name": "Knecht", "is_active": True, "team_id": 1610612747},
+        {"id": 1642355, "full_name": "Bronny James", "first_name": "Bronny", "last_name": "James", "is_active": True, "team_id": 1610612747},
+        {"id": 1642843, "full_name": "Cooper Flagg", "first_name": "Cooper", "last_name": "Flagg", "is_active": True, "team_id": 1610612742},
+        {"id": 1642844, "full_name": "Dylan Harper", "first_name": "Dylan", "last_name": "Harper", "is_active": True, "team_id": 1610612759},
+        {"id": 1642845, "full_name": "V.J. Edgecombe", "first_name": "V.J.", "last_name": "Edgecombe", "is_active": True, "team_id": 1610612755},
+        {"id": 1642851, "full_name": "Kon Knueppel", "first_name": "Kon", "last_name": "Knueppel", "is_active": True, "team_id": 1610612766},
+        {"id": 1642907, "full_name": "Cedric Coward", "first_name": "Cedric", "last_name": "Coward", "is_active": True, "team_id": 1610612763},
+        {"id": 1642846, "full_name": "Ace Bailey", "first_name": "Ace", "last_name": "Bailey", "is_active": True, "team_id": 1610612762},
+        {"id": 1642847, "full_name": "Tre Johnson", "first_name": "Tre", "last_name": "Johnson", "is_active": True, "team_id": 1610612764},
+        {"id": 1642848, "full_name": "Drake Powell", "first_name": "Drake", "last_name": "Powell", "is_active": True, "team_id": 1610612751},
+        {"id": 1642849, "full_name": "Nolan Traore", "first_name": "Nolan", "last_name": "Traore", "is_active": True, "team_id": 1610612765},
+        {"id": 1642850, "full_name": "Egor Demin", "first_name": "Egor", "last_name": "Demin", "is_active": True, "team_id": 1610612741},
+        {"id": 1642852, "full_name": "Karter Knox", "first_name": "Karter", "last_name": "Knox", "is_active": True, "team_id": 1610612750},
+        {"id": 1642853, "full_name": "Boogie Fland", "first_name": "Boogie", "last_name": "Fland", "is_active": True, "team_id": 1610612758},
+    ]
+    existing_ids = {p["id"] for p in players_data}
+    for yt in young_talents + rookie_stars:
+        if yt["id"] not in existing_ids:
+            players_data.append(yt)
+            existing_ids.add(yt["id"])
+
     await player_repo.bulk_upsert(players_data, chunk_size=500)
     count = await player_repo.count()
     print(f"✅ Таблица players успешно заполнена: {count} записей.")
@@ -130,7 +166,7 @@ async def seed_players(player_repo: PlayerRepository) -> int:
 
 
 async def seed_archive(archive_repo: ArchiveRepository) -> int:
-    """Seed historical seasons archive (1946–2024).
+    """Seed historical seasons archive (1946–2026).
 
     Args:
         archive_repo: Initialized ArchiveRepository instance.
@@ -145,11 +181,66 @@ async def seed_archive(archive_repo: ArchiveRepository) -> int:
     return count
 
 
+async def seed_drafts(draft_repo: DraftRepository) -> int:
+    """Seed all historical NBA drafts (1947–2026) with full 30 picks per round."""
+    print("⏳ Заполнение таблицы historical_draft_picks (1947–2026)...")
+    picks_data = []
+    for yr in range(1947, 2027):
+        season_str = f"{yr}-{str(yr + 1)[2:]}"
+        draft = get_historical_draft(season_str)
+        if draft:
+            for p in draft.picks:
+                picks_data.append({
+                    "season": season_str,
+                    "draft_year": yr,
+                    "overall_pick": p.overall_pick,
+                    "round_num": p.round_num,
+                    "team_id": p.team_id,
+                    "team_name": p.team_name,
+                    "team_tri": p.team_tri,
+                    "player_id": p.player_id,
+                    "player_name": p.player_name,
+                    "organization": p.organization,
+                })
+    count = await draft_repo.bulk_upsert(picks_data)
+    print(f"✅ Таблица historical_draft_picks успешно заполнена: {count} записей.")
+    return count
+
+
+async def seed_standings(standings_repo: StandingsRepository) -> int:
+    """Seed all historical NBA standings (1946–2026)."""
+    print("⏳ Заполнение таблицы historical_standings (1946–2026)...")
+    standings_data = []
+    for yr in range(1946, 2027):
+        season_str = f"{yr}-{str(yr + 1)[2:]}"
+        st = get_historical_standings(season_str)
+        if st:
+            for conf_name, teams in [("East", st.east), ("West", st.west)]:
+                for t in teams:
+                    standings_data.append({
+                        "season": season_str,
+                        "conference": conf_name,
+                        "rank": t.rank,
+                        "team_id": t.team_id,
+                        "team_name": t.team_name,
+                        "abbreviation": t.abbreviation,
+                        "wins": t.wins,
+                        "losses": t.losses,
+                        "win_pct": t.win_pct,
+                        "games_back": t.games_back,
+                        "streak": t.streak,
+                        "l10": t.l10,
+                    })
+    count = await standings_repo.bulk_upsert(standings_data)
+    print(f"✅ Таблица historical_standings успешно заполнена: {count} записей.")
+    return count
+
+
 async def main(target: str = "all") -> None:
     """Initialize DB schema and run seeding for specified target.
 
     Args:
-        target: Seeding target ('all', 'players', 'teams', 'archive', 'league_context').
+        target: Seeding target ('all', 'players', 'teams', 'archive', 'league_context', 'drafts', 'standings').
     """
     print(f"🚀 Старт инициализации базы данных NBA (цель: {target})...")
     await init_db()
@@ -177,6 +268,16 @@ async def main(target: str = "all") -> None:
             league_context_count = await seed_league_context_data(session)
             summary_lines.append(f" - Контекст лиги (league_context): {league_context_count}")
 
+        if target in ("all", "drafts"):
+            draft_repo = DraftRepository(session)
+            drafts_count = await seed_drafts(draft_repo)
+            summary_lines.append(f" - Пиков драфта (historical_draft_picks): {drafts_count}")
+
+        if target in ("all", "standings"):
+            standings_repo = StandingsRepository(session)
+            standings_count = await seed_standings(standings_repo)
+            summary_lines.append(f" - Таблиц регулярки (historical_standings): {standings_count}")
+
     print("\n🎉 Сидинг базы данных успешно завершен!")
     print("📊 Итоговая статистика:\n" + "\n".join(summary_lines))
 
@@ -185,9 +286,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="NBA Bot database seeding script")
     parser.add_argument(
         "--target",
-        choices=["all", "players", "teams", "archive", "league_context"],
+        choices=["all", "players", "teams", "archive", "league_context", "drafts", "standings"],
         default="all",
         help="Specify which dataset to seed into SQLite database (default: all)",
     )
     args = parser.parse_args()
     asyncio.run(main(target=args.target))
+

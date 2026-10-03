@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from bot.config import config, BASE_DIR
@@ -19,6 +20,17 @@ engine = create_async_engine(
     echo=False,
     future=True
 )
+
+@event.listens_for(engine.sync_engine, "connect")
+def configure_sqlite_pragmas(dbapi_connection, connection_record):
+    """Configure high-concurrency SQLite pragmas (WAL mode, busy timeout, memory cache)."""
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL;")
+    cursor.execute("PRAGMA synchronous=NORMAL;")
+    cursor.execute("PRAGMA busy_timeout=10000;")     # Ожидание 10с при параллельных транзакциях
+    cursor.execute("PRAGMA cache_size=-64000;")      # 64 МБ кэша страниц в RAM
+    cursor.execute("PRAGMA temp_store=MEMORY;")
+    cursor.close()
 
 async_session_maker = async_sessionmaker(
     bind=engine,

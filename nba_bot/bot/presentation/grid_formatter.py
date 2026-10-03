@@ -612,6 +612,17 @@ def format_scoreboard_view(scoreboard: Any, date_label: Optional[str] = None) ->
     return "\n".join(lines)
 
 
+def format_live_scoreboard_header(last_updated: Optional[datetime] = None) -> str:
+    """Format monospace live timestamp header for live scoreboards.
+
+    Example: «│ 🟢 LIVE │ Обновлено: HH:MM:SS МСК │»
+    """
+    dt = last_updated or datetime.now(timezone(timedelta(hours=3)))
+    msk_time = dt.strftime("%H:%M:%S")
+    return f"│ 🟢 LIVE │ Обновлено: {msk_time} МСК │"
+
+
+
 def format_box_score_page(team_box: Any, page: int = 1, per_page: int = 5, width: int = 28) -> str:
     """Format team box score page into strict monospace grid adhering to <= 30 chars per line."""
     team_name = getattr(team_box, "team_name", "Team")
@@ -881,6 +892,8 @@ def format_draft_page(
     page_picks = round_picks[start_idx:end_idx]
 
     title = f"🎓 <b>ДРАФТ NBA {draft.draft_year} (Раунд {round_num})</b>"
+    if total_pages > 1:
+        title += f" │ Стр. {current_page}/{total_pages}"
 
     table_lines = [
         "┌──────────────────────────┐",

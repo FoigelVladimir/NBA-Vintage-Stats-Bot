@@ -23,6 +23,9 @@ from bot.database.session import async_session_maker, get_session, init_db
 from bot.handlers.common import player_search_service, router as common_router
 from bot.loader import bot, dp
 from bot.middlewares.db import DatabaseSessionMiddleware
+from bot.middlewares.throttling import ThrottlingMiddleware
+from bot.services.live_daemon import live_daemon
+from bot.services.nba_api_adapter import NBAApiAdapter
 
 
 from bot.database.repositories.archive import ArchiveRepository
@@ -67,6 +70,9 @@ async def main() -> None:
     if "PLACEHOLDER" in config.bot_token or not config.bot_token:
         logging.warning("⚠️ BOT_TOKEN is not configured. Set your real token in .env")
 
+    # Register Throttling Middleware (rate-limiting callback clicks)
+    dp.callback_query.outer_middleware(ThrottlingMiddleware(max_clicks=3, window_seconds=1.0))
+
     # Register Middlewares (Dependency Injection)
     db_middleware = DatabaseSessionMiddleware(async_session_maker)
     dp.message.middleware(db_middleware)
@@ -92,6 +98,10 @@ async def main() -> None:
 
     # Execute startup hook
     await on_startup()
+
+    # Start background live daemon
+    live_daemon.stats_provider = NBAApiAdapter()
+    live_daemon.start()
 
     # Drop pending updates and start polling
     try:
@@ -125,6 +135,7 @@ async def main() -> None:
         else:
             raise
     finally:
+        live_daemon.stop()
         await bot.session.close()
 
 

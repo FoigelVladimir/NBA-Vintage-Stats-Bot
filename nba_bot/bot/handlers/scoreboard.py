@@ -80,7 +80,17 @@ async def cmd_scoreboard(message: Message) -> None:
         return
 
     table_view = format_scoreboard_view(scoreboard)
-    text = f"<pre>{table_view}</pre>"
+    has_live = any(
+        (getattr(g, "status", None) == GameStatus.LIVE or str(getattr(g, "status", "")).lower() == "live")
+        for g in (scoreboard.games if scoreboard else [])
+    )
+    live_header = ""
+    if has_live:
+        from bot.presentation.grid_formatter import format_live_scoreboard_header
+        hdr = format_live_scoreboard_header()
+        live_header = f"<code>{hdr}</code>\n"
+
+    text = f"{live_header}<pre>{table_view}</pre>"
     kb = get_scoreboard_kb(scoreboard)
     await message.answer(text, reply_markup=kb)
 
@@ -91,23 +101,53 @@ async def callback_scoreboard_nav(
     callback_data: ScoreboardNavCallback,
 ) -> None:
     """Handle date switching and refresh on scoreboard."""
-    await callback.answer()
     target_date = callback_data.date_str
+    is_refresh = callback_data.action == "refresh"
 
     try:
         scoreboard: ScoreboardDTO = await stats_provider.get_scoreboard(target_date)
     except StatsServiceUnavailableError as exc:
+        await callback.answer()
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
         return
     except Exception as exc:
+        await callback.answer()
         logger.error(f"Error loading scoreboard for {target_date}: {exc}", exc_info=True)
         await callback.message.answer("⚠️ Не удалось загрузить табло матчей.")
         return
 
     table_view = format_scoreboard_view(scoreboard)
-    text = f"<pre>{table_view}</pre>"
+    has_live = any(
+        (getattr(g, "status", None) == GameStatus.LIVE or str(getattr(g, "status", "")).lower() == "live")
+        for g in (scoreboard.games if scoreboard else [])
+    )
+    live_header = ""
+    if has_live:
+        from bot.presentation.grid_formatter import format_live_scoreboard_header
+        hdr = format_live_scoreboard_header()
+        live_header = f"<code>{hdr}</code>\n"
+
+    text = f"{live_header}<pre>{table_view}</pre>"
     kb = get_scoreboard_kb(scoreboard)
-    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+    try:
+        if callback.message:
+            if callback.message.photo:
+                await callback.message.edit_caption(caption=text, reply_markup=kb)
+            else:
+                await callback.message.edit_text(text=text, reply_markup=kb)
+        await callback.answer()
+    except TelegramBadRequest as e:
+        if "message is not modified" in str(e).lower():
+            if is_refresh:
+                await callback.answer("⚡️ Счет актуален (изменений нет)", show_alert=False)
+            else:
+                await callback.answer()
+        else:
+            await callback.answer()
+            logger.warning(f"Error editing message content: {e}")
+            if callback.message:
+                await callback.message.answer(text=text, reply_markup=kb)
 
 
 @router.callback_query(ScoreboardNavCallback.filter(F.action == "game"))
@@ -119,6 +159,11 @@ async def callback_scoreboard_game_detail(
     await callback.answer()
     target_date = callback_data.date_str
     game_id = callback_data.game_id
+
+    # Track interest in this game for live daemon box-score priority
+    if game_id:
+        from bot.services.live_daemon import live_daemon
+        live_daemon.mark_game_watched(game_id)
 
     try:
         scoreboard = await stats_provider.get_scoreboard(target_date)
@@ -227,6 +272,10 @@ async def callback_scoreboard_box_score(
     game_id = callback_data.game_id
     team_side = callback_data.team_side  # "home" | "away"
     page = callback_data.page
+
+    if game_id:
+        from bot.services.live_daemon import live_daemon
+        live_daemon.mark_game_watched(game_id)
 
     try:
         box_score = await stats_provider.get_game_box_score(game_id)

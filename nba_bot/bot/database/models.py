@@ -96,3 +96,45 @@ class UserPreference(Base):
     def __repr__(self) -> str:
         return f"<UserPreference(user_id={self.user_id}, favorite_team_id={self.favorite_team_id}, tz_offset={self.tz_offset_hours})>"
 
+
+class HistoricalDraftPick(Base):
+    """Model representing historical NBA Draft picks."""
+    __tablename__ = "historical_draft_picks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    season: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    draft_year: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    overall_pick: Mapped[int] = mapped_column(Integer, nullable=False)
+    round_num: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    team_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    team_name: Mapped[str] = mapped_column(String(100), default="Team", nullable=False)
+    team_tri: Mapped[str] = mapped_column(String(10), default="NBA", nullable=False)
+    player_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    player_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    organization: Mapped[str] = mapped_column(String(100), default="NCAA", nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<HistoricalDraftPick(year={self.draft_year}, pick={self.overall_pick}, player='{self.player_name}')>"
+
+
+class HistoricalStanding(Base):
+    """Model representing historical NBA standings."""
+    __tablename__ = "historical_standings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    season: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    conference: Mapped[str] = mapped_column(String(10), nullable=False)  # "East" or "West"
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    team_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    team_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    abbreviation: Mapped[str] = mapped_column(String(10), nullable=False)
+    wins: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    losses: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    win_pct: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    games_back: Mapped[str] = mapped_column(String(20), default="-", nullable=False)
+    streak: Mapped[str] = mapped_column(String(20), default="N/A", nullable=False)
+    l10: Mapped[str] = mapped_column(String(20), default="N/A", nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<HistoricalStanding(season='{self.season}', conf='{self.conference}', rank={self.rank}, team='{self.abbreviation}')>"
+

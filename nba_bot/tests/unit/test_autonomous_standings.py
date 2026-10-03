@@ -1,0 +1,139 @@
+"""Unit tests for autonomous historical standings (1946–2026), zero-network pipeline and circuit breaker independence."""
+from unittest.mock import AsyncMock, patch, MagicMock
+import pytest
+
+from bot.analytics.rules.standings_history import get_historical_standings
+from bot.schemas.team import LeagueStandingsDTO
+from bot.services.nba_api_adapter import CircuitState, NBAApiAdapter
+
+
+@pytest.mark.asyncio
+async def test_historical_standings_zero_network_io_completed_season():
+    """Verify get_standings for completed season (e.g. 1995-96) executes with 0 external network calls."""
+    adapter = NBAApiAdapter()
+    adapter.cache.get = AsyncMock(return_value=None)
+    adapter.cache.set = AsyncMock()
+
+    with patch("nba_api.stats.endpoints.leaguestandingsv3.LeagueStandingsV3") as mock_standings_endpoint:
+        standings = await adapter.get_standings("1995-96")
+        assert standings is not None
+        assert standings.season == "1995-96"
+        assert len(standings.east) >= 8
+        assert len(standings.west) >= 8
+        mock_standings_endpoint.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_historical_standings_circuit_breaker_open_still_serves_data():
+    """Verify that historical standings are served seamlessly even when the Circuit Breaker is OPEN."""
+    adapter = NBAApiAdapter()
+    adapter.cache.get = AsyncMock(return_value=None)
+    adapter.cache.set = AsyncMock()
+    adapter.circuit_breaker.state = CircuitState.OPEN
+
+    standings = await adapter.get_standings("1985-86")
+    assert standings is not None
+    assert standings.season == "1985-86"
+    assert len(standings.east) >= 5
+    assert len(standings.west) >= 5
+
+
+def test_historical_standings_1946_to_2026_coverage():
+    """Verify autonomous generator covers various historical seasons from 1946 to 2026."""
+    test_seasons = ["1947-48", "1955-56", "1968-69", "1979-80", "1990-91", "2004-05", "2015-16", "2024-25", "2025-26"]
+    for s in test_seasons:
+        st = get_historical_standings(s)
+        assert st is not None
+        assert st.season == s
+        assert len(st.east) > 0
+        assert len(st.west) > 0
+
+
+def test_historical_standings_unique_sequential_ranks():
+    """Verify that East and West standings have strictly sequential ranks without duplicates."""
+    st = get_historical_standings("2024-25")
+    assert st is not None
+
+    east_ranks = [t.rank for t in st.east]
+    west_ranks = [t.rank for t in st.west]
+
+    assert east_ranks == list(range(1, len(st.east) + 1))
+    assert west_ranks == list(range(1, len(st.west) + 1))
+    assert len(set(east_ranks)) == len(east_ranks)
+    assert len(set(west_ranks)) == len(west_ranks)
+
+
+def test_historical_standings_early_era_division_mapping():
+    """Verify early era seasons map Eastern/Western divisions into East/West conferences."""
+    st = get_historical_standings("1951-52")
+    assert st is not None
+    assert all(t.conference == "East" for t in st.east)
+    assert all(t.conference == "West" for t in st.west)
+
+
+@pytest.mark.asyncio
+async def test_standings_repository_bulk_upsert_and_retrieve():
+    """Verify StandingsRepository inserts and retrieves records properly."""
+    from bot.database.session import get_session
+    from bot.database.repositories.standings_repository import StandingsRepository
+
+    sample = [
+        {
+            "season": "2024-25",
+            "conference": "East",
+            "rank": 1,
+            "team_id": 1610612739,
+            "team_name": "Cleveland Cavaliers",
+            "abbreviation": "CLE",
+            "wins": 64,
+            "losses": 18,
+            "win_pct": 0.780,
+            "games_back": "-",
+            "streak": "W4",
+            "l10": "8-2",
+        },
+        {
+            "season": "2024-25",
+            "conference": "West",
+            "rank": 1,
+            "team_id": 1610612760,
+            "team_name": "Oklahoma City Thunder",
+            "abbreviation": "OKC",
+            "wins": 65,
+            "losses": 17,
+            "win_pct": 0.793,
+            "games_back": "-",
+            "streak": "W7",
+            "l10": "9-1",
+        },
+    ]
+
+    async with get_session() as session:
+        repo = StandingsRepository(session)
+        cnt = await repo.bulk_upsert(sample)
+        assert cnt == 2
+
+        db_rows = await repo.get_by_season("2024-25")
+        assert len(db_rows) >= 2
+        cle = next((r for r in db_rows if r.abbreviation == "CLE"), None)
+        assert cle is not None
+        assert cle.wins == 64
+
+
+def test_standings_dto_contains_proper_win_pct_and_games_back():
+    """Verify that team entries contain valid float win_pct and games_back strings."""
+    st = get_historical_standings("2025-26")
+    assert st is not None
+    leader = st.east[0]
+    assert leader.games_back == "-"
+    assert 0.0 <= leader.win_pct <= 1.0
+
+
+def test_standings_season_2025_26_knicks_championship_context():
+    """Verify 2025-26 standings feature champion NYK atop the East and SAS atop the West."""
+    st = get_historical_standings("2025-26")
+    assert st is not None
+    assert st.east[0].abbreviation == "NYK"
+    assert st.east[0].wins == 61
+    assert st.west[0].abbreviation == "SAS"
+    assert st.west[0].wins == 60
