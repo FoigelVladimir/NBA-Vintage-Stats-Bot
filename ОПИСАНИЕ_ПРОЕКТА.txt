@@ -236,6 +236,7 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
        `• +/- — баланс очков команды при нахождении игрока на паркете`
      - Сохранена инлайн-кнопка перехода в полный глоссарий: [ 💡 Справка по статам ].
   4. Пирамида тестирования расширена с 450 до 470 тестов (+20 новых тестов, 100% pass: Unit: 336, Integration: 45, E2E: 89).
+- СПРИНТ 7.0 (Завершен): SCOREBOARD TIMEZONE & DATE RECTIFICATION + TEAM-BY-TEAM BOX SCORE PAGINATOR. Ликвидация бага рассинхрона календарных дат US/Eastern и МСК («ночь на DD.MM»), строгая калибровка заголовка ровно в 28 знаков. Полноформатный протокол матча (Box Score Paginator) с переключением между хозяевами и гостями, пагинацией игроков по 5 человек, аккуратной обработкой DNP, адаптивным TTL (45с LIVE / 15м SCHEDULED / 12ч FINAL) и сквозным переходом в профили игроков с контекстным возвратом [ ⬅️ В протокол матча ]. Тестовая пирамида расширена до 509 тестов (100% pass: Unit: 357, Integration: 49, E2E: 103).
 
 
 2. ТЕХНОЛОГИЧЕСКИЙ СТЕК
@@ -244,7 +245,7 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
 - Telegram-фреймворк: aiogram >= 3.4.0 (Router, Filters, Middlewares, FSM, Typed CallbackData)
 - База данных: SQLite + SQLAlchemy >= 2.0 (asyncio) + aiosqlite + greenlet
 - Валидация и DTO: Pydantic >= 2.0 (ConfigDict(frozen=True)), pydantic-settings
-- Внешняя спортивная статистика: nba_api (ScoreboardV2, CommonPlayerInfo, PlayerCareerStats, 
+- Внешняя спортивная статистика: nba_api (ScoreboardV2, BoxScoreTraditionalV2, CommonPlayerInfo, PlayerCareerStats, 
   PlayerGameLog, CommonTeamRoster, LeagueStandingsV3, TeamEstimatedMetrics)
 - Поисковый алгоритмический движок: rapidfuzz (WRatio, токенизация, очистка диакритики)
 - Интеллектуальный и доменный слой: bot/analytics/ (rules/ — битовые маски эпох на 81
@@ -257,8 +258,8 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   playoffs_history.py — сводки и сетки плей-офф 1947–2026, feature_extractor.py — официальные метрики,
   glossary.py — база знаний метрик) и bot/services/ (OfficialAnalyticsService, StubAIAnalyticsService,
   витрина PlayerFeatureVectorDTO, CircuitBreaker в NBAApiAdapter, адаптивный TTL в CacheService)
-- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (470 тестов: Unit: 336, Integration: 45, E2E: 89, 100% pass)
-- Новые модули Спринтов 6.5.6, 6.5.7 и 6.6: HeadToHeadCompareDTO (career/season modes), PlayerCompareItemDTO (usage_pct, plus_minus, on_off_diff),
+- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (509 тестов: Unit: 357, Integration: 49, E2E: 103, 100% pass)
+- Новые модули Спринтов 6.5.6, 6.5.7, 6.6 и 7.0: BoxScorePlayerItemDTO, TeamBoxScoreDTO, GameBoxScoreDTO, format_box_score_page, BoxScoreNavCallback, get_box_score_kb (протокол матча с пагинацией и адаптивным TTL), HeadToHeadCompareDTO (career/season modes), PlayerCompareItemDTO (usage_pct, plus_minus, on_off_diff),
   grid_formatter.py (format_comparison_impact_table, 3-й блок влияния <= 30 симв.),
   keyboards/player.py (get_compare_mode_kb, get_compare_screen_kb mode switch),
   handlers/compare.py (prompt_compare_mode, handle_compare_mode_choice),
@@ -483,11 +484,48 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Итоговый счет матча звезд, MVP матча и составы сборных Востока и Запада.
 
 
-7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (450 ТЕСТОВ — 100% PASS)
+7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (509 ТЕСТОВ — 100% PASS)
 --------------------------------------------------------------------------------
-Все 450 тестов выполняются локально через pytest за ~1.9 секунды со 100% успехом:
+Все 509 тестов выполняются локально через pytest за ~2.5 секунды со 100% успехом:
 
-1) Unit-тесты (322 теста):
+1) Unit-тесты (357 тестов):
+   - tests/unit/test_scoreboard_timezone_rectification.py (5 тестов, Спринт 7.0):
+     * Ректификация ночного рассинхрона календарных дат US/Eastern и МСК (матчи после полуночи по МСК).
+     * Калибровка заголовка табло «│ 📅 DD.MM (НОЧЬ НА DD.MM)  │» строго ровно в 28 знаков (len == 28).
+     * Стандартный заголовок при отсутствии ночных матчей.
+     * Детерминированный математический шаг инлайн-навигатора дат (±1 день без пропусков).
+     * Корректная обработка смешанных таймингов игрового дня.
+   - tests/unit/test_boxscore_schemas.py (8 тестов, Спринт 7.0):
+     * Иммутабельность BoxScorePlayerItemDTO (frozen=True) и валидация обязательных полей.
+     * Иммутабельность TeamBoxScoreDTO и автоматическая агрегация all_players = starters + bench.
+     * Иммутабельность GameBoxScoreDTO (статусы scheduled/live/final).
+     * Парсинг различных форматов игрового времени minutes ("34:12", "12", "DNP").
+     * Значения по умолчанию для игроков со статусом DNP.
+     * Обработка опциональных полей plus_minus и fg_pct.
+     * Расчет суммарного числа страниц пагинации (ceil(players / per_page)).
+     * Декомпозиция игроков из общего списка на стартеров и резерв.
+   - tests/unit/test_boxscore_grid.py (8 тестов, Спринт 7.0):
+     * Строгий лимит ширины строк верстки протокола <= 30 символов.
+     * Моноширинные границы таблицы и калибровка ровно в 28 символов (width=28).
+     * Сокращение и форматирование имен игроков (Инициал + Фамилия: J.Tatum, V.Wemba).
+     * Отображение стартовой пятерки на первой странице (Стр. 1/3).
+     * Отображение бенч-игроков и аккуратный вывод DNP-игроков («DNP   —   —   —») на последующих страницах.
+     * Безопасный рендеринг при пустом ростере команды.
+     * Поддержка расширенного режима верстки (width=30).
+     * Аккуратное усечение длинных названий клубов.
+   - tests/unit/test_compare_career_and_season.py (8 тестов, Спринт 6.6):
+     * Сборка HeadToHeadCompareDTO для режима всей карьеры (compare_mode="career") и отдельных сезонов (compare_mode="season").
+     * Динамический расчет индикатора преимущества 🟢 для метрик USG%, +/- и On/Off Net Rating Differential.
+     * Строгий контроль геометрии моноширинной сетки блока влияния <= 30 символов на строку.
+     * Доменный EraGuard: безопасная обработка None и вывод прочерка « — » для исторических сезонов до 1996 года.
+     * Проверка строгой иммутабельности HeadToHeadCompareDTO и PlayerCompareItemDTO (frozen=True).
+   - tests/unit/test_player_card_usg_and_tooltips.py (6 тестов, Спринт 6.6):
+     * Наличие USG% в объединенной строке карточки игрока (⏱ XX.X MIN │ +/- +X.X │ USG% XX.X%).
+     * Наличие блока краткой справки (METRICS_TOOLTIPS_BLOCK) в тексте карточки текущего сезона.
+     * Наличие блока краткой справки в окне расширенной аналитики (format_advanced_stats).
+     * Валидация форматирования format_pct_val для USG% (коэффициенты, проценты, None, NaN).
+     * Безопасная обработка неактивных/исторических игроков без расширенной статистики (без исключений).
+     * Наличие кнопки [ 💡 Справка по статам ] в инлайн-клавиатурах карточки игрока и Advanced Stats.
    - tests/unit/test_timeline_seasons_2024_2026.py (8 тестов, Спринт 6.5.7):
      * Валидация завершенных сезонов 2024-25 (Boston Celtics) и 2025-26 (Oklahoma City Thunder) с реальными счетами и валидными чемпионами в seed-данных.
      * Проверка официальных наград (MVP, FMVP, DPOY, ROTY, 6MOY, MIP, Clutch POY, COTY, Scoring Leader) для 2024-25 и 2025-26, возврат None для 2026-27.
@@ -665,7 +703,12 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Резолвер три-кодов клубов resolve_team_tricode с учетом исторических переездов.
      * Полнота серий всех 4 раундов в CURATED_PLAYOFFS_SERIES (15 серий плей-офф на сезон).
 
-2) Integration-тесты (45 тестов):
+2) Integration-тесты (49 тестов):
+   - tests/integration/test_boxscore_cache.py (4 теста, Спринт 7.0):
+     * Адаптивный TTL кэша протокола матча: 45 секунд для LIVE-игр.
+     * Адаптивный TTL кэша протокола матча: 15 минут для предстоящих игр (SCHEDULED).
+     * Долгосрочный TTL кэша протокола: 12 часов для завершенных игр (FINAL).
+     * Изоляция ключей кэша stats:game:{game_id}:boxscore и корректная десериализация DTO.
    - tests/integration/test_repositories.py (3 теста): CRUD игроков и клубов.
    - tests/integration/test_cache_service.py (5 тестов): TTL, перманентный кэш, бенчмарк < 50 мс.
    - tests/integration/test_team_features.py (4 теста): кэширование ростеров, таблиц, статов клубов.
@@ -695,7 +738,23 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
    - tests/integration/test_adaptive_cache_scoreboard.py (5 тестов):
      * Адаптивный TTL: 45с LIVE / 15м SCHEDULED / 12ч FINAL.
 
-3) End-to-End (E2E) тесты (83 теста):
+3) End-to-End (E2E) тесты (103 теста):
+   - tests/e2e/test_boxscore_flows.py (6 тестов, Спринт 7.0):
+     * Карточка матча содержит кнопку [ 📊 Протокол матча (Box Score) ] и открывает состав хозяев (Стр. 1).
+     * Инлайн-переключение между командами [ 🔹 BOS (Хозяева) ] <-> [ LAL (Гости) ].
+     * Пагинация игроков [ ◀️ Пред ] [ Стр. 1/3 ] [ След ▶️ ] с обновлением списка игроков.
+     * Предупреждающий алерт при попытке открыть протокол предстоящей игры (SCHEDULED).
+     * Сквозной переход из протокола в профиль игрока и контекстный возврат [ ⬅️ В протокол матча ] на исходную страницу.
+     * Навигация в главное меню и возврат в карточку игры.
+   - tests/e2e/test_compare_modes_flow.py (6 тестов, Спринт 6.6):
+     * Запуск сравнения из карточки игрока, переход FSM в состояние waiting_for_second_player и кнопка отмены.
+     * Отображение клавиатуры выбора режима ([ 🏆 За всю карьеру ] [ 🗓 По сезонам ]).
+     * Выбор режима «За всю карьеру» -> рендеринг таблицы средних за карьеру с 3-м блоком влияния и кнопкой переключения на сезоны.
+     * Переключение на режим «По сезонам» -> отображение сезонных показателей с индикаторами 🟢 и кнопкой возврата к карьере.
+     * Бесшовное переключение обратно из режима сезонов в карьеру.
+     * Отмена сравнения кнопкой ❌ Отмена и корректное восстановление исходной карточки первого игрока.
+   - tests/e2e/test_archive_honors_flows.py (4 теста, Спринт 6.5.5):
+     * Сквозные переходы All-Rookie/All-Defensive в карточки игроков и EraGuard.
    - tests/e2e/test_common_menu_spravka.py (4 теста, Спринт 6.5.7):
      * Проверка наличия кнопки «💡 Справка по статам» в Reply-клавиатуре и удаления старой кнопки «📚 База знаний / Глоссарий».
      * Открытие раздела глоссария с заголовком «💡 Справка по статам: Разбор баскетбольных терминов и метрик» по нажатию кнопки «💡 Справка по статам».
@@ -809,11 +868,11 @@ nba-stats-bot/
     │   └── loader.py              # Экземпляры Bot, Dispatcher и Dependency Injection
     ├── scripts/
     │   └── seed_database.py       # Селективный сидинг БД (--target all/players/teams/archive/league_context)
-    ├── tests/                     # 470 тестов (Unit: 336, Integration: 45, E2E: 89, 100% pass)
+    ├── tests/                     # 509 тестов (Unit: 357, Integration: 49, E2E: 103, 100% pass)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
-    │   ├── unit/                  # Модульные тесты (336 тестов: test_compare_career_and_season, test_player_card_usg_and_tooltips, test_timeline_seasons_2024_2026, test_playoffs_full_rounds, test_season_2025_26_button_guards, test_awards_2023_24_rectification, test_retired_and_fsm_guards, test_all_rookie_history, test_all_defensive_history, test_awards_history и др.)
-    │   ├── integration/           # Интеграционные тесты (45 тестов)
-    │   └── e2e/                   # Сквозные сценарии (89 тестов: test_compare_modes_flow, test_common_menu_spravka, test_archive_honors_flows и др.)
+    │   ├── unit/                  # Модульные тесты (357 тестов: test_scoreboard_timezone_rectification, test_boxscore_schemas, test_boxscore_grid, test_compare_career_and_season, test_player_card_usg_and_tooltips, test_timeline_seasons_2024_2026, test_playoffs_full_rounds, test_season_2025_26_button_guards, test_awards_2023_24_rectification, test_retired_and_fsm_guards, test_all_rookie_history, test_all_defensive_history, test_awards_history и др.)
+    │   ├── integration/           # Интеграционные тесты (49 тестов: test_boxscore_cache, test_adaptive_cache_scoreboard, test_user_preference_repository и др.)
+    │   └── e2e/                   # Сквозные сценарии (103 теста: test_boxscore_flows, test_compare_modes_flow, test_common_menu_spravka, test_archive_honors_flows и др.)
     ├── .env.example               # Шаблон конфигурации
     ├── nba_bot.db                 # Локальная база SQLite (5 103 игрока, 30 клубов)
     ├── pytest.ini                 # Конфигурация запуска тестов
@@ -824,7 +883,7 @@ nba-stats-bot/
 
 9. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ЧЕКЛИСТ ПРОВЕРКИ
 --------------------------------------------------------------------------------
-1. Запуск полного набора из 470 тестов (Unit + Integration + E2E):
+1. Запуск полного набора из 509 тестов (Unit + Integration + E2E):
    pytest tests/
 
 2. Проверка нечеткого поиска по 5 103 игрокам:
@@ -891,7 +950,10 @@ nba-stats-bot/
 - [x] Составы All-Star Game (1951–2026) содержат реальных стартеров и резервистов с позициями и очками без заглушек «в обработке».
 - [x] Детерминированные исторические исключения All-Star Game (EraGuard): pre-1951 (не проводился) и 1998-99 (локаут).
 - [x] Все инлайн-кнопки игроков в All-NBA и All-Star ведут в профиль игрока с бесшовным возвратом в исторический контекст.
-- [x] Полный набор тестов проекта достигает 470 тестов со 100% успехом (pytest: 336 Unit, 45 Integration, 89 E2E).
+- [x] Полный набор тестов проекта достигает 509 тестов со 100% успехом (pytest: 357 Unit, 49 Integration, 103 E2E).
+- [x] Разделение дат US/Eastern и МСК, заголовок «ночь на DD.MM» ровно 28 знаков без рассинхрона календарей.
+- [x] Постраничный Box Score протокол матча с переключателем команд (хозяева/гости), пагинатором по 5 игроков и учетом DNP.
+- [x] Кнопка [ 📊 Протокол матча ] в карточке игры и контекстный возврат [ ⬅️ В протокол матча ] из профиля игрока.
 - [x] Поддержка режимов сравнения «За всю карьеру» и «По конкретным сезонам» с инлайн-переключением.
 - [x] Включение USG%, +/- и On/Off Diff в 3-й блок таблицы H2H с индикатором 🟢 (<= 30 знаков).
 - [x] Отображение USG% в основной строке карточки игрока (⏱ XX.X MIN │ +/- +X.X │ USG% XX.X%).
