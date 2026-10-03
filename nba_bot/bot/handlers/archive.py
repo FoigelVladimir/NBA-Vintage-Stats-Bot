@@ -34,6 +34,7 @@ from bot.keyboards import (
     get_season_card_kb,
 )
 from bot.presentation.grid_formatter import (
+    format_all_star_summary_view,
     format_draft_page,
     format_playoffs_summary_view,
     format_standings_grid,
@@ -586,106 +587,7 @@ async def callback_archive_all_star(
         await callback.message.answer("⚠️ Ошибка при загрузке данных Матча Звезд.")
         return
 
-    if getattr(summary, "status", "") == "asg_upcoming":
-        lines = [
-            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
-            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            f"⏳ Матч Всех Звёзд сезона {season_id} ещё не состоялся. Составы будут объявлены лигой.",
-        ]
-        text = "\n".join(lines)
-        kb = get_all_star_kb(season_id=season_id, decade=decade, summary=None)
-        await safe_edit_content(callback, text=text, reply_markup=kb)
-        return
-
-    if getattr(summary, "status", "") == "asg_not_established":
-        lines = [
-            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
-            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "ℹ️ <b>Исторический регламент NBA:</b>",
-            "ℹ️ Матч Всех Звёзд не проводился: первый в истории All-Star Game состоялся в сезоне 1950–51 (2 марта 1951 г., Бостон).",
-        ]
-        text = "\n".join(lines)
-        kb = get_all_star_kb(season_id=season_id, decade=decade, summary=None)
-        await safe_edit_content(callback, text=text, reply_markup=kb)
-        return
-
-    if getattr(summary, "status", "") == "asg_cancelled_lockout" or summary.mvp_name == "None (Lockout)":
-        lines = [
-            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
-            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "ℹ️ <b>Исторический регламент NBA:</b>",
-            "⚠️ Матч Всех Звёзд сезона 1998–99 был отменен ассоциацией из-за локаута НБА.",
-        ]
-        text = "\n".join(lines)
-        kb = get_all_star_kb(season_id=season_id, decade=decade, summary=None)
-        await safe_edit_content(callback, text=text, reply_markup=kb)
-        return
-
-    format_label = {
-        AllStarGameFormat.EAST_VS_WEST: "Классический формат (Восток vs Запад)",
-        AllStarGameFormat.CAPTAINS_DRAFT: "Драфт капитанов (Captains Draft / Elam Ending)",
-        AllStarGameFormat.TOURNAMENT_4_TEAMS: "Мини-турнир 4 команд (Semifinals + Final)",
-    }.get(summary.format_type, "All-Star Game")
-    if season_id == "2025-26":
-        format_label = "Круговой турнир 3 команд (Round-Robin) + Финал 2 лучших"
-
-    lines = [
-        f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
-        f"📋 <b>Формат:</b> {format_label}",
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"🏀 <b>Итоговый счет:</b>",
-        f"<b>{summary.team_1_name}</b> {summary.team_1_score} : {summary.team_2_score} <b>{summary.team_2_name}</b>",
-        "",
-        f"🏆 <b>MVP Матча Звезд:</b> {summary.mvp_name}",
-    ]
-
-    if getattr(summary, "tournament_bracket", None):
-        lines.append(f"\n🏀 <b>Сетка турнира:</b>\n{summary.tournament_bracket}")
-
-    if getattr(summary, "contest_winners", None):
-        lines.append(f"\n🏆 <b>Победители конкурсов:</b>\n{summary.contest_winners}")
-
-    if summary.rosters:
-        for conf_or_team_name, roster in summary.rosters.items():
-            lines.append(f"\n🌟 <b>Состав {conf_or_team_name}:</b>")
-            if hasattr(roster, "starters") and (roster.starters or roster.reserves):
-                if roster.starters:
-                    title = "⭐️ <b>Стартовая пятерка:</b>" if roster.reserves else "⭐️ <b>Состав:</b>"
-                    lines.append(title)
-                    for p in roster.starters:
-                        pos_str = f" ({p.position})" if p.position else ""
-                        pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
-                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
-                if roster.reserves:
-                    lines.append("🔄 <b>Резервисты:</b>")
-                    for p in roster.reserves:
-                        pos_str = f" ({p.position})" if p.position else ""
-                        pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
-                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
-                if getattr(roster, "injury_replacements", None):
-                    lines.append("🚑 <b>Замена по травме:</b>")
-                    for p in roster.injury_replacements:
-                        pos_str = f" ({p.position})" if p.position else ""
-                        pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
-                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
-                if getattr(roster, "injury_notes", None):
-                    lines.append(f"ℹ️ <i>{roster.injury_notes}</i>")
-            elif isinstance(roster, list):
-                for p in roster:
-                    lines.append(f"• {p.full_name} ({getattr(p, 'team_name', '')})")
-    else:
-        lines.append("\nℹ️ <i>Детальный протокол игроков матча находится в обработке.</i>")
-
-    if getattr(summary, "injury_notes", None):
-        lines.append(f"\n🩹 <b>Примечания о травмах:</b>\n{summary.injury_notes}")
-
-    if summary.box_score:
-        lines.append("\n📊 <b>Протокол матча (Box Score):</b>")
-        for p in summary.box_score:
-            three_pt_str = f" | {p.fg3m} 3PM" if (p.fg3m and p.fg3m > 0) else ""
-            lines.append(f"• <b>{p.full_name}</b> ({p.team_name}): {p.pts} PTS • {p.reb} REB • {p.ast} AST{three_pt_str}")
-
-    text = "\n".join(lines)
+    text = format_all_star_summary_view(summary, season_id)
     kb = get_all_star_kb(season_id=season_id, decade=decade, summary=summary)
     await safe_edit_content(callback, text=text, reply_markup=kb)
 

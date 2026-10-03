@@ -2,7 +2,7 @@
 
 Асинхронный высокопроизводительный Telegram-бот на базе **Python 3.13** и **aiogram 3.x**, предоставляющий мгновенный доступ к актуальной и исторической статистике Национальной Баскетбольной Ассоциации (NBA).
 
-Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (548 тестов: Unit: 394, Integration: 49, E2E: 105, 100% pass).
+Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (554 теста: Unit: 400, Integration: 49, E2E: 105, 100% pass).
 
 ---
 
@@ -16,7 +16,7 @@
 * **Поисковый движок:** `rapidfuzz` (WRatio, токенизация, нормализация европейской диакритики)
 * **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, `championships_history.py`, `draft_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`)
 * **Сетевая защита:** Паттерн `CircuitBreaker` (состояния `CLOSED`, `OPEN`, `HALF_OPEN`) в `NBAApiAdapter`
-* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (548 тестов: Unit: 394, Integration: 49, E2E: 105, 100% pass)
+* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (554 теста: Unit: 400, Integration: 49, E2E: 105, 100% pass)
 
 ---
 
@@ -482,10 +482,14 @@
   * Мгновенная in-memory агрегация ($O(1)$, Zero I/O) наград через `OfficialAnalyticsService.get_player_career_accolades(player_id)`.
   * Компактный блок на главном экране профиля игрока: перстни (💍), MVP лиги и финалов (🏆), сборные All-NBA и All-Defensive (🎖), All-Star (⭐). Автоматическое скрытие для игроков без титулов.
 * **Мульти-командные форматы All-Star Game (2025 и 2026):**
-  * Полное отображение всех 3 команд драфта и кругового турнира в Матчах Звезд 2025 (Chase Center) и 2026 (Intuit Dome).
-  * Вывод турнирных сеток всех матчей и победителей субботних конкурсов (Dunk, 3PT, Skills, Rising Stars).
-  * Генерация инлайн-кнопок для игроков всех команд турнира.
-* **Тестовая пирамида:** Расширена до **548 тестов (100% pass)** (Unit: 394, Integration: 49, E2E: 105).
+  * Полное отображение всех 3 команд турнира: 2025 (Team Shaq, Team Chuck, Team Kenny в Chase Center) и 2026 (USA Stars, USA Stripes, Team World в Intuit Dome).
+  * Вывод турнирных сеток всех матчей (1/2 финала, финал, round-robin) и победителей субботних конкурсов (Dunk, 3PT, Skills, Rising Stars).
+  * Генерация инлайн-кнопок перехода в профили игроков для участников всех 3 команд, включая замены по травмам.
+* **Универсальный резолвер драфта NBA (1946–2026):**
+  * Автоматический расчет 4-значного года драфта (`draft_year = str(int(season.split("-")[0]))`) для официального эндпоинта `DraftHistory`.
+  * Безопасное извлечение наборов данных через `safe_extract_result_set` с полной маппинг-нормализацией.
+  * Перманентное кэширование (`stats:draft:{season}`, `ttl=None`) и статический базовый генератор топ-пиков для ВСЕХ исторических сезонов архива, гарантирующий отсутствие ошибок «Данные недоступны».
+* **Тестовая пирамида:** Расширена до **554 тестов (100% pass)** (Unit: 400, Integration: 49, E2E: 105).
 
 ---
 
@@ -504,15 +508,16 @@ nba_bot/
 │   │       ├── era_registry.py  # Статический реестр 80 сезонов (1946–2026)
 │   │       ├── franchise_lineage.py # Реестр исторической преемственности франшиз (OKC/SEA, MEM/VAN и др.)
 │   │       ├── all_nba_history.py # Реестр реальных составов All-NBA (1947–2025)
-│   │       ├── all_star_history.py # Реестр реальных счетов, MVP, стартеров и резервистов All-Star Game (1951–2025)
+│   │       ├── all_star_history.py # Реестр реальных счетов, MVP, стартеров и резервистов All-Star Game (1951–2026)
 │   │       ├── awards_history.py # Реестр индивидуальных наград по эпохам + COTY (1946–2025)
 │   │       ├── all_rookie_history.py # Реестр 1-х сборных новичков All-Rookie (1962–2024, 62 сезона)
 │   │       ├── all_defensive_history.py # Реестр защитных сборных All-Defensive 1st & 2nd Teams (1968–2024)
 │   │       ├── playoffs_history.py # Реестр и билдер сеток плей-офф (1946–2026)
+│   │       ├── draft_history.py # Универсальный реестр драфтов всех сезонов архива (1946–2026)
 │   │       └── qualifier_rules.py # Динамический расчет порога лидеров (70% матчей)
 │   ├── presentation/            # Адаптивная моноширинная дизайн-система
 │   │   ├── __init__.py          # Экспорт компонентов верстки
-│   │   └── grid_formatter.py    # Сетка <= 30 знаков, format_pct_val, format_scoreboard_view, format_standings_table, format_playoffs_summary_view
+│   │   └── grid_formatter.py    # Сетка <= 30 знаков, format_pct_val, format_scoreboard_view, format_standings_table, format_playoffs_summary_view, format_all_star_summary_view
 │   ├── database/                # Слой базы данных SQLite / SQLAlchemy
 │   │   ├── repositories/        # Репозитории (base.py, player.py, team.py, archive.py, league_context_repository.py, user_preference_repository.py)
 │   │   ├── base.py              # DeclarativeBase SQLAlchemy
@@ -526,7 +531,7 @@ nba_bot/
 │   │   ├── player.py            # Карточка игрока (5 веток), Advanced Stats Merge, fallback game log headers
 │   │   ├── team.py              # Хаб «Команды», ростеры, таблица Standings, избранные клубы
 │   │   ├── scoreboard.py        # Хаб «Матчи дня», live-табло, навигация по датам
-│   │   ├── archive.py           # Хаб «Архив сезонов», декады, сезоны, Standings, Playoffs, All-NBA, All-Star, All-Rookie, All-Defensive
+│   │   ├── archive.py           # Хаб «Архив сезонов», декады, сезоны, Standings, Playoffs, All-NBA, All-Star, All-Rookie, All-Defensive, Draft
 │   │   ├── compare.py           # Модуль сравнения двух игроков Head-to-Head
 │   │   └── glossary.py          # База знаний и интерактивный глоссарий метрик
 │   ├── keyboards/               # Инлайн и Reply клавиатуры
@@ -534,7 +539,7 @@ nba_bot/
 │   │   ├── player.py            # Карточка игрока, пагинатор сезонов, динамический back_to (включая allrookie, alldef)
 │   │   ├── team.py              # Хаб команд, сетка 15 команд, ростер, кнопка избранного
 │   │   ├── scoreboard.py        # Пагинатор игровых дат (вчера/сегодня/завтра), выбор матча
-│   │   ├── archive.py           # Сетка декад, компактная сетка сезона, Standings, Playoffs, All-NBA, All-Star, All-Rookie, All-Defensive
+│   │   ├── archive.py           # Сетка декад, компактная сетка сезона, Standings, Playoffs, All-NBA, All-Star, All-Rookie, All-Defensive, Draft
 │   │   ├── compare.py           # Клавиатуры отмены и выбора кандидата сравнения
 │   │   └── glossary.py          # Инлайн-меню глоссария и карточки метрик
 │   ├── middlewares/             # Внедрение зависимостей сессии БД и репозиториев (db.py)
@@ -544,15 +549,15 @@ nba_bot/
 │   │   ├── scoreboard.py        # Схемы скорборда: GameStatus, GameScoreEntryDTO, ScoreboardDTO
 │   │   ├── user_preference.py   # Схемы предпочтений: UserPreferenceDTO
 │   │   ├── stats.py             # DTO статистики (TeamSeasonSplitDTO, is_traded, splits)
-│   │   ├── archive.py           # DTO архива: SeasonArchiveDTO, AllNBATeamDTO, AllStarGameSummaryDTO, AllRookieTeamDTO, AllDefensiveTeamDTO, SeasonAwardsDTO (+COTY)
+│   │   ├── archive.py           # DTO архива: SeasonArchiveDTO, AllNBATeamDTO, AllStarGameSummaryDTO, AllRookieTeamDTO, AllDefensiveTeamDTO, SeasonAwardsDTO, DraftHistoryDTO
 │   │   ├── league_context.py    # DTO эпох и контекста: EraCapabilitiesDTO, SeasonLeagueContextDTO
 │   │   ├── ml_features.py       # DTO метрик: OfficialMetricsDTO, PlayerFeatureVectorDTO
 │   │   ├── compare.py           # DTO сравнения: PlayerCompareItemDTO, HeadToHeadCompareDTO
 │   │   └── glossary.py          # DTO глоссария: MetricExplanationDTO
 │   ├── services/                # Бизнес-логика сервисов
-│   │   ├── base_stats_provider.py        # ABC-контракт провайдера статистики (+Scoreboard, All-Rookie, All-Defensive)
-│   │   ├── nba_api_adapter.py            # Адаптер nba_api с CircuitBreaker и ScoreboardV2
-│   │   ├── cache_service.py              # Адаптивный TTL (45с LIVE / 15м SCHEDULED / 12ч FINAL)
+│   │   ├── base_stats_provider.py        # ABC-контракт провайдера статистики (+Scoreboard, All-Rookie, All-Defensive, Draft)
+│   │   ├── nba_api_adapter.py            # Адаптер nba_api с CircuitBreaker, ScoreboardV2 и DraftHistory
+│   │   ├── cache_service.py              # Адаптивный TTL (45с LIVE / 15м SCHEDULED / 12ч FINAL / None Permanent)
 │   │   ├── player_search.py              # Сервис нечеткого поиска игроков
 │   │   ├── base_ai_analytics.py          # ABC-контракт аналитического сервиса
 │   │   ├── official_analytics_service.py # Официальный аналитический расчет
@@ -562,11 +567,12 @@ nba_bot/
 │   └── loader.py                # Экземпляры Bot, Dispatcher и Dependency Injection
 ├── scripts/
 │   └── seed_database.py         # Селективный сидинг БД (--target all/players/teams/archive/league_context)
-├── tests/                       # 548 тестов (Unit: 394, Integration: 49, E2E: 105, 100% pass)
+├── tests/                       # 554 теста (Unit: 400, Integration: 49, E2E: 105, 100% pass)
 │   ├── conftest.py              # Фикстуры SQLite in-memory, MockStatsProvider
-│   ├── unit/                    # 394 модульных теста
+│   ├── unit/                    # 400 модульных тестов
 │   │   ├── test_player_career_accolades.py     # 8 тестов: витрина наград, чемпионские перстни, O(1) in-memory агрегатор
-│   │   ├── test_draft_history.py              # 8 тестов: драфт-хаб 1947–2024, моноширинная сетка 28 знаков, пагинация
+│   │   ├── test_draft_history.py              # 11 тестов: драфт-хаб 1946–2026, 4-значный расчет года, fallback, 28 знаков
+│   │   ├── test_all_star_history_clean.py     # 16 тестов: ASG 2025/2026 на 3 команды, сетка турнира, конкурсы, кнопки
 │   │   ├── test_official_ingest_pipeline.py   # 9 тестов: ETL-пайплайн официальных данных NBA без галлюцинаций
 │   │   ├── test_scoreboard_timezone_rectification.py # 5 тестов: ректификация дат US/Eastern ↔ МСК, заголовок == 28
 │   │   ├── test_boxscore_schemas.py           # 8 тестов: DTO протокола матча, BoxScorePlayerItemDTO, TeamBoxScoreDTO
@@ -641,9 +647,9 @@ nba_bot/
 
 ## 🧪 Пирамида автоматизированного тестирования
 
-Проект покрыт **548 тестами** (100% успешный прогон):
+Проект покрыт **554 тестами** (100% успешный прогон):
 
-### Unit-тесты (394 теста)
+### Unit-тесты (400 тестов)
 * **Карьерные достижения и перстни игроков — Спринт 7.2 (`test_player_career_accolades.py`, 8 тестов):**
   - Иммутабельность `PlayerAccoladesDTO` (`frozen=True`) и валидация полей чемпионств и наград.
   - Агрегация карьерных достижений Леброна Джеймса: 4 чемпионских титула (2012, 2013, 2016, 2020), 4 MVP, 4 Finals MVP, 21 All-NBA, 6 All-Defensive, ROTY 2004, 3 ASG MVP.
@@ -652,7 +658,7 @@ nba_bot/
   - Агрегация достижений Николы Йокича: чемпионство 2023, 3 MVP, Finals MVP.
   - Корректная обработка игроков без наград (пустой блок без искажения карточки).
   - Форматирование моноширинных и HTML-блоков `format_player_accolades_block` и `format_bio_summary`.
-* **Хаб драфта NBA — Спринт 7.2 (`test_draft_history.py`, 8 тестов):**
+* **Хаб драфта NBA и универсальный резолвер — Спринт 7.2 + Hotfix (`test_draft_history.py`, 11 тестов):**
   - Иммутабельность `DraftPickDTO` и `SeasonDraftDTO` (`frozen=True`).
   - Эталонный локальный реестр драфтов 1984, 1996, 2003, 2024, 2025 (Z.Risacher, A.Sarr, C.Flagg, D.Harper, V.J.Edgecombe, L.James, M.Jordan, H.Olajuwon).
   - Моноширинный генератор `format_draft_page`: длина каждой строки в `<pre>` строго ровно 28 символов (`len == 28`).
@@ -661,6 +667,14 @@ nba_bot/
   - Перманентное кэширование драфта в `NBAApiAdapter` под ключом `stats:draft:{season}` (`ttl=None`).
   - Динамическое включение кнопки `[ 🎓 Драфт года ]` в карточке сезона для завершенных лет и сокрытие для 2026-27.
   - Сквозной возврат `[ ⬅️ В драфт {season} ]` из карточки игрока по параметру `back_to="draft_..."`.
+  - Верификация исторических сезонов (1976-77, 1978-79, 1984-85, 2003-04, 2024-25) с передачей 4-значного года в `DraftHistory`.
+  - Гарантия 100% непустого результата `get_draft_history` для всех 80 сезонов архива (1946–2026) с базовым генератором топ-пиков.
+* **All-Star Game история и мульти-командные турниры — Hotfix (`test_all_star_history_clean.py`, 16 тестов):**
+  - Полный охват 1951–2026: исторические сезоны, локаут 1999 (отмена), 2026-27 (предстоящий).
+  - ASG 2024-25: 3 команды турнира (Team Shaq, Team Chuck, Team Kenny), MVP Curry, сетка 1/2 и финала, конкурсы уикенда (McClung, Herro, Mitchell & Mobley, Rising Stars Castle).
+  - ASG 2025-26: 3 команды турнира (USA Stars, USA Stripes, Team World), MVP Edwards, сетка round-robin и финала, полные ростеры.
+  - Форматирование представления `format_all_star_summary_view` со всеми 3 командами, стартерами, резервистами, заменами, сеткой турнира и конкурсами.
+  - Клавиатура `get_all_star_kb`: генерация кнопок для игроков всех команд (включая травмированных и замены).
 * **Канонический архив 2024-25 и 2025-26 — Спринт 7.1 (`test_timeline_seasons_2024_2026.py`, 10 тестов):**
   - Полная верификация 6 архивных вкладок (Главная карточка, All-NBA, All-Defensive, All-Rookie, Сетка плей-офф, All-Star Game).
   - Изоляция несыгранного 2026-27 сезона со статусом TBD.

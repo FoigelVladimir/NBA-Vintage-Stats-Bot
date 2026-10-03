@@ -1122,7 +1122,7 @@ class NBAApiAdapter(BaseStatsProvider):
         summary = CURATED_ALL_STAR.get(season) or build_default_all_star(season)
 
         # Permanent caching for historical data (ttl=None)
-        await self.cache.set(cache_key, summary.model_dump(), ttl=TTL_STATIC)
+        await self.cache.set(cache_key, summary.model_dump(), ttl=None)
         return summary
 
     async def get_draft_history(self, season: str) -> SeasonDraftDTO:
@@ -1134,39 +1134,35 @@ class NBAApiAdapter(BaseStatsProvider):
                 return SeasonDraftDTO.model_validate(cached)
             return cached
 
-        # Check local curated registry first
-        from bot.analytics.rules.draft_history import get_historical_draft
-        curated = get_historical_draft(season)
-        if curated:
-            await self.cache.set(cache_key, curated.model_dump(), ttl=None)
-            return curated
-
         try:
-            draft_year = int(season.split("-")[0]) if "-" in season else int(season[:4])
+            draft_year = str(int(season.split("-")[0])) if "-" in season else str(int(season[:4]))
         except Exception:
-            draft_year = 2024
+            draft_year = "2024"
 
-        def _fetch_endpoint():
-            ep = drafthistory.DraftHistory(
-                season_year_nullable=str(draft_year),
-                timeout=config.NBA_API_TIMEOUT,
-            )
-            return ep.get_data_frames()[0]
-
+        picks: list[DraftPickDTO] = []
         try:
-            df = await self._execute_with_resilience(_fetch_endpoint)
-            picks: list[DraftPickDTO] = []
-            for _, row in df.iterrows():
-                p_id = int(row.get("PERSON_ID", 0))
-                p_name = str(row.get("PLAYER_NAME", "") or "").strip()
-                ovr = int(row.get("OVERALL_PICK", 0))
-                rnd = int(row.get("ROUND_NUMBER", 1))
-                t_id = int(row.get("TEAM_ID", 0))
-                city = str(row.get("TEAM_CITY", "") or "").strip()
-                name = str(row.get("TEAM_NAME", "") or "").strip()
+            from nba_api.stats.endpoints import drafthistory
+
+            raw_data = await asyncio.to_thread(
+                lambda: drafthistory.DraftHistory(
+                    season_year_nullable=draft_year,
+                    timeout=10,
+                ).get_dict()
+            )
+            rs = safe_extract_result_set(raw_data, "DraftHistory")
+            headers = rs.get("headers", [])
+            for r in rs.get("rowSet", []):
+                row = dict(zip(headers, r))
+                p_id = int(row.get("PERSON_ID") or 0)
+                p_name = str(row.get("PLAYER_NAME") or "").strip()
+                ovr = int(row.get("OVERALL_PICK") or 0)
+                rnd = int(row.get("ROUND_NUMBER") or 1)
+                t_id = int(row.get("TEAM_ID") or 0)
+                city = str(row.get("TEAM_CITY") or "").strip()
+                name = str(row.get("TEAM_NAME") or "").strip()
                 t_name = f"{city} {name}".strip() or "Team"
-                t_tri = str(row.get("TEAM_ABBREVIATION", "") or "").strip()
-                org = str(row.get("ORGANIZATION", "") or "").strip()
+                t_tri = str(row.get("TEAM_ABBREVIATION") or "").strip()
+                org = str(row.get("ORGANIZATION") or "").strip()
 
                 picks.append(
                     DraftPickDTO(
@@ -1182,18 +1178,28 @@ class NBAApiAdapter(BaseStatsProvider):
                 )
 
             picks.sort(key=lambda x: x.overall_pick)
-            result = SeasonDraftDTO(season=season, draft_year=draft_year, picks=picks)
+        except Exception as exc:
+            logger.warning(
+                "Failed to fetch draft history from nba_api for %s (draft_year %s): %s",
+                season,
+                draft_year,
+                exc,
+            )
+
+        if picks:
+            result = SeasonDraftDTO(season=season, draft_year=int(draft_year), picks=picks)
             await self.cache.set(cache_key, result.model_dump(), ttl=None)
             return result
-        except Exception as exc:
-            logger.warning("Failed to fetch draft history from nba_api for %s: %s", season, exc)
-            fallback = get_historical_draft(season)
-            if fallback:
-                await self.cache.set(cache_key, fallback.model_dump(), ttl=None)
-                return fallback
-            raise StatsServiceUnavailableError(
-                f"Данные по драфту сезона {season} временно недоступны."
-            ) from exc
+
+        from bot.analytics.rules.draft_history import get_historical_draft
+        fallback = get_historical_draft(season)
+        if fallback:
+            await self.cache.set(cache_key, fallback.model_dump(), ttl=None)
+            return fallback
+
+        raise StatsServiceUnavailableError(
+            f"Данные по драфту сезона {season} временно недоступны."
+        )
 
     async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:
         """Fetch daily games scoreboard with dynamic adaptive TTL caching."""

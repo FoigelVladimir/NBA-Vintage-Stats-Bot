@@ -132,6 +132,15 @@ class AllStarConferenceRosterDTO(BaseModel):
         """Flattened list of all players (starters + reserves + injury_replacements)."""
         return self.starters + self.reserves + self.injury_replacements
 
+    def __len__(self) -> int:
+        return len(self.all_players)
+
+    def __iter__(self):
+        return iter(self.all_players)
+
+    def __getitem__(self, index):
+        return self.all_players[index]
+
 
 class AllStarGameSummaryDTO(BaseModel):
     """Summary of an NBA All-Star Game."""

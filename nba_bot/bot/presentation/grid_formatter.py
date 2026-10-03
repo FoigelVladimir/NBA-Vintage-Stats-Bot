@@ -4,7 +4,12 @@ import re
 from typing import Any, Optional, Sequence
 
 
-from bot.schemas.archive import SeasonDraftDTO, SeasonPlayoffsSummaryDTO
+from bot.schemas.archive import (
+    AllStarGameFormat,
+    AllStarGameSummaryDTO,
+    SeasonDraftDTO,
+    SeasonPlayoffsSummaryDTO,
+)
 from bot.schemas.compare import HeadToHeadCompareDTO
 from bot.schemas.team import TeamStandingEntryDTO
 
@@ -850,5 +855,107 @@ def format_draft_page(
     table_lines.append("└──────────────────────────┘")
 
     return f"{title}\n\n<pre>\n" + "\n".join(table_lines) + "\n</pre>"
+
+
+def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str) -> str:
+    """Format polymorphic NBA All-Star Game summary view for Telegram messages.
+
+    Supports classic 2-team conference format, captain draft, and 3-team / 4-team tournament formats.
+    Dynamically renders all participating teams (2, 3, or more), starters, reserves, injury notes,
+    tournament bracket, and contest winners.
+    """
+    if getattr(summary, "status", "") == "asg_upcoming":
+        return (
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"⏳ Матч Всех Звёзд сезона {season_id} ещё не состоялся. Составы будут объявлены лигой."
+        )
+
+    if getattr(summary, "status", "") == "asg_not_established":
+        return (
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "ℹ️ <b>Исторический регламент NBA:</b>\n"
+            "ℹ️ Матч Всех Звёзд не проводился: первый в истории All-Star Game состоялся в сезоне 1950–51 (2 марта 1951 г., Бостон)."
+        )
+
+    if getattr(summary, "status", "") == "asg_cancelled_lockout" or summary.mvp_name == "None (Lockout)":
+        return (
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "ℹ️ <b>Исторический регламент NBA:</b>\n"
+            "⚠️ Матч Всех Звёзд сезона 1998–99 был отменен ассоциацией из-за локаута НБА."
+        )
+
+    format_label = {
+        AllStarGameFormat.EAST_VS_WEST: "Классический формат (Восток vs Запад)",
+        AllStarGameFormat.CAPTAINS_DRAFT: "Драфт капитанов (Captains Draft / Elam Ending)",
+        AllStarGameFormat.TOURNAMENT_4_TEAMS: "Мини-турнир 4 команд (Semifinals + Final)",
+    }.get(summary.format_type, "All-Star Game")
+    if season_id == "2025-26":
+        format_label = "Круговой турнир 3 команд (Round-Robin) + Финал"
+    elif season_id == "2024-25":
+        format_label = "Мини-турнир 4 команд на выбывание до 40 очков"
+
+    lines = [
+        f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
+        f"📋 <b>Формат:</b> {format_label}",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "🏀 <b>Итоговый счет:</b>",
+        f"<b>{summary.team_1_name}</b> {summary.team_1_score} : {summary.team_2_score} <b>{summary.team_2_name}</b>",
+        "",
+        f"🏆 <b>MVP Матча Звезд:</b> {summary.mvp_name}",
+    ]
+
+    # Tournament bracket block
+    if getattr(summary, "tournament_bracket", None):
+        lines.append(f"\n📊 <b>Сетка турнира:</b>\n{summary.tournament_bracket}")
+
+    # Weekend contests block
+    if getattr(summary, "contest_winners", None):
+        lines.append(f"\n🏆 <b>Конкурсы уикенда:</b>\n{summary.contest_winners}")
+
+    # Rosters: loop through all teams in rosters (whether 2, 3, or more)
+    if summary.rosters:
+        for team_name, roster in summary.rosters.items():
+            lines.append(f"\n🌟 <b>Состав {team_name}:</b>")
+            if hasattr(roster, "starters") and (roster.starters or roster.reserves or getattr(roster, "injury_replacements", None)):
+                if roster.starters:
+                    title = "⭐️ <b>Стартовая пятерка:</b>" if roster.reserves else "⭐️ <b>Состав:</b>"
+                    lines.append(title)
+                    for p in roster.starters:
+                        pos_str = f" ({p.position})" if p.position else ""
+                        pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
+                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
+                if roster.reserves:
+                    lines.append("🔄 <b>Резервисты:</b>")
+                    for p in roster.reserves:
+                        pos_str = f" ({p.position})" if p.position else ""
+                        pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
+                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
+                if getattr(roster, "injury_replacements", None):
+                    lines.append("🚑 <b>Замена по травме:</b>")
+                    for p in roster.injury_replacements:
+                        pos_str = f" ({p.position})" if p.position else ""
+                        pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
+                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
+                if getattr(roster, "injury_notes", None):
+                    lines.append(f"ℹ️ <i>{roster.injury_notes}</i>")
+            elif isinstance(roster, list):
+                for p in roster:
+                    lines.append(f"• {getattr(p, 'full_name', str(p))} ({getattr(p, 'team_name', '')})")
+    else:
+        lines.append("\nℹ️ <i>Детальный протокол игроков матча находится в обработке.</i>")
+
+    if getattr(summary, "injury_notes", None):
+        lines.append(f"\n🩹 <b>Примечания о травмах:</b>\n{summary.injury_notes}")
+
+    if summary.box_score:
+        lines.append("\n📊 <b>Протокол матча (Box Score):</b>")
+        for p in summary.box_score:
+            three_pt_str = f" | {p.fg3m} 3PM" if (p.fg3m and p.fg3m > 0) else ""
+            lines.append(f"• <b>{p.full_name}</b> ({p.team_name}): {p.pts} PTS • {p.reb} REB • {p.ast} AST{three_pt_str}")
+
+    return "\n".join(lines)
 
 

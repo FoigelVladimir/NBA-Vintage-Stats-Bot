@@ -556,7 +556,11 @@ def get_all_star_kb(
             if hasattr(roster, "all_players"):
                 player_list = roster.all_players
             elif hasattr(roster, "starters"):
-                player_list = (roster.starters or []) + (roster.reserves or [])
+                player_list = (
+                    (roster.starters or [])
+                    + (roster.reserves or [])
+                    + (getattr(roster, "injury_replacements", None) or [])
+                )
             elif isinstance(roster, list):
                 player_list = roster
             else:

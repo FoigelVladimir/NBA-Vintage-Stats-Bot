@@ -227,9 +227,9 @@ def test_seasons_2024_25_and_2025_26_all_star_game_protocols():
     assert asg_26.team_2_score == 21
     assert asg_26.rosters is not None
     assert len(asg_26.rosters) == 3
-    assert "USA Stars (Молодежь)" in asg_26.rosters
-    assert "USA Stripes (Ветераны)" in asg_26.rosters
-    assert "Team World (Сборная Мира)" in asg_26.rosters
+    assert "USA Stars" in asg_26.rosters
+    assert "USA Stripes" in asg_26.rosters
+    assert "Team World" in asg_26.rosters
     assert asg_26.tournament_bracket is not None
     assert "Финал" in asg_26.tournament_bracket
 

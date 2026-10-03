@@ -1,9 +1,10 @@
 """Unit tests for NBA Draft History Hub schemas, registry, formatting, and keyboards (Sprint 7.2)."""
 import pytest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from pydantic import ValidationError
 
 from bot.analytics.rules.draft_history import get_historical_draft
+from bot.database.seed_archive_data import HISTORICAL_SEASONS
 from bot.keyboards.archive import (
     ArchiveDraftCallback,
     get_archive_draft_kb,
@@ -205,3 +206,100 @@ def test_player_card_back_to_draft_button():
     assert cb.round_num == 1
     assert cb.page == 1
     assert cb.decade == "2020s"
+
+
+def test_draft_history_for_key_seasons_1976_1978_1984_2003_2024():
+    """Verify get_historical_draft provides authentic draft classes for 1976-77, 1978-79, 1984-85, 2003-04, 2024-25."""
+    # 1. 1976-77 (1976 Draft: John Lucas, Adrian Dantley, Robert Parish)
+    d_76 = get_historical_draft("1976-77")
+    assert d_76 is not None
+    assert d_76.draft_year == 1976
+    assert d_76.picks[0].player_name == "John Lucas"
+    p76_names = [p.player_name for p in d_76.picks]
+    assert "Adrian Dantley" in p76_names
+    assert "Robert Parish" in p76_names
+
+    # 2. 1978-79 (1978 Draft: Mychal Thompson, Larry Bird)
+    d_78 = get_historical_draft("1978-79")
+    assert d_78 is not None
+    assert d_78.draft_year == 1978
+    assert d_78.picks[0].player_name == "Mychal Thompson"
+    p78_names = [p.player_name for p in d_78.picks]
+    assert "Larry Bird" in p78_names
+    assert "Reggie Theus" in p78_names
+
+    # 3. 1984-85 (1984 Draft: Hakeem Olajuwon, Michael Jordan)
+    d_84 = get_historical_draft("1984-85")
+    assert d_84 is not None
+    assert d_84.draft_year == 1984
+    assert d_84.picks[0].player_name == "Hakeem Olajuwon"
+    assert any("Jordan" in p.player_name for p in d_84.picks)
+
+    # 4. 2003-04 (2003 Draft: LeBron James, Dwyane Wade, Carmelo Anthony)
+    d_03 = get_historical_draft("2003-04")
+    assert d_03 is not None
+    assert d_03.draft_year == 2003
+    assert d_03.picks[0].player_name == "LeBron James"
+    assert any("Wade" in p.player_name for p in d_03.picks)
+
+    # 5. 2024-25 (2024 Draft: Zaccharie Risacher, Alex Sarr)
+    d_24 = get_historical_draft("2024-25")
+    assert d_24 is not None
+    assert d_24.draft_year == 2024
+    assert d_24.picks[0].player_name == "Zaccharie Risacher"
+
+
+@pytest.mark.asyncio
+async def test_nba_api_adapter_universal_draft_resolver():
+    """Verify adapter computes 4-digit draft year, extracts with safe_extract_result_set, and falls back gracefully."""
+    adapter = NBAApiAdapter()
+    adapter.cache = AsyncMock()
+    adapter.cache.get.return_value = None
+
+    # Mock response matching stats.nba.com DraftHistory endpoint format
+    mock_payload = {
+        "resource": "drafthistory",
+        "parameters": {"SeasonYear": "1978"},
+        "resultSets": [
+            {
+                "name": "DraftHistory",
+                "headers": [
+                    "PERSON_ID", "PLAYER_NAME", "SEASON", "ROUND_NUMBER", "ROUND_PICK",
+                    "OVERALL_PICK", "DRAFT_TYPE", "TEAM_ID", "TEAM_CITY", "TEAM_NAME",
+                    "TEAM_ABBREVIATION", "ORGANIZATION", "ORGANIZATION_TYPE", "PLAYER_PROFILE_FLAG"
+                ],
+                "rowSet": [
+                    [78330, "Mychal Thompson", "1978", 1, 1, 1, "Draft", 1610612757, "Portland", "Trail Blazers", "POR", "Minnesota", "College", "Y"],
+                    [76735, "Phil Ford", "1978", 1, 2, 2, "Draft", 1610612758, "Kansas City", "Kings", "KCK", "North Carolina", "College", "Y"],
+                ],
+            }
+        ],
+    }
+
+    with patch("nba_api.stats.endpoints.drafthistory.DraftHistory.get_dict", return_value=mock_payload):
+        draft_78 = await adapter.get_draft_history("1978-79")
+        assert draft_78 is not None
+        assert draft_78.draft_year == 1978
+        assert len(draft_78.picks) == 2
+        assert draft_78.picks[0].player_name == "Mychal Thompson"
+        assert draft_78.picks[0].team_tri == "POR"
+        assert draft_78.picks[0].team_name == "Portland Trail Blazers"
+        adapter.cache.set.assert_awaited_with("stats:draft:1978-79", draft_78.model_dump(), ttl=None)
+
+
+@pytest.mark.asyncio
+async def test_get_draft_history_never_none_all_archive_seasons_1947_to_2026():
+    """Verify that get_draft_history never returns None for any historical archive season (1947-2026)."""
+    for season_entry in HISTORICAL_SEASONS:
+        season_id = season_entry["season_id"]
+        # Skip active / future seasons like 2026-27 where draft has not occurred yet
+        if season_id == "2026-27":
+            continue
+
+        draft = get_historical_draft(season_id)
+        assert draft is not None, f"get_historical_draft returned None for season {season_id}!"
+        assert draft.draft_year == int(season_id.split("-")[0]), f"Incorrect draft year for season {season_id}!"
+        assert len(draft.picks) >= 1, f"Empty draft picks for season {season_id}!"
+        assert draft.picks[0].overall_pick == 1, f"Top pick overall is not 1 for season {season_id}!"
+        assert draft.picks[0].player_name != "", f"Top pick name is empty for season {season_id}!"
+

@@ -10,6 +10,7 @@ from bot.analytics.rules.all_star_history import (
 )
 from bot.database.seed_all_nba_data import build_default_all_star
 from bot.keyboards.archive import get_all_star_kb
+from bot.presentation.grid_formatter import format_all_star_summary_view
 from bot.schemas.archive import AllStarConferenceRosterDTO
 
 
@@ -207,3 +208,124 @@ def test_all_star_zero_in_progress_stubs_all_seasons():
                 for p in roster.all_players:
                     assert p.player_id > 0, f"Season {season_id} player {p.full_name} invalid id"
                     assert "all-star" not in p.full_name.lower(), f"Season {season_id} dummy player {p.full_name}"
+
+
+def test_all_star_2024_25_three_teams_and_curry_mvp():
+    """Verify 2024-25 All-Star Game contains exactly 3 teams (Shaq, Chuck, Kenny) with Curry MVP and full keyboards."""
+    summary = get_all_star_summary("2024-25")
+    assert summary.status == ASG_PLAYED
+    assert summary.mvp_name == "Stephen Curry"
+    assert summary.rosters is not None
+    assert len(summary.rosters) == 3
+    assert set(summary.rosters.keys()) == {"Team Shaq", "Team Chuck", "Team Kenny"}
+
+    # Team Shaq check
+    shaq = summary.rosters["Team Shaq"]
+    shaq_names = [p.full_name for p in shaq.all_players]
+    assert "Stephen Curry" in shaq_names
+    assert "Jayson Tatum" in shaq_names
+    assert "Kevin Durant" in shaq_names
+    assert "LeBron James" in shaq_names
+    assert "Kyrie Irving" in shaq_names
+
+    # Team Chuck check
+    chuck = summary.rosters["Team Chuck"]
+    chuck_names = [p.full_name for p in chuck.all_players]
+    assert "Nikola Jokic" in chuck_names
+    assert "Shai Gilgeous-Alexander" in chuck_names
+    assert "Trae Young" in chuck_names
+
+    # Team Kenny check
+    kenny = summary.rosters["Team Kenny"]
+    kenny_names = [p.full_name for p in kenny.all_players]
+    assert "Jalen Brunson" in kenny_names
+    assert "Anthony Edwards" in kenny_names
+    assert "Tyler Herro" in kenny_names
+
+    # Bracket and contests check
+    assert summary.tournament_bracket is not None
+    assert "Team Shaq 42 — 35 Team Candace" in summary.tournament_bracket
+    assert summary.contest_winners is not None
+    assert "Mac McClung" in summary.contest_winners
+
+    # Verify get_all_star_kb generates buttons for all players across all 3 teams
+    kb = get_all_star_kb(season_id="2024-25", decade="2020s", summary=summary)
+    player_buttons = [btn for row in kb.inline_keyboard[:-1] for btn in row]
+    btn_texts = [btn.text for btn in player_buttons]
+    assert len(player_buttons) == 24  # 8 + 8 + 8 players
+    assert any("Stephen Curry" in t for t in btn_texts)
+    assert any("Nikola Jokic" in t for t in btn_texts)
+    assert any("Anthony Edwards" in t for t in btn_texts)
+    assert any("Kyrie Irving" in t for t in btn_texts)
+    assert any("Trae Young" in t for t in btn_texts)
+
+
+def test_all_star_2025_26_three_teams_and_edwards_mvp():
+    """Verify 2025-26 All-Star Game contains exactly 3 teams (Stars, Stripes, World) with Edwards MVP and full keyboards."""
+    summary = get_all_star_summary("2025-26")
+    assert summary.status == ASG_PLAYED
+    assert summary.mvp_name == "Anthony Edwards"
+    assert summary.rosters is not None
+    assert len(summary.rosters) == 3
+    assert set(summary.rosters.keys()) == {"USA Stars", "USA Stripes", "Team World"}
+
+    # USA Stars check
+    stars = summary.rosters["USA Stars"]
+    stars_names = [p.full_name for p in stars.all_players]
+    assert "Anthony Edwards" in stars_names
+    assert "Devin Booker" in stars_names
+    assert "Tyrese Maxey" in stars_names
+
+    # USA Stripes check
+    stripes = summary.rosters["USA Stripes"]
+    stripes_names = [p.full_name for p in stripes.all_players]
+    assert "LeBron James" in stripes_names
+    assert "Kevin Durant" in stripes_names
+    assert "Brandon Ingram" in stripes_names
+    assert "De'Aaron Fox" in stripes_names
+
+    # Team World check
+    world = summary.rosters["Team World"]
+    world_names = [p.full_name for p in world.all_players]
+    assert "Nikola Jokic" in world_names
+    assert "Luka Doncic" in world_names
+    assert "Victor Wembanyama" in world_names
+    assert "Norman Powell" in world_names
+    assert "Alperen Sengun" in world_names
+
+    # Bracket check
+    assert summary.tournament_bracket is not None
+    assert "USA Stars 37 — 35 Team World" in summary.tournament_bracket
+
+    # Verify get_all_star_kb generates buttons for all players across all 3 teams
+    kb = get_all_star_kb(season_id="2025-26", decade="2020s", summary=summary)
+    player_buttons = [btn for row in kb.inline_keyboard[:-1] for btn in row]
+    btn_texts = [btn.text for btn in player_buttons]
+    assert len(player_buttons) == 25  # 8 + 8 + 9 players
+    assert any("Anthony Edwards" in t for t in btn_texts)
+    assert any("LeBron James" in t for t in btn_texts)
+    assert any("Nikola Jokic" in t for t in btn_texts)
+    assert any("Brandon Ingram" in t for t in btn_texts)
+    assert any("Norman Powell" in t for t in btn_texts)
+
+
+def test_format_all_star_summary_view_renders_three_teams_bracket_and_contests():
+    """Verify presenter format_all_star_summary_view displays all 3 team sections, bracket, and contests."""
+    summary_25 = get_all_star_summary("2024-25")
+    view_25 = format_all_star_summary_view(summary_25, "2024-25")
+    assert "📊 <b>Сетка турнира:</b>" in view_25
+    assert "🏆 <b>Конкурсы уикенда:</b>" in view_25
+    assert "🌟 <b>Состав Team Shaq:</b>" in view_25
+    assert "🌟 <b>Состав Team Chuck:</b>" in view_25
+    assert "🌟 <b>Состав Team Kenny:</b>" in view_25
+    assert "Stephen Curry" in view_25
+    assert "Mac McClung" in view_25
+
+    summary_26 = get_all_star_summary("2025-26")
+    view_26 = format_all_star_summary_view(summary_26, "2025-26")
+    assert "📊 <b>Сетка турнира:</b>" in view_26
+    assert "🌟 <b>Состав USA Stars:</b>" in view_26
+    assert "🌟 <b>Состав USA Stripes:</b>" in view_26
+    assert "🌟 <b>Состав Team World:</b>" in view_26
+    assert "Anthony Edwards" in view_26
+

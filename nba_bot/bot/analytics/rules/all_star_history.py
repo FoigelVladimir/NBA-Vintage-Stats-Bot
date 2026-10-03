@@ -3680,9 +3680,9 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
         format_type=AllStarGameFormat.TOURNAMENT_4_TEAMS,
         is_cancelled=False,
         status=ASG_PLAYED,
-        injury_notes="Травмы: Kyrie Irving (DAL) заменил Anthony Davis; Trae Young (ATL) заменил Giannis Antetokounmpo. LeBron James (LAL) не играл из-за травмы (DNP).",
+        injury_notes="Kyrie Irving (DAL) заменил Anthony Davis. LeBron James (LAL) не играл из-за травмы.",
         tournament_bracket="1/2 финала 1: Team Shaq 42 — 35 Team Candace\n1/2 финала 2: Team Chuck 41 — 32 Team Kenny\nФинал: Team Shaq 41 — 25 Team Chuck",
-        contest_winners="Dunk: Mac McClung | 3PT: Tyler Herro\nSkills: Donovan Mitchell & Evan Mobley | Rising Stars: Team Chris (MVP Stephon Castle)",
+        contest_winners="Слэм-данк: Mac McClung | 3-очковые: Tyler Herro | Skills: Donovan Mitchell & Evan Mobley | Rising Stars: Team Chris (MVP Stephon Castle)",
         rosters={
             "Team Shaq": AllStarConferenceRosterDTO(
                 conference="Team Shaq",
@@ -3700,7 +3700,7 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
                 injury_replacements=[
                     AllStarPlayerPerformanceDTO(player_id=202681, full_name="Kyrie Irving", team_name="Dallas Mavericks", position="G", pts=0),
                 ],
-                injury_notes="Kyrie Irving (DAL) заменил Anthony Davis. LeBron James (травма / DNP).",
+                injury_notes="Kyrie Irving (DAL) заменил Anthony Davis. LeBron James (выбран, не играл из-за травмы).",
             ),
             "Team Chuck": AllStarConferenceRosterDTO(
                 conference="Team Chuck",
@@ -3718,7 +3718,7 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
                 injury_replacements=[
                     AllStarPlayerPerformanceDTO(player_id=1629027, full_name="Trae Young", team_name="Atlanta Hawks", position="G", pts=0),
                 ],
-                injury_notes="Trae Young (ATL) заменил Giannis Antetokounmpo (травма / DNP).",
+                injury_notes="Trae Young (ATL) заменил Giannis Antetokounmpo.",
             ),
             "Team Kenny": AllStarConferenceRosterDTO(
                 conference="Team Kenny",
@@ -3749,11 +3749,11 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
         format_type=AllStarGameFormat.TOURNAMENT_4_TEAMS,
         is_cancelled=False,
         status=ASG_PLAYED,
-        injury_notes="Травмы: Brandon Ingram (TOR) заменил Stephen Curry; Norman Powell (MIA) заменил Shai Gilgeous-Alexander; Alperen Sengun (HOU) заменил Giannis Antetokounmpo; De'Aaron Fox (SAC) добавлен по травмам.",
+        injury_notes="Brandon Ingram (TOR) заменил Stephen Curry; Norman Powell (MIA) заменил Shai Gilgeous-Alexander; Alperen Sengun (HOU) заменил Giannis Antetokounmpo; De'Aaron Fox (SAC) добавлен по травмам.",
         tournament_bracket="Матч 1: USA Stars 37 — 35 Team World (OT)\nМатч 2: USA Stripes 42 — 40 USA Stars\nМатч 3: USA Stripes 48 — 45 Team World\nФинал: USA Stars 47 — 21 USA Stripes",
         rosters={
-            "USA Stars (Молодежь)": AllStarConferenceRosterDTO(
-                conference="USA Stars (Молодежь)",
+            "USA Stars": AllStarConferenceRosterDTO(
+                conference="USA Stars",
                 starters=[
                     AllStarPlayerPerformanceDTO(player_id=1630162, full_name="Anthony Edwards", team_name="Minnesota Timberwolves", position="G", pts=24),
                     AllStarPlayerPerformanceDTO(player_id=1626164, full_name="Devin Booker", team_name="Phoenix Suns", position="G", pts=7),
@@ -3767,8 +3767,8 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
                     AllStarPlayerPerformanceDTO(player_id=1631105, full_name="Jalen Duren", team_name="Detroit Pistons", position="C", pts=0),
                 ],
             ),
-            "USA Stripes (Ветераны)": AllStarConferenceRosterDTO(
-                conference="USA Stripes (Ветераны)",
+            "USA Stripes": AllStarConferenceRosterDTO(
+                conference="USA Stripes",
                 starters=[
                     AllStarPlayerPerformanceDTO(player_id=2544, full_name="LeBron James", team_name="Los Angeles Lakers", position="F", pts=6),
                     AllStarPlayerPerformanceDTO(player_id=201142, full_name="Kevin Durant", team_name="Houston Rockets", position="F", pts=5),
@@ -3783,10 +3783,10 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
                     AllStarPlayerPerformanceDTO(player_id=1627742, full_name="Brandon Ingram", team_name="Toronto Raptors", position="F", pts=0),
                     AllStarPlayerPerformanceDTO(player_id=1628368, full_name="De'Aaron Fox", team_name="Sacramento Kings", position="G", pts=0),
                 ],
-                injury_notes="Brandon Ingram (TOR) заменил Stephen Curry (травма / DNP); De'Aaron Fox (SAC) добавлен по травмам.",
+                injury_notes="Brandon Ingram (TOR) заменил Stephen Curry; De'Aaron Fox (SAC) добавлен по травмам.",
             ),
-            "Team World (Сборная Мира)": AllStarConferenceRosterDTO(
-                conference="Team World (Сборная Мира)",
+            "Team World": AllStarConferenceRosterDTO(
+                conference="Team World",
                 starters=[
                     AllStarPlayerPerformanceDTO(player_id=203999, full_name="Nikola Jokic", team_name="Denver Nuggets", position="C", pts=14),
                     AllStarPlayerPerformanceDTO(player_id=1629029, full_name="Luka Doncic", team_name="Dallas Mavericks", position="G", pts=12),
@@ -3802,7 +3802,7 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
                     AllStarPlayerPerformanceDTO(player_id=1626181, full_name="Norman Powell", team_name="Miami Heat", position="G", pts=0),
                     AllStarPlayerPerformanceDTO(player_id=1630578, full_name="Alperen Sengun", team_name="Houston Rockets", position="C", pts=0),
                 ],
-                injury_notes="Norman Powell (MIA) заменил Shai Gilgeous-Alexander (травма / DNP); Alperen Sengun (HOU) заменил Giannis Antetokounmpo (травма / DNP).",
+                injury_notes="Norman Powell (MIA) заменил Shai Gilgeous-Alexander; Alperen Sengun (HOU) заменил Giannis Antetokounmpo.",
             ),
         },
     ),

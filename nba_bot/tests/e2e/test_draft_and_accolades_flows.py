@@ -201,9 +201,9 @@ async def test_e2e_asg_2025_26_all_3_teams_and_bracket():
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
     assert "All-Star Game 2025-26" in sent_text
-    assert "USA Stars (Молодежь)" in sent_text
-    assert "USA Stripes (Ветераны)" in sent_text
-    assert "Team World (Сборная Мира)" in sent_text
+    assert "USA Stars" in sent_text
+    assert "USA Stripes" in sent_text
+    assert "Team World" in sent_text
     assert "Anthony Edwards" in sent_text
     assert "Сетка турнира:" in sent_text
 
