@@ -14,6 +14,7 @@ from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 from bot.database.repositories.archive import ArchiveRepository
 from bot.keyboards import (
     ArchiveDefensiveCallback,
+    ArchiveDraftCallback,
     ArchiveNavCallback,
     ArchivePlayoffsCallback,
     ArchiveRookieCallback,
@@ -23,6 +24,7 @@ from bot.keyboards import (
     get_all_nba_kb,
     get_all_rookie_kb,
     get_all_star_kb,
+    get_archive_draft_kb,
     get_archive_playoffs_kb,
     get_archive_roster_kb,
     get_archive_standings_kb,
@@ -32,6 +34,7 @@ from bot.keyboards import (
     get_season_card_kb,
 )
 from bot.presentation.grid_formatter import (
+    format_draft_page,
     format_playoffs_summary_view,
     format_standings_grid,
 )
@@ -101,14 +104,6 @@ def format_season_card_text(
         start_year = int(season_id.split("-")[0])
     except Exception:
         pass
-
-    if champion_name and "синхрониз" in champion_name.lower():
-        lines = [
-            f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
-            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "🔄 <b>Данные синхронизируются с серверами NBA.</b> Официальные протоколы наград, чемпион и сетка плей-офф будут сформированы по завершении сезона.",
-        ]
-        return "\n".join(lines)
 
     if (start_year is not None and start_year >= 2026) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
         lines = [
@@ -631,6 +626,8 @@ async def callback_archive_all_star(
         AllStarGameFormat.CAPTAINS_DRAFT: "Драфт капитанов (Captains Draft / Elam Ending)",
         AllStarGameFormat.TOURNAMENT_4_TEAMS: "Мини-турнир 4 команд (Semifinals + Final)",
     }.get(summary.format_type, "All-Star Game")
+    if season_id == "2025-26":
+        format_label = "Круговой турнир 3 команд (Round-Robin) + Финал 2 лучших"
 
     lines = [
         f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
@@ -642,12 +639,19 @@ async def callback_archive_all_star(
         f"🏆 <b>MVP Матча Звезд:</b> {summary.mvp_name}",
     ]
 
+    if getattr(summary, "tournament_bracket", None):
+        lines.append(f"\n🏀 <b>Сетка турнира:</b>\n{summary.tournament_bracket}")
+
+    if getattr(summary, "contest_winners", None):
+        lines.append(f"\n🏆 <b>Победители конкурсов:</b>\n{summary.contest_winners}")
+
     if summary.rosters:
         for conf_or_team_name, roster in summary.rosters.items():
             lines.append(f"\n🌟 <b>Состав {conf_or_team_name}:</b>")
             if hasattr(roster, "starters") and (roster.starters or roster.reserves):
                 if roster.starters:
-                    lines.append("⭐️ <b>Стартовая пятерка:</b>")
+                    title = "⭐️ <b>Стартовая пятерка:</b>" if roster.reserves else "⭐️ <b>Состав:</b>"
+                    lines.append(title)
                     for p in roster.starters:
                         pos_str = f" ({p.position})" if p.position else ""
                         pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
@@ -658,11 +662,22 @@ async def callback_archive_all_star(
                         pos_str = f" ({p.position})" if p.position else ""
                         pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
                         lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
+                if getattr(roster, "injury_replacements", None):
+                    lines.append("🚑 <b>Замена по травме:</b>")
+                    for p in roster.injury_replacements:
+                        pos_str = f" ({p.position})" if p.position else ""
+                        pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
+                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
+                if getattr(roster, "injury_notes", None):
+                    lines.append(f"ℹ️ <i>{roster.injury_notes}</i>")
             elif isinstance(roster, list):
                 for p in roster:
                     lines.append(f"• {p.full_name} ({getattr(p, 'team_name', '')})")
     else:
         lines.append("\nℹ️ <i>Детальный протокол игроков матча находится в обработке.</i>")
+
+    if getattr(summary, "injury_notes", None):
+        lines.append(f"\n🩹 <b>Примечания о травмах:</b>\n{summary.injury_notes}")
 
     if summary.box_score:
         lines.append("\n📊 <b>Протокол матча (Box Score):</b>")
@@ -784,7 +799,53 @@ async def callback_archive_playoffs(
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 
-# 8. Global Main Menu Return
+# 8. Historical NBA Draft View
+@router.callback_query(ArchiveDraftCallback.filter())
+async def callback_archive_draft(
+    callback: CallbackQuery,
+    callback_data: ArchiveDraftCallback,
+) -> None:
+    """Display NBA Draft selections for historical season with round toggle and pagination."""
+    await callback.answer()
+    season_id = callback_data.season_id or "2024-25"
+    round_num = callback_data.round_num or 1
+    page = callback_data.page or 1
+    decade = callback_data.decade or "2020s"
+
+    try:
+        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+    except Exception:
+        start_year = 2024
+
+    if start_year >= 2026:
+        await callback.answer(
+            f"⏳ Драфт {season_id} еще не состоялся.",
+            show_alert=True,
+        )
+        return
+
+    try:
+        draft = await stats_provider.get_draft_history(season_id)
+    except StatsServiceUnavailableError as exc:
+        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        return
+    except Exception as exc:
+        logger.error(f"Failed to load draft for {season_id}: {exc}", exc_info=True)
+        await callback.message.answer("⚠️ Ошибка при загрузке драфта.")
+        return
+
+    text = format_draft_page(draft, round_num=round_num, page=page)
+    kb = get_archive_draft_kb(
+        season_id=season_id,
+        draft=draft,
+        round_num=round_num,
+        page=page,
+        decade=decade,
+    )
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+# 9. Global Main Menu Return
 @router.callback_query(F.data.in_(["arch_main_menu", "nav:main_menu", "main_menu"]))
 async def callback_arch_global_menu(callback: CallbackQuery) -> None:
     """Return to the global bot menu from archive hub."""
@@ -804,6 +865,7 @@ callback_archive_season = callback_archive_season_card
 callback_archive_roster_view = callback_archive_roster
 callback_archive_standings_view = callback_archive_standings
 callback_archive_playoffs_view = callback_archive_playoffs
+callback_archive_draft_view = callback_archive_draft
 callback_archive_global_menu = callback_arch_global_menu
 callback_archive_rookie_view = callback_archive_all_rookie
 callback_archive_defensive_view = callback_archive_all_defensive

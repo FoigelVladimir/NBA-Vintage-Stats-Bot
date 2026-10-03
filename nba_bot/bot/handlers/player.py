@@ -138,7 +138,115 @@ def format_bio_summary(
     else:
         lines.append("<i>Подробная статистика загружается через меню ниже.</i>")
 
+    # Career Accolades & Rings Showcase (Sprint 7.2)
+    try:
+        from bot.services.official_analytics_service import OfficialAnalyticsService
+        p_id = getattr(bio, "player_id", getattr(bio, "id", None))
+        if p_id:
+            accolades = OfficialAnalyticsService.get_player_career_accolades(p_id)
+            accolades_lines = format_player_accolades_block(accolades)
+            if accolades_lines:
+                lines.extend(["", *accolades_lines])
+    except Exception as exc:
+        logger.debug("Failed to calculate accolades for player: %s", exc)
+
     return "\n".join(lines)
+
+
+def format_player_accolades_block(accolades: Any) -> list[str]:
+    """Format career accolades and rings showcase block for player card."""
+    has_any = (
+        bool(getattr(accolades, "championships", None))
+        or getattr(accolades, "mvp_count", 0) > 0
+        or getattr(accolades, "finals_mvp_count", 0) > 0
+        or getattr(accolades, "dpoy_count", 0) > 0
+        or bool(getattr(accolades, "roty_year", None))
+        or getattr(accolades, "sixth_man_count", 0) > 0
+        or bool(getattr(accolades, "mip_year", None))
+        or getattr(accolades, "clutch_poy_count", 0) > 0
+        or getattr(accolades, "all_nba_1st", 0) > 0
+        or getattr(accolades, "all_nba_2nd", 0) > 0
+        or getattr(accolades, "all_nba_3rd", 0) > 0
+        or getattr(accolades, "all_def_1st", 0) > 0
+        or getattr(accolades, "all_def_2nd", 0) > 0
+        or getattr(accolades, "all_rookie_1st", False)
+        or getattr(accolades, "all_star_appearances", 0) > 0
+        or getattr(accolades, "all_star_mvp_count", 0) > 0
+    )
+    if not has_any:
+        return []
+
+    lines = ["🏆 <b>Карьерные достижения:</b>"]
+
+    # 1. Championships
+    champs = getattr(accolades, "championships", [])
+    if champs:
+        lines.append(f"• {len(champs)}× Чемпион NBA ({', '.join(champs)})")
+
+    # 2. MVPs
+    mvp_parts = []
+    if getattr(accolades, "mvp_count", 0) > 0:
+        mvp_parts.append(f"{accolades.mvp_count}× MVP лиги")
+    if getattr(accolades, "finals_mvp_count", 0) > 0:
+        mvp_parts.append(f"{accolades.finals_mvp_count}× MVP Финала")
+    if mvp_parts:
+        lines.append(f"• {' │ '.join(mvp_parts)}")
+
+    # 3. Major individual awards
+    other_parts = []
+    if getattr(accolades, "dpoy_count", 0) > 0:
+        other_parts.append(f"{accolades.dpoy_count}× DPOY")
+    if getattr(accolades, "sixth_man_count", 0) > 0:
+        other_parts.append(f"{accolades.sixth_man_count}× Лучший шестой")
+    if getattr(accolades, "clutch_poy_count", 0) > 0:
+        other_parts.append(f"{accolades.clutch_poy_count}× Clutch POY")
+    if getattr(accolades, "mip_year", None):
+        other_parts.append(f"MIP ({accolades.mip_year})")
+    if other_parts:
+        lines.append(f"• {' │ '.join(other_parts)}")
+
+    # 4. All-NBA teams
+    a1 = getattr(accolades, "all_nba_1st", 0)
+    a2 = getattr(accolades, "all_nba_2nd", 0)
+    a3 = getattr(accolades, "all_nba_3rd", 0)
+    tot_nba = a1 + a2 + a3
+    if tot_nba > 0:
+        nba_det = []
+        if a1 > 0:
+            nba_det.append(f"{a1}× 1st")
+        if a2 > 0:
+            nba_det.append(f"{a2}× 2nd")
+        if a3 > 0:
+            nba_det.append(f"{a3}× 3rd")
+        lines.append(f"• {tot_nba}× All-NBA ({', '.join(nba_det)})")
+
+    # 5. All-Defensive teams
+    d1 = getattr(accolades, "all_def_1st", 0)
+    d2 = getattr(accolades, "all_def_2nd", 0)
+    tot_def = d1 + d2
+    if tot_def > 0:
+        def_det = []
+        if d1 > 0:
+            def_det.append(f"{d1}× 1st")
+        if d2 > 0:
+            def_det.append(f"{d2}× 2nd")
+        lines.append(f"• {tot_def}× All-Defensive ({', '.join(def_det)})")
+
+    # 6. All-Star & Rookie
+    star_parts = []
+    as_apps = getattr(accolades, "all_star_appearances", 0)
+    as_mvps = getattr(accolades, "all_star_mvp_count", 0)
+    if as_apps > 0:
+        mvp_tag = f" ({as_mvps}× MVP)" if as_mvps > 0 else ""
+        star_parts.append(f"{as_apps}× All-Star{mvp_tag}")
+    if getattr(accolades, "roty_year", None):
+        star_parts.append(f"ROTY ({accolades.roty_year})")
+    elif getattr(accolades, "all_rookie_1st", False):
+        star_parts.append("All-Rookie 1st")
+    if star_parts:
+        lines.append(f"• {' │ '.join(star_parts)}")
+
+    return lines
 
 
 # Public alias for player card formatting

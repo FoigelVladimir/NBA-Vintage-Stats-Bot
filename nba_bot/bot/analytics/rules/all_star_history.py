@@ -35,6 +35,9 @@ class AllStarHistoryRecord:
     status: str = ASG_PLAYED
     rosters: Optional[dict[str, AllStarConferenceRosterDTO]] = None
     box_score: list[AllStarPlayerPerformanceDTO] = field(default_factory=list)
+    injury_notes: Optional[str] = None
+    tournament_bracket: Optional[str] = None
+    contest_winners: Optional[str] = None
 
     def to_summary_dto(self) -> AllStarGameSummaryDTO:
         pid = None
@@ -66,6 +69,9 @@ class AllStarHistoryRecord:
             status=self.status,
             rosters=self.rosters,
             box_score=self.box_score,
+            injury_notes=self.injury_notes,
+            tournament_bracket=self.tournament_bracket,
+            contest_winners=self.contest_winners,
         )
 
 ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
@@ -3670,35 +3676,63 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
         team_2_name="Team Chuck",
         team_2_score=25,
         mvp_name="Stephen Curry",
-        host_city="San Francisco",
+        host_city="San Francisco (Chase Center)",
         format_type=AllStarGameFormat.TOURNAMENT_4_TEAMS,
         is_cancelled=False,
         status=ASG_PLAYED,
+        injury_notes="Травмы: Kyrie Irving (DAL) заменил Anthony Davis; Trae Young (ATL) заменил Giannis Antetokounmpo. LeBron James (LAL) не играл из-за травмы (DNP).",
+        tournament_bracket="1/2 финала 1: Team Shaq 42 — 35 Team Candace\n1/2 финала 2: Team Chuck 41 — 32 Team Kenny\nФинал: Team Shaq 41 — 25 Team Chuck",
+        contest_winners="Dunk: Mac McClung | 3PT: Tyler Herro\nSkills: Donovan Mitchell & Evan Mobley | Rising Stars: Team Chris (MVP Stephon Castle)",
         rosters={
             "Team Shaq": AllStarConferenceRosterDTO(
                 conference="Team Shaq",
                 starters=[
-                    AllStarPlayerPerformanceDTO(player_id=201939, full_name="Stephen Curry", team_name="Golden State Warriors", position="G", pts=20),
-                    AllStarPlayerPerformanceDTO(player_id=1628369, full_name="Jayson Tatum", team_name="Boston Celtics", position="F", pts=8),
+                    AllStarPlayerPerformanceDTO(player_id=201939, full_name="Stephen Curry", team_name="Golden State Warriors", position="G", pts=22),
+                    AllStarPlayerPerformanceDTO(player_id=1628369, full_name="Jayson Tatum", team_name="Boston Celtics", position="F", pts=7),
                     AllStarPlayerPerformanceDTO(player_id=201142, full_name="Kevin Durant", team_name="Phoenix Suns", position="F", pts=6),
-                    AllStarPlayerPerformanceDTO(player_id=2544, full_name="LeBron James", team_name="Los Angeles Lakers", position="F", pts=4),
-                    AllStarPlayerPerformanceDTO(player_id=203076, full_name="Anthony Davis", team_name="Los Angeles Lakers", position="C", pts=3),
+                    AllStarPlayerPerformanceDTO(player_id=1627759, full_name="Jaylen Brown", team_name="Boston Celtics", position="G/F", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=201935, full_name="James Harden", team_name="Los Angeles Clippers", position="G", pts=2),
                 ],
                 reserves=[
                     AllStarPlayerPerformanceDTO(player_id=203081, full_name="Damian Lillard", team_name="Milwaukee Bucks", position="G", pts=0),
+                    AllStarPlayerPerformanceDTO(player_id=2544, full_name="LeBron James", team_name="Los Angeles Lakers", position="F", pts=0),
                 ],
+                injury_replacements=[
+                    AllStarPlayerPerformanceDTO(player_id=202681, full_name="Kyrie Irving", team_name="Dallas Mavericks", position="G", pts=0),
+                ],
+                injury_notes="Kyrie Irving (DAL) заменил Anthony Davis. LeBron James (травма / DNP).",
             ),
             "Team Chuck": AllStarConferenceRosterDTO(
                 conference="Team Chuck",
                 starters=[
-                    AllStarPlayerPerformanceDTO(player_id=203999, full_name="Nikola Jokić", team_name="Denver Nuggets", position="C", pts=6),
-                    AllStarPlayerPerformanceDTO(player_id=1629029, full_name="Luka Dončić", team_name="Dallas Mavericks", position="G", pts=5),
-                    AllStarPlayerPerformanceDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", team_name="Oklahoma City Thunder", position="G", pts=4),
-                    AllStarPlayerPerformanceDTO(player_id=203507, full_name="Giannis Antetokounmpo", team_name="Milwaukee Bucks", position="F", pts=6),
-                    AllStarPlayerPerformanceDTO(player_id=1630162, full_name="Anthony Edwards", team_name="Minnesota Timberwolves", position="G", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=203999, full_name="Nikola Jokic", team_name="Denver Nuggets", position="C", pts=5),
+                    AllStarPlayerPerformanceDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", team_name="Oklahoma City Thunder", position="G", pts=8),
+                    AllStarPlayerPerformanceDTO(player_id=1626157, full_name="Karl-Anthony Towns", team_name="New York Knicks", position="C", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=1628378, full_name="Donovan Mitchell", team_name="Cleveland Cavaliers", position="G", pts=5),
+                    AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="San Antonio Spurs", position="C", pts=3),
                 ],
                 reserves=[
-                    AllStarPlayerPerformanceDTO(player_id=1628973, full_name="Jalen Brunson", team_name="New York Knicks", position="G", pts=0),
+                    AllStarPlayerPerformanceDTO(player_id=1627783, full_name="Pascal Siakam", team_name="Indiana Pacers", position="F", pts=0),
+                    AllStarPlayerPerformanceDTO(player_id=1630578, full_name="Alperen Sengun", team_name="Houston Rockets", position="C", pts=0),
+                ],
+                injury_replacements=[
+                    AllStarPlayerPerformanceDTO(player_id=1629027, full_name="Trae Young", team_name="Atlanta Hawks", position="G", pts=0),
+                ],
+                injury_notes="Trae Young (ATL) заменил Giannis Antetokounmpo (травма / DNP).",
+            ),
+            "Team Kenny": AllStarConferenceRosterDTO(
+                conference="Team Kenny",
+                starters=[
+                    AllStarPlayerPerformanceDTO(player_id=1628973, full_name="Jalen Brunson", team_name="New York Knicks", position="G", pts=6),
+                    AllStarPlayerPerformanceDTO(player_id=1630162, full_name="Anthony Edwards", team_name="Minnesota Timberwolves", position="G", pts=8),
+                    AllStarPlayerPerformanceDTO(player_id=1631114, full_name="Jalen Williams", team_name="Oklahoma City Thunder", position="F", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=1628991, full_name="Jaren Jackson Jr.", team_name="Memphis Grizzlies", position="F/C", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=1629639, full_name="Tyler Herro", team_name="Miami Heat", position="G", pts=3),
+                ],
+                reserves=[
+                    AllStarPlayerPerformanceDTO(player_id=1630595, full_name="Cade Cunningham", team_name="Detroit Pistons", position="G", pts=3),
+                    AllStarPlayerPerformanceDTO(player_id=1629636, full_name="Darius Garland", team_name="Cleveland Cavaliers", position="G", pts=2),
+                    AllStarPlayerPerformanceDTO(player_id=1630596, full_name="Evan Mobley", team_name="Cleveland Cavaliers", position="F/C", pts=2),
                 ],
             ),
         },
@@ -3706,41 +3740,69 @@ ALL_STAR_HISTORICAL_REGISTRY: dict[str, AllStarHistoryRecord] = {
     "2025-26": AllStarHistoryRecord(
         season_id="2025-26",
         year=2026,
-        team_1_name="Team USA",
-        team_1_score=42,
-        team_2_name="Team World",
-        team_2_score=39,
+        team_1_name="USA Stars",
+        team_1_score=47,
+        team_2_name="USA Stripes",
+        team_2_score=21,
         mvp_name="Anthony Edwards",
-        host_city="Los Angeles",
+        host_city="Los Angeles (Intuit Dome)",
         format_type=AllStarGameFormat.TOURNAMENT_4_TEAMS,
         is_cancelled=False,
         status=ASG_PLAYED,
+        injury_notes="Травмы: Brandon Ingram (TOR) заменил Stephen Curry; Norman Powell (MIA) заменил Shai Gilgeous-Alexander; Alperen Sengun (HOU) заменил Giannis Antetokounmpo; De'Aaron Fox (SAC) добавлен по травмам.",
+        tournament_bracket="Матч 1: USA Stars 37 — 35 Team World (OT)\nМатч 2: USA Stripes 42 — 40 USA Stars\nМатч 3: USA Stripes 48 — 45 Team World\nФинал: USA Stars 47 — 21 USA Stripes",
         rosters={
-            "Team USA": AllStarConferenceRosterDTO(
-                conference="Team USA",
+            "USA Stars (Молодежь)": AllStarConferenceRosterDTO(
+                conference="USA Stars (Молодежь)",
                 starters=[
-                    AllStarPlayerPerformanceDTO(player_id=1630162, full_name="Anthony Edwards", team_name="Minnesota Timberwolves", position="G", pts=21),
-                    AllStarPlayerPerformanceDTO(player_id=1628369, full_name="Jayson Tatum", team_name="Boston Celtics", position="F", pts=8),
-                    AllStarPlayerPerformanceDTO(player_id=201939, full_name="Stephen Curry", team_name="Golden State Warriors", position="G", pts=5),
-                    AllStarPlayerPerformanceDTO(player_id=201142, full_name="Kevin Durant", team_name="Phoenix Suns", position="F", pts=4),
-                    AllStarPlayerPerformanceDTO(player_id=203076, full_name="Anthony Davis", team_name="Los Angeles Lakers", position="C", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=1630162, full_name="Anthony Edwards", team_name="Minnesota Timberwolves", position="G", pts=24),
+                    AllStarPlayerPerformanceDTO(player_id=1626164, full_name="Devin Booker", team_name="Phoenix Suns", position="G", pts=7),
+                    AllStarPlayerPerformanceDTO(player_id=1630178, full_name="Tyrese Maxey", team_name="Philadelphia 76ers", position="G", pts=6),
+                    AllStarPlayerPerformanceDTO(player_id=1630595, full_name="Cade Cunningham", team_name="Detroit Pistons", position="G", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=1630567, full_name="Scottie Barnes", team_name="Toronto Raptors", position="F", pts=2),
                 ],
                 reserves=[
-                    AllStarPlayerPerformanceDTO(player_id=1630178, full_name="Tyrese Maxey", team_name="Philadelphia 76ers", position="G", pts=0),
+                    AllStarPlayerPerformanceDTO(player_id=1631096, full_name="Chet Holmgren", team_name="Oklahoma City Thunder", position="F/C", pts=2),
+                    AllStarPlayerPerformanceDTO(player_id=1630552, full_name="Jalen Johnson", team_name="Atlanta Hawks", position="F", pts=2),
+                    AllStarPlayerPerformanceDTO(player_id=1631105, full_name="Jalen Duren", team_name="Detroit Pistons", position="C", pts=0),
                 ],
             ),
-            "Team World": AllStarConferenceRosterDTO(
-                conference="Team World",
+            "USA Stripes (Ветераны)": AllStarConferenceRosterDTO(
+                conference="USA Stripes (Ветераны)",
                 starters=[
-                    AllStarPlayerPerformanceDTO(player_id=203999, full_name="Nikola Jokić", team_name="Denver Nuggets", position="C", pts=10),
-                    AllStarPlayerPerformanceDTO(player_id=1629029, full_name="Luka Dončić", team_name="Dallas Mavericks", position="G", pts=12),
-                    AllStarPlayerPerformanceDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", team_name="Oklahoma City Thunder", position="G", pts=8),
-                    AllStarPlayerPerformanceDTO(player_id=203507, full_name="Giannis Antetokounmpo", team_name="Milwaukee Bucks", position="F", pts=5),
-                    AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="San Antonio Spurs", position="C", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=2544, full_name="LeBron James", team_name="Los Angeles Lakers", position="F", pts=6),
+                    AllStarPlayerPerformanceDTO(player_id=201142, full_name="Kevin Durant", team_name="Houston Rockets", position="F", pts=5),
+                    AllStarPlayerPerformanceDTO(player_id=1627759, full_name="Jaylen Brown", team_name="Boston Celtics", position="F", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=1628973, full_name="Jalen Brunson", team_name="New York Knicks", position="G", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=1628378, full_name="Donovan Mitchell", team_name="Cleveland Cavaliers", position="G", pts=2),
                 ],
                 reserves=[
-                    AllStarPlayerPerformanceDTO(player_id=1630532, full_name="Franz Wagner", team_name="Orlando Magic", position="F", pts=0),
+                    AllStarPlayerPerformanceDTO(player_id=202695, full_name="Kawhi Leonard", team_name="Los Angeles Clippers", position="F", pts=0),
                 ],
+                injury_replacements=[
+                    AllStarPlayerPerformanceDTO(player_id=1627742, full_name="Brandon Ingram", team_name="Toronto Raptors", position="F", pts=0),
+                    AllStarPlayerPerformanceDTO(player_id=1628368, full_name="De'Aaron Fox", team_name="Sacramento Kings", position="G", pts=0),
+                ],
+                injury_notes="Brandon Ingram (TOR) заменил Stephen Curry (травма / DNP); De'Aaron Fox (SAC) добавлен по травмам.",
+            ),
+            "Team World (Сборная Мира)": AllStarConferenceRosterDTO(
+                conference="Team World (Сборная Мира)",
+                starters=[
+                    AllStarPlayerPerformanceDTO(player_id=203999, full_name="Nikola Jokic", team_name="Denver Nuggets", position="C", pts=14),
+                    AllStarPlayerPerformanceDTO(player_id=1629029, full_name="Luka Doncic", team_name="Dallas Mavericks", position="G", pts=12),
+                    AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="San Antonio Spurs", position="C", pts=8),
+                    AllStarPlayerPerformanceDTO(player_id=1627783, full_name="Pascal Siakam", team_name="Indiana Pacers", position="F", pts=4),
+                    AllStarPlayerPerformanceDTO(player_id=1626157, full_name="Karl-Anthony Towns", team_name="New York Knicks", position="C", pts=4),
+                ],
+                reserves=[
+                    AllStarPlayerPerformanceDTO(player_id=1627750, full_name="Jamal Murray", team_name="Denver Nuggets", position="G", pts=3),
+                    AllStarPlayerPerformanceDTO(player_id=1630166, full_name="Deni Avdija", team_name="Portland Trail Blazers", position="F", pts=0),
+                ],
+                injury_replacements=[
+                    AllStarPlayerPerformanceDTO(player_id=1626181, full_name="Norman Powell", team_name="Miami Heat", position="G", pts=0),
+                    AllStarPlayerPerformanceDTO(player_id=1630578, full_name="Alperen Sengun", team_name="Houston Rockets", position="C", pts=0),
+                ],
+                injury_notes="Norman Powell (MIA) заменил Shai Gilgeous-Alexander (травма / DNP); Alperen Sengun (HOU) заменил Giannis Antetokounmpo (травма / DNP).",
             ),
         },
     ),

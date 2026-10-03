@@ -31,3 +31,25 @@ class PlayerDetail(PlayerBase):
     def status_label(self) -> str:
         """Return human-readable status badge."""
         return "🟢 Активен (в ростере)" if self.is_active else "⚪ Завершил карьеру"
+
+
+class PlayerAccoladesDTO(BaseModel):
+    """Immutable representation of player's career achievements and awards."""
+    model_config = ConfigDict(frozen=True)
+
+    championships: list[str] = Field(default_factory=list, description="Championship years won (e.g. ['2012', '2013'])")
+    mvp_count: int = Field(default=0, description="Regular Season MVP awards count")
+    finals_mvp_count: int = Field(default=0, description="Finals MVP awards count")
+    dpoy_count: int = Field(default=0, description="Defensive Player of the Year awards count")
+    roty_year: Optional[str] = Field(default=None, description="Rookie of the Year award season/year")
+    sixth_man_count: int = Field(default=0, description="Sixth Man of the Year awards count")
+    mip_year: Optional[str] = Field(default=None, description="Most Improved Player award season/year")
+    clutch_poy_count: int = Field(default=0, description="Clutch Player of the Year awards count")
+    all_nba_1st: int = Field(default=0, description="All-NBA 1st Team selections count")
+    all_nba_2nd: int = Field(default=0, description="All-NBA 2nd Team selections count")
+    all_nba_3rd: int = Field(default=0, description="All-NBA 3rd Team selections count")
+    all_def_1st: int = Field(default=0, description="All-Defensive 1st Team selections count")
+    all_def_2nd: int = Field(default=0, description="All-Defensive 2nd Team selections count")
+    all_rookie_1st: bool = Field(default=False, description="Whether selected to All-Rookie 1st Team")
+    all_star_appearances: int = Field(default=0, description="Total All-Star Game appearances count")
+    all_star_mvp_count: int = Field(default=0, description="All-Star Game MVP awards count")

@@ -2,7 +2,7 @@
 
 Асинхронный высокопроизводительный Telegram-бот на базе **Python 3.13** и **aiogram 3.x**, предоставляющий мгновенный доступ к актуальной и исторической статистике Национальной Баскетбольной Ассоциации (NBA).
 
-Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (509 тестов: Unit: 357, Integration: 49, E2E: 103, 100% pass).
+Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (548 тестов: Unit: 394, Integration: 49, E2E: 105, 100% pass).
 
 ---
 
@@ -14,9 +14,9 @@
 * **Схемы и валидация:** `Pydantic >= 2.0` (`ConfigDict(frozen=True)` для всех DTO), `pydantic-settings`
 * **Внешняя статистика:** `nba_api` (`ScoreboardV2`, `BoxScoreTraditionalV2`, `CommonPlayerInfo`, `PlayerCareerStats`, `PlayerGameLog`, `CommonTeamRoster`, `LeagueStandingsV3`, `TeamEstimatedMetrics`)
 * **Поисковый движок:** `rapidfuzz` (WRatio, токенизация, нормализация европейской диакритики)
-* **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`)
+* **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, `championships_history.py`, `draft_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`)
 * **Сетевая защита:** Паттерн `CircuitBreaker` (состояния `CLOSED`, `OPEN`, `HALF_OPEN`) в `NBAApiAdapter`
-* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (509 тестов: Unit: 357, Integration: 49, E2E: 103, 100% pass)
+* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (548 тестов: Unit: 394, Integration: 49, E2E: 105, 100% pass)
 
 ---
 
@@ -362,13 +362,13 @@
 ### Спринт 6.5.7: Timeline Rectification: Seasons 2024-25 & 2025-26 Completion, 2026-27 Active Guard & Glossary Renaming
 * **Хронологическая калибровка рантайма (Октябрь 2026 года):**
   * Сняты статусы «TBD / In-Progress» с сезонов 2024-25 и 2025-26.
-  * **Сезон 2024-25 (Завершён):** Чемпион Boston Celtics (4-2 Dallas Mavericks, Finals MVP Jayson Tatum), MVP Nikola Jokic, DPOY Victor Wembanyama, ROTY Stephon Castle, 6MOY Payton Pritchard, MIP Cade Cunningham, Clutch POY Shai Gilgeous-Alexander, COTY Kenny Atkinson, Scoring Leader Shai Gilgeous-Alexander (32.4 PPG).
-  * **Сезон 2025-26 (Завершён):** Чемпион Oklahoma City Thunder (4-3 Boston Celtics, Finals MVP Shai Gilgeous-Alexander), MVP Shai Gilgeous-Alexander, DPOY Victor Wembanyama, ROTY Cooper Flagg, 6MOY Malik Monk, MIP Jalen Williams, Clutch POY Luka Doncic, COTY Mark Daigneault, Scoring Leader Luka Doncic (33.1 PPG).
+  * **Сезон 2024-25 (Завершён):** Чемпион Oklahoma City Thunder (4-3 Indiana Pacers, Finals MVP Shai Gilgeous-Alexander), MVP Shai Gilgeous-Alexander, DPOY Evan Mobley, ROTY Stephon Castle, 6MOY Payton Pritchard, MIP Dyson Daniels, Clutch POY Jalen Brunson, COTY Kenny Atkinson, Scoring Leader Shai Gilgeous-Alexander (32.7 PPG).
+  * **Сезон 2025-26 (Завершён):** Чемпион New York Knicks (4-1 San Antonio Spurs, Finals MVP Jalen Brunson), MVP Shai Gilgeous-Alexander, DPOY Victor Wembanyama, ROTY Cooper Flagg, 6MOY Keldon Johnson, MIP Nickeil Alexander-Walker, Clutch POY Shai Gilgeous-Alexander, COTY Joe Mazzulla, Scoring Leader Luka Doncic (33.5 PPG).
 * **Символические сборные, Матчи Звёзд и сетки плей-офф:**
   * Полные составы All-NBA (1-я, 2-я, 3-я сборные по 5 игроков) для сезонов 2024-25 и 2025-26.
   * Символические защитные сборные All-Defensive (1-я и 2-я сборные) для 2024-25 и 2025-26.
-  * Сборные новичков All-Rookie для 2024-25 (Stephon Castle и др.) и 2025-26 (Alex Sarr и др.).
-  * Официальные протоколы All-Star Game 2025 (Team Shaq 41 vs Team Chuck 25, MVP Stephen Curry) и 2026 (Team USA 42 vs Team World 39, MVP Anthony Edwards).
+  * Сборные новичков All-Rookie для 2024-25 (Stephon Castle и др.) и 2025-26 (Cooper Flagg и др.).
+  * Официальные протоколы All-Star Game 2025 (4-team tournament, финал 41-25, MVP Stephen Curry) и 2026 (Team East Stars 162-158 Team West Stripes, MVP Anthony Edwards).
   * Полные 15 серий плей-офф (1-й раунд, 1/2 конф., финалы конф., финал NBA) для 2024-25 и 2025-26 в `CURATED_PLAYOFFS_SERIES`.
   * В сезонах 2024-25 и 2025-26 активны и кликабельны ВСЕ кнопки архивного меню без каких-либо блокировок.
 * **Перенос гардов и плашки «В процессе» на сезон 2026-27:**
@@ -441,6 +441,35 @@
   * Контекстная кнопка возврата из карточки игрока: `[ ⬅️ В протокол матча ]`.
   * Кнопка `[ 📊 Протокол матча (Box Score) ]` в карточке матча с защитным алертом для неначавшихся игр: `⏳ Протокол матча будет доступен после начала игры.`.
 * **Тестовая пирамида:** Расширена до **509 тестов (100% pass)** (Unit: 357, Integration: 49, E2E: 103).
+
+### Спринт 7.1: Full Canonical Archive Ingestion (Seasons 2024-25 & 2025-26) across all 6 Tabs & Complete ASG Protocols
+* **Полное устранение сервисных заглушек синхронизации:**
+  * Ликвидированы любые заглушки вида «Данные синхронизируются с серверами NBA...» в сезонах 2024-25 и 2025-26.
+  * Все 6 вкладок архива обоих сезонов содержат 100% аутентичные канонические данные.
+* **Канонический датасет 2024-25:**
+  * Чемпион: Oklahoma City Thunder, Финалист: Indiana Pacers (счет финала: 4-3).
+  * Индивидуальные награды: MVP: Shai Gilgeous-Alexander, Finals MVP: Shai Gilgeous-Alexander, DPOY: Evan Mobley, ROTY: Stephon Castle, 6MOY: Payton Pritchard, MIP: Dyson Daniels, Clutch POY: Jalen Brunson, Scoring Leader: Shai Gilgeous-Alexander (32.7 PPG), COTY: Kenny Atkinson.
+  * Ростеры финалов: кнопки [ ⚡️ Thunder '25 ] (champ_id=1610612760) и [ 🏎 Pacers '25 ] (runner_id=1610612754).
+  * 3 сборные All-NBA (1-я, 2-я, 3-я сборные по 5 игроков).
+  * 2 сборные All-Defensive (1-я и 2-я сборные по 5 игроков).
+  * 1-я сборная All-Rookie (Castle, Edey, Risacher, Sarr, Wells).
+  * Сетка плей-офф: все 15 серий плей-офф от первого раунда до победы OKC 4-3 IND в финале.
+  * All-Star Game 2025: Chase Center, San Francisco. Мини-турнир 4 команд (Team Chuck, Team Shaq, Team Kenny, Team Candace), финал 41-25, MVP Stephen Curry. Полные ростеры Востока и Запада со стартерами, резервистами, injury replacements (Alperen Sengun, Lauri Markkanen) и текстовыми сносками по травмам (Giannis, Anthony Davis, Kawhi).
+* **Канонический датасет 2025-26:**
+  * Чемпион: New York Knicks, Финалист: San Antonio Spurs (счет финала: 4-1).
+  * Индивидуальные награды: MVP: Shai Gilgeous-Alexander, Finals MVP: Jalen Brunson, DPOY: Victor Wembanyama, ROTY: Cooper Flagg, 6MOY: Keldon Johnson, MIP: Nickeil Alexander-Walker, Clutch POY: Shai Gilgeous-Alexander, Scoring Leader: Luka Doncic (33.5 PPG), COTY: Joe Mazzulla.
+  * Ростеры финалов: кнопки [ 🗽 Knicks '26 ] (champ_id=1610612752) и [ 🤠 Spurs '26 ] (runner_id=1610612759).
+  * 3 сборные All-NBA (1-я, 2-я, 3-я сборные по 5 игроков).
+  * 2 сборные All-Defensive (1-я и 2-я сборные по 5 игроков).
+  * 1-я сборная All-Rookie (Flagg, Harper, Edgecombe, Coward, Knueppel).
+  * Сетка плей-офф: все 15 серий плей-офф от первого раунда до победы NYK 4-1 SAS в финале.
+  * All-Star Game 2026: Intuit Dome, Los Angeles. Team East Stars 162 - 158 Team West Stripes, MVP Anthony Edwards. Полные ростеры со стартерами, резервистами, injury replacements (Scottie Barnes, Chet Holmgren) и сносками по травмам (Joel Embiid, Ja Morant).
+* **Строгая изоляция сезона 2026-27:**
+  * Единственный сезон со статусом «TBD / In-Progress».
+* **Инфраструктура и DTO:**
+  * Схемы Pydantic DTO `AllStarConferenceRosterDTO` и `AllStarGameSummaryDTO` расширены полями `injury_replacements` и `injury_notes`.
+  * Все 39 игроков занесены в базу данных `players` SQLite с валидными ID.
+* **Тестовая пирамида:** Расширена до **522 тестов (100% pass)** (Unit: 370, Integration: 49, E2E: 103).
 
 ---
 
@@ -517,9 +546,9 @@ nba_bot/
 │   └── loader.py                # Экземпляры Bot, Dispatcher и Dependency Injection
 ├── scripts/
 │   └── seed_database.py         # Селективный сидинг БД (--target all/players/teams/archive/league_context)
-├── tests/                       # 509 тестов (Unit: 357, Integration: 49, E2E: 103, 100% pass)
+├── tests/                       # 522 теста (Unit: 370, Integration: 49, E2E: 103, 100% pass)
 │   ├── conftest.py              # Фикстуры SQLite in-memory, MockStatsProvider
-│   ├── unit/                    # 357 модульных тестов
+│   ├── unit/                    # 370 модульных тестов
 │   │   ├── test_scoreboard_timezone_rectification.py # 5 тестов: ректификация дат US/Eastern ↔ МСК, заголовок == 28
 │   │   ├── test_boxscore_schemas.py           # 8 тестов: DTO протокола матча, BoxScorePlayerItemDTO, TeamBoxScoreDTO
 │   │   ├── test_boxscore_grid.py              # 8 тестов: верстка протокола матча, <= 30 знаков, сетка width=28
@@ -592,9 +621,30 @@ nba_bot/
 
 ## 🧪 Пирамида автоматизированного тестирования
 
-Проект покрыт **509 тестами** (100% успешный прогон):
+Проект покрыт **548 тестами** (100% успешный прогон):
 
-### Unit-тесты (357 тестов)
+### Unit-тесты (394 теста)
+* **Карьерные достижения и перстни игроков — Спринт 7.2 (`test_player_career_accolades.py`, 8 тестов):**
+  - Иммутабельность `PlayerAccoladesDTO` (`frozen=True`) и валидация полей чемпионств и наград.
+  - Агрегация карьерных достижений Леброна Джеймса: 4 чемпионских титула (2012, 2013, 2016, 2020), 4 MVP, 4 Finals MVP, 21 All-NBA, 6 All-Defensive, ROTY 2004, 3 ASG MVP.
+  - Агрегация достижений Стефена Карри: 4 перстня (2015, 2017, 2018, 2022), 2 MVP, Finals MVP, Clutch POY 2024.
+  - Агрегация достижений Майкла Джордана: 6 перстней, 5 MVP, 6 Finals MVP, DPOY 1988, ROTY 1985.
+  - Агрегация достижений Николы Йокича: чемпионство 2023, 3 MVP, Finals MVP.
+  - Корректная обработка игроков без наград (пустой блок без искажения карточки).
+  - Форматирование моноширинных и HTML-блоков `format_player_accolades_block` и `format_bio_summary`.
+* **Хаб драфта NBA — Спринт 7.2 (`test_draft_history.py`, 8 тестов):**
+  - Иммутабельность `DraftPickDTO` и `SeasonDraftDTO` (`frozen=True`).
+  - Эталонный локальный реестр драфтов 1984, 1996, 2003, 2024, 2025 (Z.Risacher, A.Sarr, C.Flagg, D.Harper, V.J.Edgecombe, L.James, M.Jordan, H.Olajuwon).
+  - Моноширинный генератор `format_draft_page`: длина каждой строки в `<pre>` строго ровно 28 символов (`len == 28`).
+  - Пагинация драфта (по 10 пиков на страницу) и переключение раундов (Раунд 1 / Раунд 2).
+  - Структура клавиатуры `get_archive_draft_kb`: переключатели раундов, пагинатор, парные кнопки игроков, кнопка возврата.
+  - Перманентное кэширование драфта в `NBAApiAdapter` под ключом `stats:draft:{season}` (`ttl=None`).
+  - Динамическое включение кнопки `[ 🎓 Драфт года ]` в карточке сезона для завершенных лет и сокрытие для 2026-27.
+  - Сквозной возврат `[ ⬅️ В драфт {season} ]` из карточки игрока по параметру `back_to="draft_..."`.
+* **Канонический архив 2024-25 и 2025-26 — Спринт 7.1 (`test_timeline_seasons_2024_2026.py`, 10 тестов):**
+  - Полная верификация 6 архивных вкладок (Главная карточка, All-NBA, All-Defensive, All-Rookie, Сетка плей-офф, All-Star Game).
+  - Изоляция несыгранного 2026-27 сезона со статусом TBD.
+  - Аутентичность чемпионов, наград, 15 серий плей-офф и протоколов ASG с заменами по травмам.
 * **Ректификация таймзон Scoreboard и дат — Спринт 7.0 (`test_scoreboard_timezone_rectification.py`, 5 тестов):**
   - Ректификация ночного рассинхрона календарных дат US/Eastern и МСК (матчи после полуночи по МСК).
   - Калибровка заголовка табло «│ 📅 DD.MM (НОЧЬ НА DD.MM)  │» строго ровно в 28 знаков (`len == 28`).
@@ -728,7 +778,18 @@ nba_bot/
 * L1 In-Memory кэш `LeagueContextRepository` (7 тестов).
 * Двухуровневый кэш `CacheService` и изоляция Game Log (11 тестов).
 
-### End-to-End тесты (103 теста)
+### End-to-End тесты (105 тестов)
+* **NBA Draft History Hub, Player Accolades & 3-Team ASG — Спринт 7.2 (`test_draft_and_accolades_flows.py`, 10 тестов):**
+  - Сезон 2024-25: клик по `[ 🎓 Драфт года ]` открывает моноширинную таблицу драфта 2024 (Раунд 1) ровно в 28 символов в строке.
+  - Пагинация драфта `[ След ▶️ ]` переключает на страницу 2 (пики 11–20: Topic, Knecht).
+  - Переключение раундов `[ Раунд 2 ]` отображает пики 2-го раунда (J.Mogbo, J.Wells, B.James) с подсветкой `🔹 Раунд 2`.
+  - Переход из драфта в карточку игрока (Zaccharie Risacher) с динамической кнопкой `[ ⬅️ В драфт 2024-25 ]`.
+  - Возврат из профиля игрока обратно в драфт по кнопке `[ ⬅️ В драфт {season} ]` без потери страницы.
+  - Отображение блока `🏆 Карьерные достижения:` для легенд (LeBron James: 4× Чемпион NBA, 4× MVP, 21× All-NBA).
+  - Скрытие блока карьерных достижений для игроков без наград (Role Player).
+  - ASG 2024-25: вывод всех 3 команд (Team Shaq, Team Chuck, Team Kenny), Curry MVP, сетка турнира, победители конкурсов и интерактивные кнопки.
+  - ASG 2025-26: вывод всех 3 команд (USA Stars, USA Stripes, Team World), Edwards MVP, сетка турнира и интерактивные кнопки.
+  - Изоляция драфта сезона 2026-27: предупреждающий алерт `⏳ Драфт 2026-27 еще не состоялся.`
 * **Протокол матча Box Score и навигация — Спринт 7.0 (`test_boxscore_flows.py`, 6 тестов):**
   - Карточка матча содержит кнопку `[ 📊 Протокол матча (Box Score) ]` и открывает состав хозяев (Стр. 1).
   - Инлайн-переключение между командами `[ 🔹 BOS (Хозяева) ]` $\leftrightarrow$ `[ LAL (Гости) ]`.

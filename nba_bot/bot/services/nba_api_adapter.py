@@ -12,6 +12,7 @@ from nba_api.stats.endpoints import (
     boxscoretraditionalv2,
     commonplayerinfo,
     commonteamroster,
+    drafthistory,
     leaguestandingsv3,
     playercareerstats,
     playergamelog,
@@ -22,7 +23,13 @@ from nba_api.stats.endpoints import (
 from bot.analytics.rules.era_registry import EraRegistry
 from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 from bot.config import config
-from bot.schemas.archive import AllNBATeamDTO, AllStarGameSummaryDTO, SeasonPlayoffsSummaryDTO
+from bot.schemas.archive import (
+    AllNBATeamDTO,
+    AllStarGameSummaryDTO,
+    DraftPickDTO,
+    SeasonDraftDTO,
+    SeasonPlayoffsSummaryDTO,
+)
 from bot.schemas.scoreboard import (
     BoxScorePlayerItemDTO,
     GameBoxScoreDTO,
@@ -1117,6 +1124,76 @@ class NBAApiAdapter(BaseStatsProvider):
         # Permanent caching for historical data (ttl=None)
         await self.cache.set(cache_key, summary.model_dump(), ttl=TTL_STATIC)
         return summary
+
+    async def get_draft_history(self, season: str) -> SeasonDraftDTO:
+        """Fetch NBA Draft history for a specific season with permanent caching."""
+        cache_key = f"stats:draft:{season}"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            if isinstance(cached, dict):
+                return SeasonDraftDTO.model_validate(cached)
+            return cached
+
+        # Check local curated registry first
+        from bot.analytics.rules.draft_history import get_historical_draft
+        curated = get_historical_draft(season)
+        if curated:
+            await self.cache.set(cache_key, curated.model_dump(), ttl=None)
+            return curated
+
+        try:
+            draft_year = int(season.split("-")[0]) if "-" in season else int(season[:4])
+        except Exception:
+            draft_year = 2024
+
+        def _fetch_endpoint():
+            ep = drafthistory.DraftHistory(
+                season_year_nullable=str(draft_year),
+                timeout=config.NBA_API_TIMEOUT,
+            )
+            return ep.get_data_frames()[0]
+
+        try:
+            df = await self._execute_with_resilience(_fetch_endpoint)
+            picks: list[DraftPickDTO] = []
+            for _, row in df.iterrows():
+                p_id = int(row.get("PERSON_ID", 0))
+                p_name = str(row.get("PLAYER_NAME", "") or "").strip()
+                ovr = int(row.get("OVERALL_PICK", 0))
+                rnd = int(row.get("ROUND_NUMBER", 1))
+                t_id = int(row.get("TEAM_ID", 0))
+                city = str(row.get("TEAM_CITY", "") or "").strip()
+                name = str(row.get("TEAM_NAME", "") or "").strip()
+                t_name = f"{city} {name}".strip() or "Team"
+                t_tri = str(row.get("TEAM_ABBREVIATION", "") or "").strip()
+                org = str(row.get("ORGANIZATION", "") or "").strip()
+
+                picks.append(
+                    DraftPickDTO(
+                        overall_pick=ovr,
+                        round_num=rnd,
+                        team_id=t_id,
+                        team_name=t_name,
+                        team_tri=t_tri,
+                        player_id=p_id,
+                        player_name=p_name,
+                        organization=org,
+                    )
+                )
+
+            picks.sort(key=lambda x: x.overall_pick)
+            result = SeasonDraftDTO(season=season, draft_year=draft_year, picks=picks)
+            await self.cache.set(cache_key, result.model_dump(), ttl=None)
+            return result
+        except Exception as exc:
+            logger.warning("Failed to fetch draft history from nba_api for %s: %s", season, exc)
+            fallback = get_historical_draft(season)
+            if fallback:
+                await self.cache.set(cache_key, fallback.model_dump(), ttl=None)
+                return fallback
+            raise StatsServiceUnavailableError(
+                f"Данные по драфту сезона {season} временно недоступны."
+            ) from exc
 
     async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:
         """Fetch daily games scoreboard with dynamic adaptive TTL caching."""

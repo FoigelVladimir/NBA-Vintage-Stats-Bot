@@ -132,24 +132,24 @@ SAMPLE_SEASONS_DATA = [
     {
         "season_id": "2024-25",
         "decade": "2020s",
-        "champion_name": "Boston Celtics",
-        "champion_team_id": 1610612738,
-        "runner_up_name": "Dallas Mavericks",
-        "finals_score": "4-1",
-        "finals_mvp": "Jaylen Brown",
-        "season_mvp": "Nikola Jokic",
-        "scoring_leader": "Luka Doncic (33.9)",
+        "champion_name": "Oklahoma City Thunder",
+        "champion_team_id": 1610612760,
+        "runner_up_name": "Indiana Pacers",
+        "finals_score": "4-3",
+        "finals_mvp": "Shai Gilgeous-Alexander",
+        "season_mvp": "Shai Gilgeous-Alexander",
+        "scoring_leader": "Shai Gilgeous-Alexander (32.7 PPG)",
     },
     {
         "season_id": "2025-26",
         "decade": "2020s",
-        "champion_name": "Oklahoma City Thunder",
-        "champion_team_id": 1610612760,
-        "runner_up_name": "Boston Celtics",
-        "finals_score": "4-3",
-        "finals_mvp": "Shai Gilgeous-Alexander",
+        "champion_name": "New York Knicks",
+        "champion_team_id": 1610612752,
+        "runner_up_name": "San Antonio Spurs",
+        "finals_score": "4-1",
+        "finals_mvp": "Jalen Brunson",
         "season_mvp": "Shai Gilgeous-Alexander",
-        "scoring_leader": "Luka Doncic (33.1)",
+        "scoring_leader": "Luka Doncic (33.5 PPG)",
     },
     {
         "season_id": "2026-27",
@@ -315,6 +315,10 @@ class MockStatsProvider(BaseStatsProvider):
             name, team, num, pos = "Luka Doncic", "Mavericks", "77", "Guard"
         elif player_id == 255:
             name, team, num, pos = "Grant Hill", "Pistons", "33", "Forward"
+        elif player_id == 1642258:
+            name, team, num, pos = "Zaccharie Risacher", "Hawks", "10", "Forward"
+        elif player_id == 888888:
+            name, team, num, pos = "Role Player", "Hawks", "99", "Guard"
         else:
             name, team, num, pos = "Michael Jordan", "Bulls", "23", "Guard"
 
@@ -866,6 +870,34 @@ class MockStatsProvider(BaseStatsProvider):
                 starters=bos_starters,
                 bench=bos_bench,
             ),
+        )
+
+    async def get_draft_history(self, season: str):
+        from bot.analytics.rules.draft_history import get_historical_draft
+        curated = get_historical_draft(season)
+        if curated:
+            return curated
+        from bot.schemas.archive import DraftPickDTO, SeasonDraftDTO
+        try:
+            draft_year = int(season.split("-")[0]) if "-" in season else int(season[:4])
+        except Exception:
+            draft_year = 2024
+        return SeasonDraftDTO(
+            season=season,
+            draft_year=draft_year,
+            picks=[
+                DraftPickDTO(
+                    player_id=1642258,
+                    player_name="Zaccharie Risacher",
+                    overall_pick=1,
+                    round_num=1,
+                    team_id=1610612737,
+                    team_city="Atlanta",
+                    team_name="Hawks",
+                    team_tri="ATL",
+                    organization="JL Bourg",
+                )
+            ]
         )
 
 

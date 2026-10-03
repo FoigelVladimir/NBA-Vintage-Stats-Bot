@@ -7,6 +7,7 @@ from bot.schemas.archive import (
     AllNBATeamDTO,
     AllRookieTeamDTO,
     AllStarGameSummaryDTO,
+    SeasonDraftDTO,
     SeasonPlayoffsSummaryDTO,
 )
 from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
@@ -251,6 +252,29 @@ class BaseStatsProvider(ABC):
         """Retrieve All-Defensive 1st and 2nd teams for a specific season."""
         from bot.analytics.rules.all_defensive_history import get_all_defensive_team
         return get_all_defensive_team(season)
+
+    async def get_draft_history(self, season: str) -> SeasonDraftDTO:
+        """Retrieve historical NBA Draft selections for a specific season.
+
+        Args:
+            season: Season identifier (e.g. '2024-25', '1984-85').
+
+        Returns:
+            SeasonDraftDTO instance.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        from bot.analytics.rules.draft_history import get_historical_draft
+        draft = get_historical_draft(season)
+        if draft:
+            return draft
+        try:
+            draft_year = int(season.split("-")[0]) if "-" in season else int(season[:4])
+        except Exception:
+            draft_year = 2024
+        return SeasonDraftDTO(season=season, draft_year=draft_year, picks=[])
+
 
     @abstractmethod
     async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:

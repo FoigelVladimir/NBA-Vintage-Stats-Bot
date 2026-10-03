@@ -41,10 +41,12 @@ def test_all_defensive_team_dto_immutability():
 
 
 def test_all_defensive_registry_completeness():
-    """Verify registry covers all 56 historical seasons from 1968-69 to 2023-24."""
-    assert len(ALL_DEFENSIVE_HISTORICAL_REGISTRY) >= 56
+    """Verify registry covers all 58 historical seasons from 1968-69 to 2025-26."""
+    assert len(ALL_DEFENSIVE_HISTORICAL_REGISTRY) >= 58
     assert "1968-69" in ALL_DEFENSIVE_HISTORICAL_REGISTRY
     assert "2023-24" in ALL_DEFENSIVE_HISTORICAL_REGISTRY
+    assert "2024-25" in ALL_DEFENSIVE_HISTORICAL_REGISTRY
+    assert "2025-26" in ALL_DEFENSIVE_HISTORICAL_REGISTRY
 
 
 def test_all_defensive_team_player_counts():
@@ -72,9 +74,9 @@ def test_all_defensive_era_guard_pre_1968_returns_none():
 
 
 def test_all_defensive_future_and_invalid_seasons_returns_none():
-    """Verify active/future and unknown seasons return None."""
-    assert get_all_defensive_team("2024-25") is None
-    assert get_all_defensive_team("2025-26") is None
+    """Verify unfinalized 2026-27 and unknown seasons return None, while 2024-25 and 2025-26 return teams."""
+    assert get_all_defensive_team("2024-25") is not None
+    assert get_all_defensive_team("2025-26") is not None
     assert get_all_defensive_team("2026-27") is None
     assert get_all_defensive_team("invalid-season") is None
 

@@ -4,7 +4,7 @@ import re
 from typing import Any, Optional, Sequence
 
 
-from bot.schemas.archive import SeasonPlayoffsSummaryDTO
+from bot.schemas.archive import SeasonDraftDTO, SeasonPlayoffsSummaryDTO
 from bot.schemas.compare import HeadToHeadCompareDTO
 from bot.schemas.team import TeamStandingEntryDTO
 
@@ -757,4 +757,98 @@ def format_playoffs_summary_view(
     table_lines.append("└────────┴─────────────────┘")
 
     return "\n".join(header_parts) + "\n\n<pre>\n" + "\n".join(table_lines) + "\n</pre>"
+
+
+_DRAFT_ORG_MAP: dict[str, str] = {
+    "kentucky": "UK",
+    "uconn": "UCN",
+    "connecticut": "UCN",
+    "duke": "DUK",
+    "north carolina": "UNC",
+    "g league ignite": "IGN",
+    "ignite": "IGN",
+    "france": "FRA",
+    "australia": "AUS",
+    "jl bourg": "FRA",
+    "perth": "AUS",
+    "purdue": "PUR",
+    "colorado": "COL",
+    "houston": "HOU",
+    "georgetown": "GTN",
+    "villanova": "NOVA",
+    "syracuse": "SYR",
+    "kansas": "KU",
+    "marquette": "MQT",
+    "rutgers": "RUT",
+    "baylor": "BAY",
+    "texas": "TEX",
+    "byu": "BYU",
+    "indiana": "IND",
+    "michigan": "MICH",
+    "alabama": "ALA",
+    "creighton": "CRE",
+    "usc": "USC",
+}
+
+
+def _resolve_draft_org(org: str) -> str:
+    """Resolve college or overseas club name to recognizable 2-3 char code."""
+    clean = str(org).strip()
+    if not clean:
+        return "---"
+    if len(clean) <= 3:
+        return clean.upper()
+    lower = clean.lower()
+    for k, v in _DRAFT_ORG_MAP.items():
+        if k in lower:
+            return v
+    return clean[:3].upper()
+
+
+def format_draft_page(
+    draft: SeasonDraftDTO,
+    round_num: int = 1,
+    page: int = 1,
+    per_page: int = 10,
+) -> str:
+    """Format draft table for a specific round and page within strict 28-character monospace grid."""
+    round_picks = [p for p in draft.picks if p.round_num == round_num]
+    total_pages = max(1, (len(round_picks) + per_page - 1) // per_page)
+    current_page = max(1, min(page, total_pages))
+
+    start_idx = (current_page - 1) * per_page
+    end_idx = start_idx + per_page
+    page_picks = round_picks[start_idx:end_idx]
+
+    title = f"🎓 <b>ДРАФТ NBA {draft.draft_year} (Раунд {round_num})</b>"
+
+    table_lines = [
+        "┌──────────────────────────┐",
+        "│ #  ИГРОК        KOM  КОЛ │",
+        "├──────────────────────────┤",
+    ]
+
+    if not page_picks:
+        table_lines.append(f"│ {'Нет данных':^24} │")
+    else:
+        for p in page_picks:
+            full_name = p.player_name.strip()
+            parts = full_name.split()
+            if len(parts) >= 2 and "." not in parts[0]:
+                short_name = f"{parts[0][0]}.{parts[-1]}"
+            else:
+                short_name = full_name
+            short_name = short_name[:12]
+            team_tri = (p.team_tri or "---")[:3].upper()
+            org_str = _resolve_draft_org(p.organization)[:3]
+
+            row_line = f"│ {p.overall_pick:<2} {short_name:<12} {team_tri:<3}  {org_str:<3} │"
+            if len(row_line) > 28:
+                row_line = row_line[:27] + "│"
+            table_lines.append(row_line)
+
+    table_lines.append("└──────────────────────────┘")
+
+    return f"{title}\n\n<pre>\n" + "\n".join(table_lines) + "\n</pre>"
+
 

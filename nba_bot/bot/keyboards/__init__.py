@@ -5,6 +5,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardBu
 
 from bot.keyboards.archive import (
     ArchiveDefensiveCallback,
+    ArchiveDraftCallback,
     ArchiveNavCallback,
     ArchivePlayoffsCallback,
     ArchiveRookieCallback,
@@ -14,6 +15,7 @@ from bot.keyboards.archive import (
     get_all_nba_kb,
     get_all_rookie_kb,
     get_all_star_kb,
+    get_archive_draft_kb,
     get_archive_playoffs_kb,
     get_archive_roster_kb,
     get_archive_season_kb,
@@ -125,6 +127,7 @@ __all__ = [
     "get_team_stats_kb",
     "get_standings_kb",
     "ArchiveDefensiveCallback",
+    "ArchiveDraftCallback",
     "ArchiveNavCallback",
     "ArchivePlayoffsCallback",
     "ArchiveRookieCallback",
@@ -134,6 +137,7 @@ __all__ = [
     "get_all_nba_kb",
     "get_all_rookie_kb",
     "get_all_star_kb",
+    "get_archive_draft_kb",
     "get_archive_playoffs_kb",
     "get_archive_roster_kb",
     "get_archive_season_kb",

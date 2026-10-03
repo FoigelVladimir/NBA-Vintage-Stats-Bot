@@ -147,9 +147,9 @@ def test_format_season_card_text_era_filtering():
 
 
 def test_get_season_awards_future_and_unfinalized_returns_none():
-    """Verify unfinalized, active, and future seasons return None from awards registry (zero hallucination)."""
-    assert get_season_awards("2024-25") is None
-    assert get_season_awards("2025-26") is None
+    """Verify unfinalized, active, and future seasons return None from awards registry, while 2024-25 and 2025-26 return awards."""
+    assert get_season_awards("2024-25") is not None
+    assert get_season_awards("2025-26") is not None
     assert get_season_awards("2026-27") is None
     assert get_season_awards("2027-28") is None
     assert get_season_awards("invalid-season") is None
@@ -171,12 +171,12 @@ def test_season_awards_2023_24_full_ground_truth():
 
 
 def test_season_awards_unfinalized_seasons_zero_hallucination():
-    """Verify 2024-25 and 2025-26 have 0% synthetic data and return None until official ingestion."""
-    awards_24 = get_season_awards("2024-25")
-    assert awards_24 is None
+    """Verify 2026-27 and future have 0% synthetic data and return None until official ingestion."""
+    awards_26 = get_season_awards("2026-27")
+    assert awards_26 is None
 
-    awards_25 = get_season_awards("2025-26")
-    assert awards_25 is None
+    awards_27 = get_season_awards("2027-28")
+    assert awards_27 is None
 
 
 def test_coty_historical_era_guard_pre_1962():

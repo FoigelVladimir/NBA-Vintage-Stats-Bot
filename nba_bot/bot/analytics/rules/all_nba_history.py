@@ -2276,6 +2276,76 @@ ALL_NBA_HISTORICAL_ROSTERS: dict[str, list[AllNBATeamDTO]] = {
             ],
         ),
     ],
+    "2024-25": [
+        AllNBATeamDTO(
+            season="2024-25",
+            team_number=1,
+            players=[
+                AllNBAPlayerDTO(player_id=203507, full_name="Giannis Antetokounmpo", position="F", team_abbreviation="MIL"),
+                AllNBAPlayerDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", position="G", team_abbreviation="OKC"),
+                AllNBAPlayerDTO(player_id=203999, full_name="Nikola Jokic", position="C", team_abbreviation="DEN"),
+                AllNBAPlayerDTO(player_id=1628378, full_name="Donovan Mitchell", position="G", team_abbreviation="CLE"),
+                AllNBAPlayerDTO(player_id=1628369, full_name="Jayson Tatum", position="F", team_abbreviation="BOS"),
+            ],
+        ),
+        AllNBATeamDTO(
+            season="2024-25",
+            team_number=2,
+            players=[
+                AllNBAPlayerDTO(player_id=1628973, full_name="Jalen Brunson", position="G", team_abbreviation="NYK"),
+                AllNBAPlayerDTO(player_id=201939, full_name="Stephen Curry", position="G", team_abbreviation="GSW"),
+                AllNBAPlayerDTO(player_id=1630162, full_name="Anthony Edwards", position="G", team_abbreviation="MIN"),
+                AllNBAPlayerDTO(player_id=2544, full_name="LeBron James", position="F", team_abbreviation="LAL"),
+                AllNBAPlayerDTO(player_id=1630596, full_name="Evan Mobley", position="F/C", team_abbreviation="CLE"),
+            ],
+        ),
+        AllNBATeamDTO(
+            season="2024-25",
+            team_number=3,
+            players=[
+                AllNBAPlayerDTO(player_id=1630595, full_name="Cade Cunningham", position="G", team_abbreviation="DET"),
+                AllNBAPlayerDTO(player_id=1630169, full_name="Tyrese Haliburton", position="G", team_abbreviation="IND"),
+                AllNBAPlayerDTO(player_id=201935, full_name="James Harden", position="G", team_abbreviation="LAC"),
+                AllNBAPlayerDTO(player_id=1626157, full_name="Karl-Anthony Towns", position="C", team_abbreviation="NYK"),
+                AllNBAPlayerDTO(player_id=1631114, full_name="Jalen Williams", position="F", team_abbreviation="OKC"),
+            ],
+        ),
+    ],
+    "2025-26": [
+        AllNBATeamDTO(
+            season="2025-26",
+            team_number=1,
+            players=[
+                AllNBAPlayerDTO(player_id=1630595, full_name="Cade Cunningham", position="G", team_abbreviation="DET"),
+                AllNBAPlayerDTO(player_id=1629029, full_name="Luka Doncic", position="G", team_abbreviation="LAL"),
+                AllNBAPlayerDTO(player_id=1628983, full_name="Shai Gilgeous-Alexander", position="G", team_abbreviation="OKC"),
+                AllNBAPlayerDTO(player_id=203999, full_name="Nikola Jokic", position="C", team_abbreviation="DEN"),
+                AllNBAPlayerDTO(player_id=1641705, full_name="Victor Wembanyama", position="F/C", team_abbreviation="SAS"),
+            ],
+        ),
+        AllNBATeamDTO(
+            season="2025-26",
+            team_number=2,
+            players=[
+                AllNBAPlayerDTO(player_id=1627759, full_name="Jaylen Brown", position="G/F", team_abbreviation="BOS"),
+                AllNBAPlayerDTO(player_id=1628973, full_name="Jalen Brunson", position="G", team_abbreviation="NYK"),
+                AllNBAPlayerDTO(player_id=201142, full_name="Kevin Durant", position="F", team_abbreviation="PHX"),
+                AllNBAPlayerDTO(player_id=202695, full_name="Kawhi Leonard", position="F", team_abbreviation="LAC"),
+                AllNBAPlayerDTO(player_id=1628378, full_name="Donovan Mitchell", position="G", team_abbreviation="CLE"),
+            ],
+        ),
+        AllNBATeamDTO(
+            season="2025-26",
+            team_number=3,
+            players=[
+                AllNBAPlayerDTO(player_id=1630178, full_name="Tyrese Maxey", position="G", team_abbreviation="PHI"),
+                AllNBAPlayerDTO(player_id=1627750, full_name="Jamal Murray", position="G", team_abbreviation="DEN"),
+                AllNBAPlayerDTO(player_id=1630552, full_name="Jalen Johnson", position="F", team_abbreviation="ATL"),
+                AllNBAPlayerDTO(player_id=1631096, full_name="Chet Holmgren", position="F/C", team_abbreviation="OKC"),
+                AllNBAPlayerDTO(player_id=1631105, full_name="Jalen Duren", position="C", team_abbreviation="DET"),
+            ],
+        ),
+    ],
 }
 
 def get_historical_all_nba_roster(season: str) -> list[AllNBATeamDTO]:

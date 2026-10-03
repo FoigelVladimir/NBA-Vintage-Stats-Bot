@@ -9,15 +9,16 @@ from bot.schemas.archive import AllNBAPlayerDTO, AllNBATeamDTO
 
 
 def test_all_nba_coverage_authentic_seasons():
-    """Verify that ALL_NBA_HISTORICAL_ROSTERS covers all 78 completed seasons from 1946-47 through 2023-24."""
-    assert len(ALL_NBA_HISTORICAL_ROSTERS) >= 78
+    """Verify that ALL_NBA_HISTORICAL_ROSTERS covers all completed seasons from 1946-47 through 2025-26."""
+    assert len(ALL_NBA_HISTORICAL_ROSTERS) >= 80
     assert "1946-47" in ALL_NBA_HISTORICAL_ROSTERS
     assert "1987-88" in ALL_NBA_HISTORICAL_ROSTERS
     assert "1988-89" in ALL_NBA_HISTORICAL_ROSTERS
     assert "2023-24" in ALL_NBA_HISTORICAL_ROSTERS
+    assert "2024-25" in ALL_NBA_HISTORICAL_ROSTERS
+    assert "2025-26" in ALL_NBA_HISTORICAL_ROSTERS
     # Unfinalized seasons are not hardcoded (zero hallucinations)
-    assert "2024-25" not in ALL_NBA_HISTORICAL_ROSTERS
-    assert "2025-26" not in ALL_NBA_HISTORICAL_ROSTERS
+    assert "2026-27" not in ALL_NBA_HISTORICAL_ROSTERS
 
 
 def test_all_nba_teams_count_and_player_counts():
@@ -46,7 +47,7 @@ def test_all_nba_zero_dummy_mock_names_and_valid_ids():
                 assert "в обработке" not in name_lower
                 assert p.player_id > 0, f"Season {season_id} player '{p.full_name}' has invalid id {p.player_id}"
                 assert p.team_abbreviation, f"Season {season_id} player '{p.full_name}' missing team tri-code"
-                assert p.position in ("G", "F", "C"), f"Season {season_id} player '{p.full_name}' invalid pos {p.position}"
+                assert p.position in ("G", "F", "C", "F/C", "C/F", "G/F", "F/G"), f"Season {season_id} player '{p.full_name}' invalid pos {p.position}"
 
 
 def test_all_nba_legendary_season_1987_88():
@@ -93,10 +94,14 @@ def test_all_nba_inaugural_season_1946_47():
         assert p.player_id > 0
 
 
-def test_all_nba_modern_season_2024_25_unfinalized():
-    """Verify 2024-25 season has no hallucinated rosters until ingested from official protocols."""
-    teams = get_historical_all_nba_roster("2024-25")
-    assert teams == []
+def test_all_nba_modern_seasons_canonical_and_2026_27_unfinalized():
+    """Verify 2024-25 and 2025-26 have canonical 3 teams, and 2026-27 is unfinalized."""
+    teams_24 = get_historical_all_nba_roster("2024-25")
+    assert len(teams_24) == 3
+    teams_25 = get_historical_all_nba_roster("2025-26")
+    assert len(teams_25) == 3
+    teams_26 = get_historical_all_nba_roster("2026-27")
+    assert teams_26 == []
 
 
 def test_build_default_all_nba_delegates_cleanly():

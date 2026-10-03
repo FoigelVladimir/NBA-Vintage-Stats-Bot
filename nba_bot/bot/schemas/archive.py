@@ -124,11 +124,13 @@ class AllStarConferenceRosterDTO(BaseModel):
     conference: str = Field(default="", description="Conference or squad name (East, West, Team LeBron, etc.)")
     starters: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="Starting 5 players")
     reserves: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="Reserve players")
+    injury_replacements: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="Injury replacements")
+    injury_notes: Optional[str] = Field(default=None, description="Injury notes for this conference / roster")
 
     @property
     def all_players(self) -> list[AllStarPlayerPerformanceDTO]:
-        """Flattened list of all players (starters + reserves)."""
-        return self.starters + self.reserves
+        """Flattened list of all players (starters + reserves + injury_replacements)."""
+        return self.starters + self.reserves + self.injury_replacements
 
 
 class AllStarGameSummaryDTO(BaseModel):
@@ -155,6 +157,9 @@ class AllStarGameSummaryDTO(BaseModel):
         description="Rosters for both sides (starters + reserves or player lists)"
     )
     box_score: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="Performance records for participants")
+    injury_notes: Optional[str] = Field(default=None, description="General injury notes / replacements description")
+    tournament_bracket: Optional[str] = Field(default=None, description="Bracket and games scores for tournament ASG formats")
+    contest_winners: Optional[str] = Field(default=None, description="Saturday contest winners (3PT, Dunk, Skills, Rising Stars)")
 
 
     @model_validator(mode="before")
@@ -241,4 +246,27 @@ class AllDefensiveTeamDTO(BaseModel):
     season: str = Field(..., description="Season label (e.g. 1995-96)")
     first_team: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="5 players of 1st All-Defensive team")
     second_team: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="5 players of 2nd All-Defensive team")
+
+
+class DraftPickDTO(BaseModel):
+    """Immutable representation of an NBA Draft selection."""
+    model_config = ConfigDict(frozen=True)
+
+    overall_pick: int = Field(..., description="Overall pick number (1, 2, ...)")
+    round_num: int = Field(..., description="Round number (1 or 2)")
+    team_id: int = Field(..., description="NBA Team ID")
+    team_name: str = Field(..., description="Team name")
+    team_tri: str = Field(..., description="Team tri-code (e.g. ATL, WAS)")
+    player_id: int = Field(..., description="NBA Person ID")
+    player_name: str = Field(..., description="Selected player's full name")
+    organization: str = Field(default="", description="College, high school, or overseas club")
+
+
+class SeasonDraftDTO(BaseModel):
+    """Immutable collection of draft selections for a specific NBA season/year."""
+    model_config = ConfigDict(frozen=True)
+
+    season: str = Field(..., description="NBA season identifier (e.g. 2024-25)")
+    draft_year: int = Field(..., description="Draft calendar year (e.g. 2024)")
+    picks: list[DraftPickDTO] = Field(default_factory=list, description="Ordered list of draft picks")
 

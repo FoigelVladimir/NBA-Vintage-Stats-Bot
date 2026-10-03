@@ -9,7 +9,17 @@ from bot.schemas.archive import (
     AllRookieTeamDTO,
     AllStarGameSummaryDTO,
     SeasonArchiveDTO,
+    SeasonDraftDTO,
 )
+
+
+
+class ArchiveDraftCallback(CallbackData, prefix="arch_draft"):
+    """Typed callback payload for NBA Draft navigation."""
+    season_id: str
+    round_num: int = 1
+    page: int = 1
+    decade: str = "2020s"
 
 
 
@@ -335,6 +345,19 @@ def get_season_card_kb(
             )
         )
     buttons.append(row_3)
+
+    # Row 4: Draft History Hub (Sprint 7.2)
+    buttons.append([
+        InlineKeyboardButton(
+            text="🎓 Драфт года",
+            callback_data=ArchiveDraftCallback(
+                season_id=season_id,
+                round_num=1,
+                page=1,
+                decade=decade,
+            ).pack(),
+        )
+    ])
 
     # Navigation row
     buttons.append([
@@ -819,4 +842,96 @@ def get_archive_playoffs_kb(
             ],
         ]
     )
+
+
+def get_archive_draft_kb(
+    season_id: str,
+    draft: SeasonDraftDTO,
+    round_num: int = 1,
+    page: int = 1,
+    decade: str = "2020s",
+    per_page: int = 10,
+) -> InlineKeyboardMarkup:
+    """Build interactive navigation keyboard for Draft History Hub with round toggles, pagination, and player cards."""
+    from bot.keyboards.player import PlayerNavCallback
+
+    round_picks = [p for p in draft.picks if p.round_num == round_num]
+    total_pages = max(1, (len(round_picks) + per_page - 1) // per_page)
+    current_page = max(1, min(page, total_pages))
+
+    start_idx = (current_page - 1) * per_page
+    end_idx = start_idx + per_page
+    page_picks = round_picks[start_idx:end_idx]
+
+    buttons: list[list[InlineKeyboardButton]] = []
+
+    # Row 1: Round switches
+    r1_btn = InlineKeyboardButton(
+        text="🔹 Раунд 1" if round_num == 1 else "Раунд 1",
+        callback_data="arch_noop" if round_num == 1 else ArchiveDraftCallback(
+            season_id=season_id, round_num=1, page=1, decade=decade
+        ).pack(),
+    )
+    r2_btn = InlineKeyboardButton(
+        text="🔹 Раунд 2" if round_num == 2 else "Раунд 2",
+        callback_data="arch_noop" if round_num == 2 else ArchiveDraftCallback(
+            season_id=season_id, round_num=2, page=1, decade=decade
+        ).pack(),
+    )
+    buttons.append([r1_btn, r2_btn])
+
+    # Row 2: Pagination (10 picks per page)
+    prev_cb = ArchiveDraftCallback(
+        season_id=season_id, round_num=round_num, page=current_page - 1, decade=decade
+    ).pack() if current_page > 1 else "arch_noop"
+
+    next_cb = ArchiveDraftCallback(
+        season_id=season_id, round_num=round_num, page=current_page + 1, decade=decade
+    ).pack() if current_page < total_pages else "arch_noop"
+
+    buttons.append([
+        InlineKeyboardButton(text="◀️ Пред", callback_data=prev_cb),
+        InlineKeyboardButton(text=f"Стр. {current_page}/{total_pages}", callback_data="arch_noop"),
+        InlineKeyboardButton(text="След ▶️", callback_data=next_cb),
+    ])
+
+    # Row 3: Player profile buttons
+    player_buttons: list[InlineKeyboardButton] = []
+    clean_season = season_id.replace("-", "_")
+    for p in page_picks:
+        if not p.player_id or not p.player_name:
+            continue
+        player_buttons.append(
+            InlineKeyboardButton(
+                text=f"🎓 {p.player_name}",
+                callback_data=PlayerNavCallback(
+                    action="card",
+                    player_id=p.player_id,
+                    back_to=f"draft_{clean_season}_{round_num}_{current_page}",
+                ).pack(),
+            )
+        )
+        if len(player_buttons) == 2:
+            buttons.append(player_buttons)
+            player_buttons = []
+    if player_buttons:
+        buttons.append(player_buttons)
+
+    # Row 4: Navigation
+    buttons.append([
+        InlineKeyboardButton(
+            text="⬅️ В карточку сезона",
+            callback_data=ArchiveNavCallback(
+                action="season",
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data="arch_main_menu",
+        ),
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
 

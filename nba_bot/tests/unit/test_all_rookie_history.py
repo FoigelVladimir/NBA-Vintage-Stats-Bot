@@ -31,10 +31,12 @@ def test_all_rookie_team_dto_immutability():
 
 
 def test_all_rookie_registry_completeness():
-    """Verify registry covers all 62 historical seasons from 1962-63 to 2023-24."""
-    assert len(ALL_ROOKIE_HISTORICAL_REGISTRY) >= 62
+    """Verify registry covers all 64 historical seasons from 1962-63 to 2025-26."""
+    assert len(ALL_ROOKIE_HISTORICAL_REGISTRY) >= 64
     assert "1962-63" in ALL_ROOKIE_HISTORICAL_REGISTRY
     assert "2023-24" in ALL_ROOKIE_HISTORICAL_REGISTRY
+    assert "2024-25" in ALL_ROOKIE_HISTORICAL_REGISTRY
+    assert "2025-26" in ALL_ROOKIE_HISTORICAL_REGISTRY
 
 
 def test_all_rookie_team_player_count_and_types():
@@ -64,9 +66,9 @@ def test_all_rookie_era_guard_pre_1962_returns_none():
 
 
 def test_all_rookie_future_and_invalid_seasons_returns_none():
-    """Verify future, active, unfinalized, or invalid season strings return None."""
-    assert get_all_rookie_team("2024-25") is None
-    assert get_all_rookie_team("2025-26") is None
+    """Verify future, active, unfinalized, or invalid season strings return None, while 2024-25 and 2025-26 return teams."""
+    assert get_all_rookie_team("2024-25") is not None
+    assert get_all_rookie_team("2025-26") is not None
     assert get_all_rookie_team("2026-27") is None
     assert get_all_rookie_team("unknown-season") is None
 

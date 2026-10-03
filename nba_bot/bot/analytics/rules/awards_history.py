@@ -22,6 +22,30 @@ logger = logging.getLogger(__name__)
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
 AWARDS_HISTORICAL_REGISTRY: dict[str, SeasonAwardsDTO] = {
+    "2025-26": SeasonAwardsDTO(
+        season="2025-26",
+        mvp="Shai Gilgeous-Alexander",
+        finals_mvp="Jalen Brunson",
+        dpoy="Victor Wembanyama",
+        roty="Cooper Flagg",
+        sixth_man="Keldon Johnson",
+        mip="Nickeil Alexander-Walker",
+        clutch_poy="Shai Gilgeous-Alexander",
+        scoring_leader="Luka Doncic (33.5 PPG)",
+        coty="Joe Mazzulla",
+    ),
+    "2024-25": SeasonAwardsDTO(
+        season="2024-25",
+        mvp="Shai Gilgeous-Alexander",
+        finals_mvp="Shai Gilgeous-Alexander",
+        dpoy="Evan Mobley",
+        roty="Stephon Castle",
+        sixth_man="Payton Pritchard",
+        mip="Dyson Daniels",
+        clutch_poy="Jalen Brunson",
+        scoring_leader="Shai Gilgeous-Alexander (32.7 PPG)",
+        coty="Kenny Atkinson",
+    ),
     "2023-24": SeasonAwardsDTO(
         season="2023-24",
         mvp="Nikola Jokic",

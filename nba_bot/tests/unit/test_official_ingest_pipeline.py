@@ -193,7 +193,7 @@ def test_parse_playoff_bracket_dataframe_completed(engine):
 
 def test_parse_playoff_bracket_dataframe_empty_unfinalized(engine):
     """Verify empty playoff dataframe yields synchronization status with empty series."""
-    summary = engine.parse_playoff_bracket_dataframe(pd.DataFrame(), "2025-26")
+    summary = engine.parse_playoff_bracket_dataframe(pd.DataFrame(), "2026-27")
 
     assert isinstance(summary, SeasonPlayoffsSummaryDTO)
     assert summary.champion == "Данные синхронизируются с серверами NBA"
@@ -284,21 +284,35 @@ def test_export_json_registries_and_dynamic_rules_loading(engine, authentic_leag
 @pytest.mark.asyncio
 async def test_full_pipeline_run_unfinalized_season(engine):
     """Verify full pipeline execution on unfinalized season without hallucinations."""
-    test_season = "2025-26"
+    test_season = "2026-27"
     with patch.object(engine, "fetch_awards_and_teams", return_value=(None, [], None, None)), \
          patch.object(engine, "fetch_scoring_leader", return_value=None), \
          patch.object(engine, "fetch_playoffs", return_value=SeasonPlayoffsSummaryDTO(
              season=test_season, champion="Данные синхронизируются с серверами NBA", finals_score="TBD", series=[]
          )):
-        await engine.run(test_season, dry_run=False)
+        try:
+            await engine.run(test_season, dry_run=False)
 
-        # Verify dynamic loading returns None for awards (0% hallucinations!)
-        assert get_season_awards(test_season) is None
-        assert get_all_defensive_team(test_season) is None
-        assert get_all_rookie_team(test_season) is None
-        assert get_historical_all_nba_roster(test_season) == []
+            # Verify dynamic loading returns None for awards (0% hallucinations!)
+            assert get_season_awards(test_season) is None
+            assert get_all_defensive_team(test_season) is None
+            assert get_all_rookie_team(test_season) is None
+            assert get_historical_all_nba_roster(test_season) == []
 
-        po = build_playoffs_summary(test_season, "Данные синхронизируются с серверами NBA", "TBD", "TBD")
-        assert "синхрониз" in po.champion.lower()
-        assert po.series == []
+            po = build_playoffs_summary(test_season, "Данные синхронизируются с серверами NBA", "TBD", "TBD")
+            assert "синхрониз" in po.champion.lower()
+            assert po.series == []
+        finally:
+            # Clean up test season from registry files
+            for fname in ["awards_registry.json", "all_nba_registry.json", "all_defensive_registry.json", "all_rookie_registry.json", "playoffs_registry.json"]:
+                fpath = DATA_DIR / fname
+                if fpath.exists():
+                    try:
+                        with open(fpath, "r", encoding="utf-8") as f:
+                            d = json.load(f)
+                        d.pop(test_season, None)
+                        with open(fpath, "w", encoding="utf-8") as f:
+                            json.dump(d, f, ensure_ascii=False, indent=2)
+                    except Exception:
+                        pass
 

@@ -968,6 +968,40 @@ ALL_DEFENSIVE_HISTORICAL_REGISTRY: dict[str, AllDefensiveTeamDTO] = {
             AllStarPlayerPerformanceDTO(player_id=201950, full_name="Jrue Holiday", team_name="BOS", position="G"),
         ],
     ),
+    "2024-25": AllDefensiveTeamDTO(
+        season="2024-25",
+        first_team=[
+            AllStarPlayerPerformanceDTO(player_id=1630700, full_name="Dyson Daniels", team_name="ATL", position="G"),
+            AllStarPlayerPerformanceDTO(player_id=1629652, full_name="Luguentz Dort", team_name="OKC", position="G"),
+            AllStarPlayerPerformanceDTO(player_id=203110, full_name="Draymond Green", team_name="GSW", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1630596, full_name="Evan Mobley", team_name="CLE", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1641708, full_name="Amen Thompson", team_name="HOU", position="F"),
+        ],
+        second_team=[
+            AllStarPlayerPerformanceDTO(player_id=1641739, full_name="Toumani Camara", team_name="POR", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=203497, full_name="Rudy Gobert", team_name="MIN", position="C"),
+            AllStarPlayerPerformanceDTO(player_id=1628991, full_name="Jaren Jackson Jr.", team_name="MEM", position="F/C"),
+            AllStarPlayerPerformanceDTO(player_id=1631114, full_name="Jalen Williams", team_name="OKC", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1627826, full_name="Ivica Zubac", team_name="LAC", position="C"),
+        ],
+    ),
+    "2025-26": AllDefensiveTeamDTO(
+        season="2025-26",
+        first_team=[
+            AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="SAS", position="C"),
+            AllStarPlayerPerformanceDTO(player_id=1631096, full_name="Chet Holmgren", team_name="OKC", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1641709, full_name="Ausar Thompson", team_name="DET", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=203497, full_name="Rudy Gobert", team_name="MIN", position="C"),
+            AllStarPlayerPerformanceDTO(player_id=1628401, full_name="Derrick White", team_name="BOS", position="G"),
+        ],
+        second_team=[
+            AllStarPlayerPerformanceDTO(player_id=1630567, full_name="Scottie Barnes", team_name="TOR", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1641717, full_name="Cason Wallace", team_name="OKC", position="G"),
+            AllStarPlayerPerformanceDTO(player_id=1628389, full_name="Bam Adebayo", team_name="MIA", position="C"),
+            AllStarPlayerPerformanceDTO(player_id=1628384, full_name="OG Anunoby", team_name="NYK", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1630700, full_name="Dyson Daniels", team_name="ATL", position="G"),
+        ],
+    ),
 }
 
 

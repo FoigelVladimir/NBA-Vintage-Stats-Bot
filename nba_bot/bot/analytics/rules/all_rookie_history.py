@@ -636,6 +636,26 @@ ALL_ROOKIE_HISTORICAL_REGISTRY: dict[str, AllRookieTeamDTO] = {
             AllStarPlayerPerformanceDTO(player_id=1641764, full_name="Brandin Podziemski", team_name="GSW", position="G"),
         ],
     ),
+    "2024-25": AllRookieTeamDTO(
+        season="2024-25",
+        players=[
+            AllStarPlayerPerformanceDTO(player_id=1642264, full_name="Stephon Castle", team_name="SAS", position="G"),
+            AllStarPlayerPerformanceDTO(player_id=1641744, full_name="Zach Edey", team_name="MEM", position="C"),
+            AllStarPlayerPerformanceDTO(player_id=1642258, full_name="Zaccharie Risacher", team_name="ATL", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1642259, full_name="Alex Sarr", team_name="WAS", position="F/C"),
+            AllStarPlayerPerformanceDTO(player_id=1642377, full_name="Jaylen Wells", team_name="MEM", position="F"),
+        ],
+    ),
+    "2025-26": AllRookieTeamDTO(
+        season="2025-26",
+        players=[
+            AllStarPlayerPerformanceDTO(player_id=1642843, full_name="Cooper Flagg", team_name="DAL", position="F"),
+            AllStarPlayerPerformanceDTO(player_id=1642851, full_name="Kon Knueppel", team_name="CHA", position="G"),
+            AllStarPlayerPerformanceDTO(player_id=1642845, full_name="V.J. Edgecombe", team_name="PHI", position="G"),
+            AllStarPlayerPerformanceDTO(player_id=1642844, full_name="Dylan Harper", team_name="SAS", position="G"),
+            AllStarPlayerPerformanceDTO(player_id=1642907, full_name="Cedric Coward", team_name="MEM", position="F"),
+        ],
+    ),
 }
 
 

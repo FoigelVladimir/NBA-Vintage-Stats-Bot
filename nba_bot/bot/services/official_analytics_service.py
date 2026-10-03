@@ -10,6 +10,7 @@ from bot.schemas.ml_features import (
     OfficialMetricsDTO,
     PlayerFeatureVectorDTO,
 )
+from bot.schemas.player import PlayerAccoladesDTO
 from bot.schemas.stats import PlayerSeasonStatsDTO
 from bot.services.base_stats_provider import BaseStatsProvider
 from bot.services.nba_api_adapter import NBAApiAdapter
@@ -21,6 +22,168 @@ class OfficialAnalyticsService:
     def __init__(self, stats_provider: Optional[BaseStatsProvider] = None) -> None:
         """Initialize official analytics service with injected stats provider."""
         self.stats_provider = stats_provider or NBAApiAdapter()
+
+    @classmethod
+    def get_player_career_accolades(cls, player_id: int) -> PlayerAccoladesDTO:
+        """Scan historical registries in memory (Zero I/O, O(1)) to aggregate player career accolades."""
+        from bot.analytics.rules.all_defensive_history import ALL_DEFENSIVE_HISTORICAL_REGISTRY
+        from bot.analytics.rules.all_nba_history import ALL_NBA_HISTORICAL_ROSTERS
+        from bot.analytics.rules.all_rookie_history import ALL_ROOKIE_HISTORICAL_REGISTRY
+        from bot.analytics.rules.all_star_history import ALL_STAR_HISTORICAL_REGISTRY
+        from bot.analytics.rules.awards_history import AWARDS_HISTORICAL_REGISTRY
+        from bot.analytics.rules.championships_history import get_player_championships
+        from bot.utils.transliteration import normalize_diacritics
+
+        # 1. Championships
+        championships = get_player_championships(player_id)
+
+        # 2. All-NBA teams
+        all_nba_1st = 0
+        all_nba_2nd = 0
+        all_nba_3rd = 0
+        for teams in ALL_NBA_HISTORICAL_ROSTERS.values():
+            for team in teams:
+                if any(p.player_id == player_id for p in team.players):
+                    if team.team_number == 1:
+                        all_nba_1st += 1
+                    elif team.team_number == 2:
+                        all_nba_2nd += 1
+                    elif team.team_number == 3:
+                        all_nba_3rd += 1
+
+        # 3. All-Defensive teams
+        all_def_1st = 0
+        all_def_2nd = 0
+        for def_team in ALL_DEFENSIVE_HISTORICAL_REGISTRY.values():
+            if any(p.player_id == player_id for p in def_team.first_team):
+                all_def_1st += 1
+            if any(p.player_id == player_id for p in def_team.second_team):
+                all_def_2nd += 1
+
+        # 4. All-Rookie 1st team
+        all_rookie_1st = any(
+            any(p.player_id == player_id for p in rt.players)
+            for rt in ALL_ROOKIE_HISTORICAL_REGISTRY.values()
+        )
+
+        # 5. All-Star Game appearances & ASG MVPs
+        all_star_appearances = 0
+        all_star_mvp_count = 0
+        for asg in ALL_STAR_HISTORICAL_REGISTRY.values():
+            in_asg = False
+            if asg.rosters:
+                for conf in asg.rosters.values():
+                    if hasattr(conf, "all_players"):
+                        p_list = conf.all_players
+                    elif hasattr(conf, "starters"):
+                        p_list = (conf.starters or []) + (conf.reserves or []) + (getattr(conf, "injury_replacements", None) or [])
+                    elif isinstance(conf, list):
+                        p_list = conf
+                    else:
+                        p_list = []
+                    if any(getattr(p, "player_id", 0) == player_id for p in p_list):
+                        in_asg = True
+                        break
+            if in_asg:
+                all_star_appearances += 1
+                summary = asg.to_summary_dto()
+                if summary.mvp_player_id == player_id:
+                    all_star_mvp_count += 1
+
+        # 6. Individual Awards from AWARDS_HISTORICAL_REGISTRY
+        player_names: set[str] = set()
+        try:
+            from nba_api.stats.static import players as nba_players
+            info = nba_players.find_player_by_id(player_id)
+            if info:
+                fn = info["full_name"].strip()
+                player_names.add(normalize_diacritics(fn.lower()))
+                player_names.add(fn.lower())
+        except Exception:
+            pass
+
+        # Check in memory registries if name not found yet
+        if not player_names:
+            for teams in ALL_NBA_HISTORICAL_ROSTERS.values():
+                for team in teams:
+                    for p in team.players:
+                        if p.player_id == player_id and p.full_name:
+                            player_names.add(normalize_diacritics(p.full_name.strip().lower()))
+        if not player_names:
+            for def_team in ALL_DEFENSIVE_HISTORICAL_REGISTRY.values():
+                for p in def_team.first_team + def_team.second_team:
+                    if p.player_id == player_id and p.full_name:
+                        player_names.add(normalize_diacritics(p.full_name.strip().lower()))
+        if not player_names:
+            for rt in ALL_ROOKIE_HISTORICAL_REGISTRY.values():
+                for p in rt.players:
+                    if p.player_id == player_id and p.full_name:
+                        player_names.add(normalize_diacritics(p.full_name.strip().lower()))
+
+        mvp_count = 0
+        finals_mvp_count = 0
+        dpoy_count = 0
+        roty_year = None
+        sixth_man_count = 0
+        mip_year = None
+        clutch_poy_count = 0
+
+        def _name_matches(award_val: Optional[str]) -> bool:
+            if not award_val:
+                return False
+            clean_award = normalize_diacritics(award_val.strip().lower())
+            recipients = [p.strip() for p in clean_award.replace("&", ",").replace("/", ",").split(",")]
+            for r in recipients:
+                for name in player_names:
+                    if r == name or r.startswith(name + " ") or r.startswith(name + "("):
+                        return True
+            return False
+
+        if player_names:
+            for season, aw in AWARDS_HISTORICAL_REGISTRY.items():
+                if _name_matches(aw.mvp):
+                    mvp_count += 1
+                if _name_matches(aw.finals_mvp):
+                    finals_mvp_count += 1
+                if _name_matches(aw.dpoy):
+                    dpoy_count += 1
+                if _name_matches(aw.roty):
+                    if "-" in season:
+                        y2 = season.split("-")[1]
+                        prefix = season.split("-")[0][:2]
+                        roty_year = prefix + y2 if len(y2) == 2 else y2
+                    else:
+                        roty_year = season
+                if _name_matches(aw.sixth_man):
+                    sixth_man_count += 1
+                if _name_matches(aw.mip):
+                    if "-" in season:
+                        y2 = season.split("-")[1]
+                        prefix = season.split("-")[0][:2]
+                        mip_year = prefix + y2 if len(y2) == 2 else y2
+                    else:
+                        mip_year = season
+                if _name_matches(aw.clutch_poy):
+                    clutch_poy_count += 1
+
+        return PlayerAccoladesDTO(
+            championships=championships,
+            mvp_count=mvp_count,
+            finals_mvp_count=finals_mvp_count,
+            dpoy_count=dpoy_count,
+            roty_year=roty_year,
+            sixth_man_count=sixth_man_count,
+            mip_year=mip_year,
+            clutch_poy_count=clutch_poy_count,
+            all_nba_1st=all_nba_1st,
+            all_nba_2nd=all_nba_2nd,
+            all_nba_3rd=all_nba_3rd,
+            all_def_1st=all_def_1st,
+            all_def_2nd=all_def_2nd,
+            all_rookie_1st=all_rookie_1st,
+            all_star_appearances=all_star_appearances,
+            all_star_mvp_count=all_star_mvp_count,
+        )
 
     async def calculate_official_metrics(
         self,

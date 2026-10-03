@@ -272,6 +272,36 @@ def get_player_card_kb(
                 page=bs_page,
             ).pack(),
         )
+    elif back_to.startswith("draft_"):
+        from bot.keyboards.archive import ArchiveDraftCallback
+        parts = back_to.split("_")
+        if len(parts) >= 5 and parts[1].isdigit() and parts[2].isdigit():
+            season_id = f"{parts[1]}-{parts[2]}"
+            round_num = int(parts[3]) if parts[3].isdigit() else 1
+            page_num = int(parts[4]) if parts[4].isdigit() else 1
+        elif len(parts) >= 4 and "-" in parts[1]:
+            season_id = parts[1]
+            round_num = int(parts[2]) if parts[2].isdigit() else 1
+            page_num = int(parts[3]) if parts[3].isdigit() else 1
+        elif len(parts) >= 2:
+            season_id = parts[1]
+            round_num = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 1
+            page_num = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 1
+        else:
+            season_id = "2024-25"
+            round_num = 1
+            page_num = 1
+
+        decade = _resolve_decade_from_season(season_id)
+        back_btn = InlineKeyboardButton(
+            text=f"⬅️ В драфт {season_id}",
+            callback_data=ArchiveDraftCallback(
+                season_id=season_id,
+                round_num=round_num,
+                page=page_num,
+                decade=decade,
+            ).pack(),
+        )
     else:
         back_btn = InlineKeyboardButton(
             text="⬅️ Назад к поиску",
