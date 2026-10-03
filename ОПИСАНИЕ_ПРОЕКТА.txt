@@ -187,8 +187,8 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   5. Пирамида тестирования расширена с 417 до 437 тестов (+20 новых unit-тестов, 100% pass: Unit: 313, Integration: 45, E2E: 79).
 - СПРИНТ 6.5.7 (Завершен): TIMELINE RECTIFICATION: SEASONS 2024-25 & 2025-26 COMPLETION, 2026-27 ACTIVE GUARD & GLOSSARY RENAMING.
   1. Хронологическая калибровка рантайма — ОКТЯБРЬ 2026 ГОДА. Полное заполнение сезонов 2024-25 и 2025-26: сняты статусы «TBD / In-Progress».
-     - Сезон 2024-25: чемпион Boston Celtics (4-2 Dallas Mavericks, Finals MVP Jayson Tatum), MVP Nikola Jokic, DPOY Victor Wembanyama, ROTY Stephon Castle, 6MOY Payton Pritchard, MIP Cade Cunningham, Clutch POY Shai Gilgeous-Alexander, COTY Kenny Atkinson, Scoring Leader Shai Gilgeous-Alexander (32.4 PPG).
-     - Сезон 2025-26: чемпион Oklahoma City Thunder (4-3 Boston Celtics, Finals MVP Shai Gilgeous-Alexander), MVP Shai Gilgeous-Alexander, DPOY Victor Wembanyama, ROTY Cooper Flagg, 6MOY Malik Monk, MIP Jalen Williams, Clutch POY Luka Doncic, COTY Mark Daigneault, Scoring Leader Luka Doncic (33.1 PPG).
+     - Сезон 2024-25: чемпион Oklahoma City Thunder (4-3 Indiana Pacers, Finals MVP Shai Gilgeous-Alexander), MVP Shai Gilgeous-Alexander, DPOY Evan Mobley, ROTY Stephon Castle, 6MOY Payton Pritchard, MIP Dyson Daniels, Clutch POY Jalen Brunson, COTY Kenny Atkinson, Scoring Leader Shai Gilgeous-Alexander (32.7 PPG).
+     - Сезон 2025-26: чемпион New York Knicks (4-1 San Antonio Spurs, Finals MVP Jalen Brunson), MVP Shai Gilgeous-Alexander, DPOY Victor Wembanyama, ROTY Cooper Flagg, 6MOY Keldon Johnson, MIP Nickeil Alexander-Walker, Clutch POY Shai Gilgeous-Alexander, COTY Joe Mazzulla, Scoring Leader Luka Doncic (33.5 PPG).
   2. Заполнение сборных и соревнований:
      - All-NBA (1-я, 2-я, 3-я сборные — 15 игроков) для 2024-25 и 2025-26.
      - All-Defensive (1-я и 2-я сборные — 10 игроков) для 2024-25 и 2025-26.
@@ -237,6 +237,8 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
      - Сохранена инлайн-кнопка перехода в полный глоссарий: [ 💡 Справка по статам ].
   4. Пирамида тестирования расширена с 450 до 470 тестов (+20 новых тестов, 100% pass: Unit: 336, Integration: 45, E2E: 89).
 - СПРИНТ 7.0 (Завершен): SCOREBOARD TIMEZONE & DATE RECTIFICATION + TEAM-BY-TEAM BOX SCORE PAGINATOR. Ликвидация бага рассинхрона календарных дат US/Eastern и МСК («ночь на DD.MM»), строгая калибровка заголовка ровно в 28 знаков. Полноформатный протокол матча (Box Score Paginator) с переключением между хозяевами и гостями, пагинацией игроков по 5 человек, аккуратной обработкой DNP, адаптивным TTL (45с LIVE / 15м SCHEDULED / 12ч FINAL) и сквозным переходом в профили игроков с контекстным возвратом [ ⬅️ В протокол матча ]. Тестовая пирамида расширена до 509 тестов (100% pass: Unit: 357, Integration: 49, E2E: 103).
+- СПРИНТ 7.1 (Завершен): CANONICAL ARCHIVE RECTIFICATION (SEASONS 2024-25 & 2025-26). Ликвидация сервисных заглушек («Данные синхронизируются...»), полное внедрение эталонных наград, сборных All-NBA, All-Defensive, All-Rookie и 15 серий плей-офф. Регистрация 39 ID молодых игроков в SQLite. Тестовая база: 522 теста (100% pass).
+- СПРИНТ 7.2 (Завершен): DRAFT HISTORY HUB, PLAYER CAREER ACCOLADES & MULTI-TEAM ASG TOURNAMENTS. Новый хаб «Драфт года» (Draft History Hub) с пагинацией пиков по 10 штук, моноширинной версткой ровно в 28 символов и сквозным переходом в профили игроков. Витрина карьерных достижений и чемпионских перстней (Player Career Accolades & Rings Showcase) в карточке игрока (In-memory O(1) агрегация). Полное отображение всех 3 команд драфта и турнира в All-Star Game 2025 и 2026 с сетками матчей. Тестовая пирамида расширена до 548 тестов (100% pass: Unit: 394, Integration: 49, E2E: 105).
 
 
 2. ТЕХНОЛОГИЧЕСКИЙ СТЕК
@@ -258,8 +260,8 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   playoffs_history.py — сводки и сетки плей-офф 1947–2026, feature_extractor.py — официальные метрики,
   glossary.py — база знаний метрик) и bot/services/ (OfficialAnalyticsService, StubAIAnalyticsService,
   витрина PlayerFeatureVectorDTO, CircuitBreaker в NBAApiAdapter, адаптивный TTL в CacheService)
-- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (509 тестов: Unit: 357, Integration: 49, E2E: 103, 100% pass)
-- Новые модули Спринтов 6.5.6, 6.5.7, 6.6 и 7.0: BoxScorePlayerItemDTO, TeamBoxScoreDTO, GameBoxScoreDTO, format_box_score_page, BoxScoreNavCallback, get_box_score_kb (протокол матча с пагинацией и адаптивным TTL), HeadToHeadCompareDTO (career/season modes), PlayerCompareItemDTO (usage_pct, plus_minus, on_off_diff),
+- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (548 тестов: Unit: 394, Integration: 49, E2E: 105, 100% pass)
+- Новые модули Спринтов 6.5.6, 6.5.7, 6.6, 7.0, 7.1 и 7.2: DraftPickDTO, SeasonDraftDTO, PlayerAccoladesDTO, format_draft_page, format_player_accolades_block, ArchiveDraftCallback, get_archive_draft_kb, draft_history.py, championships_history.py, BoxScorePlayerItemDTO, TeamBoxScoreDTO, GameBoxScoreDTO, format_box_score_page, BoxScoreNavCallback, get_box_score_kb (протокол матча с пагинацией и адаптивным TTL), HeadToHeadCompareDTO (career/season modes), PlayerCompareItemDTO (usage_pct, plus_minus, on_off_diff),
   grid_formatter.py (format_comparison_impact_table, 3-й блок влияния <= 30 симв.),
   keyboards/player.py (get_compare_mode_kb, get_compare_screen_kb mode switch),
   handlers/compare.py (prompt_compare_mode, handle_compare_mode_choice),
@@ -484,11 +486,26 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Итоговый счет матча звезд, MVP матча и составы сборных Востока и Запада.
 
 
-7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (509 ТЕСТОВ — 100% PASS)
+7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (548 ТЕСТОВ — 100% PASS (Unit: 394, Integration: 49, E2E: 105))
 --------------------------------------------------------------------------------
-Все 509 тестов выполняются локально через pytest за ~2.5 секунды со 100% успехом:
+Все 548 тестов выполняются локально через pytest за ~3 секунды со 100% успехом:
 
-1) Unit-тесты (357 тестов):
+1) Unit-тесты (394 теста):
+   - tests/unit/test_player_career_accolades.py (8 тестов, Спринт 7.2):
+     * Проверка иммутабельности PlayerAccoladesDTO (frozen=True).
+     * Верификация достижений Леброна Джеймса: 4 чемпионства, 4 MVP, 4 FMVP, 21 All-NBA, 6 All-Defensive, ROTY, 3 ASG MVP.
+     * Верификация достижений Стефена Карри, Майкла Джордана, Николы Йокича.
+     * In-memory O(1) сборка наград без I/O и сетевых обращений.
+     * Автоматическое скрытие блока наград format_player_accolades_block для игроков без достижений.
+   - tests/unit/test_draft_history.py (8 тестов, Спринт 7.2):
+     * Иммутабельность DraftPickDTO и SeasonDraftDTO (frozen=True).
+     * Исторические драфты 1984, 1996, 2003, 2024 и 2025 годов (Top-5 пиков, колледжи, 'кражи' драфта).
+     * Моноширинный рендеринг format_draft_page строго ровно в 28 символов на строку (len == 28).
+     * Пагинация драфта по 10 пиков на страницу и переключение раундов (1 и 2).
+     * Кнопка драфта в карточке сезона (get_season_card_kb) и возврат из карточки игрока [ ⬅️ В драфт {season} ].
+   - tests/unit/test_official_ingest_pipeline.py (9 тестов, Спринт 7.1):
+     * Автономный ETL-пайплайн прямого обращения к эндпоинтам nba_api без галлюцинаций.
+     * Синхронизация JSON-реестров в data/ и их динамическая загрузка с fallback на константы Python.
    - tests/unit/test_scoreboard_timezone_rectification.py (5 тестов, Спринт 7.0):
      * Ректификация ночного рассинхрона календарных дат US/Eastern и МСК (матчи после полуночи по МСК).
      * Калибровка заголовка табло «│ 📅 DD.MM (НОЧЬ НА DD.MM)  │» строго ровно в 28 знаков (len == 28).
@@ -526,8 +543,9 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Валидация форматирования format_pct_val для USG% (коэффициенты, проценты, None, NaN).
      * Безопасная обработка неактивных/исторических игроков без расширенной статистики (без исключений).
      * Наличие кнопки [ 💡 Справка по статам ] в инлайн-клавиатурах карточки игрока и Advanced Stats.
-   - tests/unit/test_timeline_seasons_2024_2026.py (8 тестов, Спринт 6.5.7):
-     * Валидация завершенных сезонов 2024-25 (Boston Celtics) и 2025-26 (Oklahoma City Thunder) с реальными счетами и валидными чемпионами в seed-данных.
+   - tests/unit/test_timeline_seasons_2024_2026.py (8 тестов, Спринты 6.5.7, 7.1, 7.2):
+     * Сверка канонических чемпионов: 2024-25 (Oklahoma City Thunder 4-3 Indiana Pacers) и 2025-26 (New York Knicks 4-1 San Antonio Spurs).
+     * Проверка 3 команд драфта и турнира в All-Star Game 2025 (Chase Center) и 2026 (Intuit Dome) с турнирными сетками и конкурсами.
      * Проверка официальных наград (MVP, FMVP, DPOY, ROTY, 6MOY, MIP, Clutch POY, COTY, Scoring Leader) для 2024-25 и 2025-26, возврат None для 2026-27.
      * Проверка 3 сборных All-NBA (15 игроков) для 2024-25 и 2025-26.
      * Проверка 1-й и 2-й сборных All-Defensive для 2024-25 и 2025-26.
@@ -738,7 +756,13 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
    - tests/integration/test_adaptive_cache_scoreboard.py (5 тестов):
      * Адаптивный TTL: 45с LIVE / 15м SCHEDULED / 12ч FINAL.
 
-3) End-to-End (E2E) тесты (103 теста):
+3) End-to-End (E2E) тесты (105 тестов):
+   - tests/e2e/test_draft_and_accolades_flows.py (10 тестов, Спринт 7.2):
+     * Навигация по драфту: открытие экрана драфта, пагинация пиков (по 10), переключение раундов (1/2).
+     * Сквозной переход из драфта в профиль задрафтованного игрока и контекстный возврат [ ⬅️ В драфт {season} ].
+     * Отображение витрины достижений и чемпионских перстней Леброна Джеймса и сокрытие для игроков без наград.
+     * Мульти-командные экраны All-Star Game (все 3 команды, сетка турнира, конкурсы субботы).
+     * Защитный гард для несыгранного драфта 2026-27.
    - tests/e2e/test_boxscore_flows.py (6 тестов, Спринт 7.0):
      * Карточка матча содержит кнопку [ 📊 Протокол матча (Box Score) ] и открывает состав хозяев (Стр. 1).
      * Инлайн-переключение между командами [ 🔹 BOS (Хозяева) ] <-> [ LAL (Гости) ].
@@ -814,6 +838,8 @@ nba-stats-bot/
     │   │       ├── awards_history.py # Реестр индивидуальных наград по эпохам + COTY (1946–2025)
     │   │       ├── all_rookie_history.py # Реестр 1-х сборных новичков All-Rookie 1st Team (1962–2024, 62 сезона)
     │   │       ├── all_defensive_history.py # Реестр 1-й и 2-й защитных сборных All-Defensive (1968–2024, 56 сезонов)
+    │   │       ├── draft_history.py   # Реестр драфтов NBA 1947–2024 (Top-5, раунды, колледжи, кражи)
+    │   │       ├── championships_history.py # Реестр чемпионских перстней игроков и клубов NBA
     │   │       ├── playoffs_history.py # Сводки и сетки плей-офф (1946–2026)
     │   │       └── qualifier_rules.py # Динамический расчет порога лидеров (70% матчей)
     │   ├── presentation/          # Модуль верстки моноширинных таблиц и дизайн-система
@@ -868,11 +894,11 @@ nba-stats-bot/
     │   └── loader.py              # Экземпляры Bot, Dispatcher и Dependency Injection
     ├── scripts/
     │   └── seed_database.py       # Селективный сидинг БД (--target all/players/teams/archive/league_context)
-    ├── tests/                     # 509 тестов (Unit: 357, Integration: 49, E2E: 103, 100% pass)
+    ├── tests/                     # 548 тестов (Unit: 394, Integration: 49, E2E: 105, 100% pass)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
-    │   ├── unit/                  # Модульные тесты (357 тестов: test_scoreboard_timezone_rectification, test_boxscore_schemas, test_boxscore_grid, test_compare_career_and_season, test_player_card_usg_and_tooltips, test_timeline_seasons_2024_2026, test_playoffs_full_rounds, test_season_2025_26_button_guards, test_awards_2023_24_rectification, test_retired_and_fsm_guards, test_all_rookie_history, test_all_defensive_history, test_awards_history и др.)
-    │   ├── integration/           # Интеграционные тесты (49 тестов: test_boxscore_cache, test_adaptive_cache_scoreboard, test_user_preference_repository и др.)
-    │   └── e2e/                   # Сквозные сценарии (103 теста: test_boxscore_flows, test_compare_modes_flow, test_common_menu_spravka, test_archive_honors_flows и др.)
+    │   ├── unit/                  # Модульные тесты (394 теста: test_player_career_accolades, test_draft_history, test_official_ingest_pipeline, test_scoreboard_timezone_rectification, test_boxscore_schemas, test_boxscore_grid, test_compare_career_and_season, test_timeline_seasons_2024_2026 и др.)
+    │   ├── integration/           # Интеграционные тесты (49 тестов: test_boxscore_cache, test_adaptive_cache_scoreboard, test_user_preference_repository, test_archive_repository и др.)
+    │   └── e2e/                   # Сквозные сценарии (105 тестов: test_draft_and_accolades_flows, test_boxscore_flows, test_compare_modes_flow, test_common_menu_spravka, test_archive_honors_flows, test_archive_flows и др.)
     ├── .env.example               # Шаблон конфигурации
     ├── nba_bot.db                 # Локальная база SQLite (5 103 игрока, 30 клубов)
     ├── pytest.ini                 # Конфигурация запуска тестов
@@ -883,7 +909,7 @@ nba-stats-bot/
 
 9. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ЧЕКЛИСТ ПРОВЕРКИ
 --------------------------------------------------------------------------------
-1. Запуск полного набора из 509 тестов (Unit + Integration + E2E):
+1. Запуск полного набора из 548 тестов: pytest tests/
    pytest tests/
 
 2. Проверка нечеткого поиска по 5 103 игрокам:
@@ -910,7 +936,7 @@ nba-stats-bot/
 - [x] Клик «🛡 Сборные защитников» (All-Defensive) выводит 1-ю и 2-ю защитные сборные по 5 игроков с разделением медалями (🥇, 🥈) и инлайн-кнопками перехода в профили.
 - [x] Индивидуальные награды карточки сезона содержат «👔 Тренер года: {awards.coty}» для сезонов с 1962-63 по 2023-24 с EraGuard (строго скрывается до 1962 г.).
 - [x] Эталонные итоги сезона 2023-24 зафиксированы со 100% аутентичностью: Celtics 4-1 Dallas, Jokic MVP, Brown Finals MVP, Gobert DPOY, Wembanyama ROTY, Reid 6MOY, Maxey MIP, Curry Clutch POY, Doncic Scoring 33.9 PPG, Daigneault COTY.
-- [x] Сезоны 2024-25 (Boston Celtics 4-2) и 2025-26 (Oklahoma City Thunder 4-3) полностью заполнены реальными официальными итогами, наградами, сборными и 15 сериями плей-офф.
+- [x] Сезоны 2024-25 (Oklahoma City Thunder 4-3 Indiana Pacers) и 2025-26 (New York Knicks 4-1 San Antonio Spurs) полностью заполнены реальными официальными итогами, наградами, сборными и 15 сериями плей-офф.
 - [x] Сезон 2026-27 переведен в статус активного предстоящего чемпионата (TBD / In-Progress) с плашкой предсезонки и сокрытием кнопок плей-офф и сборных.
 - [x] Инлайн-кнопки в карточке сезона компактно упорядочены и динамически скрывают кнопки сборных по правилам эпох (All-Defensive с 1968 г., All-Rookie с 1962 г., All-Star с 1950 г.).
 - [x] При отсутствии матчей в текущем сезоне (межсезонье) логи матчей автоматически подтягивают последний активный сезон игрока с указанием в заголовке.
@@ -950,7 +976,11 @@ nba-stats-bot/
 - [x] Составы All-Star Game (1951–2026) содержат реальных стартеров и резервистов с позициями и очками без заглушек «в обработке».
 - [x] Детерминированные исторические исключения All-Star Game (EraGuard): pre-1951 (не проводился) и 1998-99 (локаут).
 - [x] Все инлайн-кнопки игроков в All-NBA и All-Star ведут в профиль игрока с бесшовным возвратом в исторический контекст.
-- [x] Полный набор тестов проекта достигает 509 тестов со 100% успехом (pytest: 357 Unit, 49 Integration, 103 E2E).
+- [x] Полный набор тестов проекта достигает 548 тестов со 100% успехом (pytest: 394 Unit, 49 Integration, 105 E2E).
+- [x] Наличие кнопки [ 🎓 Драфт года ] в карточке сезона с моноширинной сеткой ровно в 28 символов, переключателем раундов и пагинатором.
+- [x] Сквозной контекстный возврат [ ⬅️ В драфт {season} ] из профиля задрафтованного игрока.
+- [x] Наличие витрины карьерных достижений и чемпионств в профиле игрока с автоматическим скрытием для игроков без наград.
+- [x] Полный вывод всех 3 команд драфта/турнира в Матчах Звезд 2025 и 2026 годов с результатами турниров и инлайн-кнопками игроков.
 - [x] Разделение дат US/Eastern и МСК, заголовок «ночь на DD.MM» ровно 28 знаков без рассинхрона календарей.
 - [x] Постраничный Box Score протокол матча с переключателем команд (хозяева/гости), пагинатором по 5 игроков и учетом DNP.
 - [x] Кнопка [ 📊 Протокол матча ] в карточке игры и контекстный возврат [ ⬅️ В протокол матча ] из профиля игрока.

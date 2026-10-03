@@ -55,7 +55,7 @@
 
 ---
 
-## 🚀 Хронология разработки (Спринты 1–7.0)
+## 🚀 Хронология разработки (Спринты 1–7.2)
 
 ### Спринт 1: Фундамент данных и нечеткий поиск
 * Реализован слой доступа к данным через паттерн **Repository** (`BaseRepository[ModelType]`, `PlayerRepository`, `TeamRepository`).
@@ -471,6 +471,22 @@
   * Все 39 игроков занесены в базу данных `players` SQLite с валидными ID.
 * **Тестовая пирамида:** Расширена до **522 тестов (100% pass)** (Unit: 370, Integration: 49, E2E: 103).
 
+### Спринт 7.2: Draft History Hub, Player Career Accolades & Multi-Team ASG Tournaments
+* **Хаб драфта NBA (Draft History Hub 1947–2024):**
+  * Полный реестр драфтов ассоциации с 1947 по 2024 год: Top-5 пиков каждого года, раунды, клубы, колледжи и знаковые «кражи» драфта (Kobe Bryant #13, Steve Nash #15, Nikola Jokic #41, Giannis #15, Kawhi #15, Manu Ginobili #57 и др.).
+  * Моноширинный рендеринг таблицы драфта `format_draft_page` строго ровно в 28 символов (`len == 28`).
+  * Инлайн-клавиатура с пагинацией по 10 пиков, переключением раундов (1 и 2) и кнопками быстрого перехода в профили игроков.
+  * Сквозной контекстный возврат: динамическая кнопка `[ ⬅️ В драфт {season} ]` возвращает пользователя ровно на ту страницу и раунд драфта.
+* **Витрина карьерных достижений и чемпионских перстней (Player Career Accolades & Rings Showcase):**
+  * Иммутабельный DTO `PlayerAccoladesDTO` (`frozen=True`) и доменный реестр чемпионств `championships_history.py`.
+  * Мгновенная in-memory агрегация ($O(1)$, Zero I/O) наград через `OfficialAnalyticsService.get_player_career_accolades(player_id)`.
+  * Компактный блок на главном экране профиля игрока: перстни (💍), MVP лиги и финалов (🏆), сборные All-NBA и All-Defensive (🎖), All-Star (⭐). Автоматическое скрытие для игроков без титулов.
+* **Мульти-командные форматы All-Star Game (2025 и 2026):**
+  * Полное отображение всех 3 команд драфта и кругового турнира в Матчах Звезд 2025 (Chase Center) и 2026 (Intuit Dome).
+  * Вывод турнирных сеток всех матчей и победителей субботних конкурсов (Dunk, 3PT, Skills, Rising Stars).
+  * Генерация инлайн-кнопок для игроков всех команд турнира.
+* **Тестовая пирамида:** Расширена до **548 тестов (100% pass)** (Unit: 394, Integration: 49, E2E: 105).
+
 ---
 
 ## 📂 Структура проекта
@@ -546,9 +562,12 @@ nba_bot/
 │   └── loader.py                # Экземпляры Bot, Dispatcher и Dependency Injection
 ├── scripts/
 │   └── seed_database.py         # Селективный сидинг БД (--target all/players/teams/archive/league_context)
-├── tests/                       # 522 теста (Unit: 370, Integration: 49, E2E: 103, 100% pass)
+├── tests/                       # 548 тестов (Unit: 394, Integration: 49, E2E: 105, 100% pass)
 │   ├── conftest.py              # Фикстуры SQLite in-memory, MockStatsProvider
-│   ├── unit/                    # 370 модульных тестов
+│   ├── unit/                    # 394 модульных теста
+│   │   ├── test_player_career_accolades.py     # 8 тестов: витрина наград, чемпионские перстни, O(1) in-memory агрегатор
+│   │   ├── test_draft_history.py              # 8 тестов: драфт-хаб 1947–2024, моноширинная сетка 28 знаков, пагинация
+│   │   ├── test_official_ingest_pipeline.py   # 9 тестов: ETL-пайплайн официальных данных NBA без галлюцинаций
 │   │   ├── test_scoreboard_timezone_rectification.py # 5 тестов: ректификация дат US/Eastern ↔ МСК, заголовок == 28
 │   │   ├── test_boxscore_schemas.py           # 8 тестов: DTO протокола матча, BoxScorePlayerItemDTO, TeamBoxScoreDTO
 │   │   ├── test_boxscore_grid.py              # 8 тестов: верстка протокола матча, <= 30 знаков, сетка width=28
@@ -598,7 +617,8 @@ nba_bot/
 │   │   ├── test_historical_rosters_cache.py
 │   │   ├── test_user_preference_repository.py # 6 тестов: L1-кэш, CRUD фаворитов, смещение TZ
 │   │   └── test_adaptive_cache_scoreboard.py  # 5 тестов: адаптивный TTL 45с / 15м / 12ч
-│   └── e2e/                     # 103 сквозных сценария
+│   └── e2e/                     # 105 сквозных сценариев
+│       ├── test_draft_and_accolades_flows.py  # 10 тестов: навигация по драфту, витрина достижений, 3 команды ASG
 │       ├── test_boxscore_flows.py             # 6 тестов: протокол матча, пагинация, переключение команд, возврат
 │       ├── test_compare_modes_flow.py         # 6 тестов: интерактивное переключение режимов сравнения карьера/сезон
 │       ├── test_common_menu_spravka.py        # 4 теста: кнопка «💡 Справка по статам», хаб терминов, навигация
