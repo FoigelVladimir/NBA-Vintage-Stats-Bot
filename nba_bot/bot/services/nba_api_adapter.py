@@ -945,7 +945,9 @@ class NBAApiAdapter(BaseStatsProvider):
         for r in rs.get("rowSet", []):
             row = dict(zip(headers, r))
             t_id = int(row.get("TeamID") or 0)
-            conf = str(row.get("Conference") or "")
+            raw_conf = str(row.get("Conference") or row.get("Division") or "")
+            is_east = "EAST" in raw_conf.upper()
+            conf_key = "East" if is_east else "West"
             season_label = season or str(row.get("SeasonID") or season_label)
 
             # FranchiseLineageRegistry normalizes team name and tri-code under the era of the season
@@ -963,24 +965,45 @@ class NBAApiAdapter(BaseStatsProvider):
                 team_id=t_id,
                 team_name=full_team_name,
                 abbreviation=abbr,
-                conference=conf,
+                conference=conf_key,
                 rank=int(row.get("PlayoffRank") or row.get("DivisionRank") or 1),
                 wins=int(row.get("WINS") or 0),
                 losses=int(row.get("LOSSES") or 0),
                 win_pct=round(float(row.get("WinPCT") or 0.0), 3),
-                games_back=str(row.get("ConferenceGamesBack") or "-"),
+                games_back=str(row.get("ConferenceGamesBack") or row.get("DivisionGamesBack") or "-"),
                 streak=str(row.get("strCurrentStreak") or row.get("CurrentStreak") or "N/A"),
                 l10=str(row.get("L10") or "N/A"),
             )
 
-            if conf.lower() == "east":
+            if is_east:
                 east.append(entry)
             else:
                 west.append(entry)
 
-        # Sort both conferences by rank
-        east.sort(key=lambda x: x.rank)
-        west.sort(key=lambda x: x.rank)
+        # Deterministic sorting (-win_pct, -wins, losses) and strict renumbering (1..N) without duplicates
+        def _sort_and_renumber(teams: list[TeamStandingEntryDTO]) -> list[TeamStandingEntryDTO]:
+            sorted_teams = sorted(teams, key=lambda x: (-x.win_pct, -x.wins, x.losses))
+            renumbered: list[TeamStandingEntryDTO] = []
+            for idx, tm in enumerate(sorted_teams, start=1):
+                renumbered.append(
+                    TeamStandingEntryDTO(
+                        team_id=tm.team_id,
+                        team_name=tm.team_name,
+                        abbreviation=tm.abbreviation,
+                        conference=tm.conference,
+                        rank=idx,
+                        wins=tm.wins,
+                        losses=tm.losses,
+                        win_pct=tm.win_pct,
+                        games_back=tm.games_back,
+                        streak=tm.streak,
+                        l10=tm.l10,
+                    )
+                )
+            return renumbered
+
+        east = _sort_and_renumber(east)
+        west = _sort_and_renumber(west)
 
         dto = LeagueStandingsDTO(east=east, west=west, season=season_label)
         ttl = None if is_historical else TTL_STANDINGS

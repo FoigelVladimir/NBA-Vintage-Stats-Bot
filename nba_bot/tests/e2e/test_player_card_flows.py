@@ -25,18 +25,18 @@ def inject_mock_stats_provider():
 
 @pytest.mark.asyncio
 async def test_e2e_player_card_primary_view_active():
-    """E2E Test: Requesting main card for active player (LeBron James, 2544) renders bio and photo."""
+    """E2E Test: Requesting main card for active player (LeBron James, 2544) renders bio and zero-payload photo."""
     message = create_mock_message("placeholder")
 
     await player_module.send_player_card(message, player_id=2544, is_edit=False)
 
-    message.answer_photo.assert_called_once()
-    kwargs = message.answer_photo.call_args.kwargs
-    assert "https://cdn.nba.com/headshots/nba/latest/1040x760/2544.png" in kwargs["photo"]
-    caption = kwargs["caption"]
-    assert "LeBron James" in caption
-    assert "Текущий сезон" in caption
+    message.answer.assert_called_once()
+    kwargs = message.answer.call_args.kwargs
+    assert "https://cdn.nba.com/headshots/nba/latest/1040x760/2544.png" in kwargs["text"]
+    assert "LeBron James" in kwargs["text"]
+    assert "Текущий сезон" in kwargs["text"]
     assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
+    assert kwargs.get("link_preview_options") is not None
 
 
 @pytest.mark.asyncio
@@ -46,10 +46,11 @@ async def test_e2e_player_card_primary_view_retired():
 
     await player_module.send_player_card(message, player_id=255, is_edit=False)
 
-    message.answer_photo.assert_called_once()
-    caption = message.answer_photo.call_args.kwargs["caption"]
-    assert "Grant Hill" in caption
-    assert "Завершил карьеру" in caption
+    message.answer.assert_called_once()
+    text = message.answer.call_args.kwargs["text"]
+    assert "Grant Hill" in text
+    assert "Завершил карьеру" in text
+    assert message.answer.call_args.kwargs.get("link_preview_options") is not None
 
 
 @pytest.mark.asyncio
@@ -169,15 +170,18 @@ async def test_e2e_branch_6_ai_insight():
 async def test_e2e_back_to_card():
     """E2E Test: Clicking back to card restores primary bio overview."""
     chat_msg = create_mock_message("placeholder")
-    chat_msg.photo = ["fake_photo_item"]
     cb_data = PlayerNavCallback(player_id=2544, action="card")
     callback = create_mock_callback(cb_data.pack(), message=chat_msg)
 
     await player_module.handle_player_nav_callback(callback, cb_data)
 
-    chat_msg.edit_caption.assert_called_once()
-    caption = chat_msg.edit_caption.call_args.kwargs["caption"]
-    assert "LeBron James" in caption
+    assert chat_msg.edit_text.called or chat_msg.edit_caption.called
+    text = (
+        chat_msg.edit_text.call_args.kwargs.get("text")
+        if chat_msg.edit_text.called
+        else chat_msg.edit_caption.call_args.kwargs.get("caption")
+    )
+    assert "LeBron James" in text
 
 
 @pytest.mark.asyncio

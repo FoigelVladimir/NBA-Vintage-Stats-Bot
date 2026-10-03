@@ -135,44 +135,25 @@ async def test_e2e_select_career_mode_renders_table_with_impact_metrics(fsm_cont
 
 @pytest.mark.asyncio
 async def test_e2e_switch_to_season_mode_renders_season_table(fsm_context: FSMContext):
-    """Test 4: Switching to season mode renders specific season stats with green indicators."""
+    """Test 4: Switching to season mode shows alert stub and preserves career mode screen."""
     chat_msg = create_mock_message("placeholder")
     cb_data = CompareNavCallback(action="season", p1=201939, p2=2544, mode="season")
     callback = create_mock_callback(cb_data.pack(), message=chat_msg)
 
     await compare_module.handle_compare_mode_choice(callback, cb_data, fsm_context)
 
-    chat_msg.edit_text.assert_called_once()
-    rendered_text = chat_msg.edit_text.call_args.kwargs["text"]
-    kb = chat_msg.edit_text.call_args.kwargs["reply_markup"]
-
-    # Verify seasons shown
-    assert "2024-25" in rendered_text
-    assert "📊 <b>Влияние и задействование:</b>" in rendered_text
-    assert "🟢" in rendered_text
-
-    # Verify line widths <= 30 chars
-    for pre_block in rendered_text.split("<pre>")[1:]:
-        block_text = pre_block.split("</pre>")[0]
-        for line in block_text.split("\n"):
-            if line.strip():
-                assert len(line) <= MAX_GRID_WIDTH
-
-    # Verify keyboard has switch to career button
-    all_btn_texts = [btn.text for row in kb.inline_keyboard for btn in row]
-    assert any("Сравнить за всю карьеру" in t for t in all_btn_texts)
+    callback.answer.assert_called_once_with(
+        "⚙️ Сравнение по конкретным сезонам находится в разработке. Доступно детальное сравнение за всю карьеру.",
+        show_alert=True,
+    )
+    chat_msg.edit_text.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_e2e_switch_back_to_career_mode(fsm_context: FSMContext):
-    """Test 5: Switching back from season mode to career mode updates seamlessly."""
+    """Test 5: Switching to career mode renders career stats seamlessly."""
     chat_msg = create_mock_message("placeholder")
-    # First in season mode
-    cb_season = CompareNavCallback(action="season", p1=201939, p2=2544, mode="season")
-    callback_season = create_mock_callback(cb_season.pack(), message=chat_msg)
-    await compare_module.handle_compare_mode_choice(callback_season, cb_season, fsm_context)
 
-    # Then switch back to career
     cb_career = CompareNavCallback(action="career", p1=201939, p2=2544, mode="career")
     callback_career = create_mock_callback(cb_career.pack(), message=chat_msg)
     await compare_module.handle_compare_mode_choice(callback_career, cb_career, fsm_context)

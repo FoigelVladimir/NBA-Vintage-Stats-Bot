@@ -53,3 +53,8 @@ class PlayerAccoladesDTO(BaseModel):
     all_rookie_1st: bool = Field(default=False, description="Whether selected to All-Rookie 1st Team")
     all_star_appearances: int = Field(default=0, description="Total All-Star Game appearances count")
     all_star_mvp_count: int = Field(default=0, description="All-Star Game MVP awards count")
+
+    @property
+    def all_nba_total(self) -> int:
+        """Total All-NBA team selections (1st + 2nd + 3rd)."""
+        return self.all_nba_1st + self.all_nba_2nd + self.all_nba_3rd

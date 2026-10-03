@@ -4,9 +4,13 @@ from typing import Any, Optional
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, LinkPreviewOptions
 
 from bot.database.repositories.player import PlayerRepository
+from bot.presentation.media_preview import (
+    build_player_headshot_url,
+    build_zero_payload_preview,
+)
 from bot.keyboards import (
     PlayerNavCallback,
     get_advanced_stats_kb,
@@ -504,7 +508,8 @@ def format_ai_insight(bio: PlayerBioDTO, payload: Optional[AIAnalyticsPayloadDTO
 async def safe_edit_content(
     callback: CallbackQuery,
     text: str,
-    reply_markup: InlineKeyboardMarkup
+    reply_markup: InlineKeyboardMarkup,
+    link_preview_options: Optional[LinkPreviewOptions] = None,
 ) -> None:
     """Seamlessly edit message text or caption without duplicating messages."""
     if not callback.message:
@@ -515,19 +520,22 @@ async def safe_edit_content(
         if callback.message.photo:
             await callback.message.edit_caption(
                 caption=text,
-                reply_markup=reply_markup
+                reply_markup=reply_markup,
             )
         else:
-            await callback.message.edit_text(
-                text=text,
-                reply_markup=reply_markup
-            )
+            kwargs = {"text": text, "reply_markup": reply_markup}
+            if link_preview_options is not None:
+                kwargs["link_preview_options"] = link_preview_options
+            await callback.message.edit_text(**kwargs)
     except TelegramBadRequest as e:
         if "message is not modified" in str(e).lower():
             pass  # Content unchanged, safe ignore
         else:
             logger.warning(f"Error editing message content: {e}")
-            await callback.message.answer(text=text, reply_markup=reply_markup)
+            kwargs = {"text": text, "reply_markup": reply_markup}
+            if link_preview_options is not None:
+                kwargs["link_preview_options"] = link_preview_options
+            await callback.message.answer(**kwargs)
 
 
 async def send_player_card(
@@ -536,7 +544,7 @@ async def send_player_card(
     is_edit: bool = False,
     back_to: str = ""
 ) -> None:
-    """Fetch player data and render primary card with back_to support."""
+    """Fetch player data and render primary card with zero-payload preview and back_to support."""
     bio = await stats_provider.get_player_bio(player_id)
 
     season_stats = None
@@ -575,25 +583,41 @@ async def send_player_card(
         latest_team_id=latest_team_id,
     )
 
-    if is_edit and hasattr(target_message, "edit_caption"):
+    media_url = build_player_headshot_url(player_id)
+    photo_prefix, preview_opts = build_zero_payload_preview(media_url)
+    text = photo_prefix + text
+
+    if is_edit:
         try:
-            if target_message.photo:
+            if hasattr(target_message, "edit_text"):
+                await target_message.edit_text(
+                    text=text,
+                    reply_markup=keyboard,
+                    link_preview_options=preview_opts,
+                )
+                return
+            elif hasattr(target_message, "edit_caption"):
                 await target_message.edit_caption(caption=text, reply_markup=keyboard)
                 return
-            await target_message.edit_text(text=text, reply_markup=keyboard)
-            return
         except Exception:
             pass
 
-    # Send new card with photo attempt
+    # Send new card with Zero-Payload Link Preview (no heavy send_photo)
     try:
-        await target_message.answer_photo(
-            photo=bio.photo_url,
-            caption=text,
-            reply_markup=keyboard
-        )
+        if hasattr(target_message, "answer"):
+            await target_message.answer(
+                text=text,
+                reply_markup=keyboard,
+                link_preview_options=preview_opts,
+            )
+        elif hasattr(target_message, "send_message"):
+            await target_message.send_message(
+                text=text,
+                reply_markup=keyboard,
+                link_preview_options=preview_opts,
+            )
     except Exception as e:
-        logger.info(f"Photo sending failed ({e}), falling back to text format.")
+        logger.info(f"Zero-payload preview send failed ({e}), falling back to standard text.")
         await target_message.answer(text=text, reply_markup=keyboard)
 
 

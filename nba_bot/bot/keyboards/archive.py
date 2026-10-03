@@ -734,10 +734,12 @@ def get_archive_standings_kb(
     season_id: str,
     conf: str = "East",
     decade: str = "2020s",
+    east_count: int = 15,
+    west_count: int = 15,
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for historical standings with East/West conference switcher."""
-    east_btn_text = "🔹 Восток (1-15)" if conf == "East" else "Восток (1-15)"
-    west_btn_text = "🔸 Запад (1-15)" if conf == "West" else "Запад (1-15)"
+    east_btn_text = f"🔹 Восток (1-{east_count})" if conf == "East" else f"Восток (1-{east_count})"
+    west_btn_text = f"🔸 Запад (1-{west_count})" if conf == "West" else f"Запад (1-{west_count})"
 
     return InlineKeyboardMarkup(
         inline_keyboard=[

@@ -194,14 +194,22 @@ async def handle_compare_mode_choice(
     state: FSMContext,
 ) -> None:
     """Handle mode button click: 'career' or 'season'."""
+    mode = callback_data.action if callback_data.action in ("career", "season") else (callback_data.mode or "career")
+
+    if mode == "season":
+        await callback.answer(
+            "⚙️ Сравнение по конкретным сезонам находится в разработке. Доступно детальное сравнение за всю карьеру.",
+            show_alert=True,
+        )
+        return
+
     await callback.answer()
     await state.clear()
     p1_id = callback_data.p1
     p2_id = callback_data.p2
-    mode = callback_data.action if callback_data.action in ("career", "season") else (callback_data.mode or "career")
     if callback.message:
         await render_and_send_comparison(
-            callback.message, p1_id, p2_id, compare_mode=mode, is_edit=True
+            callback.message, p1_id, p2_id, compare_mode="career", is_edit=True
         )
 
 
@@ -220,7 +228,10 @@ async def handle_compare_season_mode(
     state: FSMContext,
 ) -> None:
     """Explicit handler for season comparison mode."""
-    await handle_compare_mode_choice(callback, callback_data, state)
+    await callback.answer(
+        "⚙️ Сравнение по конкретным сезонам находится в разработке. Доступно детальное сравнение за всю карьеру.",
+        show_alert=True,
+    )
 
 
 @router.callback_query(CompareNavCallback.filter(F.action.in_({"modes", "mode_select"})))

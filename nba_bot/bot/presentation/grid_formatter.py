@@ -412,11 +412,59 @@ def format_comparison_impact_table(compare_dto: HeadToHeadCompareDTO) -> str:
     return render_table(headers, impact_rows, col_widths, col_align=col_align, delimiter=" ")
 
 
+def _format_accolade_pair(val1: int, val2: int) -> tuple[str, str]:
+    """Format accolade pair with 🟢 for the higher count; 0 rendered as '—'."""
+    s1 = str(val1) if val1 > 0 else "—"
+    s2 = str(val2) if val2 > 0 else "—"
+    if val1 > val2 and val1 > 0:
+        s1 = f"{s1} 🟢"
+    elif val2 > val1 and val2 > 0:
+        s2 = f"{s2} 🟢"
+    return s1, s2
+
+
+def format_comparison_accolades_table(compare_dto: HeadToHeadCompareDTO) -> str:
+    """Generate strictly validated monospace table (<= 30 chars/line) for career accolades comparison."""
+    from bot.services.official_analytics_service import OfficialAnalyticsService
+
+    p1 = compare_dto.player_1
+    p2 = compare_dto.player_2
+
+    acc1 = OfficialAnalyticsService.get_player_career_accolades(p1.player_id)
+    acc2 = OfficialAnalyticsService.get_player_career_accolades(p2.player_id)
+
+    col_widths = [10, 9, 9]
+    col_align = ["left", "right", "right"]
+
+    p1_lbl = _get_short_label(p1.player_name)
+    p2_lbl = _get_short_label(p2.player_name)
+    headers = ["НАГРАДА", p1_lbl, p2_lbl]
+
+    all_nba_1 = getattr(acc1, "all_nba_total", None)
+    if all_nba_1 is None:
+        all_nba_1 = getattr(acc1, "all_nba_1st", 0) + getattr(acc1, "all_nba_2nd", 0) + getattr(acc1, "all_nba_3rd", 0)
+
+    all_nba_2 = getattr(acc2, "all_nba_total", None)
+    if all_nba_2 is None:
+        all_nba_2 = getattr(acc2, "all_nba_1st", 0) + getattr(acc2, "all_nba_2nd", 0) + getattr(acc2, "all_nba_3rd", 0)
+
+    rows = [
+        ["Перстни", *_format_accolade_pair(len(acc1.championships), len(acc2.championships))],
+        ["MVP лиги", *_format_accolade_pair(acc1.mvp_count, acc2.mvp_count)],
+        ["Finals MVP", *_format_accolade_pair(acc1.finals_mvp_count, acc2.finals_mvp_count)],
+        ["DPOY", *_format_accolade_pair(acc1.dpoy_count, acc2.dpoy_count)],
+        ["All-NBA", *_format_accolade_pair(all_nba_1, all_nba_2)],
+        ["All-Star", *_format_accolade_pair(acc1.all_star_appearances, acc2.all_star_appearances)],
+    ]
+    return render_table(headers, rows, col_widths, col_align=col_align, delimiter=" ")
+
+
 def format_head_to_head_grid(compare_dto: HeadToHeadCompareDTO) -> str:
     """Render combined monospace head-to-head grid."""
     basic_table, advanced_table = format_head_to_head_tables(compare_dto)
     impact_table = format_comparison_impact_table(compare_dto)
-    return f"{basic_table}\n\n{advanced_table}\n\n{impact_table}"
+    accolades_table = format_comparison_accolades_table(compare_dto)
+    return f"{basic_table}\n\n{advanced_table}\n\n{impact_table}\n\n{accolades_table}"
 
 
 def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
@@ -432,6 +480,7 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
 
     basic_table, advanced_table = format_head_to_head_tables(compare_dto)
     impact_table = format_comparison_impact_table(compare_dto)
+    accolades_table = format_comparison_accolades_table(compare_dto)
 
     mode_badge = "🏆 За всю карьеру" if mode == "career" else "🗓 По сезонам"
 
@@ -448,6 +497,9 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
         "",
         "📊 <b>Влияние и задействование:</b>",
         f"<pre>{impact_table}</pre>",
+        "",
+        "🏆 <b>Карьерные достижения:</b>",
+        f"<pre>{accolades_table}</pre>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -752,7 +804,10 @@ def format_playoffs_summary_view(
             t1 = _resolve_tri(entry.team_1)
             t2 = _resolve_tri(entry.team_2)
             score = entry.score.strip()
-            series_text = f"{t1}  {score}  {t2}"
+            if t2 == "BYE" or score.lower() == "bye":
+                series_text = f"{t1} (Bye)"
+            else:
+                series_text = f"{t1}  {score}  {t2}"
             matchup_col = f"{series_text:^15}"[:15]
             row_line = f"│ {round_col} │ {matchup_col} │"
             if len(row_line) > 30:

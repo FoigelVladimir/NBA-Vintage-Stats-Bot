@@ -632,15 +632,22 @@ async def callback_archive_standings(
         except Exception:
             pass
 
+    east_count = len(standings.east)
+    west_count = len(standings.west)
+
     if conf == "West":
-        conf_teams = standings.west
+        raw_teams = standings.west
         conf_title = "Западная конференция"
         conf_badge = "🔸"
     else:
         conf = "East"
-        conf_teams = standings.east
+        raw_teams = standings.east
         conf_title = "Восточная конференция"
         conf_badge = "🔹"
+
+    # Ensure deduplicated and strictly renumbered ranks 1..N
+    sorted_teams = sorted(raw_teams, key=lambda x: (-x.win_pct, -x.wins, x.losses))
+    conf_teams = [tm.model_copy(update={"rank": idx}) for idx, tm in enumerate(sorted_teams, start=1)]
 
     lines = [
         f"📊 <b>ТУРНИРНАЯ ТАБЛИЦА РЕГУЛЯРКИ ({season_id})</b>",
@@ -652,7 +659,13 @@ async def callback_archive_standings(
         lines.append("<i>Турнирная таблица для выбранной конференции формируется.</i>")
 
     text = "\n".join(lines)
-    kb = get_archive_standings_kb(season_id=season_id, conf=conf, decade=decade)
+    kb = get_archive_standings_kb(
+        season_id=season_id,
+        conf=conf,
+        decade=decade,
+        east_count=east_count,
+        west_count=west_count,
+    )
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 

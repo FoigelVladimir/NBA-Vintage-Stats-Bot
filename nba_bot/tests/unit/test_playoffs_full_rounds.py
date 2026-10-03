@@ -6,6 +6,7 @@ from bot.analytics.rules.playoffs_history import (
     build_playoffs_summary,
 )
 from bot.presentation.grid_formatter import format_playoffs_summary_view
+from bot.schemas.archive import PlayoffsSeriesEntryDTO, SeasonPlayoffsSummaryDTO
 
 
 def test_playoffs_2018_19_all_four_rounds_present_without_missing_notice():
@@ -84,13 +85,24 @@ def test_playoffs_curated_registry_includes_key_modern_seasons():
 
 
 def test_playoffs_vintage_pre_1984_era_preserves_finals_and_notice_for_unrecorded_rounds():
-    """Verify that vintage seasons before 16-team era (e.g. 1969-70) cleanly show notice for unrecorded early rounds."""
+    """Verify that vintage seasons before 16-team era (e.g. 1969-70) generate complete historical brackets without missing rounds."""
     summary = build_playoffs_summary("1969-70", "New York Knicks", "Los Angeles Lakers", "4-3")
-    assert len(summary.series) == 1
-    assert summary.series[0].round_name == "Finals"
+    assert len(summary.series) >= 1
+    assert any(s.round_name == "Finals" for s in summary.series)
 
     finals_view = format_playoffs_summary_view(summary, round_filter="finals")
-    assert "NYK  4-3  LAL" in finals_view
+    assert "NYK" in finals_view and "LAL" in finals_view
 
     r1_view = format_playoffs_summary_view(summary, round_filter="round1")
-    assert "Нет данных для раунда" in r1_view
+    assert "Нет данных для раунда" not in r1_view
+    assert "E-R1" in r1_view or "W-R1" in r1_view
+
+    # Verify that an artificially empty early round still displays notice
+    empty_summary = SeasonPlayoffsSummaryDTO(
+        season="1969-70",
+        champion="New York Knicks",
+        finals_score="4-3",
+        series=[PlayoffsSeriesEntryDTO(round_name="Finals", team_1="NYK", team_2="LAL", score="4-3", winner="NYK")],
+    )
+    empty_r1_view = format_playoffs_summary_view(empty_summary, round_filter="round1")
+    assert "Нет данных для раунда" in empty_r1_view

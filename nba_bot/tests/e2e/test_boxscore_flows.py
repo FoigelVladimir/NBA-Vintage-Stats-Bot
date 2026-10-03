@@ -151,8 +151,12 @@ async def test_e2e_boxscore_cross_linking_and_context_return():
     cb_player = create_mock_callback(pnav_data.pack(), message=chat_msg)
     await player_module.handle_player_nav_callback(cb_player, pnav_data)
 
-    assert chat_msg.edit_caption.called
-    caption_kb = chat_msg.edit_caption.call_args.kwargs.get("reply_markup")
+    assert chat_msg.edit_text.called or chat_msg.edit_caption.called
+    caption_kb = (
+        chat_msg.edit_text.call_args.kwargs.get("reply_markup")
+        if chat_msg.edit_text.called
+        else chat_msg.edit_caption.call_args.kwargs.get("reply_markup")
+    )
     assert caption_kb is not None
 
     # Verify context back button: [ ⬅️ В протокол матча ]

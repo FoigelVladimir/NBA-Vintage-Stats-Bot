@@ -1,6 +1,6 @@
 """Unit tests for NBA Draft History Hub schemas, registry, formatting, and keyboards (Sprint 7.2)."""
 import pytest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, patch, MagicMock
 from pydantic import ValidationError
 
 from bot.analytics.rules.draft_history import get_historical_draft
@@ -163,7 +163,8 @@ async def test_nba_api_adapter_get_draft_history_caching():
     adapter.cache = AsyncMock()
     adapter.cache.get.return_value = None
 
-    draft = await adapter.get_draft_history("2024-25")
+    with patch("nba_api.stats.endpoints.drafthistory.DraftHistory", side_effect=Exception("network offline")):
+        draft = await adapter.get_draft_history("2024-25")
     assert draft is not None
     assert draft.draft_year == 2024
 
@@ -276,7 +277,9 @@ async def test_nba_api_adapter_universal_draft_resolver():
         ],
     }
 
-    with patch("nba_api.stats.endpoints.drafthistory.DraftHistory.get_dict", return_value=mock_payload):
+    mock_instance = MagicMock()
+    mock_instance.get_dict.return_value = mock_payload
+    with patch("nba_api.stats.endpoints.drafthistory.DraftHistory", return_value=mock_instance):
         draft_78 = await adapter.get_draft_history("1978-79")
         assert draft_78 is not None
         assert draft_78.draft_year == 1978

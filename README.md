@@ -2,7 +2,7 @@
 
 Асинхронный высокопроизводительный Telegram-бот на базе **Python 3.13** и **aiogram 3.x**, предоставляющий мгновенный доступ к актуальной и исторической статистике Национальной Баскетбольной Ассоциации (NBA).
 
-Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (554 теста: Unit: 400, Integration: 49, E2E: 105, 100% pass).
+Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (585 тестов: Unit: 431, Integration: 49, E2E: 105, 100% pass).
 
 ---
 
@@ -16,7 +16,7 @@
 * **Поисковый движок:** `rapidfuzz` (WRatio, токенизация, нормализация европейской диакритики)
 * **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, `championships_history.py`, `draft_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`)
 * **Сетевая защита:** Паттерн `CircuitBreaker` (состояния `CLOSED`, `OPEN`, `HALF_OPEN`) в `NBAApiAdapter`
-* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (554 теста: Unit: 400, Integration: 49, E2E: 105, 100% pass)
+* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (585 тестов: Unit: 431, Integration: 49, E2E: 105, 100% pass)
 
 ---
 
@@ -488,8 +488,13 @@
 * **Универсальный резолвер драфта NBA (1946–2026):**
   * Автоматический расчет 4-значного года драфта (`draft_year = str(int(season.split("-")[0]))`) для официального эндпоинта `DraftHistory`.
   * Безопасное извлечение наборов данных через `safe_extract_result_set` с полной маппинг-нормализацией.
-  * Перманентное кэширование (`stats:draft:{season}`, `ttl=None`) и статический базовый генератор топ-пиков для ВСЕХ исторических сезонов архива, гарантирующий отсутствие ошибок «Данные недоступны».
-* **Тестовая пирамида:** Расширена до **554 тестов (100% pass)** (Unit: 400, Integration: 49, E2E: 105).
+* **Спринт 7.3 — Standings Dedup & Historical Engine, Team Honors, H2H Accolades & Zero-Payload CDN Previews:**
+  * **Устранение дублирования мест в ранних сезонах (1950–1970 гг.):** Нормализация Division vs Conference (`raw_conf.upper()`), строгая изоляция конференций и детерминированная перенумерация рангов (`1..N` без дублирования `#1, #1...`). Динамические счетчики участников в инлайн-кнопках: `[ 🔹 Восток (1-{count}) ]` и `[ Запад (1-{count}) ]`.
+  * **Исторический генератор сеток плей-офф до 1983 года:** Поддержка эр 8, 10 и 12 команд с раундами Division Semifinals/Finals, First Round Bye (`(Bye)` / `CHI (Bye)`), гарантирующее полное отсутствие плашки «Нет данных для раунда» для всех сезонов истории (1946–2026).
+  * **Head-to-Head витрина наград и сервисная заглушка режимов:** 4-й блок таблицы прямого сравнения (Перстни, MVP лиги, Finals MVP, DPOY, All-NBA, All-Star) с динамическим маркером преимущества 🟢 (Adaptive Monospace Grid <= 30 символов). Сервисный alert для режима «По сезонам» без сброса FSM.
+  * **Чемпионские титулы в карточке команды:** Реестр `TEAM_CHAMPIONSHIPS` (BOS 18, LAL 17, GSW 7, CHI 6, SAS 5, MIA 3, DET 3, PHI 3, NYK 2, MIL 2, OKC 1 и др.) с выводом завоеванных титулов и годов в карточке франшизы.
+  * **Zero-Payload CDN Link Previews:** Полный отказ от вызова `bot.send_photo` в пользу скрытой нулевой ссылки `<a href="...">&#8203;</a>` и `LinkPreviewOptions(is_disabled=False, url=..., prefer_large_media=True, show_above_text=True)`, обеспечивающих моментальную загрузку (<1 мс), отсутствие мерцания интерфейса и сохранение лимита 4096 символов.
+  * **Тестовая пирамида:** Расширена до **585 тестов (100% pass)** (Unit: 431, Integration: 49, E2E: 105).
 
 ---
 

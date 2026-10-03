@@ -161,8 +161,10 @@ async def test_e2e_player_callback_details_flow():
 
     if chat_msg.answer_photo.called:
         details_text = chat_msg.answer_photo.call_args.kwargs["caption"]
+    elif "text" in chat_msg.answer.call_args.kwargs:
+        details_text = chat_msg.answer.call_args.kwargs["text"]
     else:
-        details_text = chat_msg.answer.call_args.kwargs.get("text", chat_msg.answer.call_args[0][0])
+        details_text = chat_msg.answer.call_args[0][0]
 
     assert "LeBron James" in details_text
     assert "Активен" in details_text
@@ -181,8 +183,10 @@ async def test_e2e_player_callback_inactive_details_flow():
 
     if chat_msg.answer_photo.called:
         details_text = chat_msg.answer_photo.call_args.kwargs["caption"]
+    elif "text" in chat_msg.answer.call_args.kwargs:
+        details_text = chat_msg.answer.call_args.kwargs["text"]
     else:
-        details_text = chat_msg.answer.call_args.kwargs.get("text", chat_msg.answer.call_args[0][0])
+        details_text = chat_msg.answer.call_args[0][0]
 
     assert "Michael Jordan" in details_text
     assert "Завершил карьеру" in details_text

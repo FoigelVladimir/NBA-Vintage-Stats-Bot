@@ -5,9 +5,13 @@ from typing import Optional
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, LinkPreviewOptions
 
 from bot.database.repositories.team import TeamRepository
+from bot.presentation.media_preview import (
+    build_team_logo_url,
+    build_zero_payload_preview,
+)
 from bot.database.repositories.user_preference_repository import UserPreferenceRepository
 from bot.keyboards import (
     TEAM_EMOJIS,
@@ -39,7 +43,8 @@ def set_team_stats_provider(provider: BaseStatsProvider) -> None:
 async def safe_edit_content(
     callback: CallbackQuery,
     text: str,
-    reply_markup=None
+    reply_markup=None,
+    link_preview_options: Optional[LinkPreviewOptions] = None,
 ) -> None:
     """Safely edit message caption or text without throwing if unmodified."""
     if not callback.message:
@@ -54,13 +59,18 @@ async def safe_edit_content(
             await callback.message.edit_text(
                 text=text,
                 reply_markup=reply_markup,
+                link_preview_options=link_preview_options,
             )
     except TelegramBadRequest as e:
         if "message is not modified" in str(e).lower():
             pass
         else:
             logger.warning(f"Error editing message content: {e}")
-            await callback.message.answer(text=text, reply_markup=reply_markup)
+            await callback.message.answer(
+                text=text,
+                reply_markup=reply_markup,
+                link_preview_options=link_preview_options,
+            )
 
 
 def format_team_card_text(
@@ -73,14 +83,31 @@ def format_team_card_text(
     losses: int = 0,
     streak: str = "N/A",
     l10: str = "N/A",
+    team_id: Optional[int] = None,
 ) -> str:
     """Format team primary card view matching technical specifications."""
+    from bot.analytics.rules.championships_history import get_team_championships
+    from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
+
+    if team_id is None:
+        team_id = (
+            FranchiseLineageRegistry.get_team_id_by_name(team_name)
+            or FranchiseLineageRegistry.get_team_id_by_name(abbreviation)
+        )
+
+    rings = get_team_championships(team_id) if team_id else []
+    if rings:
+        champ_line = f"🏆 Чемпион NBA ({len(rings)}): {', '.join(rings)}"
+    else:
+        champ_line = "🏆 Чемпион NBA: —"
+
     emoji = TEAM_EMOJIS.get(abbreviation, "🏀")
     conf_ru = "Восточная" if conference.lower() == "east" else "Западная"
     conf_prep = "Востоке" if conference.lower() == "east" else "Западе"
 
     lines = [
         f"{emoji} <b>{team_name.upper()} ({abbreviation})</b>",
+        champ_line,
         f"{conf_ru} конференция | {division} Division",
         "",
         f"🏆 <b>Текущее положение:</b> #{rank} на {conf_prep} ({wins}-{losses})",
@@ -256,9 +283,12 @@ async def callback_team_card(
         losses=losses,
         streak=streak,
         l10=l10,
+        team_id=team_id,
     )
+    photo_prefix, link_preview_options = build_zero_payload_preview(team_id, is_player=False)
+    text = photo_prefix + text
     kb = get_team_card_kb(team_id=team_id, conference=team.conference, is_favorite=is_fav)
-    await safe_edit_content(callback, text=text, reply_markup=kb)
+    await safe_edit_content(callback, text=text, reply_markup=kb, link_preview_options=link_preview_options)
 
 
 @router.callback_query(TeamNavCallback.filter(F.action.in_({"fav_set", "fav_remove"})))
@@ -482,6 +512,9 @@ async def cmd_my_favorite_team(
         losses=losses,
         streak=streak,
         l10=l10,
+        team_id=team.id,
     )
+    photo_prefix, link_preview_options = build_zero_payload_preview(team.id, is_player=False)
+    text = photo_prefix + text
     kb = get_team_card_kb(team_id=team.id, conference=team.conference, is_favorite=True)
-    await message.answer(text, reply_markup=kb)
+    await message.answer(text, reply_markup=kb, link_preview_options=link_preview_options)

@@ -60,11 +60,11 @@ def test_build_playoffs_summary_curated_1995_96():
 
 
 def test_build_playoffs_summary_fallback_generation():
-    """Verify uncurated season generates valid Finals entry from champion and runner up."""
+    """Verify uncurated season generates valid Finals entry from champion and runner up, plus historical bracket."""
     summary = build_playoffs_summary("1970-71", "Milwaukee Bucks", "Baltimore Bullets", "4-0")
     assert summary.season == "1970-71"
     assert summary.champion == "Milwaukee Bucks"
-    assert len(summary.series) == 1
+    assert len(summary.series) >= 1
     assert summary.series[0].round_name == "Finals"
     assert summary.series[0].score == "4-0"
 
