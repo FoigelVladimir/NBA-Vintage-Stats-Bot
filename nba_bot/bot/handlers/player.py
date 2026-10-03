@@ -1,6 +1,6 @@
 """Handlers and visual formatting for interactive player cards and statistics branches."""
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
