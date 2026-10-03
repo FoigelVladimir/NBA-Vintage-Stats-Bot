@@ -44,19 +44,8 @@ def test_awards_2023_24_scoring_leader_doncic():
     assert "Luka" in seed_23["scoring_leader"] and "33.9 PPG" in seed_23["scoring_leader"]
 
 
-def test_awards_2024_25_completed_and_2026_27_none():
-    """Verify season 2024-25 is completed with full awards, and 2026-27 is None."""
+def test_awards_2024_25_unfinalized_and_2026_27_none():
+    """Verify season 2024-25 has zero hallucinated awards (returns None), and 2026-27 is None."""
     awards_24 = get_season_awards("2024-25")
-    assert awards_24 is not None
-
-    assert awards_24.mvp == "Shai Gilgeous-Alexander"
-    assert awards_24.finals_mvp == "Shai Gilgeous-Alexander"
-    assert awards_24.dpoy == "Evan Mobley"
-    assert awards_24.roty == "Stephon Castle"
-    assert awards_24.sixth_man == "Payton Pritchard"
-    assert awards_24.mip == "Dyson Daniels"
-    assert awards_24.clutch_poy == "Jalen Brunson"
-    assert awards_24.scoring_leader == "Shai Gilgeous-Alexander (32.7 PPG)"
-    assert awards_24.coty == "Kenny Atkinson"
-
+    assert awards_24 is None, "2024-25 awards must be None until officially ingested from nba_api"
     assert get_season_awards("2026-27") is None

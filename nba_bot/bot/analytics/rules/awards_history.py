@@ -11,36 +11,18 @@ Strictly adheres to historical inception dates:
 - MIP: 1985-86 to present
 - Clutch POY: 2022-23 to present
 """
+import json
+import logging
+from pathlib import Path
 from typing import Optional
 
 from bot.schemas.archive import SeasonAwardsDTO
 
+logger = logging.getLogger(__name__)
+DATA_DIR = Path(__file__).resolve().parent / "data"
+
 AWARDS_HISTORICAL_REGISTRY: dict[str, SeasonAwardsDTO] = {
-    "2025-26": SeasonAwardsDTO(
-        season="2025-26",
-        mvp="Shai Gilgeous-Alexander",
-        finals_mvp="Shai Gilgeous-Alexander",
-        dpoy="Victor Wembanyama",
-        roty="Cooper Flagg",
-        sixth_man="Malik Monk",
-        mip="Jalen Williams",
-        clutch_poy="Luka Doncic",
-        scoring_leader="Luka Doncic (33.1 PPG)",
-        coty="Mark Daigneault",
-    ),
-"2024-25": SeasonAwardsDTO(
-        season="2024-25",
-        mvp="Shai Gilgeous-Alexander",
-        finals_mvp="Shai Gilgeous-Alexander",
-        dpoy="Evan Mobley",
-        roty="Stephon Castle",
-        sixth_man="Payton Pritchard",
-        mip="Dyson Daniels",
-        clutch_poy="Jalen Brunson",
-        scoring_leader="Shai Gilgeous-Alexander (32.7 PPG)",
-        coty="Kenny Atkinson",
-    ),
-"2023-24": SeasonAwardsDTO(
+    "2023-24": SeasonAwardsDTO(
         season="2023-24",
         mvp="Nikola Jokic",
         finals_mvp="Jaylen Brown",
@@ -989,18 +971,18 @@ def get_season_awards(season: str) -> Optional[SeasonAwardsDTO]:
         SeasonAwardsDTO with strictly existing awards, or None for in-progress/unknown seasons.
     """
     clean = str(season).strip()
-    if clean == "2026-27":
-        return None
-
     if clean in AWARDS_HISTORICAL_REGISTRY:
         return AWARDS_HISTORICAL_REGISTRY[clean]
 
-    try:
-        start_year = int(clean.split("-")[0])
-    except (ValueError, IndexError):
-        return None
-
-    if start_year >= 2026:
-        return None
+    # Check ingested registry in data/
+    json_path = DATA_DIR / "awards_registry.json"
+    if json_path.exists():
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if clean in data and data[clean] is not None:
+                return SeasonAwardsDTO(**data[clean])
+        except Exception as e:
+            logger.warning("Error loading ingested awards for %s: %s", clean, e)
 
     return None

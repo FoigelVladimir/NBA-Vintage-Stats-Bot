@@ -5,9 +5,15 @@ Adheres strictly to historical facts:
 - Each season contains 1st and 2nd teams (5 players each).
 - All players verified against local database IDs.
 """
+import json
+import logging
+from pathlib import Path
 from typing import Optional
 
 from bot.schemas.archive import AllDefensiveTeamDTO, AllStarPlayerPerformanceDTO
+
+logger = logging.getLogger(__name__)
+DATA_DIR = Path(__file__).resolve().parent / "data"
 
 ALL_DEFENSIVE_HISTORICAL_REGISTRY: dict[str, AllDefensiveTeamDTO] = {
     "1968-69": AllDefensiveTeamDTO(
@@ -962,40 +968,6 @@ ALL_DEFENSIVE_HISTORICAL_REGISTRY: dict[str, AllDefensiveTeamDTO] = {
             AllStarPlayerPerformanceDTO(player_id=201950, full_name="Jrue Holiday", team_name="BOS", position="G"),
         ],
     ),
-"2024-25": AllDefensiveTeamDTO(
-        season="2024-25",
-        first_team=[
-            AllStarPlayerPerformanceDTO(player_id=1630596, full_name="Evan Mobley", team_name="CLE", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1630700, full_name="Dyson Daniels", team_name="ATL", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="SAS", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1628389, full_name="Bam Adebayo", team_name="MIA", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1630529, full_name="Herbert Jones", team_name="NOP", position="F"),
-        ],
-        second_team=[
-            AllStarPlayerPerformanceDTO(player_id=1627936, full_name="Alex Caruso", team_name="OKC", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=203076, full_name="Anthony Davis", team_name="LAL", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1628401, full_name="Derrick White", team_name="BOS", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1630183, full_name="Jaden McDaniels", team_name="MIN", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1630591, full_name="Jalen Suggs", team_name="ORL", position="G"),
-        ],
-    ),
-    "2025-26": AllDefensiveTeamDTO(
-        season="2025-26",
-        first_team=[
-            AllStarPlayerPerformanceDTO(player_id=1641705, full_name="Victor Wembanyama", team_name="SAS", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1631096, full_name="Chet Holmgren", team_name="OKC", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1630596, full_name="Evan Mobley", team_name="CLE", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1627936, full_name="Alex Caruso", team_name="OKC", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1628401, full_name="Derrick White", team_name="BOS", position="G"),
-        ],
-        second_team=[
-            AllStarPlayerPerformanceDTO(player_id=203076, full_name="Anthony Davis", team_name="LAL", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1628389, full_name="Bam Adebayo", team_name="MIA", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1630529, full_name="Herbert Jones", team_name="NOP", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1630183, full_name="Jaden McDaniels", team_name="MIN", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1630591, full_name="Jalen Suggs", team_name="ORL", position="G"),
-        ],
-    ),
 }
 
 
@@ -1003,7 +975,21 @@ def get_all_defensive_team(season: str) -> Optional[AllDefensiveTeamDTO]:
     """Retrieve official NBA All-Defensive Teams (1st and 2nd) for a given season.
 
     Adheres strictly to EraGuard: All-Defensive honor instituted in 1968-69.
-    Returns None for seasons prior to 1968-69 or future seasons.
+    Returns None for seasons prior to 1968-69 or unfinalized seasons.
     """
     clean = str(season).strip()
-    return ALL_DEFENSIVE_HISTORICAL_REGISTRY.get(clean)
+    if clean in ALL_DEFENSIVE_HISTORICAL_REGISTRY:
+        return ALL_DEFENSIVE_HISTORICAL_REGISTRY[clean]
+
+    json_path = DATA_DIR / "all_defensive_registry.json"
+    if json_path.exists():
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if clean in data and data[clean] is not None:
+                return AllDefensiveTeamDTO(**data[clean])
+        except Exception as e:
+            logger.warning("Error loading ingested All-Defensive team for %s: %s", clean, e)
+
+    return None
+

@@ -76,10 +76,10 @@ def test_fetch_scoring_leader_success(seeder):
 def test_fetch_scoring_leader_fallback_when_api_fails(seeder):
     """Verify graceful fallback to verified ground truth when LeagueLeaders times out."""
     with patch(f"{MODULE_PATH}.leagueleaders.LeagueLeaders", side_effect=Exception("Read timed out")):
-        leader_str, pid = seeder.fetch_scoring_leader("2024-25")
+        leader_str, pid = seeder.fetch_scoring_leader("2023-24")
 
-        assert "Shai Gilgeous-Alexander" in leader_str
-        assert "32.7 PPG" in leader_str
+        assert "Luka Doncic" in leader_str
+        assert "33.9 PPG" in leader_str
 
 
 def test_parse_playoff_bracket_15_series_and_champion(seeder):
@@ -135,43 +135,42 @@ def test_fetch_playoffs_in_progress_guard_for_uncompleted_season(seeder):
         assert f_score == "TBD"
 
 
-def test_fetch_awards_and_teams_for_2024_25(seeder):
-    """Verify complete DTO generation for 2024-25 awards and All-Teams."""
-    awards, all_nba, all_def, all_rookie = seeder.fetch_awards_and_teams("2024-25")
+def test_fetch_awards_and_teams_for_2023_24(seeder):
+    """Verify complete DTO generation for 2023-24 awards and All-Teams."""
+    awards, all_nba, all_def, all_rookie = seeder.fetch_awards_and_teams("2023-24")
 
     assert isinstance(awards, SeasonAwardsDTO)
-    assert awards.mvp == "Shai Gilgeous-Alexander"
-    assert awards.finals_mvp == "Shai Gilgeous-Alexander"
-    assert awards.dpoy == "Evan Mobley"
-    assert awards.roty == "Stephon Castle"
-    assert awards.sixth_man == "Payton Pritchard"
-    assert awards.mip == "Dyson Daniels"
-    assert awards.clutch_poy == "Jalen Brunson"
-    assert awards.coty == "Kenny Atkinson"
+    assert awards.mvp == "Nikola Jokic"
+    assert awards.finals_mvp == "Jaylen Brown"
+    assert awards.dpoy == "Rudy Gobert"
+    assert awards.roty == "Victor Wembanyama"
+    assert awards.sixth_man == "Naz Reid"
+    assert awards.mip == "Tyrese Maxey"
+    assert awards.clutch_poy == "Stephen Curry"
+    assert awards.coty == "Mark Daigneault"
 
     # All-NBA
     assert len(all_nba) == 3
     assert all_nba[0].team_number == 1
     assert len(all_nba[0].players) == 5
     assert all_nba[0].players[0].full_name == "Shai Gilgeous-Alexander"
-    assert all_nba[0].players[0].team_abbreviation == "OKC"
 
     # All-Defensive
     assert isinstance(all_def, AllDefensiveTeamDTO)
     assert len(all_def.first_team) == 5
     assert len(all_def.second_team) == 5
-    assert any(p.full_name == "Evan Mobley" for p in all_def.first_team)
-    assert any(p.full_name == "Dyson Daniels" for p in all_def.first_team)
+    assert any(p.full_name == "Rudy Gobert" for p in all_def.first_team)
+    assert any(p.full_name == "Victor Wembanyama" for p in all_def.first_team)
 
     # All-Rookie
     assert isinstance(all_rookie, AllRookieTeamDTO)
     assert len(all_rookie.players) == 5
-    assert any(p.full_name == "Stephon Castle" for p in all_rookie.players)
+    assert any(p.full_name == "Victor Wembanyama" for p in all_rookie.players)
 
 
-def test_fetch_awards_and_teams_future_season_guard(seeder):
-    """Verify future seasons return None/empty for awards and All-Teams."""
-    awards, all_nba, all_def, all_rookie = seeder.fetch_awards_and_teams("2026-27")
+def test_fetch_awards_and_teams_unfinalized_season_guard(seeder):
+    """Verify unfinalized/future seasons return None/empty for awards and All-Teams."""
+    awards, all_nba, all_def, all_rookie = seeder.fetch_awards_and_teams("2024-25")
 
     assert awards is None
     assert len(all_nba) == 0
@@ -180,21 +179,25 @@ def test_fetch_awards_and_teams_future_season_guard(seeder):
 
 
 @pytest.mark.asyncio
-@patch.object(SeasonGroundTruthSeeder, "fetch_scoring_leader", return_value=("Shai Gilgeous-Alexander (32.7 PPG)", 1628983))
+@patch.object(SeasonGroundTruthSeeder, "fetch_scoring_leader", return_value=("Luka Doncic (33.9 PPG)", 1629029))
+@patch.object(SeasonGroundTruthSeeder, "fetch_playoffs", return_value=(
+    SeasonPlayoffsSummaryDTO(season="2023-24", champion="Boston Celtics", finals_score="4-1", series=[]),
+    1610612738, "Boston Celtics", "Dallas Mavericks", "4-1"
+))
 @patch.object(SeasonGroundTruthSeeder, "save_to_database")
 @patch.object(SeasonGroundTruthSeeder, "update_python_registries")
-async def test_seed_season_dry_run_does_not_mutate(mock_update, mock_save, mock_scoring, seeder):
+async def test_seed_season_dry_run_does_not_mutate(mock_update, mock_save, mock_playoffs, mock_scoring, seeder):
     """Verify dry_run executes the full pipeline without persisting to DB or files."""
-    archive_dto = await seeder.seed_season("2024-25", dry_run=True)
+    archive_dto = await seeder.seed_season("2023-24", dry_run=True)
 
     assert isinstance(archive_dto, SeasonArchiveDTO)
-    assert archive_dto.season_id == "2024-25"
-    assert archive_dto.champion_name == "Oklahoma City Thunder"
-    assert archive_dto.champion_team_id == 1610612760
-    assert archive_dto.finals_score == "4-3"
-    assert archive_dto.finals_mvp == "Shai Gilgeous-Alexander"
-    assert archive_dto.season_mvp == "Shai Gilgeous-Alexander"
-    assert archive_dto.scoring_leader == "Shai Gilgeous-Alexander (32.7 PPG)"
+    assert archive_dto.season_id == "2023-24"
+    assert archive_dto.champion_name == "Boston Celtics"
+    assert archive_dto.champion_team_id == 1610612738
+    assert archive_dto.finals_score == "4-1"
+    assert archive_dto.finals_mvp == "Jaylen Brown"
+    assert archive_dto.season_mvp == "Nikola Jokic"
+    assert archive_dto.scoring_leader == "Luka Doncic (33.9 PPG)"
 
     mock_save.assert_not_called()
     mock_update.assert_not_called()

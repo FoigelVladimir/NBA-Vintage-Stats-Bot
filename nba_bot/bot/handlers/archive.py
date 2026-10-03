@@ -102,6 +102,14 @@ def format_season_card_text(
     except Exception:
         pass
 
+    if champion_name and "синхрониз" in champion_name.lower():
+        lines = [
+            f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+            "🔄 <b>Данные синхронизируются с серверами NBA.</b> Официальные протоколы наград, чемпион и сетка плей-офф будут сформированы по завершении сезона.",
+        ]
+        return "\n".join(lines)
+
     if (start_year is not None and start_year >= 2026) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
         lines = [
             f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",

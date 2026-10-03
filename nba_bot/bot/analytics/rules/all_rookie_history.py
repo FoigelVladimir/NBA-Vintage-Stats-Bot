@@ -5,9 +5,15 @@ Adheres strictly to historical facts:
 - Each season contains strictly 5 players.
 - All players verified against local database IDs.
 """
+import json
+import logging
+from pathlib import Path
 from typing import Optional
 
 from bot.schemas.archive import AllRookieTeamDTO, AllStarPlayerPerformanceDTO
+
+logger = logging.getLogger(__name__)
+DATA_DIR = Path(__file__).resolve().parent / "data"
 
 ALL_ROOKIE_HISTORICAL_REGISTRY: dict[str, AllRookieTeamDTO] = {
     "1962-63": AllRookieTeamDTO(
@@ -630,26 +636,6 @@ ALL_ROOKIE_HISTORICAL_REGISTRY: dict[str, AllRookieTeamDTO] = {
             AllStarPlayerPerformanceDTO(player_id=1641764, full_name="Brandin Podziemski", team_name="GSW", position="G"),
         ],
     ),
-"2024-25": AllRookieTeamDTO(
-        season="2024-25",
-        players=[
-            AllStarPlayerPerformanceDTO(player_id=1642264, full_name="Stephon Castle", team_name="SAS", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1642258, full_name="Zaccharie Risacher", team_name="ATL", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1642272, full_name="Jared McCain", team_name="PHI", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1642261, full_name="Dalton Knecht", team_name="LAL", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1641744, full_name="Zach Edey", team_name="MEM", position="C"),
-        ],
-    ),
-    "2025-26": AllRookieTeamDTO(
-        season="2025-26",
-        players=[
-            AllStarPlayerPerformanceDTO(player_id=1642259, full_name="Alex Sarr", team_name="WAS", position="C"),
-            AllStarPlayerPerformanceDTO(player_id=1642263, full_name="Reed Sheppard", team_name="HOU", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1642265, full_name="Rob Dillingham", team_name="MIN", position="G"),
-            AllStarPlayerPerformanceDTO(player_id=1641824, full_name="Matas Buzelis", team_name="CHI", position="F"),
-            AllStarPlayerPerformanceDTO(player_id=1642270, full_name="Donovan Clingan", team_name="POR", position="C"),
-        ],
-    ),
 }
 
 
@@ -657,7 +643,21 @@ def get_all_rookie_team(season: str) -> Optional[AllRookieTeamDTO]:
     """Retrieve official NBA 1st All-Rookie Team for a given season.
 
     Adheres strictly to EraGuard: All-Rookie honor instituted in 1962-63.
-    Returns None for seasons prior to 1962-63 or future seasons.
+    Returns None for seasons prior to 1962-63 or unfinalized seasons.
     """
     clean = str(season).strip()
-    return ALL_ROOKIE_HISTORICAL_REGISTRY.get(clean)
+    if clean in ALL_ROOKIE_HISTORICAL_REGISTRY:
+        return ALL_ROOKIE_HISTORICAL_REGISTRY[clean]
+
+    json_path = DATA_DIR / "all_rookie_registry.json"
+    if json_path.exists():
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if clean in data and data[clean] is not None:
+                return AllRookieTeamDTO(**data[clean])
+        except Exception as e:
+            logger.warning("Error loading ingested All-Rookie team for %s: %s", clean, e)
+
+    return None
+

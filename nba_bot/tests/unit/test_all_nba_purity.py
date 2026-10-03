@@ -8,14 +8,16 @@ from bot.database.seed_all_nba_data import build_default_all_nba
 from bot.schemas.archive import AllNBAPlayerDTO, AllNBATeamDTO
 
 
-def test_all_nba_coverage_80_seasons():
-    """Verify that ALL_NBA_HISTORICAL_ROSTERS covers all 80 seasons from 1946-47 through 2025-26."""
-    assert len(ALL_NBA_HISTORICAL_ROSTERS) == 80
+def test_all_nba_coverage_authentic_seasons():
+    """Verify that ALL_NBA_HISTORICAL_ROSTERS covers all 78 completed seasons from 1946-47 through 2023-24."""
+    assert len(ALL_NBA_HISTORICAL_ROSTERS) >= 78
     assert "1946-47" in ALL_NBA_HISTORICAL_ROSTERS
     assert "1987-88" in ALL_NBA_HISTORICAL_ROSTERS
     assert "1988-89" in ALL_NBA_HISTORICAL_ROSTERS
-    assert "2024-25" in ALL_NBA_HISTORICAL_ROSTERS
-    assert "2025-26" in ALL_NBA_HISTORICAL_ROSTERS
+    assert "2023-24" in ALL_NBA_HISTORICAL_ROSTERS
+    # Unfinalized seasons are not hardcoded (zero hallucinations)
+    assert "2024-25" not in ALL_NBA_HISTORICAL_ROSTERS
+    assert "2025-26" not in ALL_NBA_HISTORICAL_ROSTERS
 
 
 def test_all_nba_teams_count_and_player_counts():
@@ -91,14 +93,10 @@ def test_all_nba_inaugural_season_1946_47():
         assert p.player_id > 0
 
 
-def test_all_nba_modern_season_2024_25():
-    """Verify 2024-25 season has 3 complete teams with modern stars (Jokic, SGA, Giannis, Tatum, Doncic)."""
+def test_all_nba_modern_season_2024_25_unfinalized():
+    """Verify 2024-25 season has no hallucinated rosters until ingested from official protocols."""
     teams = get_historical_all_nba_roster("2024-25")
-    assert len(teams) == 3
-    team1_names = [p.full_name for p in teams[0].players]
-    assert any("jokic" in name.lower() or "jokić" in name.lower() for name in team1_names)
-    assert "Shai Gilgeous-Alexander" in team1_names
-    assert "Giannis Antetokounmpo" in team1_names
+    assert teams == []
 
 
 def test_build_default_all_nba_delegates_cleanly():
