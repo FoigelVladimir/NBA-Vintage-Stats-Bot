@@ -844,10 +844,26 @@ class NBAApiAdapter(BaseStatsProvider):
             if local_p and local_p.get("career_payload"):
                 try:
                     import json
-                    payload = json.loads(local_p["career_payload"])
+                    raw_payload = local_p["career_payload"]
+                    payload = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
+                    if isinstance(payload, str):
+                        payload = json.loads(payload)
                     if isinstance(payload, dict):
                         rs = safe_extract_result_set(payload, target_name="CareerTotalsRegularSeason")
-                        if rs and rs.get("rowSet"):
+                        seasons_rs = safe_extract_result_set(payload, target_name="SeasonTotalsRegularSeason")
+
+                        has_real_seasons = False
+                        if seasons_rs and seasons_rs.get("rowSet"):
+                            s_headers = [h.upper() for h in seasons_rs.get("headers", [])]
+                            s_idx = s_headers.index("SEASON_ID") if "SEASON_ID" in s_headers else 1
+                            real_season_rows = [
+                                r for r in seasons_rs["rowSet"]
+                                if str(r[s_idx]).strip() and str(r[s_idx]).strip().lower() not in ("career", "tot", "n/a")
+                            ]
+                            if len(real_season_rows) > 0:
+                                has_real_seasons = True
+
+                        if rs and rs.get("rowSet") and has_real_seasons:
                             h_map = {h.upper(): idx for idx, h in enumerate(rs.get("headers", []))}
                             r_row = rs["rowSet"][0]
                             has_valid_pct = False
@@ -868,46 +884,6 @@ class NBAApiAdapter(BaseStatsProvider):
                 except Exception:
                     pass
 
-            if local_gp is not None and local_gp > 0:
-                gp = int(local_gp)
-                pts = float((local_p.get("pts_career") if local_p else 0.0) or 0.0)
-                reb = float((local_p.get("reb_career") if local_p else 0.0) or 0.0)
-                ast = float((local_p.get("ast_career") if local_p else 0.0) or 0.0)
-
-                if fg_pct is not None or ft_pct is not None or pts == 0:
-                    career_headers = [
-                        "PLAYER_ID", "LEAGUE_ID", "Team_ID", "GP", "GS", "MIN", "FGM", "FGA",
-                        "FG_PCT", "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB",
-                        "DREB", "REB", "AST", "STL", "BLK", "TOV", "PF", "PTS"
-                    ]
-                    career_row = [
-                        player_id, "00", 0, gp, 0, 0.0, 0, 0,
-                        fg_pct, 0, 0, fg3_pct, 0, 0, ft_pct, 0,
-                        0, reb, ast, 0, 0, 0, 0, pts
-                    ]
-
-                    season_headers = [
-                        "PLAYER_ID", "SEASON_ID", "LEAGUE_ID", "TEAM_ID", "TEAM_ABBREVIATION",
-                        "PLAYER_AGE", "GP", "GS", "MIN", "FGM", "FGA", "FG_PCT", "FG3M", "FG3A",
-                        "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB", "DREB", "REB", "AST", "STL",
-                        "BLK", "TOV", "PF", "PTS"
-                    ]
-                    season_row = [
-                        player_id, "Career", "00", 0, "TOT",
-                        None, gp, 0, 0.0, 0, 0, fg_pct, 0, 0,
-                        fg3_pct, 0, 0, ft_pct, 0, 0, reb, ast, 0,
-                        0, 0, 0, pts
-                    ]
-
-                    synthesized = {
-                        "resultSets": [
-                            {"name": "CareerTotalsRegularSeason", "headers": career_headers, "rowSet": [career_row]},
-                            {"name": "SeasonTotalsRegularSeason", "headers": season_headers, "rowSet": [season_row]},
-                        ]
-                    }
-                    await self.cache.set(cache_key, synthesized, ttl=TTL_STATIC)
-                    return synthesized
-
         def _fetch():
             endpoint = playercareerstats.PlayerCareerStats(
                 player_id=player_id,
@@ -917,11 +893,59 @@ class NBAApiAdapter(BaseStatsProvider):
             )
             return endpoint.get_dict()
 
-        data = await self._execute_with_resilience(_fetch)
-        if is_retired:
-            self._upsert_player_career_to_local_db(player_id, data)
-        await self.cache.set(cache_key, data, ttl=TTL_STATIC if is_retired else TTL_DYNAMIC)
-        return data
+        try:
+            data = await self._execute_with_resilience(_fetch)
+            if is_retired:
+                self._upsert_player_career_to_local_db(player_id, data)
+            await self.cache.set(cache_key, data, ttl=TTL_STATIC if is_retired else TTL_DYNAMIC)
+            return data
+        except Exception as exc:
+            logger.warning(f"Failed to fetch live career stats for player {player_id}: {exc}")
+            if is_retired and local_p:
+                local_gp = local_p.get("gp_career")
+                fg_pct = local_p.get("fg_pct")
+                fg3_pct = local_p.get("fg3_pct")
+                ft_pct = local_p.get("ft_pct")
+                if local_gp is not None and local_gp > 0:
+                    gp = int(local_gp)
+                    pts = float((local_p.get("pts_career") if local_p else 0.0) or 0.0)
+                    reb = float((local_p.get("reb_career") if local_p else 0.0) or 0.0)
+                    ast = float((local_p.get("ast_career") if local_p else 0.0) or 0.0)
+
+                    if fg_pct is not None or ft_pct is not None or pts == 0:
+                        career_headers = [
+                            "PLAYER_ID", "LEAGUE_ID", "Team_ID", "GP", "GS", "MIN", "FGM", "FGA",
+                            "FG_PCT", "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB",
+                            "DREB", "REB", "AST", "STL", "BLK", "TOV", "PF", "PTS"
+                        ]
+                        career_row = [
+                            player_id, "00", 0, gp, 0, 0.0, 0, 0,
+                            fg_pct, 0, 0, fg3_pct, 0, 0, ft_pct, 0,
+                            0, reb, ast, 0, 0, 0, 0, pts
+                        ]
+
+                        season_headers = [
+                            "PLAYER_ID", "SEASON_ID", "LEAGUE_ID", "TEAM_ID", "TEAM_ABBREVIATION",
+                            "PLAYER_AGE", "GP", "GS", "MIN", "FGM", "FGA", "FG_PCT", "FG3M", "FG3A",
+                            "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB", "DREB", "REB", "AST", "STL",
+                            "BLK", "TOV", "PF", "PTS"
+                        ]
+                        season_row = [
+                            player_id, "Career", "00", 0, "TOT",
+                            None, gp, 0, 0.0, 0, 0, fg_pct, 0, 0,
+                            fg3_pct, 0, 0, ft_pct, 0, 0, reb, ast, 0,
+                            0, 0, 0, pts
+                        ]
+
+                        synthesized = {
+                            "resultSets": [
+                                {"name": "CareerTotalsRegularSeason", "headers": career_headers, "rowSet": [career_row]},
+                                {"name": "SeasonTotalsRegularSeason", "headers": season_headers, "rowSet": [season_row]},
+                            ]
+                        }
+                        await self.cache.set(cache_key, synthesized, ttl=TTL_STATIC)
+                        return synthesized
+            raise
 
     async def get_current_season_stats(self, player_id: int) -> PlayerSeasonStatsDTO:
         """Fetch current season statistics or fallback to most recent season."""
@@ -1065,7 +1089,16 @@ class NBAApiAdapter(BaseStatsProvider):
         resolved_rows = self._resolve_career_totals(raw_rows)
 
         summaries: list[PlayerSeasonSummaryDTO] = []
+        seen_seasons: set[str] = set()
         for row in resolved_rows:
+            sid = str(row.get("SEASON_ID", "N/A")).strip()
+            team_abbr = str(row.get("TEAM_ABBREVIATION", "NBA")).strip()
+            if not sid or sid.upper() in ("CAREER", "TOT", "N/A"):
+                continue
+            if sid in seen_seasons:
+                continue
+            seen_seasons.add(sid)
+
             gp = int(row.get("GP") or 0)
             pts = float(row.get("PTS") or 0.0)
             reb_val = row.get("REB")
@@ -1074,8 +1107,8 @@ class NBAApiAdapter(BaseStatsProvider):
 
             summaries.append(
                 PlayerSeasonSummaryDTO(
-                    season_id=str(row.get("SEASON_ID", "N/A")),
-                    team_abbreviation=str(row.get("TEAM_ABBREVIATION", "NBA")),
+                    season_id=sid,
+                    team_abbreviation=team_abbr,
                     gp=gp,
                     pts_per_game=round(pts / gp, 1) if gp > 0 else 0.0,
                     reb_per_game=round(reb / gp, 1) if gp > 0 else 0.0,

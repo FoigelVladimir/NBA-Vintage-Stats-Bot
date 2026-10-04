@@ -748,11 +748,22 @@ async def handle_player_nav_callback(
         elif action in ("ai_insight", "ai_insights", "ai_seasons"):
             bio = await stats_provider.get_player_bio(player_id)
             try:
-                seasons = await stats_provider.get_seasons_list(player_id)
+                raw_seasons = await stats_provider.get_seasons_list(player_id)
             except Exception:
-                seasons = []
+                raw_seasons = []
 
-            if not seasons:
+            # Exclude 'TOT', 'Career' and ensure unique season_id
+            clean_seasons = []
+            seen_ids = set()
+            for s in raw_seasons:
+                sid = (s.season_id or "").strip()
+                if not sid or sid.upper() in ("TOT", "CAREER", "N/A"):
+                    continue
+                if sid not in seen_ids:
+                    seen_ids.add(sid)
+                    clean_seasons.append(s)
+
+            if not clean_seasons:
                 fallback_season = "2024-25" if getattr(bio, "is_active", True) else "1995-96"
                 seasons = [
                     PlayerSeasonSummaryDTO(
@@ -764,13 +775,13 @@ async def handle_player_nav_callback(
                 ]
             else:
                 # Ensure newest seasons first (e.g. 2023-24, 2022-23...)
-                try:
-                    y_first = int(seasons[0].season_id.split("-")[0])
-                    y_last = int(seasons[-1].season_id.split("-")[0])
-                    if y_first < y_last:
-                        seasons = list(reversed(seasons))
-                except Exception:
-                    pass
+                def parse_season_year(s_obj):
+                    try:
+                        return int(s_obj.season_id.split("-")[0])
+                    except Exception:
+                        return 0
+                clean_seasons.sort(key=parse_season_year, reverse=True)
+                seasons = clean_seasons
 
             text = (
                 f"🧠 <b>AI LAB: ВЫБОР СЕЗОНА</b>\n"

@@ -24,31 +24,209 @@ def _get_test_context(season: str) -> SeasonLeagueContextDTO:
     )
 
 
-def test_sigmoid_score_boundaries_and_zero_variance():
-    """Verify mathematical accuracy of piecewise exponential projection and edge conditions."""
+def test_submetric_score_monotonic_cdf_and_zero_variance():
+    """Verify mathematical accuracy of monotonic normal CDF projection into 40–99 scale."""
     # Z = -10.0 -> 40
-    assert PercentileRatingService.calculate_sigmoid_score(-10.0) == 40
+    assert PercentileRatingService.calculate_submetric_score(-10.0) == 40
     # Z = +10.0 -> 99
-    assert PercentileRatingService.calculate_sigmoid_score(10.0) == 99
-    # Z = 0.0 -> 74
-    assert PercentileRatingService.calculate_sigmoid_score(0.0) == 74
-    # Z = +1.0 -> 89
-    assert PercentileRatingService.calculate_sigmoid_score(1.0) == 89
-    # Z = +2.0 -> 95
-    assert PercentileRatingService.calculate_sigmoid_score(2.0) == 95
-    # Z = -1.0 -> 57
-    assert PercentileRatingService.calculate_sigmoid_score(-1.0) == 57
+    assert PercentileRatingService.calculate_submetric_score(10.0) == 99
+    # Z = 0.0 -> 75
+    assert PercentileRatingService.calculate_submetric_score(0.0) == 75
+    assert PercentileRatingService.calculate_sigmoid_score(0.0) == 75
+    # Z = +1.0 -> 93
+    assert PercentileRatingService.calculate_submetric_score(1.0) == 93
+    # Z = +2.0 -> 98
+    assert PercentileRatingService.calculate_submetric_score(2.0) == 98
+    # Z = +2.6 -> 99
+    assert PercentileRatingService.calculate_submetric_score(2.6) == 99
+    # Z = -1.0 -> 50
+    assert PercentileRatingService.calculate_submetric_score(-1.0) == 50
     # Z <= -2.5 -> 40
-    assert PercentileRatingService.calculate_sigmoid_score(-2.5) == 40
+    assert PercentileRatingService.calculate_submetric_score(-2.5) == 40
 
     # std == 0 protection
     z_zero = PercentileRatingService.calculate_z(25.0, mean=20.0, std=0.0)
     assert z_zero == 0.0
-    assert PercentileRatingService.calculate_sigmoid_score(z_zero) == 74
+    assert PercentileRatingService.calculate_submetric_score(z_zero) == 75
 
     inv_z_zero = PercentileRatingService.calculate_inv_z(2.0, mean=2.0, std=0.0)
     assert inv_z_zero == 0.0
-    assert PercentileRatingService.calculate_sigmoid_score(inv_z_zero) == 74
+    assert PercentileRatingService.calculate_submetric_score(inv_z_zero) == 75
+
+
+def test_stephen_curry_2015_16_benchmark():
+    """Stephen Curry (2015-16, G, elite scoring + impact): OVR >= 97."""
+    season = "2015-16"
+    context = _get_test_context(season)
+    stats = PlayerSeasonStatsDTO(
+        season=season,
+        gp=79,
+        pts_per_game=30.1,
+        reb_per_game=5.4,
+        oreb_per_game=0.9,
+        dreb_per_game=4.6,
+        ast_per_game=6.7,
+        stl_per_game=2.1,
+        blk_per_game=0.2,
+        tov_per_game=3.3,
+        fg_pct=0.504,
+        ft_pct=0.908,
+    )
+    object.__setattr__(stats, "ts_pct", 0.669)
+    object.__setattr__(stats, "game_score", 25.2)
+
+    dto = PercentileRatingService.calculate_rating(
+        player_id=201939,
+        player_name="Stephen Curry",
+        season=season,
+        position="G",
+        stats=stats,
+        context=context,
+    )
+
+    assert dto.overall >= 97, f"Expected Curry OVR >= 97, got {dto.overall}"
+    assert dto.tier_label == "СУПЕРЗВЕЗДА"
+    assert dto.era_badge == "🏀 СОВРЕМ."
+
+
+def test_lebron_james_2012_13_benchmark():
+    """LeBron James (2012-13, F, universal dominator): OVR >= 98."""
+    season = "2012-13"
+    context = _get_test_context(season)
+    stats = PlayerSeasonStatsDTO(
+        season=season,
+        gp=76,
+        pts_per_game=26.8,
+        reb_per_game=8.0,
+        oreb_per_game=1.3,
+        dreb_per_game=6.8,
+        ast_per_game=7.3,
+        stl_per_game=1.7,
+        blk_per_game=0.9,
+        tov_per_game=3.0,
+        fg_pct=0.565,
+        ft_pct=0.753,
+    )
+    object.__setattr__(stats, "ts_pct", 0.640)
+    object.__setattr__(stats, "game_score", 24.0)
+
+    dto = PercentileRatingService.calculate_rating(
+        player_id=2544,
+        player_name="LeBron James",
+        season=season,
+        position="F",
+        stats=stats,
+        context=context,
+    )
+
+    assert dto.overall >= 98, f"Expected LeBron OVR >= 98, got {dto.overall}"
+    assert dto.tier_label == "СУПЕРЗВЕЗДА"
+    assert dto.era_badge == "🏀 СОВРЕМ."
+
+
+def test_shaquille_oneal_1999_00_benchmark():
+    """Shaquille O'Neal (1999-00, C, physical dominance): OVR >= 98."""
+    season = "1999-00"
+    context = _get_test_context(season)
+    stats = PlayerSeasonStatsDTO(
+        season=season,
+        gp=79,
+        pts_per_game=29.7,
+        reb_per_game=13.6,
+        oreb_per_game=4.3,
+        dreb_per_game=9.4,
+        ast_per_game=3.8,
+        stl_per_game=0.5,
+        blk_per_game=3.0,
+        tov_per_game=2.8,
+        fg_pct=0.574,
+        ft_pct=0.524,
+    )
+    object.__setattr__(stats, "ts_pct", 0.578)
+    object.__setattr__(stats, "game_score", 25.0)
+
+    dto = PercentileRatingService.calculate_rating(
+        player_id=406,
+        player_name="Shaquille O'Neal",
+        season=season,
+        position="C",
+        stats=stats,
+        context=context,
+    )
+
+    assert dto.overall >= 98, f"Expected Shaq OVR >= 98, got {dto.overall}"
+    assert dto.tier_label == "СУПЕРЗВЕЗДА"
+    assert dto.era_badge == "🏀 СОВРЕМ."
+
+
+def test_tim_duncan_2002_03_benchmark():
+    """Tim Duncan (2002-03, F/C, system defense and rebounds): OVR >= 96."""
+    season = "2002-03"
+    context = _get_test_context(season)
+    stats = PlayerSeasonStatsDTO(
+        season=season,
+        gp=81,
+        pts_per_game=23.3,
+        reb_per_game=12.9,
+        oreb_per_game=3.2,
+        dreb_per_game=9.7,
+        ast_per_game=3.9,
+        stl_per_game=0.7,
+        blk_per_game=2.9,
+        tov_per_game=3.1,
+        fg_pct=0.513,
+        ft_pct=0.710,
+    )
+    object.__setattr__(stats, "ts_pct", 0.564)
+    object.__setattr__(stats, "game_score", 21.0)
+
+    dto = PercentileRatingService.calculate_rating(
+        player_id=1495,
+        player_name="Tim Duncan",
+        season=season,
+        position="F",
+        stats=stats,
+        context=context,
+    )
+
+    assert dto.overall >= 96, f"Expected Duncan OVR >= 96, got {dto.overall}"
+    assert dto.tier_label == "СУПЕРЗВЕЗДА"
+    assert dto.era_badge == "🏀 СОВРЕМ."
+
+
+def test_steve_nash_2005_06_benchmark():
+    """Steve Nash (2005-06, G, pure playmaker without 30+ PPG): OVR >= 93."""
+    season = "2005-06"
+    context = _get_test_context(season)
+    stats = PlayerSeasonStatsDTO(
+        season=season,
+        gp=79,
+        pts_per_game=18.8,
+        reb_per_game=4.2,
+        oreb_per_game=0.6,
+        dreb_per_game=3.6,
+        ast_per_game=10.5,
+        stl_per_game=0.8,
+        blk_per_game=0.2,
+        tov_per_game=3.5,
+        fg_pct=0.512,
+        ft_pct=0.921,
+    )
+    object.__setattr__(stats, "ts_pct", 0.632)
+    object.__setattr__(stats, "game_score", 17.5)
+
+    dto = PercentileRatingService.calculate_rating(
+        player_id=959,
+        player_name="Steve Nash",
+        season=season,
+        position="G",
+        stats=stats,
+        context=context,
+    )
+
+    assert dto.overall >= 93, f"Expected Nash OVR >= 93, got {dto.overall}"
+    assert dto.tier_label == "СУПЕРЗВЕЗДА"
+    assert dto.era_badge == "🏀 СОВРЕМ."
 
 
 def test_michael_jordan_1995_96_benchmark():
@@ -283,7 +461,7 @@ def test_rotation_role_player_ovr_range():
         context=context,
     )
 
-    assert 68 <= dto.overall <= 76, f"Expected role player OVR in 68..76, got {dto.overall}"
+    assert 72 <= dto.overall <= 76, f"Expected role player OVR in 72..76, got {dto.overall}"
     assert dto.tier_label in ("РОТАЦИЯ", "РЕЗЕРВ", "СТАРТЕР")
 
 

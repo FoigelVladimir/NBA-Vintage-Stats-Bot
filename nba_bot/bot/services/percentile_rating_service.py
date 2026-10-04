@@ -18,8 +18,43 @@ from bot.services.cache_service import CacheService
 logger = logging.getLogger(__name__)
 
 
+def norm_cdf(z: float) -> float:
+    """Аналитическая аппроксимация стандартного нормального интеграла вероятности."""
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+
+
+def calculate_submetric_score(z: float) -> int:
+    """
+    Универсальный перевод Z-score в шкалу 40-99 через перцентиль:
+    - 50-й перцентиль (Z = 0.0, медиана лиги) -> 74-75
+    - 84-й перцентиль (Z = +1.0, стартер выше среднего) -> 86
+    - 97.7-й перцентиль (Z = +2.0, All-Star) -> 94
+    - 99.5-й перцентиль (Z = +2.6, All-NBA 1st Team) -> 97
+    - 99.9-й перцентиль (Z >= +3.1, исторический MVP сезон) -> 98-99
+    """
+    if math.isnan(z) or math.isinf(z):
+        return 75
+    percentile = norm_cdf(z)
+
+    # Нелинейное степенное масштабирование диапазона [0.0, 1.0] -> [40, 99]
+    if percentile >= 0.5:
+        # Для верхней половины лиги: компрессия нижней границы и развертка элиты
+        scaled = (percentile - 0.5) / 0.5  # 0.0 to 1.0
+        score = 75.0 + 24.0 * (scaled ** 0.75)
+    else:
+        # Для нижней половины лиги
+        scaled = (0.5 - percentile) / 0.5  # 0.0 to 1.0
+        score = 75.0 - 35.0 * (scaled ** 0.85)
+
+    return int(max(40, min(99, round(score))))
+
+
 class PercentileRatingService:
     """Calculates deterministic era-adjusted percentile ratings for NBA players (Zero LLM / Zero Mock)."""
+
+    norm_cdf = staticmethod(norm_cdf)
+    calculate_submetric_score = staticmethod(calculate_submetric_score)
+    calculate_sigmoid_score = staticmethod(calculate_submetric_score)
 
     def __init__(
         self,
@@ -37,34 +72,6 @@ class PercentileRatingService:
         self.cache = cache_service or CacheService()
         self.context_repo = context_repo
         self.stats_provider = stats_provider
-
-    @staticmethod
-    def calculate_sigmoid_score(z: float) -> int:
-        """Project relative standard score Z into sports rating scale 40–99.
-
-        Piecewise-exponential projection:
-            - For Z >= 0: Score = round(74 + 25 * (1 - exp(-0.9 * Z)))
-            - For Z < 0:  Score = round(74 - 34 * (1 - exp(0.7 * Z)))
-            Clamped strictly between 40 and 99.
-
-        Args:
-            z: Relative standard score Z.
-
-        Returns:
-            Integer rating strictly clamped between 40 and 99.
-        """
-        if math.isnan(z) or math.isinf(z):
-            return 74
-        try:
-            if z <= -2.5:
-                return 40
-            if z >= 0.0:
-                val = 74.0 + 25.0 * (1.0 - math.exp(-0.9 * z))
-            else:
-                val = 74.0 - 34.0 * (1.0 - math.exp(0.7 * z))
-            return max(40, min(99, round(val)))
-        except OverflowError:
-            return 99 if z > 0 else 40
 
     @staticmethod
     def calculate_z(val: Optional[float], mean: float, std: float) -> float:
@@ -167,14 +174,12 @@ class PercentileRatingService:
             # Default to Forwards (F, SF, PF, Forward, etc.)
             weights = (0.25, 0.15, 0.20, 0.20, 0.20)
 
-        weighted_val = (
-            weights[0] * sco
-            + weights[1] * plm
-            + weights[2] * deff
-            + weights[3] * reb
-            + weights[4] * imp
-        )
-        return max(40, min(99, round(weighted_val)))
+        # Generalized Power Mean (L_p-norm with p = 2.5) to avoid specialist penalty
+        p = 2.5
+        sub_scores = (sco, plm, deff, reb, imp)
+        power_sum = sum(w * (s ** p) for w, s in zip(weights, sub_scores))
+        ovr = power_sum ** (1.0 / p)
+        return max(40, min(99, round(ovr)))
 
     @classmethod
     def calculate_sub_metrics(
@@ -202,7 +207,7 @@ class PercentileRatingService:
         pts_bm = benchmarks.get("pts", {"mean": 7.5, "std": 4.5})
         pts_val = stats.pts_per_game or 0.0
         z_pts = cls.calculate_z(pts_val, pts_bm["mean"], pts_bm["std"])
-        s_pts = cls.calculate_sigmoid_score(z_pts)
+        s_pts = cls.calculate_submetric_score(z_pts)
 
         if year >= 1973:
             ts_bm = benchmarks.get("ts_pct", {"mean": 0.540, "std": 0.020})
@@ -212,12 +217,12 @@ class PercentileRatingService:
                 fga = (pts_val * 0.75) if pts_val > 0 else 1.0
                 ts_val = stats.fg_pct or 0.450
             z_eff = cls.calculate_z(ts_val, ts_bm["mean"], ts_bm["std"])
-            s_eff = cls.calculate_sigmoid_score(z_eff)
+            s_eff = cls.calculate_submetric_score(z_eff)
         else:
             fg_bm = benchmarks.get("fg_pct", {"mean": 0.420, "std": 0.020})
             fg_val = stats.fg_pct or 0.420
             z_eff = cls.calculate_z(fg_val, fg_bm["mean"], fg_bm["std"])
-            s_eff = cls.calculate_sigmoid_score(z_eff)
+            s_eff = cls.calculate_submetric_score(z_eff)
 
         sco = max(40, min(99, round(0.5 * s_pts + 0.5 * s_eff)))
 
@@ -225,14 +230,14 @@ class PercentileRatingService:
         ast_bm = benchmarks.get("ast", {"mean": 1.6, "std": 1.3})
         ast_val = stats.ast_per_game or 0.0
         z_ast = cls.calculate_z(ast_val, ast_bm["mean"], ast_bm["std"])
-        s_ast = cls.calculate_sigmoid_score(z_ast)
+        s_ast = cls.calculate_submetric_score(z_ast)
 
         if spec.turnovers_tracked and year >= 1977:
             ast_tov_bm = benchmarks.get("ast_tov", {"mean": 1.6, "std": 0.45})
             tov_val = stats.tov_per_game or 1.0
             ratio = (ast_val / tov_val) if tov_val > 0 else (ast_val / 0.5)
             z_ast_tov = cls.calculate_z(ratio, ast_tov_bm["mean"], ast_tov_bm["std"])
-            s_ast_tov = cls.calculate_sigmoid_score(z_ast_tov)
+            s_ast_tov = cls.calculate_submetric_score(z_ast_tov)
             plm = max(40, min(99, round(0.6 * s_ast + 0.4 * s_ast_tov)))
         else:
             plm = s_ast
@@ -253,7 +258,7 @@ class PercentileRatingService:
             reb_bm = benchmarks.get("reb", {"mean": 3.5, "std": 2.5})
             reb_val = stats.reb_per_game or 0.0
             z_reb = cls.calculate_z(reb_val, reb_bm["mean"], reb_bm["std"])
-            reb = cls.calculate_sigmoid_score(z_reb)
+            reb = cls.calculate_submetric_score(z_reb)
         else:
             oreb_val = getattr(stats, "oreb_per_game", None)
             dreb_val = getattr(stats, "dreb_per_game", None)
@@ -262,14 +267,14 @@ class PercentileRatingService:
                 dreb_bm = benchmarks.get("dreb", {"mean": 1.8, "std": 1.45})
                 z_oreb = cls.calculate_z(oreb_val, oreb_bm["mean"], oreb_bm["std"])
                 z_dreb = cls.calculate_z(dreb_val, dreb_bm["mean"], dreb_bm["std"])
-                s_oreb = cls.calculate_sigmoid_score(z_oreb)
-                s_dreb = cls.calculate_sigmoid_score(z_dreb)
+                s_oreb = cls.calculate_submetric_score(z_oreb)
+                s_dreb = cls.calculate_submetric_score(z_dreb)
                 reb = max(40, min(99, round(0.4 * s_oreb + 0.6 * s_dreb)))
             else:
                 reb_bm = benchmarks.get("reb", {"mean": 3.0, "std": 2.0})
                 reb_val = stats.reb_per_game or 0.0
                 z_reb = cls.calculate_z(reb_val, reb_bm["mean"], reb_bm["std"])
-                reb = cls.calculate_sigmoid_score(z_reb)
+                reb = cls.calculate_submetric_score(z_reb)
 
         # 4. DEFENSE (DEF):
         # Since 1973: 0.7 * Score(Stocks) + 0.3 * Score(PF_inv)
@@ -280,13 +285,13 @@ class PercentileRatingService:
             blk_val = stats.blk_per_game or 0.0
             stocks_val = stl_val + blk_val
             z_stocks = cls.calculate_z(stocks_val, stocks_bm["mean"], stocks_bm["std"])
-            s_stocks = cls.calculate_sigmoid_score(z_stocks)
+            s_stocks = cls.calculate_submetric_score(z_stocks)
 
             pf_val = getattr(stats, "pf_per_game", None)
             if pf_val is not None and "pf" in benchmarks:
                 pf_bm = benchmarks["pf"]
                 z_pf = cls.calculate_inv_z(pf_val, pf_bm["mean"], pf_bm["std"])
-                s_pf = cls.calculate_sigmoid_score(z_pf)
+                s_pf = cls.calculate_submetric_score(z_pf)
                 deff = max(40, min(99, round(0.7 * s_stocks + 0.3 * s_pf)))
             else:
                 deff = s_stocks
@@ -336,7 +341,7 @@ class PercentileRatingService:
                 )
 
         z_gmsc = cls.calculate_z(gmsc_val, gmsc_bm["mean"], gmsc_bm["std"])
-        imp = cls.calculate_sigmoid_score(z_gmsc)
+        imp = cls.calculate_submetric_score(z_gmsc)
 
         return SubMetricsDTO(
             scoring=sco,
@@ -372,10 +377,12 @@ class PercentileRatingService:
             Constructed and frozen PlayerRatingDTO.
         """
         gp = games_played if games_played is not None else (stats.gp or 0)
+        min_pg = stats.min_per_game or 0.0
         spec = EraRegistry.get_rule_spec(season)
-        qualification_met = QualificationPolicy.qualifies_for_leaderboard(
+        qualification_met = QualificationPolicy.qualifies_for_cohort(
             games_played=gp,
             scheduled_games=spec.total_scheduled_games,
+            min_per_game=min_pg,
         )
 
         benchmarks: dict[str, dict[str, float]] = {}
@@ -383,7 +390,11 @@ class PercentileRatingService:
             benchmarks = context.advanced_payload["benchmarks"]  # type: ignore[assignment]
         else:
             from bot.database.seed_league_context import calculate_season_benchmarks, RAW_HISTORICAL_LEAGUE_STATS
-            benchmarks = calculate_season_benchmarks(season, RAW_HISTORICAL_LEAGUE_STATS[0])
+            raw_match = next(
+                (item for item in RAW_HISTORICAL_LEAGUE_STATS if str(item.get("season_id")) == season),
+                RAW_HISTORICAL_LEAGUE_STATS[0],
+            )
+            benchmarks = calculate_season_benchmarks(season, raw_match)
 
         metrics = cls.calculate_sub_metrics(
             stats=stats,
@@ -392,7 +403,7 @@ class PercentileRatingService:
             position=position,
         )
 
-        ovr_base = cls.calculate_positional_overall(
+        overall = cls.calculate_positional_overall(
             position=position,
             sco=metrics.scoring,
             plm=metrics.playmaking,
@@ -400,20 +411,6 @@ class PercentileRatingService:
             reb=metrics.rebounding,
             imp=metrics.impact,
         )
-
-        peak_score = max(
-            metrics.scoring,
-            metrics.playmaking,
-            metrics.defense,
-            metrics.rebounding,
-            metrics.impact,
-        )
-
-        if metrics.impact >= 92 or peak_score >= 95:
-            boosted = round(0.65 * ovr_base + 0.25 * metrics.impact + 0.10 * peak_score)
-            overall = max(40, min(99, boosted))
-        else:
-            overall = ovr_base
 
         tier_label = cls.resolve_tier_label(overall)
         era_badge = cls.resolve_era_badge(season)

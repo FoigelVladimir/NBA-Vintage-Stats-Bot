@@ -269,3 +269,26 @@ def test_ai_seasons_paginator_keyboard_structure_and_pagination():
     assert any("◀️" in b.text for b in btns_p3)
     assert not any("▶️" in b.text for b in btns_p3)
 
+
+@pytest.mark.asyncio
+async def test_retired_legends_seasons_loading_and_deduplication():
+    """Verify that retired legends (Jordan, Shaq, Duncan) load full multi-season career stats without TOT/Career dummy rows."""
+    from bot.services.nba_api_adapter import NBAApiAdapter
+    adapter = NBAApiAdapter()
+
+    # Test Michael Jordan (893)
+    seasons = await adapter.get_seasons_list(893)
+    assert len(seasons) >= 13, f"Expected Jordan to have >= 13 seasons, got {len(seasons)}"
+    sids = [s.season_id for s in seasons]
+    assert "Career" not in sids
+    assert "TOT" not in sids
+    assert len(sids) == len(set(sids)), "Seasons must be unique"
+    assert "1995-96" in sids
+    assert "1984-85" in sids
+
+    # Verify pagination for Jordan (15 seasons -> 2 pages with page_size=8)
+    kb_mj_p1 = get_ai_seasons_paginator_kb(player_id=893, seasons=seasons, page=1, page_size=8)
+    btns_mj_p1 = [b for row in kb_mj_p1.inline_keyboard for b in row]
+    assert any("Стр. 1/2" in b.text for b in btns_mj_p1)
+    assert any("▶️" in b.text for b in btns_mj_p1)
+
