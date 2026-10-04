@@ -71,6 +71,9 @@ async def init_db():
                     ("reb_career", "REAL"),
                     ("ast_career", "REAL"),
                     ("gp_career", "INTEGER"),
+                    ("fg_pct", "REAL"),
+                    ("fg3_pct", "REAL"),
+                    ("ft_pct", "REAL"),
                     ("career_payload", "JSON"),
                 ]
                 for col_name, col_type in new_columns:
