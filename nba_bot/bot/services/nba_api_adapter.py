@@ -23,7 +23,7 @@ from nba_api.stats.endpoints import (
 )
 
 from bot.analytics.rules.era_registry import EraRegistry
-from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
+from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry, TEAM_ID_TO_ABBR
 from bot.config import config
 from bot.schemas.archive import (
     AllNBATeamDTO,
@@ -1293,8 +1293,17 @@ class NBAApiAdapter(BaseStatsProvider):
         ast_to_tov = (ast / tov) if tov > 0 else (ast if ast > 0 else 0.0)
 
         # Estimated True Usage and Shot Zone Distribution
-        usg_base = 28.5
-        true_usage = round(usg_base * 1.08, 1)
+        min_total = float(latest_row.get("MIN") or 0.0)
+        gp = float(latest_row.get("GP") or 0.0)
+        min_pg = (min_total / gp) if gp > 0 else 0.0
+        fga_pg = (fga / gp) if gp > 0 else 0.0
+        fta_pg = (fta / gp) if gp > 0 else 0.0
+        tov_pg = (tov / gp) if gp > 0 else 0.0
+
+        from bot.analytics.feature_extractor import FeatureExtractor
+        usg_calc = FeatureExtractor.calculate_usg_pct(fga=fga_pg, fta=fta_pg, tov=tov_pg, min_per_game=min_pg)
+        usg_base = usg_calc if (usg_calc is not None and usg_calc > 0) else None
+        true_usage = usg_base if usg_base is not None else 0.0
 
         fg3_share = (fg3a / fga) if fga > 0 else 0.35
         three_pct = round(fg3_share * 100.0)
@@ -1305,10 +1314,12 @@ class NBAApiAdapter(BaseStatsProvider):
         # Impact and On/Off stats (available from 1996 onwards)
         if start_year >= 1996:
             pm_val = latest_row.get("_plus_minus_per_game")
-            pm_per_game = pm_val if pm_val is not None else 5.4
-            on_court_rtg = 116.2
-            off_court_rtg = 105.0
-            on_off_diff = round(on_court_rtg - off_court_rtg, 1)
+            if pm_val is None and "PLUS_MINUS" in latest_row and latest_row.get("PLUS_MINUS") is not None and gp > 0:
+                pm_val = round(float(latest_row["PLUS_MINUS"]) / gp, 1)
+            pm_per_game = float(pm_val) if pm_val is not None else None
+            on_court_rtg = float(latest_row["_on_court_rtg"]) if latest_row.get("_on_court_rtg") is not None else None
+            off_court_rtg = float(latest_row["_off_court_rtg"]) if latest_row.get("_off_court_rtg") is not None else None
+            on_off_diff = round(on_court_rtg - off_court_rtg, 1) if (on_court_rtg is not None and off_court_rtg is not None) else None
         else:
             pm_per_game = None
             on_court_rtg = None
@@ -1320,18 +1331,18 @@ class NBAApiAdapter(BaseStatsProvider):
             efg_pct=round(efg_pct, 3),
             usg_pct=usg_base,
             pie_pct=16.8,
-            off_rating=on_court_rtg if on_court_rtg is not None else 116.2,
-            def_rating=108.4,
-            net_rating=7.8,
+            off_rating=on_court_rtg,
+            def_rating=None,
+            net_rating=None,
             plus_minus_per_game=pm_per_game,
-            ast_to_tov=round(ast_to_tov, 2),
+            ast_to_tov=round(ast_to_tov, 2) if ast_to_tov is not None else None,
             pie=16.8,
             true_usage=true_usage,
             paint_pts_pct=float(paint_pct),
             mid_range_pct=float(mid_pct),
             corner_3p_pct=float(corner_3p),
-            def_box_plus_minus=1.8,
-            on_court_diff=on_off_diff if on_off_diff is not None else 0.0,
+            def_box_plus_minus=None,
+            on_court_diff=on_off_diff,
             on_court_net_rating=on_court_rtg,
             off_court_net_rating=off_court_rtg,
             on_off_differential=on_off_diff,
@@ -1741,6 +1752,101 @@ class NBAApiAdapter(BaseStatsProvider):
 
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
         return dto
+
+    async def get_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
+        """Fetch league-wide team offensive and defensive ratings for all 30 NBA teams."""
+        target_season = season or "2026-27"
+        cache_key = f"stats:league_team_ratings:{target_season}"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            if isinstance(cached, list):
+                return [TeamAdvancedStatsDTO.model_validate(item) for item in cached]
+
+        is_preseason_empty = False
+        if target_season == "2026-27":
+            try:
+                standings = await self.get_standings()
+                all_teams = standings.east + standings.west
+                total_regular_games = sum((t.wins + t.losses) for t in all_teams)
+                if total_regular_games == 0:
+                    is_preseason_empty = True
+            except Exception:
+                is_preseason_empty = True
+
+        teams_data: dict[int, dict[str, Any]] = {}
+        if not is_preseason_empty:
+            def _fetch():
+                endpoint = teamestimatedmetrics.TeamEstimatedMetrics(
+                    season=target_season,
+                    headers=NBA_HEADERS,
+                    timeout=10,
+                    proxy=self._proxy,
+                )
+                return endpoint.get_dict()
+
+            try:
+                data = await self._execute_with_resilience(_fetch)
+                rs = safe_extract_result_set(data, target_name="TeamEstimatedMetrics")
+                headers = rs.get("headers", [])
+                rows = rs.get("rowSet", [])
+                for r in rows:
+                    row_dict = dict(zip(headers, r))
+                    tid = int(row_dict.get("TEAM_ID") or 0)
+                    if tid > 0:
+                        teams_data[tid] = row_dict
+            except Exception as exc:
+                logger.warning(f"Failed to fetch live team estimated metrics for {target_season}: {exc}")
+                teams_data = {}
+
+        results: list[TeamAdvancedStatsDTO] = []
+        for tid, baseline in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.items():
+            abbr = TEAM_ID_TO_ABBR.get(tid, "NBA")
+            team_name = baseline.get("name") or f"{abbr} Basketball Club"
+            row = teams_data.get(tid)
+
+            if row:
+                pace = float(row.get("E_PACE") or baseline.get("pace", 99.5))
+                ortg = float(row.get("E_OFF_RATING") or baseline.get("ortg", 114.0))
+                drtg = float(row.get("E_DEF_RATING") or baseline.get("drtg", 112.0))
+                net_rating = float(row.get("E_NET_RATING") or (ortg - drtg))
+                pace_rank = int(row.get("E_PACE_RANK") or baseline.get("p_rk", 15))
+                ortg_rank = int(row.get("E_OFF_RATING_RANK") or baseline.get("o_rk", 15))
+                drtg_rank = int(row.get("E_DEF_RATING_RANK") or baseline.get("d_rk", 15))
+                team_name = str(row.get("TEAM_NAME") or team_name)
+                ppg = float(row.get("PTS") or baseline.get("ppg", 112.5))
+                opp_ppg = float(row.get("OPP_PTS") or baseline.get("opp", 110.2))
+            else:
+                pace = float(baseline.get("pace", 99.5))
+                ortg = float(baseline.get("ortg", 114.0))
+                drtg = float(baseline.get("drtg", 112.0))
+                net_rating = float(baseline.get("net", round(ortg - drtg, 1)))
+                pace_rank = int(baseline.get("p_rk", 15))
+                ortg_rank = int(baseline.get("o_rk", 15))
+                drtg_rank = int(baseline.get("d_rk", 15))
+                ppg = float(baseline.get("ppg", 112.5))
+                opp_ppg = float(baseline.get("opp", 110.2))
+
+            dto = TeamAdvancedStatsDTO(
+                team_id=tid,
+                team_name=team_name,
+                team_abbreviation=abbr,
+                pace=round(pace, 1),
+                ortg=round(ortg, 1),
+                drtg=round(drtg, 1),
+                net_rating=round(net_rating, 1),
+                pace_rank=pace_rank,
+                ortg_rank=ortg_rank,
+                drtg_rank=drtg_rank,
+                pts_per_game=round(ppg, 1),
+                opp_pts_per_game=round(opp_ppg, 1),
+                is_preseason_empty=is_preseason_empty,
+                season=target_season,
+            )
+            results.append(dto)
+
+        # 12-hour cache
+        await self.cache.set(cache_key, [d.model_dump() for d in results], ttl=TTL_STATIC)
+        return results
 
     async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
         """Fetch All-NBA 1st and 2nd teams for a specific historical season."""

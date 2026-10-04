@@ -178,8 +178,8 @@ class PlayerAdvancedStatsDTO(BaseModel):
     paint_pts_pct: float = Field(default=0.0, description="Share of points in the paint (% PTS Paint)")
     mid_range_pct: float = Field(default=0.0, description="Share of mid-range points (% PTS Mid-Range)")
     corner_3p_pct: float = Field(default=0.0, description="Corner 3-point percentage / efficiency")
-    def_box_plus_minus: float = Field(default=0.0, description="Defensive Box Plus-Minus (DBPM)")
-    on_court_diff: float = Field(default=0.0, description="On-Court Differential (with vs without player)")
+    def_box_plus_minus: Optional[float] = Field(default=None, description="Defensive Box Plus-Minus (DBPM)")
+    on_court_diff: Optional[float] = Field(default=None, description="On-Court Differential (with vs without player)")
 
     # Sprint 6.2 Impact & On/Off Metrics
     on_court_net_rating: Optional[float] = Field(default=None, description="Team Net Rating with player on court")

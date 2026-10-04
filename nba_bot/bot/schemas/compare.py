@@ -26,6 +26,10 @@ class PlayerCompareItemDTO(BaseModel):
     usage_pct: Optional[float] = None
     plus_minus: Optional[float] = None
     on_off_diff: Optional[float] = None
+    career_gp: Optional[int] = None
+    career_pts: Optional[int] = None
+    career_reb: Optional[int] = None
+    career_ast: Optional[int] = None
 
 
 class HeadToHeadCompareDTO(BaseModel):

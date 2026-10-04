@@ -82,6 +82,7 @@ class TeamAdvancedStatsDTO(BaseModel):
 
     team_id: int = Field(..., description="NBA Team ID")
     team_name: str = Field(..., description="Full team name")
+    team_abbreviation: Optional[str] = Field(default=None, description="Team tri-code abbreviation")
     pace: Optional[float] = Field(default=0.0, description="Pace estimate (possessions per 48 min)")
     ortg: Optional[float] = Field(default=0.0, description="Offensive Rating (points scored per 100 poss)")
     drtg: Optional[float] = Field(default=0.0, description="Defensive Rating (points allowed per 100 poss)")
@@ -93,3 +94,11 @@ class TeamAdvancedStatsDTO(BaseModel):
     opp_pts_per_game: Optional[float] = Field(default=0.0, description="Points conceded per game")
     is_preseason_empty: bool = Field(default=False, description="True if season has 0 regular season games played (preseason)")
     season: str = Field(default="2026-27", description="Season identifier")
+
+    @property
+    def abbreviation(self) -> str:
+        """Helper property to get abbreviation or derive from team_name/id."""
+        if self.team_abbreviation:
+            return self.team_abbreviation
+        from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
+        return TEAM_ID_TO_ABBR.get(self.team_id, "NBA")

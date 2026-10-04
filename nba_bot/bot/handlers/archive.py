@@ -40,6 +40,7 @@ from bot.presentation.grid_formatter import (
     format_draft_page,
     format_playoffs_summary_view,
     format_standings_grid,
+    format_weight,
 )
 from bot.schemas.archive import (
     AllDefensiveTeamDTO,
@@ -283,12 +284,12 @@ async def callback_archive_roster(
         num_str = f"#{p.jersey} " if p.jersey else ""
         pos_str = f"({p.position})" if p.position else ""
         hw_parts = []
-        if p.height:
+        if p.height and p.height != "N/A":
             hw_parts.append(p.height)
-        if p.weight:
-            hw_parts.append(f"{p.weight} lbs")
-        hw_str = f" | {', '.join(hw_parts)}" if hw_parts else ""
-        lines.append(f"• {num_str}<b>{p.full_name}</b> {pos_str}{hw_str}")
+        if p.weight and p.weight != "N/A":
+            hw_parts.append(format_weight(p.weight))
+        hw_str = f" │ {' │ '.join(hw_parts)}" if hw_parts else ""
+        lines.append(f"• {num_str}<b>{p.full_name}</b> {pos_str}{hw_str}".rstrip())
 
     lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
     text = "\n".join(lines)

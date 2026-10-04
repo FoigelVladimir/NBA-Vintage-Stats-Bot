@@ -215,6 +215,21 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    async def get_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
+        """Retrieve league-wide team offensive and defensive ratings for all 30 NBA teams.
+
+        Args:
+            season: Optional NBA season (defaults to current season).
+
+        Returns:
+            list[TeamAdvancedStatsDTO]: List of all 30 teams with ORTG, DRTG, ranks, etc.
+
+        Raises:
+            StatsServiceUnavailableError: On external network failure or rate limits.
+        """
+        pass
+
+    @abstractmethod
     async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
         """Retrieve All-NBA 1st, 2nd, and 3rd symbolic teams for a specific historical season.
 

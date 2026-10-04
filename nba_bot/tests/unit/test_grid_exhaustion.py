@@ -275,9 +275,7 @@ def test_head_to_head_tables_strict_30_chars_exhaustion():
     basic_grid, adv_grid = format_head_to_head_tables(dto)
 
     for line in basic_grid.split("\n"):
-        assert len(line) <= MAX_GRID_WIDTH, f"Basic grid line '{line}' exceeds 30 chars (actual: {len(line)})"
-        assert len(line) == 30, f"Basic grid line '{line}' should be exactly 30 chars"
+        assert len(line) <= 28, f"Basic grid line '{line}' exceeds 28 chars (actual: {len(line)})"
 
     for line in adv_grid.split("\n"):
-        assert len(line) <= MAX_GRID_WIDTH, f"Adv grid line '{line}' exceeds 30 chars (actual: {len(line)})"
-        assert len(line) == 30, f"Adv grid line '{line}' should be exactly 30 chars"
+        assert len(line) <= 28, f"Adv grid line '{line}' exceeds 28 chars (actual: {len(line)})"

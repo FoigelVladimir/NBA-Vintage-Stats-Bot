@@ -263,6 +263,11 @@ class OfficialAnalyticsService:
                 "Pistons": "DET",
             }
 
+            c_gp: Optional[int] = None
+            c_pts: Optional[int] = None
+            c_reb: Optional[int] = None
+            c_ast: Optional[int] = None
+
             if actual_mode == "career":
                 career = await self.stats_provider.get_career_stats(pid)
                 pts = float(getattr(career, "pts_per_game", 0.0))
@@ -278,6 +283,39 @@ class OfficialAnalyticsService:
                 season_label = "Career"
                 raw_team = getattr(bio, "team_name", "NBA") or "NBA"
                 team_abbr = team_name_map.get(raw_team, raw_team)
+
+                # Career Totals extraction
+                c_gp = int(getattr(career, "gp_total", 0) or 0) or None
+                c_pts_raw = getattr(career, "pts_total", None)
+                c_pts = int(round(float(c_pts_raw))) if c_pts_raw is not None and float(c_pts_raw) > 0 else None
+                c_reb_raw = getattr(career, "reb_total", None)
+                c_reb = int(round(float(c_reb_raw))) if c_reb_raw is not None and float(c_reb_raw) > 0 else None
+                c_ast_raw = getattr(career, "ast_total", None)
+                c_ast = int(round(float(c_ast_raw))) if c_ast_raw is not None and float(c_ast_raw) > 0 else None
+
+                # Fallback to local SQLite player table if career totals are missing or 0
+                if not c_gp:
+                    local_p = None
+                    if hasattr(self.stats_provider, "_get_local_player_row"):
+                        local_p = self.stats_provider._get_local_player_row(pid)
+                    if not local_p:
+                        try:
+                            from bot.database.connection import get_db_connection
+                            conn = get_db_connection()
+                            row = conn.execute(
+                                "SELECT gp_career, pts_career, reb_career, ast_career FROM players WHERE player_id = ?",
+                                (pid,),
+                            ).fetchone()
+                            if row:
+                                local_p = dict(row)
+                            conn.close()
+                        except Exception:
+                            pass
+                    if local_p:
+                        c_gp = int(local_p.get("gp_career") or 0) or c_gp
+                        c_pts = int(round(float(local_p.get("pts_career") or 0))) or c_pts
+                        c_reb = int(round(float(local_p.get("reb_career") or 0))) or c_reb
+                        c_ast = int(round(float(local_p.get("ast_career") or 0))) or c_ast
 
                 dummy_stats = PlayerSeasonStatsDTO(
                     season="Career",
@@ -380,6 +418,10 @@ class OfficialAnalyticsService:
                 fg_pct=fg_pct,
                 fg3_pct=fg3_pct,
                 ft_pct=ft_pct,
+                career_gp=c_gp,
+                career_pts=c_pts,
+                career_reb=c_reb,
+                career_ast=c_ast,
                 official_metrics=metrics,
                 usage_pct=usg_val,
                 plus_minus=pm_val,

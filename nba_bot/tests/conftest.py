@@ -902,5 +902,29 @@ class MockStatsProvider(BaseStatsProvider):
             ]
         )
 
+    async def get_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
+        from bot.services.nba_api_adapter import OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE
+        from bot.analytics.rules.franchise_lineage import TEAM_ID_TO_ABBR
+        results = []
+        for team_id, metrics in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.items():
+            abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
+            results.append(
+                TeamAdvancedStatsDTO(
+                    team_id=team_id,
+                    team_name=abbr,
+                    team_abbreviation=abbr,
+                    pace=metrics["pace"],
+                    ortg=metrics["ortg"],
+                    drtg=metrics["drtg"],
+                    net_rating=metrics.get("net", round(metrics["ortg"] - metrics["drtg"], 1)),
+                    pace_rank=metrics.get("p_rk", 15),
+                    ortg_rank=metrics.get("o_rk", 15),
+                    drtg_rank=metrics.get("d_rk", 15),
+                    pts_per_game=metrics.get("ppg", 115.0),
+                    opp_pts_per_game=metrics.get("opp", 115.0),
+                )
+            )
+        return results
+
 
 

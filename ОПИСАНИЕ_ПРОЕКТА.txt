@@ -267,6 +267,10 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   Полное устранение отображения «0 : 0» в идущих и завершающихся матчах (MIA vs TOR) и перевод протоколов встреч (Box Score) на официальный высокоскоростной Live CDN NBA (cdn.nba.com/static/json/liveData/boxscore/). Интеграция CDN Live Scoreboard (todaysScoreboard_00.json, _fetch_cdn_live_scoreboard) и CDN Live Box Score (boxscore_{game_id}.json, _fetch_cdn_live_box_score) с парсингом ISO 8601 игрового таймера и минут игроков (PT14M22.00S -> "14:22", format_iso_minutes). Двухуровневый отказоустойчивый fallback на ScoreboardV3 и BoxScoreTraditionalV3 / BoxScoreTraditionalV2. Детерминированная 3-уровневая сортировка ростера в TeamBoxScoreDTO (1. Стартеры, 2. Активная ротация по убыванию минут/очков, 3. DNP строго в хвосте) — гарантия вывода звезд на Стр. 1/5. Умный адаптивный TTL кэша протокола (30с LIVE, 43200с FINAL с очками, аварийный 120с FINAL без очков). Полная пирамида тестирования расширена до 741 теста (100% pass: Unit: 577, Integration: 52, E2E: 112).
 - СПРИНТ 8.13 (Завершен): МОНОШИРИННАЯ СЕТКА СЧЕТА ПО ЧЕТВЕРТЯМ (LINESCORE GRID) В КАРТОЧКЕ МАТЧА.
   Добавлена моноширинная таблица счета по четвертям (LineScore) на детальный экран встречи (format_game_detail / callback_scoreboard_game_detail). Расширены схемы данных GameScoreEntryDTO (home_periods, away_periods, home_ot, away_ot) и TeamBoxScoreDTO (periods, ot). Реализовано извлечение очков по периодам из Live CDN (periods[].score), ScoreboardV3 и ScoreboardV2 LineScore (PTS_QTR1..4, PTS_OT1..10). Создан генератор моноширинной сетки format_game_linescore_table(game, width=28) с колонками КОМ, 1, 2, 3, 4, OT (при наличии), TOT. Для LIVE матчей несыгранные четверти выводятся прочерком «—», для SCHEDULED без очков блок скрывается. Жесткое соблюдение ширины строки <= 28–29 символов (100% гарантия отсутствия горизонтального скролла на смартфонах) с оборачиванием в <pre>...</pre>. Полная пирамида тестирования расширена до 749 тестов (100% pass: Unit: 584, Integration: 53, E2E: 112).
+- СПРИНТ 8.14 (Завершен): Сквозная нормализация карьерных бросковых процентов (FG_PCT, FG3_PCT, FT_PCT), ликвидация нулей 0.0% в карточках ветеранов, расширение модели Player и миграция БД SQLite. Тестовая пирамида расширена до 804 тестов.
+- СПРИНТ 8.15 (Завершен): Ликвидация синтетического хардкода метрик влияния H2H (28.5%, 5.4, 11.2), сравнение карьерных тоталов (игры, очки, подборы, передачи) в Head-to-Head и устранение дублирования «(XXX lbs) lbs» в ростерах команд. Тестовая база достигла 808 тестов.
+- СПРИНТ 8.16 (Завершен): Хаб командных рейтингов лиги (Offensive & Defensive Ratings Leaderboards) с переключением вкладок ORTG/DRTG, пагинацией по 10 клубов и адаптивной моноширинной сеткой <= 28 знаков. Тестовая база достигла 816 тестов.
+- СПРИНТ 8.17 (Завершен): Устранение разрыва и переноса строк в таблице сравнения Head-to-Head, калибровка ширины сетки строго <= 28 знаков с учетом двойного моноширинного знакоместа эмодзи 🟢 и функция visual_len. Тестовая пирамида расширена до 821 теста (100% pass: Unit: 656, Integration: 53, E2E: 112).
 
 
 
@@ -291,8 +295,8 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   glossary.py — база знаний метрик, draft_history.py — универсальный реестр драфтов 1946–2026,
   standings_history.py — автономный генератор турнирных таблиц 1946–2026) и bot/services/ (OfficialAnalyticsService, StubAIAnalyticsService,
   LiveDaemon, витрина PlayerFeatureVectorDTO, CircuitBreaker в NBAApiAdapter, адаптивный TTL в CacheService)
-- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (749 тестов: Unit: 584, Integration: 53, E2E: 112, 100% pass)
-- Новые модули Спринтов 8.0–8.13: моноширинная сетка четвертей и OT format_game_linescore_table, детальный экран матча format_game_detail, поля home_periods/away_periods/home_ot/away_ot в GameScoreEntryDTO, periods/ot в TeamBoxScoreDTO, _parse_cdn_periods, test_game_detail_linescore.py; боевой CDN Live Scoreboard (todaysScoreboard_00.json, _fetch_cdn_live_scoreboard), боевой CDN Live Box Score (boxscore_{game_id}.json, _fetch_cdn_live_box_score), парсер ISO минут format_iso_minutes, детерминированная сортировка ростера TeamBoxScoreDTO (стартеры -> актив -> DNP в хвосте), адаптивный TTL бокс-скора calculate_boxscore_ttl (30с LIVE, 43200с / 12ч FINAL со статами, 120с аварийный FINAL без статов), отказоустойчивый ScoreboardV3 fallback (_fetch_scoreboard_v3_scores), BoxScoreTraditionalV3/V2 fallback (_fetch_traditional_box_score, _parse_cdn_or_v3_boxscore_data), парсинг ISO-времени _format_cdn_game_clock, подробное логирование [SCOREBOARD RAW], динамический расчет Live-счета из четвертей LineScore (_extract_team_pts, sum of quarters), Box Score TeamStats Fallback (_fetch_box_score_team_pts), test_live_cdn_boxscore.py, test_boxscore_sorting.py, test_live_scoreboard_quarters_sum.py; State Machine ScoreboardV2 parsing, _load_fallback_roster, format_team_preseason_metrics_stub, прямой роутинг BoxScoreNavCallback, test_live_scoreboard_real_parsing.py, test_boxscore_no_hom_mock.py, test_grid_team_preseason_width.py; TeamAdvancedStats Preseason Stub & Differentiated Baseline (is_preseason_empty, OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE для всех 30 клубов с уникальными рангами 1..30, моноширинный блок 28 символов «МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ», контекст эпохи «(Срез: Сезон {season})»); Live Preseason Scoreboard & Forced Box Score (парсинг LineScore и GameHeader для game_id 001..., вычисление GameStatus.LIVE, трансляция game_clock, безусловная инвалидация кэша по кнопке [ 🔄 Обновить ], снятие алерта SCHEDULED при наличии живых очков или превышении start_time + 15 мин), test_team_advanced_stats_fallback.py, test_preseason_live_scoreboard.py; Start-Time Aware TTL (calculate_scoreboard_ttl: динамическое снижение TTL табло до 30с при наступлении времени матча), принудительный сброс кэша по кнопке [ 🔄 Обновить ] после старта игры, Zero Data Pollution Guard (архитектурный барьер GameID 001/002/004 в StandingsRepository, live_daemon, get_standings и get_game_log с бейджем ⚡️ PRE), test_scoreboard_pregame_ttl.py, test_preseason_isolation.py; get_archive_playoffs_kb(all_season_series) с гарантией сохранения всех раундов сетки, Offline-First табло матчей без спама Circuit Breaker, test_playoffs_keyboard_global_persistence.py, test_scoreboard_circuit_breaker_resilience.py; полная ликвидация шаблонов 56-26, сквозной честный ETL турнирных таблиц (all_historical_standings.json, 1 753 записи) и сеток плей-офф (all_playoffs_series.json, 917 серий) для всех 80 сезонов 1946–2026; реляционная SQL-архитектура архива (HistoricalPlayoffSeries, HistoricalHonorsRoster, HistoricalAllStarGame, HistoricalAllStarRoster, PlayoffsRepository, HonorsRepository, AllStarRepository, StandingsRepository с get_by_season_and_conference), принцип Honest Archive, динамический Era UI (get_archive_playoffs_kb, get_archive_standings_kb, get_season_card_kb), сидинг и ингест (seed_database.py --target all, ingest_open_nba_db.py), get_main_menu_kb_for_user (централизованный асинхронный билдер с L1-кэшем и DB fallback), сквозное сохранение [ ⭐ Мой клуб ({TRI}) ] во всех хэндлерах (player, team, archive, common, compare), сброс FSM state.clear(), HistoricalDraftPick, HistoricalStanding, DraftRepository, LiveDaemon, IngestionState, ThrottlingMiddleware, test_standings_ground_truth_all_eras, test_playoffs_series_completeness_all_eras, test_zero_hallucination_integrity.py, test_autonomous_drafts.py, test_autonomous_standings.py, test_live_and_nightly_sync.py, test_scale_5k_hardening.py.
+- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (821 тест: Unit: 656, Integration: 53, E2E: 112, 100% pass)
+- Новые модули Спринтов 8.0–8.17: TeamRatingsCallback, get_team_ratings_kb, format_team_ratings_table, get_league_team_ratings, visual_len, format_comparison_stat_row, format_comparison_totals_table, format_weight, test_comparison_table_width.py, test_team_ratings_leaderboard.py, test_player_career_percentages_integrity.py, test_compare_career_totals_and_weight_format.py; моноширинная сетка четвертей и OT format_game_linescore_table, детальный экран матча format_game_detail, поля home_periods/away_periods/home_ot/away_ot в GameScoreEntryDTO, periods/ot в TeamBoxScoreDTO, _parse_cdn_periods, test_game_detail_linescore.py; боевой CDN Live Scoreboard (todaysScoreboard_00.json, _fetch_cdn_live_scoreboard), боевой CDN Live Box Score (boxscore_{game_id}.json, _fetch_cdn_live_box_score), парсер ISO минут format_iso_minutes, детерминированная сортировка ростера TeamBoxScoreDTO (стартеры -> актив -> DNP в хвосте), адаптивный TTL бокс-скора calculate_boxscore_ttl (30с LIVE, 43200с / 12ч FINAL со статами, 120с аварийный FINAL без статов), отказоустойчивый ScoreboardV3 fallback (_fetch_scoreboard_v3_scores), BoxScoreTraditionalV3/V2 fallback (_fetch_traditional_box_score, _parse_cdn_or_v3_boxscore_data), парсинг ISO-времени _format_cdn_game_clock, подробное логирование [SCOREBOARD RAW], динамический расчет Live-счета из четвертей LineScore (_extract_team_pts, sum of quarters), Box Score TeamStats Fallback (_fetch_box_score_team_pts), test_live_cdn_boxscore.py, test_boxscore_sorting.py, test_live_scoreboard_quarters_sum.py; State Machine ScoreboardV2 parsing, _load_fallback_roster, format_team_preseason_metrics_stub, прямой роутинг BoxScoreNavCallback, test_live_scoreboard_real_parsing.py, test_boxscore_no_hom_mock.py, test_grid_team_preseason_width.py; TeamAdvancedStats Preseason Stub & Differentiated Baseline (is_preseason_empty, OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE для всех 30 клубов с уникальными рангами 1..30, моноширинный блок 28 символов «МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ», контекст эпохи «(Срез: Сезон {season})»); Live Preseason Scoreboard & Forced Box Score (парсинг LineScore и GameHeader для game_id 001..., вычисление GameStatus.LIVE, трансляция game_clock, безусловная инвалидация кэша по кнопке [ 🔄 Обновить ], снятие алерта SCHEDULED при наличии живых очков или превышении start_time + 15 мин), test_team_advanced_stats_fallback.py, test_preseason_live_scoreboard.py; Start-Time Aware TTL (calculate_scoreboard_ttl: динамическое снижение TTL табло до 30с при наступлении времени матча), принудительный сброс кэша по кнопке [ 🔄 Обновить ] после старта игры, Zero Data Pollution Guard (архитектурный барьер GameID 001/002/004 в StandingsRepository, live_daemon, get_standings и get_game_log с бейджем ⚡️ PRE), test_scoreboard_pregame_ttl.py, test_preseason_isolation.py; get_archive_playoffs_kb(all_season_series) с гарантией сохранения всех раундов сетки, Offline-First табло матчей без спама Circuit Breaker, test_playoffs_keyboard_global_persistence.py, test_scoreboard_circuit_breaker_resilience.py; полная ликвидация шаблонов 56-26, сквозной честный ETL турнирных таблиц (all_historical_standings.json, 1 753 записи) и сеток плей-офф (all_playoffs_series.json, 917 серий) для всех 80 сезонов 1946–2026; реляционная SQL-архитектура архива (HistoricalPlayoffSeries, HistoricalHonorsRoster, HistoricalAllStarGame, HistoricalAllStarRoster, PlayoffsRepository, HonorsRepository, AllStarRepository, StandingsRepository с get_by_season_and_conference), принцип Honest Archive, динамический Era UI (get_archive_playoffs_kb, get_archive_standings_kb, get_season_card_kb), сидинг и ингест (seed_database.py --target all, ingest_open_nba_db.py), get_main_menu_kb_for_user (централизованный асинхронный билдер с L1-кэшем и DB fallback), сквозное сохранение [ ⭐ Мой клуб ({TRI}) ] во всех хэндлерах (player, team, archive, common, compare), сброс FSM state.clear(), HistoricalDraftPick, HistoricalStanding, DraftRepository, LiveDaemon, IngestionState, ThrottlingMiddleware, test_standings_ground_truth_all_eras, test_playoffs_series_completeness_all_eras, test_zero_hallucination_integrity.py, test_autonomous_drafts.py, test_autonomous_standings.py, test_live_and_nightly_sync.py, test_scale_5k_hardening.py.
 - Новые модули Спринтов 6.5.6, 6.5.7, 6.6, 7.0, 7.1, 7.2 и 7.3: DraftPickDTO, SeasonDraftDTO, PlayerAccoladesDTO, format_draft_page, format_player_accolades_block, ArchiveDraftCallback, get_archive_draft_kb, draft_history.py, championships_history.py, media_preview.py (Zero-Payload Link Preview), BoxScorePlayerItemDTO, TeamBoxScoreDTO, GameBoxScoreDTO, format_box_score_page, BoxScoreNavCallback, get_box_score_kb (протокол матча с пагинацией и адаптивным TTL), HeadToHeadCompareDTO (career/season modes), PlayerCompareItemDTO (usage_pct, plus_minus, on_off_diff),
   grid_formatter.py (format_comparison_impact_table, 3-й блок влияния, 4-й блок наград H2H <= 30 симв.),
   keyboards/player.py (get_compare_mode_kb, get_compare_screen_kb mode switch),
@@ -518,11 +522,15 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Итоговый счет матча звезд, MVP матча и составы сборных Востока и Запада.
 
 
-7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (749 ТЕСТОВ — 100% PASS (Unit: 584, Integration: 53, E2E: 112))
+7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (821 ТЕСТ — 100% PASS (Unit: 656, Integration: 53, E2E: 112))
 --------------------------------------------------------------------------------
-Все 749 тестов выполняются локально через pytest за ~11 секунд со 100% успехом:
+Все 821 тест выполняются локально через pytest за ~14 секунд со 100% успехом:
 
-1) Unit-тесты (584 теста):
+1) Unit-тесты (656 тестов):
+   - tests/unit/test_comparison_table_width.py (5 тестов, Спринт 8.17): стресс-тест Perkins vs Stockton и длинных имен (Wembanyama, Antetokounmpo), ассерт len(line) <= 28, проверка баланса 🟢 и 3 пробелов, валидация 5 блоков <pre>.
+   - tests/unit/test_team_ratings_leaderboard.py (8 тестов, Спринт 8.16): сбор 30 клубов, сортировка ORTG (убывание) и DRTG (возрастание), пагинация по 10 команд, моноширинная верстка <= 28 знаков.
+   - tests/unit/test_compare_career_totals_and_weight_format.py (4 теста, Спринт 8.15): честные уникальные USG%/+/- в H2H, блок карьерных тоталов, отсутствие дублирования lbs.
+   - tests/unit/test_player_career_percentages_integrity.py (55 тестов, Спринт 8.14): выборка 50 ветеранов без нулей 0.0% при очках > 0, реальные проценты Yi Jianlian, Josh Jackson, Shaq, Ray Allen, Chamberlain.
    - tests/unit/test_game_detail_linescore.py (8 тестов, Спринт 8.13):
      * test_linescore_final_game_4_quarters: верстка моноширинной таблицы для завершенного матча (4 четверти, 129:105).
      * test_linescore_game_with_overtime: верстка таблицы с овертаймом (КОМ 1 2 3 4 OT TOT).
@@ -1061,9 +1069,9 @@ nba-stats-bot/
     ├── scripts/
     │   ├── ingest_open_nba_db.py  # Автономный ингест открытого датасета NBA (8 439 пиков драфта, 5 103 игроков, 1 764 записей таблиц)
     │   └── seed_database.py       # Селективный сидинг БД (--target all/players/teams/archive/league_context/drafts/standings)
-    ├── tests/                     # 753 теста (Unit: 588, Integration: 53, E2E: 112, 100% pass)
+    ├── tests/                     # 821 тест (Unit: 656, Integration: 53, E2E: 112, 100% pass)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
-    │   ├── unit/                  # Модульные тесты (588 тестов: test_zero_synthetic_mocks_audit, test_game_detail_linescore, test_live_cdn_boxscore, test_boxscore_sorting, test_live_scoreboard_quarters_sum, test_live_scoreboard_real_parsing, test_boxscore_no_hom_mock, test_grid_team_preseason_width, test_team_advanced_stats_fallback, test_preseason_live_scoreboard, test_scoreboard_pregame_ttl, test_preseason_isolation, test_playoffs_keyboard_global_persistence, test_scoreboard_circuit_breaker_resilience, test_autonomous_standings, test_playoffs_full_rounds, test_zero_hallucination_integrity, test_autonomous_drafts, test_live_and_nightly_sync, test_scale_5k_hardening, test_standings_dedup_and_historical_divisions, test_pre_1983_playoffs_brackets, test_h2h_accolades_and_team_rings, test_media_link_preview, test_player_career_accolades, test_draft_history, test_all_star_history_clean, test_official_ingest_pipeline, test_scoreboard_timezone_rectification, test_boxscore_schemas, test_boxscore_grid, test_compare_career_and_season, test_timeline_seasons_2024_2026 и др.)
+    │   ├── unit/                  # Модульные тесты (656 тестов: test_comparison_table_width, test_team_ratings_leaderboard, test_compare_career_totals_and_weight_format, test_player_career_percentages_integrity, test_game_detail_linescore, test_live_cdn_boxscore, test_boxscore_sorting, test_live_scoreboard_quarters_sum, test_live_scoreboard_real_parsing, test_boxscore_no_hom_mock, test_grid_team_preseason_width, test_team_advanced_stats_fallback, test_preseason_live_scoreboard, test_scoreboard_pregame_ttl, test_preseason_isolation, test_playoffs_keyboard_global_persistence, test_scoreboard_circuit_breaker_resilience, test_autonomous_standings, test_playoffs_full_rounds, test_zero_hallucination_integrity, test_autonomous_drafts, test_live_and_nightly_sync, test_scale_5k_hardening, test_standings_dedup_and_historical_divisions, test_pre_1983_playoffs_brackets, test_h2h_accolades_and_team_rings, test_media_link_preview, test_player_career_accolades, test_draft_history, test_all_star_history_clean, test_official_ingest_pipeline, test_scoreboard_timezone_rectification, test_boxscore_schemas, test_boxscore_grid, test_compare_career_and_season, test_timeline_seasons_2024_2026 и др.)
     │   ├── integration/           # Интеграционные тесты (53 теста: test_boxscore_cache, test_adaptive_cache_scoreboard, test_user_preference_repository, test_archive_repository и др.)
     │   └── e2e/                   # Сквозные сценарии (112 тестов: test_draft_and_accolades_flows, test_boxscore_flows, test_compare_modes_flow, test_common_menu_spravka, test_archive_honors_flows, test_archive_flows, test_navigation_main_menu и др.)
     ├── .env.example               # Шаблон конфигурации
@@ -1076,7 +1084,7 @@ nba-stats-bot/
 
 9. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ЧЕКЛИСТ ПРОВЕРКИ
 --------------------------------------------------------------------------------
-1. Запуск полного набора из 753 тестов: pytest tests/
+1. Запуск полного набора из 821 теста: pytest tests/
    pytest tests/
 
 2. Проверка нечеткого поиска по 5 103 игрокам:
@@ -1209,7 +1217,15 @@ nba-stats-bot/
 - [x] Выделен генератор детального экрана матча format_game_detail с блоком <pre>...</pre> под строкой счета.
 - [x] Реализовано извлечение очков по периодам из Live CDN, ScoreboardV3 и ScoreboardV2 LineScore (PTS_QTR1..4, PTS_OT1..10).
 - [x] Создан сьют test_game_detail_linescore.py (+8 тестов).
-- [x] Итоговое количество тестов достигло 749 (100% pass, 0 failed).
+- [x] В модель Player добавлены колонки fg_pct, fg3_pct, ft_pct и обновлен bulk_upsert.
+- [x] Ликвидирован глобальный баг нулевых процентов (FG 0.0% | 3PT 0.0% | FT 0.0%) у завершивших карьеру игроков.
+- [x] Ликвидирован хардкод метрик влияния H2H (28.5%, 5.4, 11.2), внедрен расчет реального USG% и +/-.
+- [x] В режим прямого сравнения Head-to-Head «За всю карьеру» добавлен блок карьерных тоталов (игры, очки, подборы, передачи).
+- [x] Устранено дублирование единиц веса «(XXX lbs) lbs» в ростерах команд.
+- [x] Реализован Хаб командных рейтингов лиги (ORTG и DRTG Leaderboards) с пагинацией по 10 клубов и версткой <= 28 знаков.
+- [x] Устранен разрыв и перенос строк в таблице сравнения H2H, жестко зафиксирована ширина строк <= 28 знаков с учетом двойной ширины 🟢.
+- [x] Созданы сьюты test_comparison_table_width.py, test_team_ratings_leaderboard.py, test_player_career_percentages_integrity.py и test_compare_career_totals_and_weight_format.py (+72 теста).
+- [x] Итоговое количество тестов достигло 821 (100% pass, 0 failed).
 ================================================================================
 
 ================================================================================
@@ -4025,7 +4041,7 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
 - [x] Полный сьют тестов проекта достиг 749 тестов (100% pass, 0 failed).
 - [x] Документация ОПИСАНИЕ_ПРОЕКТА.txt и README.md актуализирована.
 ================================================================================
-СПРИНТ 8.14: СИСТЕМНОЕ УСТРАНЕНИЕ ГЛОБАЛЬНОГО БАГА БРОСКОВЫХ ПРОЦЕНТОВ (FG 0.0% | 3PT 0.0% | FT 0.0%) И ЦЕЛОСТНОСТЬ КАРЬЕРНОЙ СТАТИСТИКИ (804 ТЕСТА)
+35. РЕЗУЛЬТАТЫ И ПОДРОБНЫЙ ОТЧЕТ ПО СПРИНТУ 8.14: СИСТЕМНОЕ УСТРАНЕНИЕ ГЛОБАЛЬНОГО БАГА БРОСКОВЫХ ПРОЦЕНТОВ (FG 0.0% | 3PT 0.0% | FT 0.0%) И ЦЕЛОСТНОСТЬ КАРЬЕРНОЙ СТАТИСТИКИ (804 ТЕСТА)
 ================================================================================
 ПРОБЛЕМА:
 У завершивших карьеру игроков в боте глобально отображались нулевые проценты попадания: «Броски: FG 0.0% | 3PT 0.0% | FT 0.0%». Очки, подборы и передачи подтягивались, но бросковая линейка была сломана для игроков из SQLite.
@@ -4066,3 +4082,143 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
      * Тестирование семантики нулевых попыток и прочерков.
    - Полный сьют тестов проекта: 804 passed, 0 failed (100% pass rate).
 ================================================================================
+36. РЕЗУЛЬТАТЫ И ПОДРОБНЫЙ ОТЧЕТ ПО СПРИНТУ 8.15: ИСКОРЕНЕНИЕ ХАРДКОДА МЕТРИК ВЛИЯНИЯ H2H, СРАВНЕНИЕ КАРЬЕРНЫХ ТОТАЛОВ И ФИКС ДУБЛИРОВАНИЯ LBS (808 ТЕСТОВ)
+================================================================================
+ПРОБЛЕМА:
+1. В модуле прямого сравнения Head-to-Head (H2H) метрики влияния (USG% 28.5%, +/- +5.4, On/Off +11.2) выводились с одинаковыми синтетическими значениями для всех игроков.
+2. В режиме сравнения «За всю карьеру» отсутствовал блок общих карьерных тоталов (Всего матчей, очков, подборов, передач за карьеру в NBA).
+3. В ростерах команд дублировались единицы веса: «(XXX lbs) lbs».
+
+РЕАЛИЗОВАННЫЕ РЕШЕНИЯ И АРХИТЕКТУРНЫЕ ИЗМЕНЕНИЯ:
+1. Искоренение хардкода метрик влияния H2H (bot/services/nba_api_adapter.py, bot/services/official_analytics_service.py):
+   - Полностью удалена подстановка синтетических чисел 28.5, 5.4, 11.2, 116.2, 105.0.
+   - Реализован честный расчет usg_base через FeatureExtractor.calculate_usg_pct(fga, fta, tov, min) на базе актуальных данных сезона.
+   - Показатель +/- рассчитывается честно из PLUS_MINUS / GP либо _plus_minus_per_game.
+   - При отсутствии данных или для исторических сезонов до 1996 года (EraGuard) в +/- и On/Off Net Rating Differential строго выводится прочерк «—» без синтетических чисел.
+
+2. Блок карьерных тоталов в Head-to-Head (bot/schemas/compare.py, bot/services/official_analytics_service.py, bot/presentation/grid_formatter.py):
+   - Модель PlayerCompareItemDTO расширена типизированными полями карьерных тоталов:
+     * career_gp: Optional[int] = None (Всего игр)
+     * career_pts: Optional[int] = None (Всего очков)
+     * career_reb: Optional[int] = None (Всего подборов)
+     * career_ast: Optional[int] = None (Всего передач)
+   - В OfficialAnalyticsService.build_compare_payload в режиме compare_mode == "career" обеспечено извлечение тоталов из PlayerCareerStats с автоматическим fallback в локальную SQLite players (gp_career, pts_career, reb_career, ast_career).
+   - В grid_formatter.py реализована функция format_comparison_totals_table и хелпер _format_total_pair:
+     * Оформлен блок «📦 Тоталы за карьеру:» (Матчи, Очки, Подборы, Передачи).
+     * Разделители тысяч оформлены через запятую (f"{val:,}").
+     * Динамический индикатор преимущества 🟢 выставляется игроку с большим значением.
+     * Строгий контроль ширины строк таблицы: ровно 30 символов (строго <= 30).
+
+3. Устранение дублирования «lbs» в ростерах команд (bot/presentation/grid_formatter.py, bot/handlers/archive.py, bot/handlers/team.py):
+   - Реализована функция format_weight(weight), очищающая строку от повторного суффикса «lbs», конвертирующая сырые числа и возвращающая чистый вид «98 кг (216 lbs)».
+   - Из шаблонов форматирования ростера удален повторный суффикс lbs, строки оформлены с разделителем «│»:
+     • #23 Michael Jordan (SG) │ 1.98 м (6'6") │ 98 кг (216 lbs)
+
+4. Модульное тестирование и приемка:
+   - Разработан сьют tests/unit/test_compare_career_totals_and_weight_format.py (4 теста):
+     * Jokic vs Doncic: отсутствие синтетических 28.5%, 5.4, 11.2, честные уникальные USG%.
+     * Карьерные тоталы: проверка 4 метрик, разделителей тысяч, индикаторов 🟢 и лимита <= 30 символов.
+     * Сборка DTO из провайдера с проверкой наполнения career_gp/pts/reb/ast.
+     * Форматирование веса: очистка от дублирования lbs и правильное завершение строки ростера.
+   - Полный прогон сьюта тестов: 808 passed, 0 failed (100% pass rate).
+================================================================================
+37. РЕЗУЛЬТАТЫ И ПОДРОБНЫЙ ОТЧЕТ ПО СПРИНТУ 8.16: ХАБ КОМАНДНЫХ РЕЙТИНГОВ ЛИГИ (OFFENSIVE & DEFENSIVE RATINGS LEADERBOARDS) — 816 ТЕСТОВ
+================================================================================
+ЦЕЛЬ:
+Реализовать в Хабе «Команды» (Teams Hub) полноценный раздел рейтингов эффективности атаки и защиты всех 30 клубов лиги (ORTG и DRTG Leaderboards) с интерактивным переключением вкладок, правильной сортировкой, постраничной пагинацией и моноширинной адаптивной версткой.
+
+РЕАЛИЗОВАННЫЕ РЕШЕНИЯ И АРХИТЕКТУРНЫЕ ИЗМЕНЕНИЯ:
+1. Сервисный слой и сбор данных (bot/services/base_stats_provider.py, bot/services/nba_api_adapter.py):
+   - В контракты BaseStatsProvider и NBAApiAdapter добавлен метод:
+     async def get_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]
+   - Реализовано двухуровневое кэширование на 12 часов по ключу stats:league_team_ratings:{season} (TTL_STATIC).
+   - Интегрирован сбор данных через эндпоинт nba_api teamestimatedmetrics.TeamEstimatedMetrics.
+   - Поддержана изоляция предсезонки (при 0 сыгранных матчей в регулярном сезоне) и исторических эпох через официальный эталонный бейзлайн OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE (все 30 клубов с уникальными показателями ORTG, DRTG, Pace и рангами 1..30).
+   - В bot/analytics/rules/franchise_lineage.py зафиксирован доменный словарь TEAM_ID_TO_ABBR для моментального сопоставления три-кодов франшиз.
+   - Схема TeamAdvancedStatsDTO расширена полем team_abbreviation и проперти abbreviation.
+
+2. Сортировка показателей:
+   - Вкладка Атаки (metric="ortg"):
+     * Сортировка строго по убыванию ORTG (чем выше результативность на 100 владений, тем выше позиция; #1 Boston Celtics с показателем 122.2).
+   - Вкладка Защиты (metric="drtg"):
+     * Сортировка строго по возрастанию DRTG (чем ниже пропускаемость очков на 100 владений, тем лучше защита; #1 Minnesota Timberwolves с показателем 108.4).
+
+3. Моноширинная адаптивная верстка таблицы (bot/presentation/grid_formatter.py):
+   - Реализована функция format_team_ratings_table(teams, metric, page=1, per_page=10) -> str:
+     * Заголовки: «🎯 <b>РЕЙТИНГ АТАКИ (ORTG)</b>» и «🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG)</b>».
+     * Моноширинная сетка внутри тега <pre>...</pre> строго калибрована под 25 символов (гарантирует соблюдение диапазона 24–28 знаков и лимит <= 28):
+       Шапка: « #   КОМ      RTG    РАНГ» (25 символов)
+       Разделитель: «─────────────────────────» (25 символов)
+       Строка данных: « 1   BOS    122.2      #1» (25 символов)
+     * Подвал сообщения содержит контекстную подсказку:
+       Для атаки: «💡 ORTG — набранные очки на 100 владений (норма ~115.0)»
+       Для защиты: «💡 DRTG — пропущенные очки на 100 владений (меньше = лучше)».
+
+4. Инлайн-клавиатура и навигация (bot/keyboards/team.py, bot/handlers/team.py):
+   - В главное меню Хаба «Команды» (get_teams_hub_kb) добавлена кнопка «[ 📈 Рейтинги лиги (ORTG / DRTG) ]».
+   - Создан типизированный CallbackData: TeamRatingsCallback(prefix="team_ratings", metric="ortg"|"drtg", page=1..3).
+   - Разработана клавиатура get_team_ratings_kb:
+     * Ряд 1: Переключатель вкладок «[ 🔹 🎯 Атака (ORTG) ] [ 🛡 Защита (DRTG) ]» (активная подсвечивается маркером 🔹).
+     * Ряд 2: Пагинатор страниц «[ ◀️ Пред ] [ Стр. 1/3 ] [ След ▶️ ]» (10 команд на страницу, 3 страницы для 30 команд).
+     * Ряд 3: Навигация «[ ⬅️ В меню команд ] [ 🏠 Главное меню ]».
+   - В bot/handlers/team.py зарегистрирован обработчик @router.callback_query(TeamRatingsCallback.filter()) с вызовом safe_edit_content.
+
+5. Модульное тестирование и верификация:
+   - Разработан сьют tests/unit/test_team_ratings_leaderboard.py (8 тестов):
+     * test_get_league_team_ratings_adapter_baseline: сбор всех 30 клубов с валидными метриками.
+     * test_team_ratings_ortg_sorting: нисходящая сортировка ORTG (Boston #1 122.2).
+     * test_team_ratings_drtg_sorting: восходящая сортировка DRTG (Minnesota #1 108.4).
+     * test_team_ratings_pagination: разбивка на 3 страницы по 10 команд.
+     * test_team_ratings_monospace_grid_geometry: строгая геометрия строк таблицы <= 28 знаков (25 знаков).
+     * test_team_hub_keyboard_has_ratings_button: наличие кнопки перехода в хабе команд.
+     * test_team_ratings_keyboard_tabs_and_pagination: подсветка вкладок и работа пагинатора.
+     * test_callback_team_ratings_handler_execution: выполнение хэндлера без ошибок с обновлением разметки.
+   - Актуализирован MockStatsProvider и FailingStatsProvider.
+   - Полный прогон тестовой пирамиды проекта: 816 passed, 0 failed (100% pass rate).
+================================================================================
+38. РЕЗУЛЬТАТЫ И ПОДРОБНЫЙ ОТЧЕТ ПО СПРИНТУ 8.17: УСТРАНЕНИЕ РАЗРЫВА И ПЕРЕНОСА СТРОК В ТАБЛИЦЕ СРАВНЕНИЯ HEAD-TO-HEAD (GRID RE-CALIBRATION <= 28 CHARS) — 821 ТЕСТ
+================================================================================
+ПРОБЛЕМА:
+На экранах смартфонов в таблицах прямого сравнения Head-to-Head («Базовая статистика», «Официальная эффективность», «Влияние и задействование», «Тоталы за карьеру», «Карьерные достижения») происходил перенос колонок на вторую строку: имя второго игрока (например, STOCKT) падало под слово «МЕТРИКА», а его числовые показатели со значком преимущества 🟢 переносились на отдельную строку под значения первого игрока.
+Причиной являлось превышение безопасного лимита ширины строки для мобильных клиентов Telegram (ранее до 30 символов) и отображение эмодзи «🟢» шириной в 2 моноширинных знакоместа вместо одного.
+
+РЕАЛИЗОВАННЫЕ РЕШЕНИЯ И АРХИТЕКТУРНЫЕ ИЗМЕНЕНИЯ:
+1. Калибровка сетки сравнения и жесткий лимит <= 28 символов (bot/presentation/grid_formatter.py):
+   - Внедрена функция visual_len(text), точно учитывающая двойную моноширинную ширину символа «🟢».
+   - Функция pad_cell адаптирована под визуальную ширину, исключая визуальное расхождение колонок.
+   - Жестко ограничен суммарный размер каждой строки таблицы лимитом строго <= 28 символов (включая пробелы и разделители).
+   - Распределение колонок:
+     * Колонка 1 (Метрика): ширина 7 символов (выравнивание влево: «PTS    », «FG%    », «3P%    »).
+     * Разделитель: 1 пробел.
+     * Колонка 2 (Игрок 1): ширина 9 символов (выравнивание вправо).
+     * Разделитель: 1 пробел.
+     * Колонка 3 (Игрок 2): ширина 9 символов (выравнивание вправо).
+     * Суммарная ширина строки заголовка и разделителя: ровно 27 символов (строго <= 28).
+
+2. Учет ширины индикатора преимущества 🟢:
+   - Побеждающее значение форматируется как f"{val:>5} 🟢" (5 символов значение + 1 пробел + эмодзи).
+   - Проигрывающее или равное значение форматируется как f"{val:>5}   " (5 символов значение + 3 пробела вместо эмодзи).
+   - Оба варианта ячейки гарантируют строго одинаковую визуальную ширину (8 знакомест), а с внешним отступом — ровно 9 моноширинных колонок, исключая смещение колонок независимо от наличия 🟢.
+
+3. Заголовок таблицы (Имена игроков):
+   - Функция _get_short_label сокращает фамилии игроков до 7 символов: «Perkins» -> «PERKINS», «Stockton» -> «STOCKT», «Wembanyama» -> «WEMBANY», «Antetokounmpo» -> «ANTETOK».
+   - Заголовок формируется строго в одну строку без переносов: «МЕТРИКА   PERKINS    STOCKT» (длина ровно 27 символов).
+
+4. Вспомогательная функция format_comparison_stat_row:
+   - Реализована функция format_comparison_stat_row(metric, val1_str, val2_str, p1_better, p2_better, metric_width=7, col_width=9) с гарантией длины строки <= 28 символов.
+   - Реализован хелпер format_comparison_cell(val, is_better, col_width=9).
+
+5. Обертка в блок <pre>:
+   - Все блоки таблиц («Базовая статистика», «Официальная эффективность», «Влияние и задействование», «Тоталы за карьеру», «Карьерные достижения») гарантированно обернуты в <pre>...</pre>.
+
+6. Тестирование и верификация:
+   - Разработан сьют tests/unit/test_comparison_table_width.py (5 тестов):
+     * test_perkins_vs_stockton_header_and_width_stress_test: стресс-тест Perkins vs Stockton, проверка однострочного заголовка и жесткий ассерт len(line) <= 28 для всех строк всех блоков.
+     * test_long_names_wembanyama_vs_antetokounmpo_stress_test: стресс-тест длинных фамилий Wembanyama и Antetokounmpo.
+     * test_advantage_indicator_width_balance: проверка визуального баланса 🟢 и 3 пробелов.
+     * test_format_comparison_stat_row_geometry: валидация геометрии строк format_comparison_stat_row.
+     * test_comparison_screen_pre_wrapping: проверка 5 блоков <pre> в карточке сравнения.
+   - Обновлен tests/unit/test_grid_exhaustion.py (строгий ассерт len(line) <= 28).
+   - Полный прогон тестовой пирамиды: 821 passed, 0 failed (100% pass rate).
+================================================================================
+

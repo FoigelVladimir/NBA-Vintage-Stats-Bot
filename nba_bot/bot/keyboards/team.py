@@ -1,5 +1,5 @@
 """Keyboard builders and typed CallbackData for Teams Hub navigation."""
-from typing import Any, Final, Optional, Sequence
+from typing import Any, Final, Literal, Optional, Sequence
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -23,6 +23,12 @@ class TeamNavCallback(CallbackData, prefix="team"):
     page: int = 1
 
 
+class TeamRatingsCallback(CallbackData, prefix="team_ratings"):
+    """Typed callback payload for league offensive and defensive ratings leaderboards."""
+    metric: Literal["ortg", "drtg"] = "ortg"
+    page: int = 1
+
+
 def get_teams_hub_kb() -> InlineKeyboardMarkup:
     """Build the primary Teams Hub menu keyboard."""
     return InlineKeyboardMarkup(
@@ -43,6 +49,12 @@ def get_teams_hub_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(
                     text="📊 Общая турнирная таблица",
                     callback_data=TeamNavCallback(action="standings", conference="East").pack(),
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="📈 Рейтинги лиги (ORTG / DRTG)",
+                    callback_data=TeamRatingsCallback(metric="ortg", page=1).pack(),
                 )
             ],
             [
@@ -286,3 +298,57 @@ def get_standings_kb(active_conf: str = "East") -> InlineKeyboardMarkup:
             ],
         ]
     )
+
+
+def get_team_ratings_kb(
+    metric: Literal["ortg", "drtg"] = "ortg",
+    page: int = 1,
+    total_pages: int = 3,
+) -> InlineKeyboardMarkup:
+    """Build keyboard for league team ratings leaderboard with tabs and pagination."""
+    ortg_text = "🔹 🎯 Атака (ORTG)" if metric == "ortg" else "🎯 Атака (ORTG)"
+    drtg_text = "🔹 🛡 Защита (DRTG)" if metric == "drtg" else "🛡 Защита (DRTG)"
+
+    tabs_row = [
+        InlineKeyboardButton(
+            text=ortg_text,
+            callback_data=TeamRatingsCallback(metric="ortg", page=1).pack(),
+        ),
+        InlineKeyboardButton(
+            text=drtg_text,
+            callback_data=TeamRatingsCallback(metric="drtg", page=1).pack(),
+        ),
+    ]
+
+    # Row 2: Pagination [ ◀️ Пред ] [ Стр. 1/3 ] [ След ▶️ ]
+    prev_cb = (
+        TeamRatingsCallback(metric=metric, page=page - 1).pack()
+        if page > 1
+        else "noop"
+    )
+    next_cb = (
+        TeamRatingsCallback(metric=metric, page=page + 1).pack()
+        if page < total_pages
+        else "noop"
+    )
+
+    pag_row = [
+        InlineKeyboardButton(text="◀️ Пред", callback_data=prev_cb),
+        InlineKeyboardButton(text=f"Стр. {page}/{total_pages}", callback_data="noop"),
+        InlineKeyboardButton(text="След ▶️", callback_data=next_cb),
+    ]
+
+    # Row 3: Navigation [ ⬅️ В меню команд ] [ 🏠 Главное меню ]
+    nav_row = [
+        InlineKeyboardButton(
+            text="⬅️ В меню команд",
+            callback_data=TeamNavCallback(action="hub").pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data=TeamNavCallback(action="menu").pack(),
+        ),
+    ]
+
+    return InlineKeyboardMarkup(inline_keyboard=[tabs_row, pag_row, nav_row])
+

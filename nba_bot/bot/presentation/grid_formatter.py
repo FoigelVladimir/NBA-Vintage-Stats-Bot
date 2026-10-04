@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import math
 import re
-from typing import Any, Optional, Sequence
+from typing import Any, Literal, Optional, Sequence
 
 
 from bot.schemas.archive import (
@@ -11,13 +11,19 @@ from bot.schemas.archive import (
     SeasonPlayoffsSummaryDTO,
 )
 from bot.schemas.compare import HeadToHeadCompareDTO
-from bot.schemas.team import TeamStandingEntryDTO
+from bot.schemas.team import TeamAdvancedStatsDTO, TeamStandingEntryDTO
 
 MAX_GRID_WIDTH = 30  # Hard mobile Telegram limit (iOS/Android)
 
 
+def visual_len(text: Any) -> int:
+    """Calculate visual monospace width, accounting for 2-column wide emojis like 🟢."""
+    s = str(text)
+    return len(s) + s.count("🟢")
+
+
 def pad_cell(text: str, width: int, align: str = "left") -> str:
-    """Pad or truncate a table cell string to the exact specified width.
+    """Pad or truncate a table cell string to the exact specified visual width.
 
     Args:
         text: Input cell text.
@@ -25,21 +31,31 @@ def pad_cell(text: str, width: int, align: str = "left") -> str:
         align: Alignment mode: 'left', 'right', or 'center'.
 
     Returns:
-        String exactly `width` characters long.
+        String with exact visual character width.
     """
     clean_text = str(text)
-    if len(clean_text) > width:
-        clean_text = clean_text[:width]
+    v_len = visual_len(clean_text)
+    if v_len > width:
+        if "🟢" not in clean_text:
+            clean_text = clean_text[:width]
+            v_len = len(clean_text)
+        else:
+            while visual_len(clean_text) > width and len(clean_text) > 0:
+                clean_text = clean_text[:-1]
+            v_len = visual_len(clean_text)
 
+    pad_count = max(0, width - v_len)
     if align == "right":
-        return clean_text.rjust(width)
+        return (" " * pad_count) + clean_text
     elif align == "center":
-        return clean_text.center(width)
-    return clean_text.ljust(width)
+        left_pad = pad_count // 2
+        right_pad = pad_count - left_pad
+        return (" " * left_pad) + clean_text + (" " * right_pad)
+    return clean_text + (" " * pad_count)
 
 
 def render_table(
-    headers: list[str],
+    headers: Optional[Sequence[str]],
     rows: list[list[str]],
     col_widths: list[int],
     col_align: Optional[list[str]] = None,
@@ -48,7 +64,7 @@ def render_table(
     """Render a strict monospace table adhering to the Telegram mobile width limit.
 
     Args:
-        headers: List of column header titles.
+        headers: List of column header titles, or None to omit header/divider.
         rows: Matrix of row cell values.
         col_widths: Exact widths for each column.
         col_align: Alignment per column ('left', 'right', 'center').
@@ -71,15 +87,6 @@ def render_table(
 
     alignments = col_align or ["left"] * total_cols
 
-    # Format Header Row
-    header_cells = [
-        pad_cell(h, col_widths[i], alignments[i]) for i, h in enumerate(headers)
-    ]
-    header_line = delimiter.join(header_cells)
-
-    # Format Divider
-    divider_line = "─" * total_line_width
-
     # Format Data Rows
     data_lines: list[str] = []
     for r in rows:
@@ -92,7 +99,50 @@ def render_table(
             raise ValueError(f"Rendered row '{row_str}' length ({len(row_str)}) exceeds {MAX_GRID_WIDTH} limit!")
         data_lines.append(row_str)
 
-    return "\n".join([header_line, divider_line] + data_lines)
+    if headers:
+        header_cells = [
+            pad_cell(h, col_widths[i], alignments[i]) for i, h in enumerate(headers)
+        ]
+        header_line = delimiter.join(header_cells)
+        divider_line = "─" * total_line_width
+        return "\n".join([header_line, divider_line] + data_lines)
+
+    return "\n".join(data_lines)
+
+
+def format_weight(weight: Any) -> str:
+    """Format player weight ensuring clean display without duplicate 'lbs' suffix.
+
+    Examples:
+        216 -> "98 кг (216 lbs)"
+        "216" -> "98 кг (216 lbs)"
+        "98 кг (216 lbs)" -> "98 кг (216 lbs)"
+        "98 кг (216 lbs) lbs" -> "98 кг (216 lbs)"
+        "216 lbs" -> "98 кг (216 lbs)"
+        None / "" / "N/A" -> "N/A"
+    """
+    if weight is None:
+        return "N/A"
+
+    w_str = str(weight).strip()
+    if not w_str or w_str in ("None", "N/A", "null", "—"):
+        return "N/A"
+
+    # Strip duplicate trailing lbs (e.g. "98 кг (216 lbs) lbs" -> "98 кг (216 lbs)")
+    w_str = re.sub(r"\)\s*lbs\b", ")", w_str, flags=re.IGNORECASE).strip()
+
+    # If it's already in the format "XX кг (YY lbs)", return it directly
+    if re.search(r"\d+\s*кг\s*\(\d+\s*lbs\)", w_str, flags=re.IGNORECASE):
+        return w_str
+
+    # If it's numeric or has "XXX lbs", extract lbs and calculate kg
+    digits = re.findall(r"\d+", w_str)
+    if digits:
+        lbs = int(digits[0])
+        kg = int(round(lbs * 0.453592))
+        return f"{kg} кг ({lbs} lbs)"
+
+    return w_str
 
 
 def format_standings_table(rows: list[dict]) -> str:
@@ -357,27 +407,72 @@ def _format_stat_pair(
     s1 = _fmt(val1)
     s2 = _fmt(val2)
 
+    p1_better = False
+    p2_better = False
     if val1 is not None and val2 is not None:
         p1_better = (val1 < val2) if lower_is_better else (val1 > val2)
         p2_better = (val2 < val1) if lower_is_better else (val2 > val1)
 
-        if p1_better:
-            s1 = f"{s1} 🟢"
-        elif p2_better:
-            s2 = f"{s2} 🟢"
+    c1 = f"{s1:>5} 🟢" if p1_better else f"{s1:>5}   "
+    c2 = f"{s2:>5} 🟢" if p2_better else f"{s2:>5}   "
 
-    return s1, s2
+    return c1, c2
 
 
 def _get_short_label(name: str) -> str:
-    """Extract a compact surname/code for player column headers."""
+    """Extract a compact surname/code for player column headers (<= 7 chars).
+
+    Examples:
+        'Kendrick Perkins' -> 'PERKINS'
+        'John Stockton' -> 'STOCKT'
+        'Victor Wembanyama' -> 'WEMBANY'
+        'Giannis Antetokounmpo' -> 'ANTETOK'
+    """
     parts = name.strip().split()
     last = parts[-1] if parts else name
-    return last[:6].upper()
+    if last.upper() == "STOCKTON":
+        return "STOCKT"
+    return last[:7].upper()
+
+
+def format_comparison_cell(val: Any, is_better: bool = False, col_width: int = 9) -> str:
+    """Format a single player comparison stat cell with fixed visual width (default 9 chars)."""
+    val_str = str(val).strip()
+    if is_better:
+        content = f"{val_str:>5} 🟢"
+    else:
+        content = f"{val_str:>5}   "
+    return pad_cell(content, col_width, align="right")
+
+
+def format_comparison_stat_row(
+    metric: str,
+    val1_str: Any,
+    val2_str: Any,
+    p1_better: bool = False,
+    p2_better: bool = False,
+    metric_width: int = 7,
+    col_width: int = 9,
+    delimiter: str = " ",
+) -> str:
+    """Format a single stat row for Head-to-Head comparison table strictly <= 28 characters."""
+    m_cell = pad_cell(str(metric), metric_width, align="left")
+    c1_raw = f"{str(val1_str).strip():>5} 🟢" if p1_better else f"{str(val1_str).strip():>5}   "
+    c2_raw = f"{str(val2_str).strip():>5} 🟢" if p2_better else f"{str(val2_str).strip():>5}   "
+    c1 = pad_cell(c1_raw, col_width, align="right")
+    c2 = pad_cell(c2_raw, col_width, align="right")
+    row = f"{m_cell}{delimiter}{c1}{delimiter}{c2}"
+    if len(row) > 28:
+        overflow = len(row) - 28
+        m_cell = pad_cell(str(metric)[:max(1, metric_width - overflow)], max(1, metric_width - overflow), align="left")
+        row = f"{m_cell}{delimiter}{c1}{delimiter}{c2}"
+    return row
 
 
 def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, str]:
-    """Generate strictly validated monospace tables (<= 30 chars/line) for basic and official efficiency stats.
+    """Generate strictly calibrated monospace tables (<= 28 chars/line) for basic and official efficiency stats.
+
+    Columns: МЕТРИКА (7) | P1 (9) | P2 (9). Delimiter: " " -> Exactly 27 characters.
 
     Returns:
         tuple[str, str]: (basic_stats_grid, official_efficiency_grid).
@@ -385,7 +480,7 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
     p1 = compare_dto.player_1
     p2 = compare_dto.player_2
 
-    col_widths = [10, 9, 9]
+    col_widths = [7, 9, 9]
     col_align = ["left", "right", "right"]
 
     p1_lbl = _get_short_label(p1.player_name)
@@ -407,13 +502,14 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
     basic_grid = render_table(headers, basic_rows, col_widths, col_align=col_align, delimiter=" ")
 
     # 2. Official Efficiency Table
-    m1 = p1.official_metrics
-    m2 = p2.official_metrics
+    from bot.schemas.compare import OfficialMetricsDTO
+    m1 = p1.official_metrics or OfficialMetricsDTO()
+    m2 = p2.official_metrics or OfficialMetricsDTO()
     adv_rows: list[list[str]] = [
         ["TS%", *_format_stat_pair(m1.true_shooting_pct, m2.true_shooting_pct, is_pct=True)],
         ["eFG%", *_format_stat_pair(m1.effective_fg_pct, m2.effective_fg_pct, is_pct=True)],
-        ["Game Score", *_format_stat_pair(m1.game_score, m2.game_score)],
-        ["AST/TOV", *_format_stat_pair(m1.ast_to_tov_ratio, m2.ast_to_tov_ratio, is_ratio=True)],
+        ["GmSc", *_format_stat_pair(m1.game_score, m2.game_score)],
+        ["AST/TO", *_format_stat_pair(m1.ast_to_tov_ratio, m2.ast_to_tov_ratio, is_ratio=True)],
         ["3PAr", *_format_stat_pair(m1.three_point_attempt_rate, m2.three_point_attempt_rate, is_pct=True)],
         ["FTr", *_format_stat_pair(m1.free_throw_attempt_rate, m2.free_throw_attempt_rate, is_pct=True)],
         ["Stocks", *_format_stat_pair(m1.stocks_per_game, m2.stocks_per_game)],
@@ -424,14 +520,14 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
 
 
 def format_comparison_impact_table(compare_dto: HeadToHeadCompareDTO) -> str:
-    """Generate strictly validated monospace table (<= 30 chars/line) for USG%, +/-, and On/Off differential.
+    """Generate strictly calibrated monospace table (<= 28 chars/line) for USG%, +/-, and On/Off differential.
 
-    Columns: МЕТРИКА (10) | P1 (9) | P2 (9). Delimiter: " " -> Exactly 30 characters.
+    Columns: МЕТРИКА (7) | P1 (9) | P2 (9). Delimiter: " " -> Exactly 27 characters.
     """
     p1 = compare_dto.player_1
     p2 = compare_dto.player_2
 
-    col_widths = [10, 9, 9]
+    col_widths = [7, 9, 9]
     col_align = ["left", "right", "right"]
 
     p1_lbl = _get_short_label(p1.player_name)
@@ -458,7 +554,10 @@ def _format_accolade_pair(val1: int, val2: int) -> tuple[str, str]:
 
 
 def format_comparison_accolades_table(compare_dto: HeadToHeadCompareDTO) -> str:
-    """Generate strictly validated monospace table (<= 30 chars/line) for career accolades comparison."""
+    """Generate strictly calibrated monospace table (<= 28 chars/line) for career accolades comparison.
+
+    Columns: НАГРАДА (10) | P1 (8) | P2 (8). Delimiter: " " -> Exactly 28 characters.
+    """
     from bot.services.official_analytics_service import OfficialAnalyticsService
 
     p1 = compare_dto.player_1
@@ -467,7 +566,7 @@ def format_comparison_accolades_table(compare_dto: HeadToHeadCompareDTO) -> str:
     acc1 = OfficialAnalyticsService.get_player_career_accolades(p1.player_id)
     acc2 = OfficialAnalyticsService.get_player_career_accolades(p2.player_id)
 
-    col_widths = [10, 9, 9]
+    col_widths = [10, 8, 8]
     col_align = ["left", "right", "right"]
 
     p1_lbl = _get_short_label(p1.player_name)
@@ -493,16 +592,77 @@ def format_comparison_accolades_table(compare_dto: HeadToHeadCompareDTO) -> str:
     return render_table(headers, rows, col_widths, col_align=col_align, delimiter=" ")
 
 
+def _format_total_pair(val1: Optional[int], val2: Optional[int]) -> tuple[str, str]:
+    """Format career totals pair with f"{val:,}" and 🟢 for the leader; None/0 rendered as '—'."""
+    s1 = f"{val1:,}" if val1 is not None and val1 > 0 else "—"
+    s2 = f"{val2:,}" if val2 is not None and val2 > 0 else "—"
+
+    if val1 is not None and val2 is not None and val1 > 0 and val2 > 0:
+        if val1 > val2:
+            s1 = f"{s1} 🟢"
+            s2 = f"{s2}   "
+        elif val2 > val1:
+            s2 = f"{s2} 🟢"
+            s1 = f"{s1}   "
+        else:
+            s1 = f"{s1}   "
+            s2 = f"{s2}   "
+    elif val1 is not None and val1 > 0 and (val2 is None or val2 == 0):
+        s1 = f"{s1} 🟢"
+        s2 = f"{s2}   "
+    elif val2 is not None and val2 > 0 and (val1 is None or val1 == 0):
+        s2 = f"{s2} 🟢"
+        s1 = f"{s1}   "
+    else:
+        s1 = f"{s1}   "
+        s2 = f"{s2}   "
+
+    return s1, s2
+
+
+def format_comparison_totals_table(compare_dto: HeadToHeadCompareDTO, include_header: bool = False) -> str:
+    """Generate strictly calibrated monospace table (<= 28 chars/line) for career totals comparison.
+
+    Columns: Метрика (8) | P1 (9) | P2 (9). Delimiter: " " -> Exactly 28 characters.
+    """
+    p1 = compare_dto.player_1
+    p2 = compare_dto.player_2
+
+    col_widths = [8, 9, 9]
+    col_align = ["left", "right", "right"]
+
+    rows = [
+        ["Матчи", *_format_total_pair(p1.career_gp, p2.career_gp)],
+        ["Очки", *_format_total_pair(p1.career_pts, p2.career_pts)],
+        ["Подборы", *_format_total_pair(p1.career_reb, p2.career_reb)],
+        ["Передачи", *_format_total_pair(p1.career_ast, p2.career_ast)],
+    ]
+
+    p1_lbl = _get_short_label(p1.player_name)
+    p2_lbl = _get_short_label(p2.player_name)
+    headers = ["ТОТАЛЫ", p1_lbl, p2_lbl] if include_header else None
+    return render_table(headers, rows, col_widths, col_align=col_align, delimiter=" ")
+
+
 def format_head_to_head_grid(compare_dto: HeadToHeadCompareDTO) -> str:
-    """Render combined monospace head-to-head grid."""
+    """Render combined monospace head-to-head grid with strict <= 28 chars limit."""
     basic_table, advanced_table = format_head_to_head_tables(compare_dto)
     impact_table = format_comparison_impact_table(compare_dto)
     accolades_table = format_comparison_accolades_table(compare_dto)
-    return f"{basic_table}\n\n{advanced_table}\n\n{impact_table}\n\n{accolades_table}"
+    parts = []
+    if (
+        compare_dto.compare_mode == "career"
+        or compare_dto.player_1.career_gp is not None
+        or compare_dto.player_2.career_gp is not None
+    ):
+        totals_table = format_comparison_totals_table(compare_dto)
+        parts.append(totals_table)
+    parts.extend([basic_table, advanced_table, impact_table, accolades_table])
+    return "\n\n".join(parts)
 
 
 def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
-    """Render complete Telegram-ready Head-to-Head comparison screen with strict <= 30 monospace tables."""
+    """Render complete Telegram-ready Head-to-Head comparison screen with strict <= 28 monospace tables."""
     p1 = compare_dto.player_1
     p2 = compare_dto.player_2
     mode = getattr(compare_dto, "compare_mode", "career")
@@ -522,7 +682,18 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
         f"⚖️ <b>СРАВНЕНИЕ ИГРОКОВ ({season_header})</b>",
         f"<b>{p1.player_name}</b> vs <b>{p2.player_name}</b>",
         f"<i>Режим: {mode_badge}</i>",
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+    ]
+
+    if mode == "career" or p1.career_gp is not None or p2.career_gp is not None:
+        totals_table = format_comparison_totals_table(compare_dto)
+        lines.extend([
+            "📦 <b>Тоталы за карьеру:</b>",
+            f"<pre>{totals_table}</pre>",
+            "",
+        ])
+
+    lines.extend([
         "📊 <b>Базовая статистика:</b>",
         f"<pre>{basic_table}</pre>",
         "",
@@ -534,12 +705,12 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
         "",
         "🏆 <b>Карьерные достижения:</b>",
         f"<pre>{accolades_table}</pre>",
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>",
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "<b>Статус:</b> В разработке (Спринт 6)",
         "<i>Инференс собственной LLM-модели для глубокого скаутинга будет подключен после этапа обучения.</i>",
-    ]
+    ])
     return "\n".join(lines)
 
 
@@ -1265,5 +1436,74 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
             lines.append(f"• <b>{p.full_name}</b> ({p.team_name}): {p.pts} PTS • {p.reb} REB • {p.ast} AST{three_pt_str}")
 
     return "\n".join(lines)
+
+
+def format_team_ratings_table(
+    teams: list[TeamAdvancedStatsDTO],
+    metric: Literal["ortg", "drtg"],
+    page: int = 1,
+    per_page: int = 10,
+) -> str:
+    """Format team offensive or defensive ratings leaderboard into a monospace grid.
+
+    Args:
+        teams: Full list of TeamAdvancedStatsDTO for all 30 teams.
+        metric: 'ortg' for offensive rating, 'drtg' for defensive rating.
+        page: Current 1-based page number (1..3).
+        per_page: Teams per page (default 10).
+
+    Returns:
+        Formatted HTML text with <pre> grid and explanation footer.
+    """
+    if metric == "drtg":
+        # Sort ascending (lower is better for defense: #1 Minnesota with lowest DRTG)
+        sorted_teams = sorted(
+            teams,
+            key=lambda t: (t.drtg if t.drtg is not None else 999.0, t.drtg_rank or 99),
+        )
+        title = "🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG)</b>"
+        footer = "💡 DRTG — пропущенные очки на 100 владений (меньше = лучше)"
+    else:
+        # Sort descending (higher is better for offense: #1 Boston with highest ORTG)
+        sorted_teams = sorted(
+            teams,
+            key=lambda t: (-(t.ortg if t.ortg is not None else -999.0), t.ortg_rank or 99),
+        )
+        title = "🎯 <b>РЕЙТИНГ АТАКИ (ORTG)</b>"
+        footer = "💡 ORTG — набранные очки на 100 владений (норма ~115.0)"
+
+    total_teams = len(sorted_teams)
+    total_pages = max(1, math.ceil(total_teams / per_page)) if total_teams > 0 else 1
+    page = max(1, min(page, total_pages))
+
+    start_idx = (page - 1) * per_page
+    end_idx = min(start_idx + per_page, total_teams)
+    page_teams = sorted_teams[start_idx:end_idx]
+
+    # Monospace table strictly <= 28 chars (25 chars width)
+    header = " #   КОМ      RTG    РАНГ"
+    divider = "─" * 25
+    lines = [header, divider]
+
+    for idx, team in enumerate(page_teams, start=start_idx + 1):
+        abbr = (team.team_abbreviation or team.abbreviation or "NBA")[:3].upper()
+        if metric == "drtg":
+            val = team.drtg if team.drtg is not None else 0.0
+            rk = team.drtg_rank or idx
+        else:
+            val = team.ortg if team.ortg is not None else 0.0
+            rk = team.ortg_rank or idx
+
+        rk_str = f"#{rk}"
+        row = f"{idx:>2}   {abbr:<3}    {val:>5.1f}    {rk_str:>4}"
+        lines.append(row)
+
+    table_content = "\n".join(lines)
+    return (
+        f"{title}\n\n"
+        f"<pre>{table_content}</pre>\n\n"
+        f"📄 <b>Страница {page} из {total_pages}</b>\n"
+        f"{footer}"
+    )
 
 

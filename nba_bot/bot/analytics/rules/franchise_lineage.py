@@ -62,6 +62,10 @@ MODERN_FRANCHISE_IDENTITIES: dict[int, tuple[str, str, str]] = {
     1610612766: ("Charlotte Hornets", "CHA", "Charlotte"),
 }
 
+TEAM_ID_TO_ABBR: Final[dict[int, str]] = {
+    tid: val[1] for tid, val in MODERN_FRANCHISE_IDENTITIES.items()
+}
+
 
 # Historical era rules: (team_id, start_year_inclusive, end_year_inclusive, team_name, abbr, city)
 FRANCHISE_ERA_OVERHAULS: list[tuple[int, int, int, str, str, str]] = [

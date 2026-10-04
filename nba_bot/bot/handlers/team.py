@@ -14,15 +14,18 @@ from bot.presentation.media_preview import (
     build_team_logo_url,
     build_zero_payload_preview,
 )
+from bot.presentation.grid_formatter import format_team_ratings_table, format_weight
 from bot.database.repositories.user_preference_repository import UserPreferenceRepository
 from bot.keyboards import (
     TEAM_EMOJIS,
     TeamNavCallback,
+    TeamRatingsCallback,
     get_conference_teams_kb,
     get_main_keyboard,
     get_main_menu_kb_for_user,
     get_standings_kb,
     get_team_card_kb,
+    get_team_ratings_kb,
     get_team_roster_kb,
     get_team_stats_kb,
     get_teams_hub_kb,
@@ -379,7 +382,14 @@ async def callback_team_roster(
     player_items = []
     for p in page_players:
         jersey = f"#{p.jersey_number} " if p.jersey_number and p.jersey_number != "N/A" else ""
-        player_items.append(f"• {jersey}<b>{p.full_name}</b> ({p.position})")
+        pos_str = f"({p.position})" if p.position and p.position != "N/A" else ""
+        hw_parts = []
+        if getattr(p, "height", None) and p.height != "N/A":
+            hw_parts.append(p.height)
+        if getattr(p, "weight", None) and p.weight != "N/A":
+            hw_parts.append(format_weight(p.weight))
+        hw_str = f" │ {' │ '.join(hw_parts)}" if hw_parts else ""
+        player_items.append(f"• {jersey}<b>{p.full_name}</b> {pos_str}{hw_str}".rstrip())
 
     players_block = "\n".join(player_items) if player_items else "<i>Нет данных</i>"
 
@@ -450,6 +460,35 @@ async def callback_standings(
 
     text = format_standings_text(conference=conf, standings=standings)
     kb = get_standings_kb(active_conf=conf)
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+# 6.1. League Team Ratings Leaderboard
+@router.callback_query(TeamRatingsCallback.filter())
+async def callback_team_ratings(
+    callback: CallbackQuery,
+    callback_data: TeamRatingsCallback,
+) -> None:
+    """Display offensive and defensive ratings leaderboards for all 30 NBA teams."""
+    await callback.answer()
+    metric = callback_data.metric or "ortg"
+    page = max(1, callback_data.page)
+
+    try:
+        ratings = await stats_provider.get_league_team_ratings()
+    except StatsServiceUnavailableError as exc:
+        if callback.message:
+            await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        return
+    except Exception as exc:
+        logger.error(f"Failed to fetch team ratings: {exc}", exc_info=True)
+        if callback.message:
+            await callback.message.answer("⚠️ Ошибка при загрузке рейтингов команд.")
+        return
+
+    text = format_team_ratings_table(teams=ratings, metric=metric, page=page, per_page=10)
+    total_pages = max(1, (len(ratings) + 9) // 10) if ratings else 3
+    kb = get_team_ratings_kb(metric=metric, page=page, total_pages=total_pages)
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 
