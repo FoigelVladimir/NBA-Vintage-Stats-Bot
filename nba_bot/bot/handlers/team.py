@@ -486,7 +486,16 @@ async def callback_team_ratings(
             await callback.message.answer("⚠️ Ошибка при загрузке рейтингов команд.")
         return
 
-    text = format_team_ratings_table(teams=ratings, metric=metric, page=page, per_page=10)
+    sync_time = getattr(stats_provider, "last_ratings_sync_time", None)
+    is_fallback = getattr(stats_provider, "is_ratings_fallback", False)
+    text = format_team_ratings_table(
+        teams=ratings,
+        metric=metric,
+        page=page,
+        per_page=10,
+        sync_time=sync_time,
+        is_fallback=is_fallback,
+    )
     total_pages = max(1, (len(ratings) + 9) // 10) if ratings else 3
     kb = get_team_ratings_kb(metric=metric, page=page, total_pages=total_pages)
     await safe_edit_content(callback, text=text, reply_markup=kb)

@@ -8,6 +8,7 @@ from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.playoffs_repository import PlayoffsRepository
 from bot.database.repositories.standings_repository import StandingsRepository
 from bot.database.repositories.team import TeamRepository
+from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
 from bot.database.repositories.user_preference_repository import UserPreferenceRepository
 
 __all__ = [
@@ -21,5 +22,6 @@ __all__ = [
     "PlayoffsRepository",
     "StandingsRepository",
     "TeamRepository",
+    "TeamRatingsRepository",
     "UserPreferenceRepository",
 ]

@@ -169,28 +169,33 @@ class LiveDaemon:
         synced_count = 0
         try:
             box = await self.stats_provider.get_box_score(game_id)
-            if not box:
-                return 0
+            if box:
+                player_ids: list[int] = []
+                for team_box in (box.away_team, box.home_team):
+                    for p in team_box.all_players:
+                        p_min = getattr(p, "minutes", "0")
+                        p_dnp = getattr(p, "is_dnp", False) or str(p_min).upper() == "DNP"
+                        if not p_dnp and p.player_id:
+                            player_ids.append(p.player_id)
 
-            player_ids: list[int] = []
-            for team_box in (box.away_team, box.home_team):
-                for p in team_box.all_players:
-                    p_min = getattr(p, "minutes", "0")
-                    p_dnp = getattr(p, "is_dnp", False) or str(p_min).upper() == "DNP"
-                    if not p_dnp and p.player_id:
-                        player_ids.append(p.player_id)
-
-            for pid in player_ids:
-                try:
-                    if hasattr(self.stats_provider, "get_player_career"):
-                        await self.stats_provider.get_player_career(pid)
-                        synced_count += 1
-                        await asyncio.sleep(1.5)  # Rate limiting 1 req / 1.5s
-                except Exception as exc:
-                    logger.debug(f"Post-game sync player {pid} error: {exc}")
-
+                for pid in player_ids:
+                    try:
+                        if hasattr(self.stats_provider, "get_player_career"):
+                            await self.stats_provider.get_player_career(pid)
+                            synced_count += 1
+                            await asyncio.sleep(1.5)  # Rate limiting 1 req / 1.5s
+                    except Exception as exc:
+                        logger.debug(f"Post-game sync player {pid} error: {exc}")
         except Exception as exc:
             logger.warning(f"Error during post_game_sync for game {game_id}: {exc}")
+
+        # Post-Game update of league team ratings (ORTG/DRTG)
+        if hasattr(self.stats_provider, "refresh_league_team_ratings"):
+            try:
+                await self.stats_provider.refresh_league_team_ratings()
+                logger.info(f"📊 League team ratings refreshed in post_game_sync for game {game_id}.")
+            except Exception as exc:
+                logger.warning(f"Failed to refresh team ratings during post_game_sync: {exc}")
 
         logger.info(f"✅ Post-game sync completed for game {game_id}: {synced_count} players updated.")
         return synced_count
@@ -214,6 +219,14 @@ class LiveDaemon:
                         await asyncio.sleep(1.5)
                     except Exception as e:
                         logger.debug(f"Pre-warm star {star_id} error: {e}")
+
+            # 3. Pre-warm league team ratings (ORTG/DRTG)
+            if hasattr(self.stats_provider, "refresh_league_team_ratings"):
+                try:
+                    await self.stats_provider.refresh_league_team_ratings()
+                    logger.info("📊 Pre-warmed league team ratings during nightly audit.")
+                except Exception as e:
+                    logger.warning(f"Pre-warm team ratings error in nightly audit: {e}")
 
             logger.info("✅ Nightly Audit successfully completed.")
         except Exception as exc:

@@ -215,11 +215,16 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
+    async def get_league_team_ratings(
+        self,
+        season: Optional[str] = None,
+        force_refresh: bool = False,
+    ) -> list[TeamAdvancedStatsDTO]:
         """Retrieve league-wide team offensive and defensive ratings for all 30 NBA teams.
 
         Args:
             season: Optional NBA season (defaults to current season).
+            force_refresh: If True, bypass cache and fetch directly from source.
 
         Returns:
             list[TeamAdvancedStatsDTO]: List of all 30 teams with ORTG, DRTG, ranks, etc.
@@ -228,6 +233,11 @@ class BaseStatsProvider(ABC):
             StatsServiceUnavailableError: On external network failure or rate limits.
         """
         pass
+
+    async def refresh_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
+        """Force fetch fresh team estimated metrics, persist to SQLite, and update cache."""
+        return await self.get_league_team_ratings(season=season, force_refresh=True)
+
 
     @abstractmethod
     async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, JSON, String
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from bot.database.base import Base
@@ -222,4 +222,39 @@ class HistoricalAllStarRoster(Base):
 
     def __repr__(self) -> str:
         return f"<HistoricalAllStarRoster(season='{self.season}', team='{self.team_name}', player='{self.player_name}', starter={self.is_starter})>"
+
+
+class TeamRating(Base):
+    """Model representing persisted team offensive and defensive ratings and advanced metrics."""
+    __tablename__ = "team_ratings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    season: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    team_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    team_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    team_abbreviation: Mapped[str] = mapped_column(String(10), nullable=False)
+    pace: Mapped[float] = mapped_column(Float, default=99.5, nullable=False)
+    ortg: Mapped[float] = mapped_column(Float, default=114.0, nullable=False)
+    drtg: Mapped[float] = mapped_column(Float, default=112.0, nullable=False)
+    net_rating: Mapped[float] = mapped_column(Float, default=2.0, nullable=False)
+    pace_rank: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    ortg_rank: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    drtg_rank: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    pts_per_game: Mapped[float] = mapped_column(Float, default=112.5, nullable=False)
+    opp_pts_per_game: Mapped[float] = mapped_column(Float, default=110.2, nullable=False)
+    is_preseason_empty: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        Index("ix_team_ratings_season_team", "season", "team_id", unique=True),
+    )
+
+    def __repr__(self) -> str:
+        return f"<TeamRating(season='{self.season}', team='{self.team_abbreviation}', ortg={self.ortg}, drtg={self.drtg})>"
+
 

@@ -902,7 +902,11 @@ class MockStatsProvider(BaseStatsProvider):
             ]
         )
 
-    async def get_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
+    async def get_league_team_ratings(
+        self,
+        season: Optional[str] = None,
+        force_refresh: bool = False,
+    ) -> list[TeamAdvancedStatsDTO]:
         from bot.services.nba_api_adapter import OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE
         from bot.analytics.rules.franchise_lineage import TEAM_ID_TO_ABBR
         results = []
@@ -925,6 +929,9 @@ class MockStatsProvider(BaseStatsProvider):
                 )
             )
         return results
+
+    async def refresh_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
+        return await self.get_league_team_ratings(season=season, force_refresh=True)
 
 
 

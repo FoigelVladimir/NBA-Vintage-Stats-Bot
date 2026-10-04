@@ -5,7 +5,7 @@ import logging
 import random
 import re
 import time
-from typing import Any, Final, Optional
+from typing import Any, Final, Optional, Union
 
 import requests
 from nba_api.stats.endpoints import (
@@ -57,7 +57,12 @@ from bot.schemas.team import (
     TeamStandingEntryDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.cache_service import CacheService, calculate_boxscore_ttl, calculate_scoreboard_ttl
+from bot.services.cache_service import (
+    CacheService,
+    calculate_boxscore_ttl,
+    calculate_scoreboard_ttl,
+    calculate_team_ratings_ttl,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -379,6 +384,8 @@ class NBAApiAdapter(BaseStatsProvider):
         self._last_request_time: float = 0.0
         self._min_request_interval: float = 1.0  # seconds between requests to prevent 429
         self.circuit_breaker = CircuitBreaker()
+        self.last_ratings_sync_time: Optional[str] = None
+        self.is_ratings_fallback: bool = False
 
     async def _execute_with_resilience(self, sync_func, *args, **kwargs) -> Any:
         """Execute a blocking nba_api callable in a worker thread with backoff, rate limiting and circuit breaker."""
@@ -1854,27 +1861,49 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
         return dto
 
-    async def get_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
-        """Fetch league-wide team offensive and defensive ratings for all 30 NBA teams."""
-        target_season = season or "2026-27"
-        cache_key = f"stats:league_team_ratings:{target_season}"
-        cached = await self.cache.get(cache_key)
-        if cached:
-            if isinstance(cached, list):
-                return [TeamAdvancedStatsDTO.model_validate(item) for item in cached]
+    @staticmethod
+    def _format_sync_time(dt: Union[datetime, str]) -> str:
+        """Format timestamp into a user-friendly MSK time string."""
+        if isinstance(dt, str):
+            try:
+                dt = datetime.fromisoformat(dt)
+            except Exception:
+                return dt
+        msk_tz = timezone(timedelta(hours=3))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        dt_msk = dt.astimezone(msk_tz)
+        return f"{dt_msk.strftime('%d.%m %H:%M')} МСК"
 
+    async def _load_last_ratings_sync_time(self, target_season: str) -> None:
+        """Load last updated timestamp from SQLite repository for team ratings."""
+        try:
+            from bot.database.session import get_session
+            from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
+            async with get_session() as session:
+                repo = TeamRatingsRepository(session)
+                last_dt = await repo.get_last_updated(target_season)
+                if last_dt:
+                    self.last_ratings_sync_time = self._format_sync_time(last_dt)
+        except Exception:
+            pass
+
+    async def _fetch_and_persist_team_ratings(self, target_season: str) -> list[TeamAdvancedStatsDTO]:
+        """Fetch fresh team estimated metrics, compute ranks, persist to SQLite and update cache."""
         is_preseason_empty = False
         if target_season == "2026-27":
             try:
                 standings = await self.get_standings()
                 all_teams = standings.east + standings.west
                 total_regular_games = sum((t.wins + t.losses) for t in all_teams)
-                if total_regular_games == 0:
+                if all_teams and total_regular_games == 0:
                     is_preseason_empty = True
-            except Exception:
-                is_preseason_empty = True
+            except Exception as exc:
+                logger.debug(f"Could not verify standings for preseason check: {exc}")
 
         teams_data: dict[int, dict[str, Any]] = {}
+        fetch_error: Optional[Exception] = None
+
         if not is_preseason_empty:
             def _fetch():
                 endpoint = teamestimatedmetrics.TeamEstimatedMetrics(
@@ -1896,8 +1925,33 @@ class NBAApiAdapter(BaseStatsProvider):
                     if tid > 0:
                         teams_data[tid] = row_dict
             except Exception as exc:
-                logger.warning(f"Failed to fetch live team estimated metrics for {target_season}: {exc}")
-                teams_data = {}
+                fetch_error = exc
+                logger.warning(
+                    f"Failed to fetch live team estimated metrics for {target_season}: {exc}. "
+                    "Engaging Circuit Breaker graceful degradation."
+                )
+
+        # Circuit Breaker / Network failure Graceful Degradation: fallback to SQLite snapshot
+        if fetch_error is not None:
+            self.is_ratings_fallback = True
+            try:
+                from bot.database.session import get_session
+                from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
+                async with get_session() as session:
+                    repo = TeamRatingsRepository(session)
+                    db_ratings = await repo.get_by_season(target_season)
+                    if db_ratings and len(db_ratings) >= 30:
+                        dtos = [r.to_dto() if hasattr(r, "to_dto") else r for r in db_ratings]
+                        last_updated = await repo.get_last_updated(target_season)
+                        if last_updated:
+                            self.last_ratings_sync_time = self._format_sync_time(last_updated)
+                        logger.info(
+                            f"🛡 Graceful degradation: served {len(dtos)} team ratings from SQLite snapshot "
+                            f"(last sync: {self.last_ratings_sync_time})."
+                        )
+                        return dtos
+            except Exception as db_exc:
+                logger.warning(f"Failed to load SQLite fallback team ratings: {db_exc}")
 
         results: list[TeamAdvancedStatsDTO] = []
         for tid, baseline in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.items():
@@ -1945,9 +1999,98 @@ class NBAApiAdapter(BaseStatsProvider):
             )
             results.append(dto)
 
-        # 12-hour cache
-        await self.cache.set(cache_key, [d.model_dump() for d in results], ttl=TTL_STATIC)
+        # Recalculate ranks if API didn't provide valid ranks
+        has_ranks = all(r.ortg_rank and r.ortg_rank > 0 for r in results)
+        if not has_ranks and results:
+            by_ortg = sorted(results, key=lambda x: (-(x.ortg or 0.0)))
+            for rk, item in enumerate(by_ortg, 1):
+                item.ortg_rank = rk
+            by_drtg = sorted(results, key=lambda x: (x.drtg or 999.0))
+            for rk, item in enumerate(by_drtg, 1):
+                item.drtg_rank = rk
+            by_pace = sorted(results, key=lambda x: (-(x.pace or 0.0)))
+            for rk, item in enumerate(by_pace, 1):
+                item.pace_rank = rk
+
+        # Persist to SQLite if fetch succeeded or baseline
+        if teams_data:
+            self.is_ratings_fallback = False
+            now_dt = datetime.now(timezone.utc)
+            self.last_ratings_sync_time = self._format_sync_time(now_dt)
+            try:
+                from bot.database.session import get_session
+                from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
+                async with get_session() as session:
+                    repo = TeamRatingsRepository(session)
+                    await repo.save_ratings(results, season=target_season)
+                    logger.info(f"Successfully persisted {len(results)} team ratings to SQLite for {target_season}")
+            except Exception as exc:
+                logger.warning(f"Failed to persist team ratings to SQLite: {exc}")
+        elif fetch_error:
+            self.is_ratings_fallback = True
+            if not self.last_ratings_sync_time:
+                self.last_ratings_sync_time = "Офлайн-база"
+        else:
+            self.is_ratings_fallback = False
+
+        cache_key = f"stats:league_team_ratings:{target_season}"
+        ttl = self.cache.calculate_team_ratings_ttl(target_season)
+        await self.cache.set(cache_key, [d.model_dump() for d in results], ttl=ttl)
         return results
+
+    async def get_league_team_ratings(
+        self,
+        season: Optional[str] = None,
+        force_refresh: bool = False,
+    ) -> list[TeamAdvancedStatsDTO]:
+        """Fetch league-wide team offensive and defensive ratings for all 30 NBA teams with SWR."""
+        target_season = season or "2026-27"
+        cache_key = f"stats:league_team_ratings:{target_season}"
+        ttl = self.cache.calculate_team_ratings_ttl(target_season)
+
+        if not force_refresh:
+            async def _revalidate() -> list[dict[str, Any]]:
+                refreshed = await self._fetch_and_persist_team_ratings(target_season)
+                return [r.model_dump() for r in refreshed]
+
+            cached_val = None
+            if hasattr(self.cache, "get_swr"):
+                try:
+                    cached_val, _ = await self.cache.get_swr(cache_key, _revalidate, ttl=ttl)
+                except Exception:
+                    cached_val = None
+
+            if cached_val is None and hasattr(self.cache, "get"):
+                cached_val = await self.cache.get(cache_key)
+
+            if cached_val is not None and isinstance(cached_val, list):
+                if not self.last_ratings_sync_time:
+                    await self._load_last_ratings_sync_time(target_season)
+                return [TeamAdvancedStatsDTO.model_validate(item) for item in cached_val]
+
+            # Cache miss: check local SQLite repository
+            try:
+                from bot.database.session import get_session
+                from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
+                async with get_session() as session:
+                    repo = TeamRatingsRepository(session)
+                    db_ratings = await repo.get_by_season(target_season)
+                    if db_ratings and len(db_ratings) >= 30:
+                        dtos = [r.to_dto() if hasattr(r, "to_dto") else r for r in db_ratings]
+                        last_updated = await repo.get_last_updated(target_season)
+                        if last_updated:
+                            self.last_ratings_sync_time = self._format_sync_time(last_updated)
+                        await self.cache.set(cache_key, [d.model_dump() for d in dtos], ttl=ttl)
+                        return dtos
+            except Exception as exc:
+                logger.debug(f"SQLite team ratings lookup error: {exc}")
+
+        return await self._fetch_and_persist_team_ratings(target_season)
+
+    async def refresh_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
+        """Force refresh league team ratings from API, persist to SQLite and warm cache."""
+        target_season = season or "2026-27"
+        return await self.get_league_team_ratings(season=target_season, force_refresh=True)
 
     async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
         """Fetch All-NBA 1st and 2nd teams for a specific historical season."""

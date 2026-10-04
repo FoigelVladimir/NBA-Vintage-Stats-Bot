@@ -1,17 +1,24 @@
-"""High-performance in-memory caching service for statistics slices."""
+"""High-performance in-memory caching service for statistics slices with SWR support."""
 import asyncio
+import logging
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
+
+TEAM_RATINGS_TTL = 14400  # 4 hours static-adaptive TTL for active season
 
 
 class CacheEntry:
-    """Container for cached value with optional expiration timestamp."""
+    """Container for cached value with optional expiration timestamp and SWR tracking."""
 
-    __slots__ = ("value", "expires_at")
+    __slots__ = ("value", "expires_at", "created_at")
 
     def __init__(self, value: Any, expires_at: Optional[float] = None) -> None:
         self.value = value
         self.expires_at = expires_at
+        self.created_at = time.time()
 
     @property
     def is_expired(self) -> bool:
@@ -20,13 +27,19 @@ class CacheEntry:
             return False
         return time.time() > self.expires_at
 
+    @property
+    def is_stale(self) -> bool:
+        """Alias for is_expired indicating entry is stale and eligible for revalidation."""
+        return self.is_expired
+
 
 class CacheService:
-    """Async-compatible in-memory caching service with TTL support."""
+    """Async-compatible in-memory caching service with TTL and Stale-While-Revalidate (SWR) support."""
 
     def __init__(self) -> None:
         self._cache: dict[str, CacheEntry] = {}
         self._lock = asyncio.Lock()
+        self._revalidating_keys: set[str] = set()
 
     @staticmethod
     def build_key(player_id: int, scope: str, sub_key: Optional[str] = None) -> str:
@@ -35,18 +48,75 @@ class CacheService:
             return f"stats:{player_id}:{scope}:{sub_key}"
         return f"stats:{player_id}:{scope}"
 
-    async def get(self, key: str) -> Optional[Any]:
-        """Retrieve value from cache if present and not expired."""
+    async def get(self, key: str, allow_stale: bool = False) -> Optional[Any]:
+        """Retrieve value from cache if present and not expired (or stale if allow_stale=True)."""
         async with self._lock:
             entry = self._cache.get(key)
             if not entry:
                 return None
 
-            if entry.is_expired:
+            if entry.is_expired and not allow_stale:
                 del self._cache[key]
                 return None
 
             return entry.value
+
+    async def get_swr(
+        self,
+        key: str,
+        revalidate_coro_fn: Optional[Callable[[], Awaitable[Any]]] = None,
+        ttl: Optional[int] = None,
+    ) -> tuple[Optional[Any], bool]:
+        """Retrieve value with Stale-While-Revalidate (SWR) semantics.
+
+        Args:
+            key: Cache key.
+            revalidate_coro_fn: Optional async callable triggered in background if data is stale.
+            ttl: TTL to apply when updating cache during revalidation.
+
+        Returns:
+            tuple (value, is_stale):
+            - If present and fresh: (value, False)
+            - If present and stale: (value, True) with background revalidation spawned
+            - If absent: (None, False)
+        """
+        async with self._lock:
+            entry = self._cache.get(key)
+            if not entry:
+                return None, False
+
+            val = entry.value
+            is_stale = entry.is_stale
+
+            if is_stale and revalidate_coro_fn is not None:
+                if key not in self._revalidating_keys:
+                    self._revalidating_keys.add(key)
+
+                    async def _background_revalidation() -> None:
+                        try:
+                            logger.info(f"🔄 [SWR] Starting background revalidation for key: {key}")
+                            fresh_val = await revalidate_coro_fn()
+                            if fresh_val is not None:
+                                await self.set(key, fresh_val, ttl=ttl)
+                                logger.info(f"✅ [SWR] Background revalidation succeeded for key: {key}")
+                        except Exception as exc:
+                            logger.warning(f"⚠️ [SWR] Background revalidation failed for {key}: {exc}")
+                        finally:
+                            async with self._lock:
+                                self._revalidating_keys.discard(key)
+
+                    asyncio.create_task(_background_revalidation())
+
+            return val, is_stale
+
+    def is_revalidating(self, key: str) -> bool:
+        """Check if background revalidation is in-flight for key."""
+        return key in self._revalidating_keys
+
+    @staticmethod
+    def calculate_team_ratings_ttl(season: Optional[str] = None) -> int:
+        """Calculate adaptive cache TTL for league team ratings."""
+        return calculate_team_ratings_ttl(season)
 
     async def set(self, key: str, value: Any, ttl: Optional[int] = None) -> None:
         """Store value in cache with optional TTL in seconds."""
@@ -58,6 +128,7 @@ class CacheService:
         """Evict a specific key from cache."""
         async with self._lock:
             self._cache.pop(key, None)
+            self._revalidating_keys.discard(key)
 
     async def invalidate(self, key: str) -> None:
         """Evict/invalidate a specific key from cache."""
@@ -67,6 +138,7 @@ class CacheService:
         """Purge all entries from cache."""
         async with self._lock:
             self._cache.clear()
+            self._revalidating_keys.clear()
 
     async def size(self) -> int:
         """Return total number of non-expired cached items."""
@@ -165,4 +237,16 @@ def calculate_boxscore_ttl(box_score: Any) -> int:
             return 43200
         return 120
     return 900
+
+
+def calculate_team_ratings_ttl(season: Optional[str] = None) -> int:
+    """Calculate adaptive cache TTL for league team ratings.
+
+    - Active season ('2026-27' or None): 4 hours (14 400 seconds) for fresh metrics.
+    - Historical/archived seasons: 12 hours (43 200 seconds) as historical data is immutable.
+    """
+    if season and season not in ("2026-27", "current"):
+        return 43200
+    return TEAM_RATINGS_TTL
+
 

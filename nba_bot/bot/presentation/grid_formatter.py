@@ -1445,6 +1445,8 @@ def format_team_ratings_table(
     metric: Literal["ortg", "drtg"],
     page: int = 1,
     per_page: int = 10,
+    sync_time: Optional[str] = None,
+    is_fallback: bool = False,
 ) -> str:
     """Format team offensive or defensive ratings leaderboard into a monospace grid.
 
@@ -1453,6 +1455,8 @@ def format_team_ratings_table(
         metric: 'ortg' for offensive rating, 'drtg' for defensive rating.
         page: Current 1-based page number (1..3).
         per_page: Teams per page (default 10).
+        sync_time: Optional formatted timestamp string of the data snapshot.
+        is_fallback: Whether Circuit Breaker fallback / offline snapshot is currently served.
 
     Returns:
         Formatted HTML text with <pre> grid and explanation footer.
@@ -1500,9 +1504,15 @@ def format_team_ratings_table(
         row = f"{idx:>2}   {abbr:<3}    {val:>5.1f}    {rk_str:>4}"
         lines.append(row)
 
+    badge = ""
+    if is_fallback and sync_time:
+        badge = f"\n⚠️ <i>Офлайн-снимок: {sync_time}</i>"
+    elif sync_time:
+        badge = f"\n🕒 <i>Обновлено: {sync_time}</i>"
+
     table_content = "\n".join(lines)
     return (
-        f"{title}\n\n"
+        f"{title}{badge}\n\n"
         f"<pre>{table_content}</pre>\n\n"
         f"📄 <b>Страница {page} из {total_pages}</b>\n"
         f"{footer}"
