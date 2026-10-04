@@ -78,8 +78,16 @@ def format_bio_summary(
     if season_stats and season_stats.is_traded:
         team_disp = format_traded_team_label(season_stats.team_abbreviation, season_stats.traded_teams)
 
+    has_valid_jersey = (
+        bio.jersey_number is not None
+        and str(bio.jersey_number).strip() not in ("", "N/A", "#N/A", "None")
+        and not str(bio.jersey_number).strip().endswith("N/A")
+    )
+    clean_jersey = str(bio.jersey_number).strip().lstrip("#") if has_valid_jersey else ""
+    jersey_disp = f"  |  #{clean_jersey}" if has_valid_jersey else ""
+
     lines = [
-        f"👤 <b>{bio.name}</b>  |  #{bio.jersey_number}",
+        f"👤 <b>{bio.name}</b>{jersey_disp}",
         f"🏀 <b>Команда:</b> {team_disp}  |  {bio.position}",
         f"📏 <b>Рост:</b> {bio.height}  |  <b>Вес:</b> {bio.weight}",
         f"🎓 <b>Драфт:</b> {bio.draft}",
@@ -98,9 +106,13 @@ def format_bio_summary(
         stl_val = f"{season_stats.stl_per_game:.1f}" if season_stats.stl_per_game is not None else "—"
         blk_val = f"{season_stats.blk_per_game:.1f}" if season_stats.blk_per_game is not None else "—"
 
-        fg_str = format_pct_val(season_stats.fg_pct)
-        fg3_str = format_pct_val(season_stats.fg3_pct)
-        ft_str = format_pct_val(season_stats.ft_pct)
+        fg_attempts = None
+        fg3_attempts = int(round(season_stats.fg3a_per_game * season_stats.gp)) if (season_stats.fg3a_per_game is not None and season_stats.gp) else None
+        ft_attempts = None
+
+        fg_str = format_pct_val(season_stats.fg_pct, attempts=fg_attempts, allow_zero_without_attempts=False).strip()
+        fg3_str = format_pct_val(season_stats.fg3_pct, attempts=fg3_attempts, allow_zero_without_attempts=False).strip()
+        ft_str = format_pct_val(season_stats.ft_pct, attempts=ft_attempts, allow_zero_without_attempts=False).strip()
 
         lines.extend([
             season_header,
@@ -135,11 +147,14 @@ def format_bio_summary(
         ])
 
     elif career_stats and career_stats.gp_total > 0:
+        c_fg = format_pct_val(career_stats.fg_pct, allow_zero_without_attempts=False).strip()
+        c_fg3 = format_pct_val(career_stats.fg3_pct, allow_zero_without_attempts=False).strip()
+        c_ft = format_pct_val(career_stats.ft_pct, allow_zero_without_attempts=False).strip()
         lines.extend([
             f"🏆 <b>Итоги карьеры в NBA ({career_stats.gp_total} матчей):</b>",
             f"• Очки (PTS): <b>{career_stats.pts_per_game:.1f}</b> в среднем (всего: {int(career_stats.pts_total):,})",
             f"• Подборы (REB): <b>{career_stats.reb_per_game:.1f}</b>  |  Передачи (AST): <b>{career_stats.ast_per_game:.1f}</b>",
-            f"• Броски: FG <b>{format_pct_val(career_stats.fg_pct)}</b>  |  3PT <b>{format_pct_val(career_stats.fg3_pct)}</b>  |  FT <b>{format_pct_val(career_stats.ft_pct)}</b>",
+            f"• Броски: FG <b>{c_fg}</b>  |  3PT <b>{c_fg3}</b>  |  FT <b>{c_ft}</b>",
         ])
     else:
         lines.append("<i>Подробная статистика загружается через меню ниже.</i>")
@@ -273,9 +288,9 @@ def format_career_view(bio: PlayerBioDTO, career: PlayerCareerStatsDTO) -> str:
         f"• Перехваты (STL): <b>{career.stl_per_game:.1f}</b>",
         f"• Блок-шоты (BLK): <b>{career.blk_per_game:.1f}</b>",
         f"• Минуты (MIN): <b>{career.min_per_game:.1f}</b>",
-        f"• Точность бросков (FG%): <b>{format_pct_val(career.fg_pct)}</b>",
-        f"• 3-очковые броски (3PT%): <b>{format_pct_val(career.fg3_pct)}</b>",
-        f"• Штрафные броски (FT%): <b>{format_pct_val(career.ft_pct)}</b>",
+        f"• Точность бросков (FG%): <b>{format_pct_val(career.fg_pct, allow_zero_without_attempts=False).strip()}</b>",
+        f"• 3-очковые броски (3PT%): <b>{format_pct_val(career.fg3_pct, allow_zero_without_attempts=False).strip()}</b>",
+        f"• Штрафные броски (FT%): <b>{format_pct_val(career.ft_pct, allow_zero_without_attempts=False).strip()}</b>",
         "",
         "📊 <b>Суммарные показатели (Career Totals):</b>",
         f"• Очки: <b>{int(career.pts_total):,}</b>",
@@ -296,9 +311,10 @@ def format_season_detail(bio: PlayerBioDTO, season: PlayerSeasonStatsDTO) -> str
     blk_val = f"{season.blk_per_game:.1f}" if season.blk_per_game is not None else "—"
     tov_val = f"{season.tov_per_game:.1f}" if season.tov_per_game is not None else "—"
 
-    fg_str = format_pct_val(season.fg_pct)
-    fg3_str = format_pct_val(season.fg3_pct)
-    ft_str = format_pct_val(season.ft_pct)
+    fg3_attempts = int(round(season.fg3a_per_game * season.gp)) if (season.fg3a_per_game is not None and season.gp) else None
+    fg_str = format_pct_val(season.fg_pct, allow_zero_without_attempts=False).strip()
+    fg3_str = format_pct_val(season.fg3_pct, attempts=fg3_attempts, allow_zero_without_attempts=False).strip()
+    ft_str = format_pct_val(season.ft_pct, allow_zero_without_attempts=False).strip()
 
     lines = [
         f"🗓 <b>Сезон {season.season}: {bio.name} ({team_lbl})</b>",

@@ -222,18 +222,35 @@ def render_bar(
     return f"[{fill_char * filled_count}{empty_char * empty_count}]"
 
 
-def format_pct_val(val: Optional[float], precision: int = 1, placeholder: str = "—") -> str:
+def format_pct_val(
+    val: Optional[float],
+    precision: int = 1,
+    placeholder: str = "—",
+    attempts: Optional[int] = None,
+    allow_zero_without_attempts: bool = True,
+) -> str:
     """Format float percentage value into unified 'XX.X%' string.
 
     Handles both ratio inputs (0.401 -> '40.1%', 1.50 -> '150.0%', -0.05 -> '-5.0%')
     and percentage inputs (40.1 -> '40.1%').
     Aligns single-digit non-negative percentages with a leading space (e.g. 0.08 -> ' 8.0%').
     Returns placeholder (default '—') if val is None, NaN, or Inf.
+
+    Zero handling semantics:
+    - If val == 0.0 and attempts == 0: returns placeholder ('—')
+    - If val == 0.0 and attempts is None and not allow_zero_without_attempts: returns placeholder ('—')
+    - If val == 0.0 and attempts is not None and attempts > 0: returns ' 0.0%' (missed all shots)
     """
     if val is None:
         return placeholder
     if isinstance(val, (int, float)):
         if math.isnan(val) or math.isinf(val):
+            return placeholder
+
+    if val == 0.0:
+        if attempts is not None and attempts == 0:
+            return placeholder
+        if attempts is None and not allow_zero_without_attempts:
             return placeholder
 
     # If within reasonable ratio bounds [-2.0, 2.0], treat as ratio (0.08 -> 8.0%, 1.50 -> 150.0%, -0.05 -> -5.0%)
@@ -604,8 +621,23 @@ def format_scoreboard_view(scoreboard: Any, date_label: Optional[str] = None) ->
             status_line = status_line[:28]
         lines.append(status_line)
 
-        away_tri = (getattr(game, "away_team_tri", None) or "AWY")[:3].upper()
-        home_tri = (getattr(game, "home_team_tri", None) or "HOM")[:3].upper()
+        away_tid = getattr(game, "away_team_id", 0)
+        home_tid = getattr(game, "home_team_id", 0)
+
+        away_tri = getattr(game, "away_team_tri", None)
+        if not away_tri or away_tri == "AWY":
+            from bot.services.franchise_registry import FranchiseLineageRegistry
+            from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
+            away_tri = TEAM_ID_TO_ABBR.get(away_tid) or FranchiseLineageRegistry.get_team_identity(away_tid).abbreviation or "NBA"
+
+        home_tri = getattr(game, "home_team_tri", None)
+        if not home_tri or home_tri == "HOM":
+            from bot.services.franchise_registry import FranchiseLineageRegistry
+            from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
+            home_tri = TEAM_ID_TO_ABBR.get(home_tid) or FranchiseLineageRegistry.get_team_identity(home_tid).abbreviation or "NBA"
+
+        away_tri = str(away_tri)[:3].upper()
+        home_tri = str(home_tri)[:3].upper()
         away_score = getattr(game, "away_score", None)
         home_score = getattr(game, "home_score", None)
 
@@ -639,11 +671,140 @@ def format_live_scoreboard_header(last_updated: Optional[datetime] = None) -> st
     return f"│ 🟢 LIVE │ Обновлено: {msk_time} МСК │"
 
 
+def format_game_linescore_table(game: Any, width: int = 28) -> str:
+    """Format game linescore table (quarters & OT) into strict monospace grid adhering to <= 29 chars per line."""
+    if not game:
+        return ""
+
+    home_periods = list(getattr(game, "home_periods", []) or [])
+    away_periods = list(getattr(game, "away_periods", []) or [])
+    home_ot = list(getattr(game, "home_ot", []) or [])
+    away_ot = list(getattr(game, "away_ot", []) or [])
+    status = getattr(game, "status", None)
+    home_score = getattr(game, "home_score", None)
+    away_score = getattr(game, "away_score", None)
+
+    # If periods contain > 4 items and ot is empty, split them
+    if len(home_periods) > 4 and not home_ot:
+        home_ot = home_periods[4:]
+        home_periods = home_periods[:4]
+    if len(away_periods) > 4 and not away_ot:
+        away_ot = away_periods[4:]
+        away_periods = away_periods[:4]
+
+    # Check if match hasn't started or has no period scores
+    total_h_pts = sum(p for p in home_periods if isinstance(p, int)) + sum(p for p in home_ot if isinstance(p, int))
+    total_a_pts = sum(p for p in away_periods if isinstance(p, int)) + sum(p for p in away_ot if isinstance(p, int))
+    all_empty = (not home_periods and not away_periods)
+
+    is_scheduled = (status == "scheduled" or getattr(status, "value", "") == "scheduled")
+    if all_empty or (is_scheduled and (home_score or 0) == 0 and (away_score or 0) == 0 and total_h_pts == 0 and total_a_pts == 0):
+        return ""
+
+    has_ot = bool(home_ot or away_ot)
+
+    # Determine current period/quarter for LIVE formatting
+    clock_str = str(getattr(game, "game_clock", "") or "").lower()
+    is_live = (status == "live" or getattr(status, "value", "") == "live")
+
+    if is_live:
+        if "ot" in clock_str:
+            curr_q = 5
+        elif "q4" in clock_str:
+            curr_q = 4
+        elif "q3" in clock_str:
+            curr_q = 3
+        elif "half" in clock_str:
+            curr_q = 2
+        elif "q2" in clock_str:
+            curr_q = 2
+        elif "q1" in clock_str:
+            curr_q = 1
+        else:
+            curr_q = max(len(home_periods), len(away_periods), 1)
+    else:
+        curr_q = 4
+
+    def _fmt_quarter(periods_list: list[int], q_idx: int) -> str:
+        if q_idx < len(periods_list):
+            val = periods_list[q_idx]
+            if val is not None and (val > 0 or not is_live or q_idx < curr_q):
+                return str(val).rjust(2)
+            elif is_live and q_idx >= curr_q:
+                return " —"
+            elif val is not None:
+                return str(val).rjust(2)
+            else:
+                return " —"
+        else:
+            if is_live:
+                return " —"
+            return " 0"
+
+    a_q = [_fmt_quarter(away_periods, i) for i in range(4)]
+    h_q = [_fmt_quarter(home_periods, i) for i in range(4)]
+
+    a_tot_val = away_score if away_score is not None else total_a_pts
+    h_tot_val = home_score if home_score is not None else total_h_pts
+    a_tot_str = str(a_tot_val).rjust(3)
+    h_tot_str = str(h_tot_val).rjust(3)
+
+    away_tid = getattr(game, "away_team_id", 0)
+    home_tid = getattr(game, "home_team_id", 0)
+
+    away_tri = getattr(game, "away_team_tri", None)
+    if not away_tri or away_tri == "AWY":
+        from bot.services.franchise_registry import FranchiseLineageRegistry
+        from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
+        away_tri = TEAM_ID_TO_ABBR.get(away_tid) or FranchiseLineageRegistry.get_team_identity(away_tid).abbreviation or "NBA"
+
+    home_tri = getattr(game, "home_team_tri", None)
+    if not home_tri or home_tri == "HOM":
+        from bot.services.franchise_registry import FranchiseLineageRegistry
+        from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
+        home_tri = TEAM_ID_TO_ABBR.get(home_tid) or FranchiseLineageRegistry.get_team_identity(home_tid).abbreviation or "NBA"
+
+    away_tri = str(away_tri)[:3].upper()
+    home_tri = str(home_tri)[:3].upper()
+
+    if has_ot:
+        a_ot_val = sum(away_ot) if away_ot else 0
+        h_ot_val = sum(home_ot) if home_ot else 0
+        a_ot_str = str(a_ot_val).rjust(2)
+        h_ot_str = str(h_ot_val).rjust(2)
+
+        header = "КОМ   1   2   3   4  OT  TOT"
+        sep    = "────────────────────────────"
+        away_r = f"{away_tri}  {a_q[0]}  {a_q[1]}  {a_q[2]}  {a_q[3]}  {a_ot_str}  {a_tot_str}"
+        home_r = f"{home_tri}  {h_q[0]}  {h_q[1]}  {h_q[2]}  {h_q[3]}  {h_ot_str}  {h_tot_str}"
+    else:
+        header = "КОМ   1   2   3   4  TOT"
+        sep    = "────────────────────────"
+        away_r = f"{away_tri}  {a_q[0]}  {a_q[1]}  {a_q[2]}  {a_q[3]}  {a_tot_str}"
+        home_r = f"{home_tri}  {h_q[0]}  {h_q[1]}  {h_q[2]}  {h_q[3]}  {h_tot_str}"
+
+    lines = [header, sep, away_r, home_r]
+    for idx, line in enumerate(lines):
+        if len(line) > 29:
+            lines[idx] = line[:29]
+
+    return f"<pre>{chr(10).join(lines)}</pre>"
+
 
 def format_box_score_page(team_box: Any, page: int = 1, per_page: int = 5, width: int = 28) -> str:
     """Format team box score page into strict monospace grid adhering to <= 30 chars per line."""
-    team_name = getattr(team_box, "team_name", "Team")
-    team_tri = (getattr(team_box, "team_tri", None) or "HOM")[:3].upper()
+    tid = getattr(team_box, "team_id", 0)
+    team_tri = getattr(team_box, "team_tri", None)
+    if not team_tri or team_tri in ("HOM", "AWY"):
+        from bot.services.franchise_registry import FranchiseLineageRegistry
+        from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
+        team_tri = TEAM_ID_TO_ABBR.get(tid) or FranchiseLineageRegistry.get_team_identity(tid).abbreviation or "NBA"
+    team_tri = str(team_tri)[:3].upper()
+
+    team_name = getattr(team_box, "team_name", None)
+    if not team_name or team_name in ("Home Team", "Away Team", "Team"):
+        from bot.services.franchise_registry import FranchiseLineageRegistry
+        team_name = FranchiseLineageRegistry.get_team_identity(tid).team_name or team_tri
     total_score = getattr(team_box, "total_score", 0)
     all_players = getattr(team_box, "all_players", []) or []
 

@@ -125,9 +125,9 @@ class PlayerCareerStatsDTO(BaseModel):
     ast_total: float = Field(default=0.0, description="Total assists")
     stl_total: float = Field(default=0.0, description="Total steals")
     blk_total: float = Field(default=0.0, description="Total blocks")
-    fg_pct: float = Field(default=0.0, description="Career field goal percentage")
-    fg3_pct: float = Field(default=0.0, description="Career 3-point percentage")
-    ft_pct: float = Field(default=0.0, description="Career free throw percentage")
+    fg_pct: Optional[float] = Field(default=None, description="Career field goal percentage")
+    fg3_pct: Optional[float] = Field(default=None, description="Career 3-point percentage")
+    ft_pct: Optional[float] = Field(default=None, description="Career free throw percentage")
 
     pts_per_game: float = Field(default=0.0, description="Career points per game")
     reb_per_game: float = Field(default=0.0, description="Career rebounds per game")

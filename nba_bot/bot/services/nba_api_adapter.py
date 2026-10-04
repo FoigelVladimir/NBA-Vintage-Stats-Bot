@@ -10,6 +10,7 @@ from typing import Any, Final, Optional
 import requests
 from nba_api.stats.endpoints import (
     boxscoretraditionalv2,
+    boxscoretraditionalv3,
     commonplayerinfo,
     commonteamroster,
     drafthistory,
@@ -95,6 +96,63 @@ def parse_game_start_time(date_str: str, status_text: str) -> tuple[Optional[dat
         return dt_utc, msk_str
     except Exception:
         return None, None
+
+def format_iso_minutes(raw_min: Any) -> str:
+    """Format minutes from ISO 8601 duration ('PT14M22.00S' -> '14:22', 'PT08M00.00S' -> '08:00') or plain string."""
+    if not raw_min:
+        return "0:00"
+    s = str(raw_min).strip()
+    if s.upper() == "DNP":
+        return "DNP"
+    if ":" in s:
+        return s
+    match = re.match(r"PT(?:(\d+)M)?(?:([\d.]+)S)?", s)
+    if match:
+        m_str, s_str = match.groups()
+        mins = int(m_str) if m_str else 0
+        secs = int(float(s_str)) if s_str else 0
+        return f"{mins:02d}:{secs:02d}"
+    try:
+        f = float(s)
+        mins = int(f)
+        secs = int(round((f - mins) * 60))
+        return f"{mins:02d}:{secs:02d}"
+    except (ValueError, TypeError):
+        return s
+
+
+def _parse_cdn_periods(periods_raw: list[Any]) -> tuple[list[int], list[int]]:
+    """Parse period scores from CDN / V3 periods list into (regular_quarters, overtimes)."""
+    regular: list[int] = []
+    ot: list[int] = []
+    if not isinstance(periods_raw, list):
+        return regular, ot
+    for p in periods_raw:
+        score_val: Optional[int] = None
+        p_type = ""
+        p_num = 0
+        if isinstance(p, dict):
+            raw_s = p.get("score")
+            p_type = str(p.get("periodType") or "").upper()
+            try:
+                p_num = int(p.get("period") or 0)
+            except (ValueError, TypeError):
+                p_num = 0
+            if raw_s is not None and str(raw_s).strip() != "":
+                try:
+                    score_val = int(raw_s)
+                except (ValueError, TypeError):
+                    score_val = None
+        elif isinstance(p, (int, float)):
+            score_val = int(p)
+
+        if score_val is not None:
+            if p_type == "OVERTIME" or (p_num > 4 and p_type != "REGULAR") or len(regular) >= 4:
+                ot.append(score_val)
+            else:
+                regular.append(score_val)
+    return regular, ot
+
 
 # Cache TTL constants
 TTL_DYNAMIC: Final[int] = 43200  # 12 hours for active season and game logs
@@ -529,7 +587,8 @@ class NBAApiAdapter(BaseStatsProvider):
                     conn.row_factory = sqlite3.Row
                     row = conn.execute(
                         "SELECT id, full_name, first_name, last_name, is_active, team_id, position, jersey, "
-                        "height, weight, draft_info, college, pts_career, reb_career, ast_career, gp_career, career_payload "
+                        "height, weight, draft_info, college, pts_career, reb_career, ast_career, gp_career, "
+                        "fg_pct, fg3_pct, ft_pct, career_payload "
                         "FROM players WHERE id = ?",
                         (player_id,)
                     ).fetchone()
@@ -572,6 +631,88 @@ class NBAApiAdapter(BaseStatsProvider):
             pass
         return None
 
+    @staticmethod
+    def _upsert_player_career_to_local_db(player_id: int, data: dict[str, Any]) -> None:
+        """Persist fetched career totals into SQLite for zero-network future lookups."""
+        try:
+            rs = safe_extract_result_set(data, target_name="CareerTotalsRegularSeason")
+            if not rs or not rs.get("rowSet"):
+                return
+            headers = rs.get("headers", [])
+            row = dict(zip(headers, rs["rowSet"][0]))
+            gp = int(row.get("GP") or 0)
+            pts = float(row.get("PTS") or 0.0)
+            reb = float(row.get("REB") or 0.0)
+            ast = float(row.get("AST") or 0.0)
+
+            raw_fg = row.get("FG_PCT") if row.get("FG_PCT") is not None else row.get("fg_pct")
+            raw_fg3 = row.get("FG3_PCT") if row.get("FG3_PCT") is not None else row.get("fg3_pct")
+            raw_ft = row.get("FT_PCT") if row.get("FT_PCT") is not None else row.get("ft_pct")
+
+            if raw_fg is None:
+                fga = row.get("FGA") or row.get("fga")
+                fgm = row.get("FGM") or row.get("fgm")
+                if fga and float(fga) > 0 and fgm is not None:
+                    raw_fg = round(float(fgm) / float(fga), 4)
+
+            if raw_fg3 is None:
+                fg3a = row.get("FG3A") or row.get("fg3a")
+                fg3m = row.get("FG3M") or row.get("fg3m")
+                if fg3a and float(fg3a) > 0 and fg3m is not None:
+                    raw_fg3 = round(float(fg3m) / float(fg3a), 4)
+
+            if raw_ft is None:
+                fta = row.get("FTA") or row.get("fta")
+                ftm = row.get("FTM") or row.get("ftm")
+                if fta and float(fta) > 0 and ftm is not None:
+                    raw_ft = round(float(ftm) / float(fta), 4)
+
+            fg_pct = float(raw_fg) if raw_fg is not None else None
+            fg3_pct = float(raw_fg3) if raw_fg3 is not None else None
+            ft_pct = float(raw_ft) if raw_ft is not None else None
+            payload_str = json.dumps(data, ensure_ascii=False)
+
+            from bot.config import BASE_DIR
+            import sqlite3
+            for db_file, tbl in [("nba_bot.db", "players"), ("data/nba.sqlite", "player")]:
+                db_path = BASE_DIR / db_file
+                if db_path.exists():
+                    with sqlite3.connect(str(db_path)) as conn:
+                        conn.execute(
+                            f"UPDATE {tbl} SET gp_career = ?, pts_career = ?, reb_career = ?, ast_career = ?, fg_pct = ?, fg3_pct = ?, ft_pct = ?, career_payload = ? WHERE id = ?",
+                            (gp, pts, reb, ast, fg_pct, fg3_pct, ft_pct, payload_str, player_id)
+                        )
+                        conn.commit()
+        except Exception as exc:
+            logger.debug(f"Failed to upsert career stats for player {player_id}: {exc}")
+
+    @staticmethod
+    def _upsert_player_bio_to_local_db(
+        player_id: int,
+        height: Optional[str],
+        weight: Optional[str],
+        position: Optional[str],
+        jersey: Optional[str],
+        college: Optional[str] = None
+    ) -> None:
+        """Persist fetched bio attributes into SQLite."""
+        try:
+            from bot.config import BASE_DIR
+            import sqlite3
+            for db_file, tbl in [("nba_bot.db", "players"), ("data/nba.sqlite", "player")]:
+                db_path = BASE_DIR / db_file
+                if db_path.exists():
+                    with sqlite3.connect(str(db_path)) as conn:
+                        conn.execute(
+                            f"UPDATE {tbl} SET height = coalesce(?, height), weight = coalesce(?, weight), "
+                            f"position = coalesce(?, position), jersey = coalesce(?, jersey), "
+                            f"college = coalesce(?, college) WHERE id = ?",
+                            (height, weight, position, jersey, college, player_id)
+                        )
+                        conn.commit()
+        except Exception as exc:
+            logger.debug(f"Failed to upsert bio for player {player_id}: {exc}")
+
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO:
         """Fetch biographical data for player from cache, local SQLite WAL, or CommonPlayerInfo endpoint."""
         cache_key = self.cache.build_key(player_id, "bio")
@@ -598,29 +739,30 @@ class NBAApiAdapter(BaseStatsProvider):
             is_retired = True
 
         if is_retired and not is_custom_mock:
-            draft_info = (local_p.get("draft_info") if local_p else None) or self._get_local_player_draft_info(player_id) or "Не выбран на драфте"
-            college = (local_p.get("college") if local_p else None) or "N/A"
-            pos = (local_p.get("position") if local_p else None) or "N/A"
-            jersey = (local_p.get("jersey") if local_p else None) or "N/A"
             h = local_p.get("height") if local_p else None
             w = local_p.get("weight") if local_p else None
+            pos = local_p.get("position") if local_p else None
+            jersey = local_p.get("jersey") if local_p else None
+            draft_info = (local_p.get("draft_info") if local_p else None) or self._get_local_player_draft_info(player_id) or "Не выбран на драфте"
+            college = (local_p.get("college") if local_p else None) or "N/A"
             name = (local_p.get("full_name") if local_p else None) or self._get_static_player_name(player_id) or "Unknown"
 
-            bio_dto = PlayerBioDTO(
-                player_id=player_id,
-                name=name,
-                position=pos,
-                jersey_number=jersey,
-                team_name="Завершил карьеру",
-                height=convert_height(h) if h else "N/A",
-                weight=convert_weight(w) if w else "N/A",
-                draft=draft_info,
-                college_or_country=college,
-                is_active=False,
-                photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png",
-            )
-            await self.cache.set(cache_key, bio_dto.model_dump(), ttl=TTL_STATIC)
-            return bio_dto
+            if h is not None and w is not None and pos is not None:
+                bio_dto = PlayerBioDTO(
+                    player_id=player_id,
+                    name=name,
+                    position=pos or "N/A",
+                    jersey_number=jersey or "N/A",
+                    team_name="Завершил карьеру",
+                    height=convert_height(h) if h else "N/A",
+                    weight=convert_weight(w) if w else "N/A",
+                    draft=draft_info,
+                    college_or_country=college,
+                    is_active=False,
+                    photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png",
+                )
+                await self.cache.set(cache_key, bio_dto.model_dump(), ttl=TTL_STATIC)
+                return bio_dto
 
         def _fetch():
             endpoint = commonplayerinfo.CommonPlayerInfo(
@@ -662,6 +804,16 @@ class NBAApiAdapter(BaseStatsProvider):
             photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png",
         )
 
+        if not is_active:
+            self._upsert_player_bio_to_local_db(
+                player_id=player_id,
+                height=row_dict.get("HEIGHT"),
+                weight=row_dict.get("WEIGHT"),
+                position=row_dict.get("POSITION"),
+                jersey=row_dict.get("JERSEY"),
+                college=row_dict.get("COUNTRY") or row_dict.get("SCHOOL"),
+            )
+
         await self.cache.set(cache_key, bio_dto.model_dump(), ttl=ttl)
         return bio_dto
 
@@ -684,53 +836,77 @@ class NBAApiAdapter(BaseStatsProvider):
         )
 
         if is_retired and not is_custom_mock:
+            local_gp = local_p.get("gp_career") if local_p else None
+            fg_pct = local_p.get("fg_pct") if local_p else None
+            fg3_pct = local_p.get("fg3_pct") if local_p else None
+            ft_pct = local_p.get("ft_pct") if local_p else None
+
             if local_p and local_p.get("career_payload"):
                 try:
                     import json
                     payload = json.loads(local_p["career_payload"])
                     if isinstance(payload, dict):
-                        await self.cache.set(cache_key, payload, ttl=TTL_STATIC)
-                        return payload
+                        rs = safe_extract_result_set(payload, target_name="CareerTotalsRegularSeason")
+                        if rs and rs.get("rowSet"):
+                            h_map = {h.upper(): idx for idx, h in enumerate(rs.get("headers", []))}
+                            r_row = rs["rowSet"][0]
+                            has_valid_pct = False
+                            if "FG_PCT" in h_map and r_row[h_map["FG_PCT"]] is not None:
+                                if float(r_row[h_map["FG_PCT"]]) > 0:
+                                    has_valid_pct = True
+                            if not has_valid_pct and (fg_pct is not None or ft_pct is not None):
+                                if "FG_PCT" in h_map:
+                                    r_row[h_map["FG_PCT"]] = fg_pct
+                                if "FG3_PCT" in h_map:
+                                    r_row[h_map["FG3_PCT"]] = fg3_pct
+                                if "FT_PCT" in h_map:
+                                    r_row[h_map["FT_PCT"]] = ft_pct
+                                has_valid_pct = True
+                            if has_valid_pct or (local_gp and local_gp > 0 and float(local_p.get("pts_career") or 0.0) == 0):
+                                await self.cache.set(cache_key, payload, ttl=TTL_STATIC)
+                                return payload
                 except Exception:
                     pass
 
-            gp = int((local_p.get("gp_career") if local_p else 0) or 0)
-            pts = float((local_p.get("pts_career") if local_p else 0.0) or 0.0)
-            reb = float((local_p.get("reb_career") if local_p else 0.0) or 0.0)
-            ast = float((local_p.get("ast_career") if local_p else 0.0) or 0.0)
+            if local_gp is not None and local_gp > 0:
+                gp = int(local_gp)
+                pts = float((local_p.get("pts_career") if local_p else 0.0) or 0.0)
+                reb = float((local_p.get("reb_career") if local_p else 0.0) or 0.0)
+                ast = float((local_p.get("ast_career") if local_p else 0.0) or 0.0)
 
-            career_headers = [
-                "PLAYER_ID", "LEAGUE_ID", "Team_ID", "GP", "GS", "MIN", "FGM", "FGA",
-                "FG_PCT", "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB",
-                "DREB", "REB", "AST", "STL", "BLK", "TOV", "PF", "PTS"
-            ]
-            career_row = [
-                player_id, "00", 0, gp, 0, 0.0, 0, 0,
-                0.0, 0, 0, 0.0, 0, 0, 0.0, 0,
-                0, reb, ast, 0, 0, 0, 0, pts
-            ]
+                if fg_pct is not None or ft_pct is not None or pts == 0:
+                    career_headers = [
+                        "PLAYER_ID", "LEAGUE_ID", "Team_ID", "GP", "GS", "MIN", "FGM", "FGA",
+                        "FG_PCT", "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB",
+                        "DREB", "REB", "AST", "STL", "BLK", "TOV", "PF", "PTS"
+                    ]
+                    career_row = [
+                        player_id, "00", 0, gp, 0, 0.0, 0, 0,
+                        fg_pct, 0, 0, fg3_pct, 0, 0, ft_pct, 0,
+                        0, reb, ast, 0, 0, 0, 0, pts
+                    ]
 
-            season_headers = [
-                "PLAYER_ID", "SEASON_ID", "LEAGUE_ID", "TEAM_ID", "TEAM_ABBREVIATION",
-                "PLAYER_AGE", "GP", "GS", "MIN", "FGM", "FGA", "FG_PCT", "FG3M", "FG3A",
-                "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB", "DREB", "REB", "AST", "STL",
-                "BLK", "TOV", "PF", "PTS"
-            ]
-            season_row = [
-                player_id, "Career", "00", 0, "TOT",
-                None, gp, 0, 0.0, 0, 0, 0.0, 0, 0,
-                0.0, 0, 0, 0.0, 0, 0, reb, ast, 0,
-                0, 0, 0, pts
-            ]
+                    season_headers = [
+                        "PLAYER_ID", "SEASON_ID", "LEAGUE_ID", "TEAM_ID", "TEAM_ABBREVIATION",
+                        "PLAYER_AGE", "GP", "GS", "MIN", "FGM", "FGA", "FG_PCT", "FG3M", "FG3A",
+                        "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB", "DREB", "REB", "AST", "STL",
+                        "BLK", "TOV", "PF", "PTS"
+                    ]
+                    season_row = [
+                        player_id, "Career", "00", 0, "TOT",
+                        None, gp, 0, 0.0, 0, 0, fg_pct, 0, 0,
+                        fg3_pct, 0, 0, ft_pct, 0, 0, reb, ast, 0,
+                        0, 0, 0, pts
+                    ]
 
-            synthesized = {
-                "resultSets": [
-                    {"name": "CareerTotalsRegularSeason", "headers": career_headers, "rowSet": [career_row] if gp > 0 else []},
-                    {"name": "SeasonTotalsRegularSeason", "headers": season_headers, "rowSet": [season_row] if gp > 0 else []},
-                ]
-            }
-            await self.cache.set(cache_key, synthesized, ttl=TTL_STATIC)
-            return synthesized
+                    synthesized = {
+                        "resultSets": [
+                            {"name": "CareerTotalsRegularSeason", "headers": career_headers, "rowSet": [career_row]},
+                            {"name": "SeasonTotalsRegularSeason", "headers": season_headers, "rowSet": [season_row]},
+                        ]
+                    }
+                    await self.cache.set(cache_key, synthesized, ttl=TTL_STATIC)
+                    return synthesized
 
         def _fetch():
             endpoint = playercareerstats.PlayerCareerStats(
@@ -742,7 +918,9 @@ class NBAApiAdapter(BaseStatsProvider):
             return endpoint.get_dict()
 
         data = await self._execute_with_resilience(_fetch)
-        await self.cache.set(cache_key, data, ttl=TTL_DYNAMIC)
+        if is_retired:
+            self._upsert_player_career_to_local_db(player_id, data)
+        await self.cache.set(cache_key, data, ttl=TTL_STATIC if is_retired else TTL_DYNAMIC)
         return data
 
     async def get_current_season_stats(self, player_id: int) -> PlayerSeasonStatsDTO:
@@ -791,7 +969,11 @@ class NBAApiAdapter(BaseStatsProvider):
             pts = float(local_p.get("pts_career") or 0.0)
             reb = float(local_p.get("reb_career") or 0.0)
             ast = float(local_p.get("ast_career") or 0.0)
-            if gp > 0:
+            fg_pct = local_p.get("fg_pct")
+            fg3_pct = local_p.get("fg3_pct")
+            ft_pct = local_p.get("ft_pct")
+
+            if gp > 0 and (fg_pct is not None or ft_pct is not None or pts == 0):
                 dto = PlayerCareerStatsDTO(
                     gp_total=gp,
                     min_total=0.0,
@@ -800,9 +982,9 @@ class NBAApiAdapter(BaseStatsProvider):
                     ast_total=round(ast, 1),
                     stl_total=0.0,
                     blk_total=0.0,
-                    fg_pct=0.0,
-                    fg3_pct=0.0,
-                    ft_pct=0.0,
+                    fg_pct=round(float(fg_pct), 3) if fg_pct is not None else None,
+                    fg3_pct=round(float(fg3_pct), 3) if fg3_pct is not None else None,
+                    ft_pct=round(float(ft_pct), 3) if ft_pct is not None else None,
                     pts_per_game=round(pts / gp, 1),
                     reb_per_game=round(reb / gp, 1),
                     ast_per_game=round(ast / gp, 1),
@@ -830,6 +1012,18 @@ class NBAApiAdapter(BaseStatsProvider):
         blk = float(row.get("BLK") or 0.0)
         min_tot = float(row.get("MIN") or 0.0)
 
+        raw_fg = row.get("FG_PCT") if row.get("FG_PCT") is not None else row.get("fg_pct")
+        if raw_fg is None and row.get("FGA") and float(row.get("FGA")) > 0 and row.get("FGM") is not None:
+            raw_fg = float(row.get("FGM")) / float(row.get("FGA"))
+
+        raw_fg3 = row.get("FG3_PCT") if row.get("FG3_PCT") is not None else row.get("fg3_pct")
+        if raw_fg3 is None and row.get("FG3A") and float(row.get("FG3A")) > 0 and row.get("FG3M") is not None:
+            raw_fg3 = float(row.get("FG3M")) / float(row.get("FG3A"))
+
+        raw_ft = row.get("FT_PCT") if row.get("FT_PCT") is not None else row.get("ft_pct")
+        if raw_ft is None and row.get("FTA") and float(row.get("FTA")) > 0 and row.get("FTM") is not None:
+            raw_ft = float(row.get("FTM")) / float(row.get("FTA"))
+
         dto = PlayerCareerStatsDTO(
             gp_total=gp,
             min_total=round(min_tot, 1),
@@ -838,9 +1032,9 @@ class NBAApiAdapter(BaseStatsProvider):
             ast_total=round(ast, 1),
             stl_total=round(stl, 1),
             blk_total=round(blk, 1),
-            fg_pct=round(float(row.get("FG_PCT") or 0.0), 3),
-            fg3_pct=round(float(row.get("FG3_PCT") or 0.0), 3),
-            ft_pct=round(float(row.get("FT_PCT") or 0.0), 3),
+            fg_pct=round(float(raw_fg), 3) if raw_fg is not None else None,
+            fg3_pct=round(float(raw_fg3), 3) if raw_fg3 is not None else None,
+            ft_pct=round(float(raw_ft), 3) if raw_ft is not None else None,
             pts_per_game=round(pts / gp, 1) if gp > 0 else 0.0,
             reb_per_game=round(reb / gp, 1) if gp > 0 else 0.0,
             ast_per_game=round(ast / gp, 1) if gp > 0 else 0.0,
@@ -1176,16 +1370,48 @@ class NBAApiAdapter(BaseStatsProvider):
             endpoint = commonteamroster.CommonTeamRoster(**kwargs)
             return endpoint.get_dict()
 
-        data = await self._execute_with_resilience(_fetch)
-        rs = safe_extract_result_set(data, target_name="CommonTeamRoster")
+        try:
+            data = await self._execute_with_resilience(_fetch)
+            rs = safe_extract_result_set(data, target_name="CommonTeamRoster")
+        except Exception as exc:
+            logger.warning(f"Error fetching common team roster for {team_id}: {exc}")
+            rs = None
 
         if not rs or not rs.get("rowSet"):
+            local_players: list[RosterPlayerDTO] = []
+            if not is_historical:
+                try:
+                    from bot.config import BASE_DIR
+                    import sqlite3
+                    db_path = BASE_DIR / "nba_bot.db"
+                    if db_path.exists():
+                        with sqlite3.connect(str(db_path)) as conn:
+                            conn.row_factory = sqlite3.Row
+                            rows = conn.execute(
+                                "SELECT id, full_name, jersey, position, height, weight FROM players WHERE team_id = ? ORDER BY full_name ASC",
+                                (team_id,)
+                            ).fetchall()
+                            for row in rows:
+                                local_players.append(
+                                    RosterPlayerDTO(
+                                        player_id=int(row["id"]),
+                                        full_name=str(row["full_name"]),
+                                        jersey_number=str(row["jersey"]) if row["jersey"] and str(row["jersey"]) not in ("N/A", "#N/A", "None") else "",
+                                        position=str(row["position"] or "N/A"),
+                                        height=convert_height(row["height"]) if row["height"] else "N/A",
+                                        weight=convert_weight(row["weight"]) if row["weight"] else "N/A",
+                                        experience="R",
+                                    )
+                                )
+                except Exception as e:
+                    logger.debug(f"Failed to load local roster for team {team_id}: {e}")
+
             dto = TeamRosterDTO(
                 team_id=team_id,
                 team_name=identity.team_name,
                 team_abbreviation=identity.abbreviation,
                 season=target_season,
-                players=[],
+                players=local_players,
             )
             await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
             return dto
@@ -1743,7 +1969,7 @@ class NBAApiAdapter(BaseStatsProvider):
         """Fetch real-time live game scores directly from official NBA CDN Live JSON endpoint.
 
         URL: https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json
-        Returns mapping: game_id -> {home_score, away_score, game_clock, period, status_id, status_text}
+        Returns mapping: game_id -> {home_score, away_score, game_clock, period, status_id, status_text, home_periods, away_periods, home_ot, away_ot}
         """
         def _get():
             url = "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json"
@@ -1777,6 +2003,8 @@ class NBAApiAdapter(BaseStatsProvider):
                 status_text = str(g.get("gameStatusText") or "").strip()
                 period = int(g.get("period") or 0)
                 clock = self._format_cdn_game_clock(str(g.get("gameClock") or ""), period, status_text, status_id)
+                h_periods, h_ot = _parse_cdn_periods(ht.get("periods") or [])
+                a_periods, a_ot = _parse_cdn_periods(at.get("periods") or [])
                 live_map[gid] = {
                     "home_score": h_score,
                     "away_score": a_score,
@@ -1784,6 +2012,10 @@ class NBAApiAdapter(BaseStatsProvider):
                     "period": period,
                     "status_id": status_id,
                     "status_text": status_text,
+                    "home_periods": h_periods,
+                    "away_periods": a_periods,
+                    "home_ot": h_ot,
+                    "away_ot": a_ot,
                 }
             if live_map:
                 logger.info(f"[CDN LIVE] Successfully fetched {len(live_map)} games from CDN Live endpoint.")
@@ -1817,6 +2049,8 @@ class NBAApiAdapter(BaseStatsProvider):
                 status_text = str(g.get("gameStatusText") or "").strip()
                 period = int(g.get("period") or 0)
                 clock = self._format_cdn_game_clock(str(g.get("gameClock") or ""), period, status_text, status_id)
+                h_periods, h_ot = _parse_cdn_periods(ht.get("periods") or [])
+                a_periods, a_ot = _parse_cdn_periods(at.get("periods") or [])
                 v3_map[gid] = {
                     "home_score": h_score,
                     "away_score": a_score,
@@ -1824,6 +2058,10 @@ class NBAApiAdapter(BaseStatsProvider):
                     "period": period,
                     "status_id": status_id,
                     "status_text": status_text,
+                    "home_periods": h_periods,
+                    "away_periods": a_periods,
+                    "home_ot": h_ot,
+                    "away_ot": a_ot,
                 }
             if v3_map:
                 logger.info(f"[SCOREBOARD V3] Successfully fetched {len(v3_map)} games from ScoreboardV3 for {game_date}.")
@@ -1973,6 +2211,27 @@ class NBAApiAdapter(BaseStatsProvider):
                         pts_val = calculated_score
                 return pts_val
 
+            def _extract_ls_periods(row_item: Any) -> tuple[list[int], list[int]]:
+                if not row_item:
+                    return [], []
+                q_cols = ["PTS_QTR1", "PTS_QTR2", "PTS_QTR3", "PTS_QTR4"]
+                ot_cols = [f"PTS_OT{i}" for i in range(1, 11)]
+
+                regular: list[int] = []
+                for c in q_cols:
+                    v = _ls_val(row_item, c)
+                    pts = _pts(v)
+                    if pts is not None:
+                        regular.append(pts)
+
+                ot: list[int] = []
+                for c in ot_cols:
+                    v = _ls_val(row_item, c)
+                    pts = _pts(v)
+                    if pts is not None and pts > 0:
+                        ot.append(pts)
+                return regular, ot
+
             home_score = _extract_team_pts(home_row)
             if home_score is None:
                 home_score = _pts(_gh("PTS_HOME"))
@@ -1980,6 +2239,9 @@ class NBAApiAdapter(BaseStatsProvider):
             away_score = _extract_team_pts(away_row)
             if away_score is None:
                 away_score = _pts(_gh("PTS_AWAY"))
+
+            h_periods, h_ot = _extract_ls_periods(home_row)
+            a_periods, a_ot = _extract_ls_periods(away_row)
 
             # Priority CDN/V3 live scores update if games are missing non-zero scores or date is today
             live_info = live_scores_map.get(game_id)
@@ -2007,21 +2269,45 @@ class NBAApiAdapter(BaseStatsProvider):
                     if live_info.get("period"):
                         live_period = live_info["period"]
 
+                cdn_hp = live_info.get("home_periods")
+                cdn_ap = live_info.get("away_periods")
+                if cdn_hp or cdn_ap:
+                    h_periods = list(cdn_hp or [])
+                    a_periods = list(cdn_ap or [])
+                    h_ot = list(live_info.get("home_ot") or [])
+                    a_ot = list(live_info.get("away_ot") or [])
+
             home_team_tri = str(_ls_val(home_row, "TEAM_ABBREVIATION") or "")
             if not home_team_tri or home_team_tri == "HOM":
-                home_team_tri = TEAM_ID_TO_ABBR.get(home_team_id, "HOM")
+                home_team_tri = (
+                    TEAM_ID_TO_ABBR.get(home_team_id)
+                    or FranchiseLineageRegistry.get_team_identity(home_team_id).abbreviation
+                    or "NBA"
+                )
 
             away_team_tri = str(_ls_val(away_row, "TEAM_ABBREVIATION") or "")
             if not away_team_tri or away_team_tri == "AWY":
-                away_team_tri = TEAM_ID_TO_ABBR.get(away_team_id, "AWY")
+                away_team_tri = (
+                    TEAM_ID_TO_ABBR.get(away_team_id)
+                    or FranchiseLineageRegistry.get_team_identity(away_team_id).abbreviation
+                    or "NBA"
+                )
 
             home_team_name = str(_ls_val(home_row, "TEAM_NAME") or "")
             if not home_team_name or home_team_name in ("Home Team", "Home"):
-                home_team_name = OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(home_team_id, {}).get("name") or home_team_tri
+                home_team_name = (
+                    FranchiseLineageRegistry.get_team_identity(home_team_id).team_name
+                    or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(home_team_id, {}).get("name")
+                    or home_team_tri
+                )
 
             away_team_name = str(_ls_val(away_row, "TEAM_NAME") or "")
             if not away_team_name or away_team_name in ("Away Team", "Away"):
-                away_team_name = OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(away_team_id, {}).get("name") or away_team_tri
+                away_team_name = (
+                    FranchiseLineageRegistry.get_team_identity(away_team_id).team_name
+                    or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(away_team_id, {}).get("name")
+                    or away_team_tri
+                )
 
             start_time_utc, start_time_msk = parse_game_start_time(target_date, status_text)
 
@@ -2111,6 +2397,10 @@ class NBAApiAdapter(BaseStatsProvider):
                     start_time_msk=start_time_msk,
                     series_note=series_map.get(game_id),
                     arena=arena,
+                    home_periods=h_periods,
+                    away_periods=a_periods,
+                    home_ot=h_ot,
+                    away_ot=a_ot,
                 )
             )
 
@@ -2169,28 +2459,372 @@ class NBAApiAdapter(BaseStatsProvider):
         cache_key = f"stats:scoreboard:{target_date}"
         await self.cache.delete(cache_key)
 
-    async def get_game_box_score(self, game_id: str) -> GameBoxScoreDTO:
-        """Fetch detailed traditional box score for a specific game with adaptive TTL caching."""
-        cache_key = f"stats:game:{game_id}:boxscore"
-        cached = await self.cache.get(cache_key)
-        if cached:
-            if isinstance(cached, GameBoxScoreDTO):
-                return cached
-            return GameBoxScoreDTO.model_validate(cached)
-
-        def _fetch():
-            return boxscoretraditionalv2.BoxScoreTraditionalV2(
-                game_id=game_id,
-                headers=NBA_HEADERS,
-                timeout=10,
-            ).get_dict()
+    async def _load_fallback_roster(self, tid: int) -> list[BoxScorePlayerItemDTO]:
+        """Load authentic team roster players marked as DNP when live box score player set is empty."""
+        if not tid:
+            return []
+        players_res: list[BoxScorePlayerItemDTO] = []
+        try:
+            roster = await self.get_team_roster(tid)
+            if roster and roster.players:
+                for idx, p in enumerate(roster.players):
+                    jersey_val = p.jersey_number or ""
+                    if jersey_val in ("N/A", "#N/A", "None"):
+                        jersey_val = ""
+                    players_res.append(
+                        BoxScorePlayerItemDTO(
+                            player_id=p.player_id,
+                            player_name=p.full_name,
+                            jersey_number=jersey_val,
+                            position=p.position or "",
+                            minutes="DNP",
+                            pts=0,
+                            reb=0,
+                            ast=0,
+                            stl=0,
+                            blk=0,
+                            fg_pct=None,
+                            plus_minus=None,
+                            is_starter=(idx < 5),
+                            is_dnp=True,
+                        )
+                    )
+                return players_res
+        except Exception as e:
+            logger.debug(f"get_team_roster fallback error for {tid}: {e}")
 
         try:
-            raw_data = await self._execute_with_resilience(_fetch)
-        except Exception as e:
-            logger.warning(f"Error fetching box score for game {game_id}: {e}")
-            raise StatsServiceUnavailableError("Не удалось получить протокол матча NBA")
+            from bot.database.session import get_session
+            from bot.database.models import Player
+            from sqlalchemy import select
 
+            async with get_session() as s:
+                stmt = select(Player).where(Player.team_id == tid)
+                res = await s.execute(stmt)
+                db_players = res.scalars().all()
+                for idx, db_p in enumerate(db_players):
+                    jersey_val = db_p.jersey or ""
+                    if jersey_val in ("N/A", "#N/A", "None"):
+                        jersey_val = ""
+                    players_res.append(
+                        BoxScorePlayerItemDTO(
+                            player_id=db_p.id,
+                            player_name=db_p.full_name,
+                            jersey_number=jersey_val,
+                            position=db_p.position or "",
+                            minutes="DNP",
+                            pts=0,
+                            reb=0,
+                            ast=0,
+                            stl=0,
+                            blk=0,
+                            fg_pct=None,
+                            plus_minus=None,
+                            is_starter=(idx < 5),
+                            is_dnp=True,
+                        )
+                    )
+        except Exception as e:
+            logger.debug(f"DB fallback roster error for {tid}: {e}")
+
+        return players_res
+
+    async def _fetch_cdn_live_box_score(self, game_id: str) -> Optional[GameBoxScoreDTO]:
+        """Fetch real-time live box score from official NBA CDN Live JSON endpoint.
+
+        URL: https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json
+        """
+        def _get():
+            url = f"https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json"
+            headers = {
+                "Accept": "application/json, text/plain, */*",
+                "Origin": "https://www.nba.com",
+                "Referer": "https://www.nba.com/",
+                "User-Agent": NBA_HEADERS.get("User-Agent", "Mozilla/5.0"),
+            }
+            resp = requests.get(url, headers=headers, timeout=5)
+            if resp.status_code == 200:
+                return resp.json()
+            elif resp.status_code == 404:
+                logger.debug(f"[BOXSCORE CDN] Game {game_id} returned HTTP 404 on CDN.")
+                return None
+            else:
+                logger.debug(f"[BOXSCORE CDN] Game {game_id} returned HTTP {resp.status_code} on CDN.")
+                return None
+
+        try:
+            data = await asyncio.to_thread(_get)
+            if not data:
+                return None
+            game_data = data.get("game")
+            if not game_data:
+                return None
+            return await self._parse_cdn_or_v3_boxscore_data(game_data, game_id)
+        except Exception as exc:
+            logger.debug(f"[BOXSCORE CDN] Failed to fetch live box score from CDN for {game_id}: {exc}")
+            return None
+
+    async def _parse_cdn_or_v3_boxscore_data(self, game_data: dict[str, Any], game_id: str) -> Optional[GameBoxScoreDTO]:
+        """Parse modern CDN or BoxScoreTraditionalV3 box score JSON object into GameBoxScoreDTO."""
+        if not game_data:
+            return None
+
+        home_team_raw = game_data.get("homeTeam") or {}
+        away_team_raw = game_data.get("awayTeam") or {}
+
+        home_id = int(home_team_raw.get("teamId") or 0)
+        away_id = int(away_team_raw.get("teamId") or 0)
+
+        home_tri = str(home_team_raw.get("teamTricode") or home_team_raw.get("teamAbbreviation") or "")
+        away_tri = str(away_team_raw.get("teamTricode") or away_team_raw.get("teamAbbreviation") or "")
+
+        if not home_tri or home_tri == "HOM":
+            home_tri = (
+                TEAM_ID_TO_ABBR.get(home_id)
+                or FranchiseLineageRegistry.get_team_identity(home_id).abbreviation
+                or "NBA"
+            )
+        if not away_tri or away_tri == "AWY":
+            away_tri = (
+                TEAM_ID_TO_ABBR.get(away_id)
+                or FranchiseLineageRegistry.get_team_identity(away_id).abbreviation
+                or "NBA"
+            )
+
+        home_name = str(home_team_raw.get("teamName") or home_team_raw.get("teamCity") or "")
+        away_name = str(away_team_raw.get("teamName") or away_team_raw.get("teamCity") or "")
+
+        if not home_name or home_name in ("Home Team", "Home"):
+            home_name = (
+                FranchiseLineageRegistry.get_team_identity(home_id).team_name
+                or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(home_id, {}).get("name")
+                or home_tri
+            )
+        if not away_name or away_name in ("Away Team", "Away"):
+            away_name = (
+                FranchiseLineageRegistry.get_team_identity(away_id).team_name
+                or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(away_id, {}).get("name")
+                or away_tri
+            )
+
+        def _parse_team_players(raw_players: list[dict[str, Any]]) -> list[BoxScorePlayerItemDTO]:
+            parsed_players: list[BoxScorePlayerItemDTO] = []
+            for idx, p in enumerate(raw_players):
+                person_id = int(p.get("personId") or p.get("player_id") or 0)
+                name = str(p.get("name") or p.get("playerName") or "").strip()
+                if not name:
+                    first = str(p.get("firstName") or "").strip()
+                    fam = str(p.get("familyName") or "").strip()
+                    if first or fam:
+                        name = f"{first} {fam}".strip()
+                    else:
+                        name = str(p.get("nameI") or "Player")
+
+                jersey = str(p.get("jerseyNum") or p.get("jerseyNumber") or "")
+                pos = str(p.get("position") or "").strip()
+
+                status_field = str(p.get("status") or "").upper()
+                played_field = str(p.get("played")) if p.get("played") is not None else None
+                not_playing_reason = str(p.get("notPlayingReason") or p.get("comment") or "").strip()
+
+                stats = p.get("statistics") if isinstance(p.get("statistics"), dict) else {}
+                min_raw = p.get("minutes") or stats.get("minutes")
+
+                is_dnp = (
+                    played_field == "0"
+                    or bool(not_playing_reason)
+                    or status_field == "INACTIVE"
+                    or str(min_raw).strip().upper() == "DNP"
+                )
+
+                if is_dnp:
+                    minutes = "DNP"
+                    pts = 0
+                    reb = 0
+                    ast = 0
+                    stl = 0
+                    blk = 0
+                    fg_pct = None
+                    plus_minus = None
+                else:
+                    if min_raw and str(min_raw).strip() not in ("", "0", "0:00", "PT00M00.00S", "PT0M00S"):
+                        minutes = format_iso_minutes(min_raw)
+                        is_dnp = False
+                    elif stats.get("points") is not None and int(stats.get("points") or 0) > 0:
+                        minutes = format_iso_minutes(min_raw) if min_raw else "0:00"
+                        is_dnp = False
+                    elif played_field == "1":
+                        minutes = format_iso_minutes(min_raw) if min_raw else "0:00"
+                        is_dnp = False
+                    elif not min_raw and not not_playing_reason and not stats:
+                        is_dnp = True
+                        minutes = "DNP"
+                    else:
+                        if not min_raw or str(min_raw).strip() in ("", "0", "0:00"):
+                            is_dnp = True
+                            minutes = "DNP"
+                        else:
+                            minutes = format_iso_minutes(min_raw)
+                            is_dnp = False
+
+                    if is_dnp:
+                        pts = 0
+                        reb = 0
+                        ast = 0
+                        stl = 0
+                        blk = 0
+                        fg_pct = None
+                        plus_minus = None
+                    else:
+                        pts = int(stats.get("points") if stats.get("points") is not None else (p.get("pts") or 0))
+                        reb = int(stats.get("reboundsTotal") if stats.get("reboundsTotal") is not None else (stats.get("reb") or p.get("reb") or 0))
+                        ast = int(stats.get("assists") if stats.get("assists") is not None else (stats.get("ast") or p.get("ast") or 0))
+                        stl = int(stats.get("steals") if stats.get("steals") is not None else (stats.get("stl") or p.get("stl") or 0))
+                        blk = int(stats.get("blocks") if stats.get("blocks") is not None else (stats.get("blk") or p.get("blk") or 0))
+
+                        fg_pct_raw = stats.get("fieldGoalsPercentage") if stats.get("fieldGoalsPercentage") is not None else stats.get("fg_pct")
+                        try:
+                            fg_pct = float(fg_pct_raw) if fg_pct_raw is not None else None
+                        except (ValueError, TypeError):
+                            fg_pct = None
+
+                        pm_raw = stats.get("plusMinusPoints") if stats.get("plusMinusPoints") is not None else stats.get("plus_minus")
+                        try:
+                            plus_minus = int(float(pm_raw)) if pm_raw is not None else None
+                        except (ValueError, TypeError):
+                            plus_minus = None
+
+                starter_field = p.get("starter")
+                if starter_field is not None:
+                    is_starter = str(starter_field) in ("1", "true", "True")
+                elif pos in ("F", "C", "G") and idx < 5:
+                    is_starter = True
+                elif idx < 5 and not is_dnp:
+                    is_starter = True
+                else:
+                    is_starter = False
+
+                parsed_players.append(
+                    BoxScorePlayerItemDTO(
+                        player_id=person_id,
+                        player_name=name,
+                        jersey_number=jersey,
+                        position=pos,
+                        minutes=minutes,
+                        pts=pts,
+                        reb=reb,
+                        ast=ast,
+                        stl=stl,
+                        blk=blk,
+                        fg_pct=fg_pct,
+                        plus_minus=plus_minus,
+                        is_starter=is_starter,
+                        is_dnp=is_dnp,
+                    )
+                )
+            return parsed_players
+
+        home_players = _parse_team_players(home_team_raw.get("players") or [])
+        away_players = _parse_team_players(away_team_raw.get("players") or [])
+
+        if len(home_players) == 0 and home_id:
+            home_players = await self._load_fallback_roster(home_id)
+        if len(away_players) == 0 and away_id:
+            away_players = await self._load_fallback_roster(away_id)
+
+        # Starters and Bench split with deterministic sorting (Block 2)
+        def _split_and_sort(players: list[BoxScorePlayerItemDTO]) -> tuple[list[BoxScorePlayerItemDTO], list[BoxScorePlayerItemDTO], list[BoxScorePlayerItemDTO]]:
+            starters = [p for p in players if p.is_starter]
+            if len(starters) == 0 and len(players) >= 5:
+                starters = [p.model_copy(update={"is_starter": True}) for p in players[:5]]
+                bench_rest = players[5:]
+            else:
+                bench_rest = [p for p in players if not p.is_starter]
+
+            rotation = [p for p in bench_rest if not p.is_dnp]
+            dnp = [p for p in bench_rest if p.is_dnp]
+
+            from bot.schemas.scoreboard import _parse_boxscore_minutes_to_seconds
+
+            def _sort_key(p: BoxScorePlayerItemDTO):
+                return (-_parse_boxscore_minutes_to_seconds(p.minutes), -p.pts, p.player_name)
+
+            rotation.sort(key=_sort_key)
+            sorted_bench = rotation + dnp
+            return starters, sorted_bench, starters + sorted_bench
+
+        h_starters, h_bench, h_all = _split_and_sort(home_players)
+        a_starters, a_bench, a_all = _split_and_sort(away_players)
+
+        h_score_raw = home_team_raw.get("score") if home_team_raw.get("score") is not None else home_team_raw.get("statistics", {}).get("points")
+        a_score_raw = away_team_raw.get("score") if away_team_raw.get("score") is not None else away_team_raw.get("statistics", {}).get("points")
+
+        h_score = int(h_score_raw or 0) if h_score_raw is not None else sum(p.pts for p in h_all)
+        a_score = int(a_score_raw or 0) if a_score_raw is not None else sum(p.pts for p in a_all)
+        if h_score == 0 and any(p.pts > 0 for p in h_all):
+            h_score = sum(p.pts for p in h_all)
+        if a_score == 0 and any(p.pts > 0 for p in a_all):
+            a_score = sum(p.pts for p in a_all)
+
+        h_periods, h_ot = _parse_cdn_periods(home_team_raw.get("periods") or [])
+        a_periods, a_ot = _parse_cdn_periods(away_team_raw.get("periods") or [])
+
+        home_box = TeamBoxScoreDTO(
+            game_id=game_id,
+            team_id=home_id,
+            team_name=home_name,
+            team_tri=home_tri,
+            is_home=True,
+            total_score=h_score,
+            starters=h_starters,
+            bench=h_bench,
+            all_players=h_all,
+            periods=h_periods,
+            ot=h_ot,
+        )
+
+        away_box = TeamBoxScoreDTO(
+            game_id=game_id,
+            team_id=away_id,
+            team_name=away_name,
+            team_tri=away_tri,
+            is_home=False,
+            total_score=a_score,
+            starters=a_starters,
+            bench=a_bench,
+            all_players=a_all,
+            periods=a_periods,
+            ot=a_ot,
+        )
+
+        game_status_val = int(game_data.get("gameStatus") or 0)
+        status_text = str(game_data.get("gameStatusText") or "").strip().lower()
+
+        if game_status_val == 3 or "final" in status_text:
+            status = "final"
+        elif game_status_val == 2 or any(q in status_text for q in ("q1", "q2", "q3", "q4", "ot", "half")):
+            status = "live"
+        elif game_status_val == 1:
+            status = "scheduled"
+        elif (h_score + a_score) > 0 or any(p.pts > 0 for p in h_all + a_all):
+            status = "live"
+        else:
+            status = "scheduled"
+
+        game_date = str(game_data.get("gameEt") or game_data.get("gameDate") or "")[:10]
+        if not game_date:
+            game_date = datetime.now().strftime("%Y-%m-%d")
+
+        return GameBoxScoreDTO(
+            game_id=game_id,
+            game_date=game_date,
+            status=status,
+            home_team=home_box,
+            away_team=away_box,
+        )
+
+    async def _parse_v2_boxscore_data(self, raw_data: dict[str, Any], game_id: str) -> GameBoxScoreDTO:
+        """Parse legacy BoxScoreTraditionalV2 response data into GameBoxScoreDTO."""
         ps_set = safe_extract_result_set(raw_data, "PlayerStats")
         ts_set = safe_extract_result_set(raw_data, "TeamStats")
 
@@ -2204,7 +2838,6 @@ class NBAApiAdapter(BaseStatsProvider):
                 return row[headers.index(col)]
             return None
 
-        # Parse teams from TeamStats (row 0: Away/Visitor, row 1: Home)
         away_team_dict: dict[str, Any] = {}
         home_team_dict: dict[str, Any] = {}
 
@@ -2267,7 +2900,6 @@ class NBAApiAdapter(BaseStatsProvider):
             if not away_team_dict.get("pts") and getattr(found_game, "away_score", None):
                 away_team_dict["pts"] = int(found_game.away_score)
 
-        # Fallback to team IDs from player stats if still zero
         if not home_team_dict.get("team_id") or not away_team_dict.get("team_id"):
             ps_team_ids = []
             for r in ps_rows:
@@ -2280,28 +2912,43 @@ class NBAApiAdapter(BaseStatsProvider):
                 if not home_team_dict.get("team_id"):
                     home_team_dict["team_id"] = ps_team_ids[1]
 
-        # Ensure authentic names and abbreviations from TEAM_ID_TO_ABBR and OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE
         h_id = home_team_dict.get("team_id", 0)
         a_id = away_team_dict.get("team_id", 0)
 
         h_tri = home_team_dict.get("team_tri") or ""
         if not h_tri or h_tri == "HOM":
-            h_tri = TEAM_ID_TO_ABBR.get(h_id, "NBA")
+            h_tri = (
+                TEAM_ID_TO_ABBR.get(h_id)
+                or FranchiseLineageRegistry.get_team_identity(h_id).abbreviation
+                or "NBA"
+            )
         home_team_dict["team_tri"] = h_tri
 
         a_tri = away_team_dict.get("team_tri") or ""
         if not a_tri or a_tri == "AWY":
-            a_tri = TEAM_ID_TO_ABBR.get(a_id, "NBA")
+            a_tri = (
+                TEAM_ID_TO_ABBR.get(a_id)
+                or FranchiseLineageRegistry.get_team_identity(a_id).abbreviation
+                or "NBA"
+            )
         away_team_dict["team_tri"] = a_tri
 
         h_name = home_team_dict.get("team_name") or ""
         if not h_name or h_name in ("Home Team", "Home"):
-            h_name = OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(h_id, {}).get("name") or h_tri
+            h_name = (
+                FranchiseLineageRegistry.get_team_identity(h_id).team_name
+                or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(h_id, {}).get("name")
+                or h_tri
+            )
         home_team_dict["team_name"] = h_name
 
         a_name = away_team_dict.get("team_name") or ""
         if not a_name or a_name in ("Away Team", "Away"):
-            a_name = OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(a_id, {}).get("name") or a_tri
+            a_name = (
+                FranchiseLineageRegistry.get_team_identity(a_id).team_name
+                or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(a_id, {}).get("name")
+                or a_tri
+            )
         away_team_dict["team_name"] = a_name
 
         home_players: list[BoxScorePlayerItemDTO] = []
@@ -2315,11 +2962,11 @@ class NBAApiAdapter(BaseStatsProvider):
             comment = str(_get_val(p_row, ps_headers, "COMMENT") or "").strip()
             min_raw = _get_val(p_row, ps_headers, "MIN")
 
-            is_dnp = bool(comment) or min_raw is None or str(min_raw).strip() == ""
+            is_dnp = bool(comment) or min_raw is None or str(min_raw).strip() == "" or str(min_raw).strip().upper() == "DNP"
             if is_dnp:
                 minutes = "DNP"
             else:
-                minutes = str(min_raw).strip()
+                minutes = format_iso_minutes(min_raw)
 
             def _to_int(val: Any) -> int:
                 if val is None or val == "":
@@ -2345,13 +2992,13 @@ class NBAApiAdapter(BaseStatsProvider):
                 except (ValueError, TypeError):
                     return None
 
-            pts = _to_int(_get_val(p_row, ps_headers, "PTS"))
-            reb = _to_int(_get_val(p_row, ps_headers, "REB"))
-            ast = _to_int(_get_val(p_row, ps_headers, "AST"))
-            stl = _to_int(_get_val(p_row, ps_headers, "STL"))
-            blk = _to_int(_get_val(p_row, ps_headers, "BLK"))
-            fg_pct = _to_opt_float(_get_val(p_row, ps_headers, "FG_PCT"))
-            plus_minus = _to_opt_int(_get_val(p_row, ps_headers, "PLUS_MINUS"))
+            pts = _to_int(_get_val(p_row, ps_headers, "PTS")) if not is_dnp else 0
+            reb = _to_int(_get_val(p_row, ps_headers, "REB")) if not is_dnp else 0
+            ast = _to_int(_get_val(p_row, ps_headers, "AST")) if not is_dnp else 0
+            stl = _to_int(_get_val(p_row, ps_headers, "STL")) if not is_dnp else 0
+            blk = _to_int(_get_val(p_row, ps_headers, "BLK")) if not is_dnp else 0
+            fg_pct = _to_opt_float(_get_val(p_row, ps_headers, "FG_PCT")) if not is_dnp else None
+            plus_minus = _to_opt_int(_get_val(p_row, ps_headers, "PLUS_MINUS")) if not is_dnp else None
 
             is_starter = bool(start_pos) in ("F", "C", "G") if start_pos else False
 
@@ -2376,121 +3023,79 @@ class NBAApiAdapter(BaseStatsProvider):
             else:
                 away_players.append(p_dto)
 
-        async def _load_fallback_roster(tid: int) -> list[BoxScorePlayerItemDTO]:
-            if not tid:
-                return []
-            players_res: list[BoxScorePlayerItemDTO] = []
-            try:
-                roster = await self.get_team_roster(tid)
-                if roster and roster.players:
-                    for idx, p in enumerate(roster.players):
-                        players_res.append(
-                            BoxScorePlayerItemDTO(
-                                player_id=p.player_id,
-                                player_name=p.full_name,
-                                jersey_number=p.jersey_number or "N/A",
-                                position=p.position or "",
-                                minutes="DNP",
-                                pts=0,
-                                reb=0,
-                                ast=0,
-                                stl=0,
-                                blk=0,
-                                fg_pct=None,
-                                plus_minus=None,
-                                is_starter=(idx < 5),
-                                is_dnp=True,
-                            )
-                        )
-                    return players_res
-            except Exception as e:
-                logger.debug(f"get_team_roster fallback error for {tid}: {e}")
-
-            try:
-                from bot.database.session import get_session
-                from bot.database.models import Player
-                from sqlalchemy import select
-
-                async with get_session() as s:
-                    stmt = select(Player).where(Player.team_id == tid)
-                    res = await s.execute(stmt)
-                    db_players = res.scalars().all()
-                    for idx, db_p in enumerate(db_players):
-                        players_res.append(
-                            BoxScorePlayerItemDTO(
-                                player_id=db_p.id,
-                                player_name=db_p.full_name,
-                                jersey_number=db_p.jersey or "N/A",
-                                position=db_p.position or "",
-                                minutes="DNP",
-                                pts=0,
-                                reb=0,
-                                ast=0,
-                                stl=0,
-                                blk=0,
-                                fg_pct=None,
-                                plus_minus=None,
-                                is_starter=(idx < 5),
-                                is_dnp=True,
-                            )
-                        )
-            except Exception as e:
-                logger.debug(f"DB fallback roster error for {tid}: {e}")
-
-            return players_res
-
         if len(home_players) == 0 and home_team_dict.get("team_id"):
-            home_players = await _load_fallback_roster(home_team_dict["team_id"])
+            home_players = await self._load_fallback_roster(home_team_dict["team_id"])
 
         if len(away_players) == 0 and away_team_dict.get("team_id"):
-            away_players = await _load_fallback_roster(away_team_dict["team_id"])
+            away_players = await self._load_fallback_roster(away_team_dict["team_id"])
 
-        def _classify_starters_bench(players: list[BoxScorePlayerItemDTO]) -> tuple[list[BoxScorePlayerItemDTO], list[BoxScorePlayerItemDTO]]:
+        def _split_and_sort_v2(players: list[BoxScorePlayerItemDTO]) -> tuple[list[BoxScorePlayerItemDTO], list[BoxScorePlayerItemDTO], list[BoxScorePlayerItemDTO]]:
             starters = [p for p in players if p.is_starter]
             if len(starters) == 0 and len(players) >= 5:
-                classified_starters = []
-                classified_bench = []
-                for idx, p in enumerate(players):
-                    if idx < 5:
-                        p_star = p.model_copy(update={"is_starter": True})
-                        classified_starters.append(p_star)
-                    else:
-                        classified_bench.append(p)
-                return classified_starters, classified_bench
-            bench = [p for p in players if not p.is_starter]
-            return starters, bench
+                starters = [p.model_copy(update={"is_starter": True}) for p in players[:5]]
+                bench_rest = players[5:]
+            else:
+                bench_rest = [p for p in players if not p.is_starter]
 
-        home_starters, home_bench = _classify_starters_bench(home_players)
-        away_starters, away_bench = _classify_starters_bench(away_players)
+            rotation = [p for p in bench_rest if not p.is_dnp]
+            dnp = [p for p in bench_rest if p.is_dnp]
 
-        home_total_pts = home_team_dict.get("pts") or sum(p.pts for p in home_players)
-        away_total_pts = away_team_dict.get("pts") or sum(p.pts for p in away_players)
+            from bot.schemas.scoreboard import _parse_boxscore_minutes_to_seconds
+
+            def _sort_key(p: BoxScorePlayerItemDTO):
+                return (-_parse_boxscore_minutes_to_seconds(p.minutes), -p.pts, p.player_name)
+
+            rotation.sort(key=_sort_key)
+            sorted_bench = rotation + dnp
+            return starters, sorted_bench, starters + sorted_bench
+
+        home_starters, home_bench, home_all = _split_and_sort_v2(home_players)
+        away_starters, away_bench, away_all = _split_and_sort_v2(away_players)
+
+        home_total_pts = home_team_dict.get("pts") or sum(p.pts for p in home_all)
+        away_total_pts = away_team_dict.get("pts") or sum(p.pts for p in away_all)
+
+        v2_h_periods = getattr(found_game, "home_periods", []) if found_game else []
+        v2_a_periods = getattr(found_game, "away_periods", []) if found_game else []
+        v2_h_ot = getattr(found_game, "home_ot", []) if found_game else []
+        v2_a_ot = getattr(found_game, "away_ot", []) if found_game else []
+
+        h_tname = home_team_dict.get("team_name")
+        if not h_tname or h_tname in ("Home Team", "Home"):
+            h_tname = FranchiseLineageRegistry.get_team_identity(home_team_dict.get("team_id", 0)).team_name or home_team_dict.get("team_tri", "NBA")
+
+        a_tname = away_team_dict.get("team_name")
+        if not a_tname or a_tname in ("Away Team", "Away"):
+            a_tname = FranchiseLineageRegistry.get_team_identity(away_team_dict.get("team_id", 0)).team_name or away_team_dict.get("team_tri", "NBA")
 
         home_box = TeamBoxScoreDTO(
             game_id=game_id,
             team_id=home_team_dict.get("team_id", 0),
-            team_name=home_team_dict.get("team_name", "Home Team"),
+            team_name=h_tname,
             team_tri=home_team_dict.get("team_tri", "NBA"),
             is_home=True,
             total_score=home_total_pts,
             starters=home_starters,
             bench=home_bench,
-            all_players=home_starters + home_bench,
+            all_players=home_all,
+            periods=list(v2_h_periods or []),
+            ot=list(v2_h_ot or []),
         )
 
         away_box = TeamBoxScoreDTO(
             game_id=game_id,
             team_id=away_team_dict.get("team_id", 0),
-            team_name=away_team_dict.get("team_name", "Away Team"),
+            team_name=a_tname,
             team_tri=away_team_dict.get("team_tri", "NBA"),
             is_home=False,
             total_score=away_total_pts,
             starters=away_starters,
             bench=away_bench,
-            all_players=away_starters + away_bench,
+            all_players=away_all,
+            periods=list(v2_a_periods or []),
+            ot=list(v2_a_ot or []),
         )
 
-        # Status heuristic
         total_pts = home_box.total_score + away_box.total_score
         has_minutes = any(getattr(p, "minutes", "") not in ("0:00", "0", "DNP", "") for p in home_box.all_players + away_box.all_players)
         has_pts = any(getattr(p, "pts", 0) > 0 for p in home_box.all_players + away_box.all_players)
@@ -2523,7 +3128,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
         game_date = datetime.now().strftime("%Y-%m-%d")
 
-        game_box = GameBoxScoreDTO(
+        return GameBoxScoreDTO(
             game_id=game_id,
             game_date=game_date,
             status=status,
@@ -2531,7 +3136,78 @@ class NBAApiAdapter(BaseStatsProvider):
             away_team=away_box,
         )
 
+    async def _fetch_traditional_box_score(self, game_id: str) -> GameBoxScoreDTO:
+        """Fetch traditional box score via BoxScoreTraditionalV3 or BoxScoreTraditionalV2."""
+        # 1. Attempt BoxScoreTraditionalV3 (modern 2025-26 format with player stats)
+        try:
+            def _fetch_v3():
+                return boxscoretraditionalv3.BoxScoreTraditionalV3(
+                    game_id=game_id,
+                    headers=NBA_HEADERS,
+                    timeout=10,
+                ).get_dict()
+
+            raw_v3 = await self._execute_with_resilience(_fetch_v3)
+            box_v3 = raw_v3.get("boxScoreTraditional")
+            if box_v3 and (box_v3.get("homeTeam", {}).get("players") or box_v3.get("awayTeam", {}).get("players")):
+                res_dto = await self._parse_cdn_or_v3_boxscore_data(box_v3, game_id)
+                if res_dto and (len(res_dto.home_team.all_players) > 0 or len(res_dto.away_team.all_players) > 0):
+                    return res_dto
+        except Exception as e:
+            logger.debug(f"[BOXSCORE V3] Fallback failed for {game_id}: {e}")
+
+        # 2. Legacy BoxScoreTraditionalV2 (archive games and fallback)
+        def _fetch_v2():
+            return boxscoretraditionalv2.BoxScoreTraditionalV2(
+                game_id=game_id,
+                headers=NBA_HEADERS,
+                timeout=10,
+            ).get_dict()
+
+        try:
+            raw_data = await self._execute_with_resilience(_fetch_v2)
+        except Exception as e:
+            logger.warning(f"Error fetching traditional box score for game {game_id}: {e}")
+            raise StatsServiceUnavailableError("Не удалось получить протокол матча NBA")
+
+        return await self._parse_v2_boxscore_data(raw_data, game_id)
+
+    async def get_game_box_score(self, game_id: str) -> GameBoxScoreDTO:
+        """Fetch detailed traditional box score for a specific game with adaptive TTL caching.
+
+        Two-tier pipeline:
+        1. Primary: Official NBA Live CDN endpoint (cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json)
+           for real-time live data and high-speed updates.
+        2. Fallback: ScoreboardV3 / BoxScoreTraditionalV3 / BoxScoreTraditionalV2 for archives and network resilience.
+        """
+        cache_key = f"stats:game:{game_id}:boxscore"
+        cached = await self.cache.get(cache_key)
+        if cached:
+            if isinstance(cached, GameBoxScoreDTO):
+                return cached
+            return GameBoxScoreDTO.model_validate(cached)
+
+        game_box: Optional[GameBoxScoreDTO] = None
+
+        # Step 1: Try Live CDN
+        try:
+            cdn_box = await self._fetch_cdn_live_box_score(game_id)
+            if cdn_box and (len(cdn_box.home_team.all_players) > 0 or len(cdn_box.away_team.all_players) > 0):
+                game_box = cdn_box
+                logger.info(f"[BOXSCORE CDN] Successfully retrieved live box score for game {game_id}")
+        except Exception as e:
+            logger.debug(f"[BOXSCORE CDN] Live CDN fetch failed for {game_id}: {e}")
+
+        # Step 2: Fallback to BoxScoreTraditionalV3 or BoxScoreTraditionalV2 if CDN didn't return players
+        if not game_box:
+            logger.info(f"[BOXSCORE FALLBACK] Invoking traditional box score for game {game_id}")
+            game_box = await self._fetch_traditional_box_score(game_id)
+
+        if not game_box:
+            raise StatsServiceUnavailableError("Не удалось получить протокол матча NBA")
+
         ttl = calculate_boxscore_ttl(game_box)
         await self.cache.set(cache_key, game_box, ttl=ttl)
         return game_box
+
 

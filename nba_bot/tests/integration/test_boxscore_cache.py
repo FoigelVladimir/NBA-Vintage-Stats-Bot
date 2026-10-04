@@ -20,10 +20,10 @@ def _make_game_box(game_id: str, status: str) -> GameBoxScoreDTO:
     )
 
 
-def test_boxscore_cache_ttl_live_is_45_seconds():
-    """Verify LIVE box scores use ultra-short TTL of 45 seconds."""
+def test_boxscore_cache_ttl_live_is_30_seconds():
+    """Verify LIVE box scores use ultra-short TTL of 30 seconds."""
     box = _make_game_box("01", "live")
-    assert calculate_boxscore_ttl(box) == 45
+    assert calculate_boxscore_ttl(box) == 30
 
 
 def test_boxscore_cache_ttl_scheduled_is_15_minutes():
@@ -33,9 +33,26 @@ def test_boxscore_cache_ttl_scheduled_is_15_minutes():
 
 
 def test_boxscore_cache_ttl_final_is_12_hours():
-    """Verify FINAL completed box scores use 43200 seconds (12 hours) TTL."""
+    """Verify FINAL completed box scores with stats use 43200 seconds (12 hours) TTL."""
     box = _make_game_box("03", "final")
     assert calculate_boxscore_ttl(box) == 43200
+
+
+def test_boxscore_cache_ttl_final_empty_is_120_seconds():
+    """Verify FINAL box scores with empty stats use emergency 120 seconds TTL."""
+    empty_box = GameBoxScoreDTO(
+        game_id="04",
+        game_date="2026-10-24",
+        status="final",
+        home_team=TeamBoxScoreDTO(
+            game_id="04", team_id=1, team_name="Home", team_tri="HOM", is_home=True, total_score=0
+        ),
+        away_team=TeamBoxScoreDTO(
+            game_id="04", team_id=2, team_name="Away", team_tri="AWY", is_home=False, total_score=0
+        ),
+    )
+    assert calculate_boxscore_ttl(empty_box) == 120
+
 
 
 @pytest.mark.asyncio

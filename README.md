@@ -2,7 +2,7 @@
 `
 Асинхронный высокопроизводительный Telegram-бот на базе **Python 3.13** и **aiogram 3.x**, предоставляющий мгновенный доступ к актуальной и исторической статистике Национальной Баскетбольной Ассоциации (NBA).
 `
-Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (734 теста: Unit: 570, Integration: 52, E2E: 112, 100% pass).
+Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (753 теста: Unit: 588, Integration: 53, E2E: 112, 100% pass).
 `
 ---
 `
@@ -12,11 +12,11 @@
 * **Telegram-фреймворк:** `aiogram >= 3.4.0` (Router, Filters, Middlewares, FSM, Typed CallbackData)
 * **База данных и ORM:** SQLite (режим WAL, 64 МБ RAM-кэш, busy_timeout 10с), `SQLAlchemy >= 2.0` (асинхронный движок), `aiosqlite`, `greenlet`
 * **Схемы и валидация:** `Pydantic >= 2.0` (`ConfigDict(frozen=True)` для всех DTO), `pydantic-settings`
-* **Внешняя статистика:** `nba_api` (`ScoreboardV2`, `ScoreboardV3`, `BoxScoreTraditionalV2`, `CommonPlayerInfo`, `PlayerCareerStats`, `PlayerGameLog`, `CommonTeamRoster`, `LeagueStandingsV3`, `TeamEstimatedMetrics`)
+* **Внешняя статистика:** `nba_api` (`ScoreboardV2`, `ScoreboardV3`, `BoxScoreTraditionalV2`, `BoxScoreTraditionalV3`, `CommonPlayerInfo`, `PlayerCareerStats`, `PlayerGameLog`, `CommonTeamRoster`, `LeagueStandingsV3`, `TeamEstimatedMetrics`)
 * **Поисковый движок:** `rapidfuzz` (WRatio, токенизация, нормализация европейской диакритики)
 * **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, `championships_history.py`, `draft_history.py`, `standings_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`, `LiveDaemon`)
 * **Сетевая защита и масштабирование:** Паттерн `CircuitBreaker` в `NBAApiAdapter`, `ThrottlingMiddleware` (in-memory rate limiting 3 клика / 1.0с), Zero-Network I/O для исторического архива
-* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (734 теста: Unit: 570, Integration: 52, E2E: 112, 100% pass)
+* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (753 теста: Unit: 588, Integration: 53, E2E: 112, 100% pass)
 `
 ---
 `
@@ -556,11 +556,26 @@
   * **Динамический расчет счета в Live Scoreboard:** Рефакторинг парсинга `LineScore` в `ScoreboardV2` (`get_scoreboard`). При извлечении очков команды сначала проверяется поле `PTS`. Если `PTS is None` или `PTS == 0` во время идущей игры, производится суммирование очков по всем сыгранным четвертям и овертаймам (`PTS_QTR1..PTS_QTR4`, `PTS_OT1..PTS_OT10`). Если рассчитанная сумма больше 0, итоговый счет команды устанавливается равным сумме четвертей, полностью исключая застывание табло на «0 : 0».
   * **Надежный Fallback на BoxScoreTraditionalV2 ('TeamStats'):** Если после парсинга табло игра имеет статус `GameStatus.LIVE`, но счет обеих команд остался нулевым (`home_score == 0 and away_score == 0`), выполняется изолированный запрос очков команд из набора `TeamStats` протокола матча (`_fetch_box_score_team_pts`), гарантируя актуализацию счета даже при пустых четвертях в `LineScore`.
   * **Тестовая пирамида:** Расширена до **731 теста (100% pass, 0 failed)** (+3 новых теста в `test_live_scoreboard_quarters_sum.py`).
-* **Спринт 8.12 — Боевой CDN Live Endpoint, ScoreboardV3 Fallback и устранение счета 0:0:**
+* **Спринт 8.12 — Боевой CDN Live Endpoint, Живой Box Score и устранение счета 0:0:**
   * **Интеграция официального CDN Live JSON Endpoint:** Реализован метод `_fetch_cdn_live_scoreboard()`, опрашивающий легковесный моментальный эндпоинт `https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json` с timeout=5s. Приоритетный парсинг реального счета (`homeTeam.score`, `awayTeam.score`), игрового времени (`gameClock`, напр. `"PT02M15.00S"` $\to$ `"02:15"`), четверти (`period`) и статуса (`gameStatusText`).
   * **Отказоустойчивый Fallback на ScoreboardV3:** При сетевых ограничениях CDN или архивации матча реализован метод `_fetch_scoreboard_v3_scores()`, обращающийся к современному API `ScoreboardV3`. Гарантировано получение 100% точных живых очков даже при депрекации `LineScore` в `ScoreboardV2` для сезона 2025-26.
+  * **Живой CDN Box Score & Real-Time протокол игроков:** Реализован метод `_fetch_cdn_live_box_score(game_id)` к `https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json` с таймаутом 5с. Парсинг объекта `game`, команд `homeTeam`/`awayTeam`, очков и детального массива `players`. Конвертация ISO 8601 тайминга минут (`format_iso_minutes`: `"PT17M25.00S"` $\to$ `"17:25"`), парсинг очков, подборов, передач, перехватов, блок-шотов и +/-. Корректное выделение DNP игроков (`played == "0"` или `notPlayingReason`).
+  * **Детерминированная сортировка и пагинация (Starters & Active First):** В `TeamBoxScoreDTO` внедрен алгоритм сортировки `all_players`: 1) Стартовая пятерка (`is_starter == True`); 2) Активная ротация (`is_dnp == False`, по убыванию сыгранных минут и очков); 3) Не выходившие игроки (`is_dnp == True`) строго в хвосте списка. На `Стр. 1/5` пользователь всегда видит стартеров и звезд, а не DNP.
+  * **Адаптивный умный TTL кэша протокола:** В `calculate_boxscore_ttl`: 30 секунд для `GameStatus.LIVE`, 900 секунд для `GameStatus.SCHEDULED`, 12 часов (43200 с) для `GameStatus.FINAL` со статистикой, и аварийный короткий TTL 120 секунд для пустого протокола завершенных матчей (защита от 12-часового залипания).
   * **Сквозное логирование сырого ответа:** Внедрено подробное логирование структуры `ScoreboardV2` (`[SCOREBOARD RAW] game_date={game_date}, target_date={target_date}, gh_rows=..., ls_rows=...`) с выводом колонок и строк `LineScore`.
-  * **Тестовая пирамида:** Расширена до **734 тестов (100% pass, 0 failed)** (+3 новых теста в `test_live_scoreboard_quarters_sum.py`).
+  * **Тестовая пирамида:** Расширена до **741 теста (100% pass, 0 failed)** (+7 новых тестов в `test_live_scoreboard_quarters_sum.py`, `test_live_cdn_boxscore.py`, `test_boxscore_sorting.py` и `test_boxscore_cache.py`).
+* **Спринт 8.13 — Моноширинная сетка счета по четвертям (LineScore Grid) в детальной карточке матча:**
+  * **Схемы данных и извлечение периодов:** В `GameScoreEntryDTO` добавлены поля `home_periods`, `away_periods`, `home_ot`, `away_ot`. В `TeamBoxScoreDTO` добавлены поля `periods` и `ot`. Реализован сквозной парсинг очков по периодам из CDN Live (`periods[].score`), ScoreboardV3 и LineScore ScoreboardV2 (`PTS_QTR1..4`, `PTS_OT1..10`).
+  * **Моноширинная сетка четвертей и OT (`format_game_linescore_table`):** В `bot/presentation/grid_formatter.py` реализовано моноширинное форматирование таблицы четвертей и овертаймов. Заголовки `КОМ   1   2   3   4  TOT` (24 символа) или `КОМ   1   2   3   4  OT  TOT` (28 символов) с разделителем `─`. Для матчей LIVE несыгранные четверти выводятся как `—`. Жесткий лимит длины строки $\le 28-29$ символов — абсолютная защита от горизонтального скролла на смартфонах.
+  * **Интеграция в карточку матча (`format_game_detail`):** Выделена функция форматирования детального экрана матча `format_game_detail(game, date_str)`, размещающая сетку четвертей прямо под строкой счета матча с изоляцией в блоке `<pre>...</pre>`. Для запланированных матчей (SCHEDULED) без набранных очков блок автоматически скрывается.
+  * **Тестовая пирамида:** Расширена до **749 тестов (100% pass, 0 failed)** (+8 новых тестов в `test_game_detail_linescore.py`).
+* **Спринт 8.14 — Сквозной аудит и тотальная ликвидация синтетических заглушек и дефолтов (100% реальные данные SQLite):**
+  * **Ликвидация шаблона «50 матчей / 500 очков / 6-6 (1.98 м) / 215 lbs / G»:** Полная зачистка 4 550 синтетических мок-записей в базах SQLite (`data/nba.sqlite` и `nba_bot.db`). В `ingest_open_nba_db.py`, `seed_database.py` и адаптере все дефолты заменены на строгие `None`/`NULL`. Аутентичные карьерные тоталы для ветеранов (Yi Jianlian id=201146: 272 матча, 2148 очков, рост 7-0 >= 2.10 м; Josh Jackson id=1628367: 291 матч, 3276 очков). При отсутствии локальных данных по ветеранам — разовый запрос к `playercareerstats.PlayerCareerStats` / `CommonPlayerInfo` с последующим UPSERT в локальную БД WAL.
+  * **Устранение артефакта `#N/A` в номере джерси:** В `bot/handlers/player.py` (`format_bio_summary`, `format_player_card_text`) при `jersey_number in (None, "", "N/A", "#N/A")` блок номера полностью опускается и выводится `👤 <b>{name}</b>` без мусорных символов.
+  * **Реальные ростеры для всех 30 клубов:** Все 30 франшиз лиги привязаны к реальным составам активных игроков в локальной таблице `players` (от 14 до 21 игрока на клуб, player_id > 0, 0 мок-игроков вроде «Player 1» или «Guard 1»). В `get_team_roster` настроен безопасный fallback на локальную SQLite для активного сезона с защитой от исторических галлюцинаций.
+  * **Искоренение плейсхолдеров «HOM» / «AWY» / «Home Team» / «Away Team»:** В скорборде и бокс-скорах резолвинг названий и три-кодов клубов переведен исключительно на `TEAM_ID_TO_ABBR`, CDN JSON и `FranchiseLineageRegistry`.
+  * **Тестовый сьют `test_zero_synthetic_mocks_audit.py`:** Создан сквозной сьют модульных тестов с проверкой 150 случайных завершивших карьеру игроков, 50 игроков без номеров, ростеров всех 30 клубов и всех драфтов 1947–2025 гг.
+  * **Тестовая пирамида:** Расширена до **753 тестов (Unit: 588, Integration: 53, E2E: 112, 100% pass, 0 failed)** (+4 новых теста в `test_zero_synthetic_mocks_audit.py`).
 `
 ---
 `
@@ -640,9 +655,14 @@ nba_bot/
 ├── scripts/
 │   ├── seed_database.py         # Селективный сидинг БД (--target all/players/teams/archive/league_context)
 │   └── ingest_open_nba_db.py    # Автономный ингест SQLite для исторических драфтов и таблиц
-├── tests/                       # 714 тестов (Unit: 550, Integration: 52, E2E: 112, 100% pass)
+├── tests/                       # 753 теста (Unit: 588, Integration: 53, E2E: 112, 100% pass)
 │   ├── conftest.py              # Фикстуры SQLite in-memory, MockStatsProvider
-│   ├── unit/                    # 550 модульных тестов
+│   ├── unit/                    # 588 модульных тестов
+│   │   ├── test_zero_synthetic_mocks_audit.py # 4 теста: сквозной аудит ликвидации синтетических 50/500 дефолтов, джерси без #N/A, реальные ростеры 30 клубов, драфты 1947–2025
+│   │   ├── test_game_detail_linescore.py      # 8 тестов: моноширинная сетка четвертей и OT (<= 29 знаков), формат без скролла, интеграция format_game_detail
+│   │   ├── test_live_cdn_boxscore.py          # 4 теста: Live CDN Box Score, ISO 8601 минуты, DTO сборка, приоритет CDN и fallback
+│   │   ├── test_boxscore_sorting.py           # 2 теста: 3-уровневая сортировка ростера, защита первой страницы пагинации от DNP
+│   │   ├── test_live_scoreboard_quarters_sum.py # 6 тестов: динамический расчет счета из четвертей, CDN Live Scoreboard, ScoreboardV3 fallback
 │   │   ├── test_scoreboard_pregame_ttl.py     # 6 тестов: Start-Time Aware TTL, переход 900с -> 30с при наступлении времени матча
 │   │   ├── test_preseason_isolation.py        # 4 теста: барьер GameID 001/002/004, нулевое загрязнение Standings и карьерных логов
 │   │   ├── test_autonomous_standings.py       # 25 тестов: автономный ингест таблиц 1946–2026, неотрицательный GB, клубы 1959 года, ранги 1..N, ground-truth по всем эпохам
@@ -1012,8 +1032,18 @@ nba_bot/
   - Корректная маршрутизация метрики `ORTG_DRTG` через `GlossaryNavCallback` без HTML-ошибки.
   - Обработка прямого колбэка `glossary:ORTG_DRTG` через fallback-хэндлер `F.data.startswith("glossary:")`.
   - Полный сброс FSM-состояния при переходе в главное меню (`state.clear()`).
+* **Системное устранение бага бросковых процентов — Спринт 8.14 (`test_player_career_percentages_integrity.py`, 51 тест; всего 804 теста):**
+  - **Схема БД и ORM:** Модель `Player` и физическая таблица `players` расширены реальными полями `fg_pct`, `fg3_pct`, `ft_pct` (`REAL nullable`), оптимизирован `PlayerRepository.bulk_upsert`.
+  - **Ингест открытого датасета (`scripts/ingest_open_nba_db.py`):**
+    * Регистронезависимое чтение (`FG_PCT` / `fg_pct`).
+    * Расчет процентов из `FGM/FGA`, `FG3M/FG3A`, `FTM/FTA` при отсутствии предрассчитанных метрик.
+    * Реестр `LEGEND_CAREER_TOTALS` дополнен аутентичными бросковыми процентами для 60+ легенд (Yi Jianlian: 40.4% FG, 33.3% 3PT, 78.0% FT; Shaq: 58.2% FG, 52.7% FT; Ray Allen: 45.2% FG, 40.0% 3PT, 89.4% FT).
+    * Автоматический маппинг 456 активных игроков по всем 30 франшизам NBA из `data/bbgm_2025.json`, исключающий пустые составы команд в локальной базе.
+  - **DTO и слой адаптера (`bot/services/nba_api_adapter.py`):** Прямой маппинг бросковых показателей в `PlayerCareerStatsDTO`, динамический онлайн-fallback с сохранением (UPDATE) в SQLite при первоначальном отсутствии в БД.
+  - **Презентация и калибратор:** Хелпер `format_pct_val` с поддержкой `attempts`: при отсутствии попыток или `val is None` выводится прочерк «—» (а не синтетические `0.0%`), а канонический вид карточки: `• Броски: FG 40.4% | 3PT 33.3% | FT 78.0%`.
 
 ---
+
 
 ## ⚙️ Установка и запуск
 

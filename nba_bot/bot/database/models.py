@@ -26,6 +26,9 @@ class Player(Base):
     reb_career: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     ast_career: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     gp_career: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    fg_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    fg3_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    ft_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     career_payload: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     def __repr__(self) -> str:

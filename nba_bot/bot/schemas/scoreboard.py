@@ -31,6 +31,10 @@ class GameScoreEntryDTO(BaseModel):
     start_time_msk: Optional[str] = None
     series_note: Optional[str] = None
     arena: Optional[str] = None
+    home_periods: list[int] = Field(default_factory=list)
+    away_periods: list[int] = Field(default_factory=list)
+    home_ot: list[int] = Field(default_factory=list)
+    away_ot: list[int] = Field(default_factory=list)
 
 
 class ScoreboardDTO(BaseModel):
@@ -76,6 +80,23 @@ class BoxScorePlayerItemDTO(BaseModel):
     is_dnp: bool = False
 
 
+def _parse_boxscore_minutes_to_seconds(min_val: Any) -> int:
+    """Parse minutes string ('34:12', '14:22', '12', 'DNP') to integer seconds for deterministic sorting."""
+    if not min_val or str(min_val).strip().upper() == "DNP":
+        return 0
+    s = str(min_val).strip()
+    if ":" in s:
+        parts = s.split(":")
+        try:
+            return int(parts[0]) * 60 + int(parts[1])
+        except (ValueError, IndexError):
+            return 0
+    try:
+        return int(float(s) * 60)
+    except (ValueError, TypeError):
+        return 0
+
+
 class TeamBoxScoreDTO(BaseModel):
     """Single team comprehensive box score with starters and bench split."""
     model_config = ConfigDict(frozen=True)
@@ -89,20 +110,62 @@ class TeamBoxScoreDTO(BaseModel):
     starters: list[BoxScorePlayerItemDTO] = Field(default_factory=list)
     bench: list[BoxScorePlayerItemDTO] = Field(default_factory=list)
     all_players: list[BoxScorePlayerItemDTO] = Field(default_factory=list)  # starters + bench
+    periods: list[int] = Field(default_factory=list)
+    ot: list[int] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
     def populate_all_players(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            starters = data.get("starters") or []
-            bench = data.get("bench") or []
+            starters = list(data.get("starters") or [])
+            bench = list(data.get("bench") or [])
             all_p = data.get("all_players")
+
+            def _get_bool(obj: Any, key: str) -> bool:
+                if isinstance(obj, dict):
+                    return bool(obj.get(key))
+                return bool(getattr(obj, key, False))
+
+            def _get_sec(obj: Any) -> int:
+                min_val = obj.get("minutes") if isinstance(obj, dict) else getattr(obj, "minutes", "")
+                return _parse_boxscore_minutes_to_seconds(min_val)
+
+            def _get_pts(obj: Any) -> int:
+                val = obj.get("pts") if isinstance(obj, dict) else getattr(obj, "pts", 0)
+                try:
+                    return int(val or 0)
+                except (ValueError, TypeError):
+                    return 0
+
+            def _sort_rotation_key(p: Any):
+                return (-_get_sec(p), -_get_pts(p))
+
             if not all_p and (starters or bench):
-                data["all_players"] = list(starters) + list(bench)
+                rot_bench = [p for p in bench if not _get_bool(p, "is_dnp")]
+                dnp_bench = [p for p in bench if _get_bool(p, "is_dnp")]
+                rot_bench.sort(key=_sort_rotation_key)
+                sorted_bench = rot_bench + dnp_bench
+                data["bench"] = sorted_bench
+                data["all_players"] = list(starters) + sorted_bench
             elif all_p and not starters and not bench:
                 # If only all_players was provided, split into starters and bench
-                data["starters"] = [p for p in all_p if getattr(p, "is_starter", False) or (isinstance(p, dict) and p.get("is_starter"))]
-                data["bench"] = [p for p in all_p if not (getattr(p, "is_starter", False) or (isinstance(p, dict) and p.get("is_starter")))]
+                starters_list = [p for p in all_p if _get_bool(p, "is_starter")]
+                rot_bench = [p for p in all_p if not _get_bool(p, "is_starter") and not _get_bool(p, "is_dnp")]
+                dnp_bench = [p for p in all_p if not _get_bool(p, "is_starter") and _get_bool(p, "is_dnp")]
+                rot_bench.sort(key=_sort_rotation_key)
+                sorted_bench = rot_bench + dnp_bench
+                data["starters"] = starters_list
+                data["bench"] = sorted_bench
+                data["all_players"] = starters_list + sorted_bench
+            elif all_p and (starters or bench):
+                # Ensure all_players maintains: starters, active rotation, DNP tail
+                starters_list = list(starters)
+                rot_bench = [p for p in bench if not _get_bool(p, "is_dnp")]
+                dnp_bench = [p for p in bench if _get_bool(p, "is_dnp")]
+                rot_bench.sort(key=_sort_rotation_key)
+                sorted_bench = rot_bench + dnp_bench
+                data["bench"] = sorted_bench
+                data["all_players"] = starters_list + sorted_bench
         return data
 
 

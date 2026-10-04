@@ -90,7 +90,8 @@ class PlayerRepository(BaseRepository[Player]):
         all_keys = (
             "id", "full_name", "first_name", "last_name", "is_active", "team_id",
             "position", "jersey", "height", "weight", "draft_info", "college",
-            "pts_career", "reb_career", "ast_career", "gp_career", "career_payload"
+            "pts_career", "reb_career", "ast_career", "gp_career",
+            "fg_pct", "fg3_pct", "ft_pct", "career_payload"
         )
         for i in range(0, len(players_data), chunk_size):
             chunk = players_data[i:i + chunk_size]
@@ -123,6 +124,9 @@ class PlayerRepository(BaseRepository[Player]):
                     "reb_career": stmt.excluded.reb_career,
                     "ast_career": stmt.excluded.ast_career,
                     "gp_career": stmt.excluded.gp_career,
+                    "fg_pct": stmt.excluded.fg_pct,
+                    "fg3_pct": stmt.excluded.fg3_pct,
+                    "ft_pct": stmt.excluded.ft_pct,
                     "career_payload": stmt.excluded.career_payload,
                 }
             )

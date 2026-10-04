@@ -19,8 +19,12 @@ from bot.keyboards.scoreboard import (
     get_scoreboard_kb,
 )
 from bot.keyboards.team import TEAM_EMOJIS, get_team_card_kb
-from bot.presentation.grid_formatter import format_box_score_page, format_scoreboard_view
-from bot.schemas.scoreboard import GameStatus, ScoreboardDTO
+from bot.presentation.grid_formatter import (
+    format_box_score_page,
+    format_game_linescore_table,
+    format_scoreboard_view,
+)
+from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.nba_api_adapter import NBAApiAdapter
 
@@ -235,6 +239,10 @@ async def callback_scoreboard_game_detail(
                     away_team_tri=box.away_team.team_tri,
                     away_score=box.away_team.total_score,
                     status=game_status,
+                    home_periods=getattr(box.home_team, "periods", []) or [],
+                    away_periods=getattr(box.away_team, "periods", []) or [],
+                    home_ot=getattr(box.home_team, "ot", []) or [],
+                    away_ot=getattr(box.away_team, "ot", []) or [],
                 )
         except Exception as b_err:
             logger.debug(f"Direct box score fallback error for {game_id}: {b_err}")
@@ -243,6 +251,14 @@ async def callback_scoreboard_game_detail(
         await callback.message.answer("⚠️ Матч не найден на табло.")
         return
 
+    cur_date_str = scoreboard.date_str if (scoreboard and scoreboard.date_str) else target_date
+    text = format_game_detail(game, date_str=cur_date_str)
+    kb = get_game_detail_kb(game, date_str=target_date)
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
+def format_game_detail(game: GameScoreEntryDTO, date_str: str) -> str:
+    """Format full detail view for a specific NBA game including linescore quarters grid."""
     away_tri = (game.away_team_tri or "AWY")[:3].upper()
     home_tri = (game.home_team_tri or "HOM")[:3].upper()
     away_emoji = TEAM_EMOJIS.get(away_tri, "🏀")
@@ -257,7 +273,7 @@ async def callback_scoreboard_game_detail(
         status_str = f"🏁 Завершен{ot}"
 
     lines = [
-        f"🏀 <b>МАТЧ NBA — {scoreboard.date_str}</b>",
+        f"🏀 <b>МАТЧ NBA — {date_str}</b>",
         "────────────────────────────",
         f"{away_emoji} <b>{game.away_team_name}</b> vs <b>{game.home_team_name}</b> {home_emoji}",
         "",
@@ -265,6 +281,9 @@ async def callback_scoreboard_game_detail(
     ]
     if game.away_score is not None and game.home_score is not None:
         lines.append(f"<b>Счет:</b> {away_tri} {game.away_score} — {game.home_score} {home_tri}")
+        linescore_table = format_game_linescore_table(game)
+        if linescore_table:
+            lines.append(f"\n{linescore_table}\n")
     elif game.start_time_msk:
         lines.append(f"<b>Начало:</b> {game.start_time_msk}")
 
@@ -273,8 +292,7 @@ async def callback_scoreboard_game_detail(
     if game.series_note:
         lines.append(f"<b>Серия:</b> {game.series_note}")
 
-    kb = get_game_detail_kb(game, date_str=target_date)
-    await safe_edit_content(callback, text="\n".join(lines), reply_markup=kb)
+    return "\n".join(lines).strip()
 
 
 @router.callback_query(ScoreboardTeamChoiceCallback.filter())
