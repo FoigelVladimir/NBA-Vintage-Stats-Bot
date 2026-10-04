@@ -2,7 +2,7 @@
 `
 Асинхронный высокопроизводительный Telegram-бот на базе **Python 3.13** и **aiogram 3.x**, предоставляющий мгновенный доступ к актуальной и исторической статистике Национальной Баскетбольной Ассоциации (NBA).
 `
-Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (848 тестов: Unit: 680, Integration: 53, E2E: 115, 100% pass).
+Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (850 тестов: Unit: 682, Integration: 53, E2E: 115, 100% pass).
 `
 ---
 `
@@ -16,7 +16,7 @@
 * **Поисковый движок:** `rapidfuzz` (WRatio, токенизация, нормализация европейской диакритики)
 * **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, `championships_history.py`, `draft_history.py`, `standings_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`, `LiveDaemon`)
 * **Сетевая защита и масштабирование:** Паттерн `CircuitBreaker` в `NBAApiAdapter`, `ThrottlingMiddleware` (in-memory rate limiting 3 клика / 1.0с), Zero-Network I/O для исторического архива
-* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (848 тестов: Unit: 680, Integration: 53, E2E: 115, 100% pass)
+* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (850 тестов: Unit: 682, Integration: 53, E2E: 115, 100% pass)
 `
 ---
 `
