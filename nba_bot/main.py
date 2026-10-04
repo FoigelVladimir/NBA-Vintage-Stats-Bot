@@ -18,6 +18,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from bot.config import config
+from bot.database import db_writer
 from bot.database.repositories.player import PlayerRepository
 from bot.database.session import async_session_maker, get_session, init_db
 from bot.handlers.common import player_search_service, router as common_router
@@ -37,6 +38,10 @@ async def on_startup() -> None:
     """Execute startup procedures: initialize DB schema and pre-populate search cache."""
     logging.info("Initializing database schema...")
     await init_db()
+
+    # Start the single-writer queue BEFORE any writes happen
+    db_writer.start()
+    logging.info("AsyncDatabaseWriter started.")
 
     logging.info("Checking and seeding historical NBA seasons archive...")
     async with get_session() as session:
@@ -136,6 +141,8 @@ async def main() -> None:
             raise
     finally:
         live_daemon.stop()
+        await db_writer.stop(timeout=30.0)
+        logging.info("AsyncDatabaseWriter stopped.")
         await bot.session.close()
 
 

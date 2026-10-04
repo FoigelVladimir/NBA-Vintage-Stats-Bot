@@ -308,70 +308,6 @@ def safe_extract_result_set(raw_data: dict, target_name: Optional[str] = None) -
     raise StatsServiceUnavailableError("Неизвестная структура ответа NBA API")
 
 
-# Official differentiated 30-team advanced metrics baseline (from 2023-24 champion/regular season)
-OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE: Final[dict[int, dict[str, Any]]] = {
-    # 1610612738: Boston Celtics (Champion, ORTG #1, Net Rating +11.3)
-    1610612738: {"name": "Boston Celtics", "pace": 97.2, "ortg": 122.2, "drtg": 110.6, "net": 11.3, "p_rk": 17, "o_rk": 1, "d_rk": 2, "ppg": 120.6, "opp": 109.2},
-    # 1610612760: Oklahoma City Thunder
-    1610612760: {"name": "Oklahoma City Thunder", "pace": 99.8, "ortg": 118.3, "drtg": 111.0, "net": 7.3, "p_rk": 8, "o_rk": 3, "d_rk": 4, "ppg": 120.1, "opp": 112.7},
-    # 1610612743: Denver Nuggets
-    1610612743: {"name": "Denver Nuggets", "pace": 96.8, "ortg": 117.8, "drtg": 112.3, "net": 5.5, "p_rk": 26, "o_rk": 5, "d_rk": 8, "ppg": 114.9, "opp": 109.6},
-    # 1610612750: Minnesota Timberwolves
-    1610612750: {"name": "Minnesota Timberwolves", "pace": 97.4, "ortg": 114.6, "drtg": 108.4, "net": 6.3, "p_rk": 23, "o_rk": 17, "d_rk": 1, "ppg": 113.0, "opp": 106.5},
-    # 1610612746: LA Clippers
-    1610612746: {"name": "LA Clippers", "pace": 97.3, "ortg": 117.9, "drtg": 113.4, "net": 4.5, "p_rk": 24, "o_rk": 4, "d_rk": 16, "ppg": 115.6, "opp": 112.3},
-    # 1610612752: New York Knicks
-    1610612752: {"name": "New York Knicks", "pace": 95.7, "ortg": 117.3, "drtg": 112.4, "net": 4.9, "p_rk": 30, "o_rk": 7, "d_rk": 9, "ppg": 112.8, "opp": 108.2},
-    # 1610612740: New Orleans Pelicans
-    1610612740: {"name": "New Orleans Pelicans", "pace": 98.0, "ortg": 116.5, "drtg": 111.9, "net": 4.6, "p_rk": 16, "o_rk": 11, "d_rk": 6, "ppg": 115.1, "opp": 110.7},
-    # 1610612755: Philadelphia 76ers
-    1610612755: {"name": "Philadelphia 76ers", "pace": 97.8, "ortg": 116.2, "drtg": 113.0, "net": 3.2, "p_rk": 19, "o_rk": 10, "d_rk": 11, "ppg": 114.6, "opp": 111.5},
-    # 1610612754: Indiana Pacers
-    1610612754: {"name": "Indiana Pacers", "pace": 101.7, "ortg": 120.5, "drtg": 117.6, "net": 2.9, "p_rk": 2, "o_rk": 2, "d_rk": 24, "ppg": 123.3, "opp": 120.2},
-    # 1610612749: Milwaukee Bucks
-    1610612749: {"name": "Milwaukee Bucks", "pace": 100.1, "ortg": 117.6, "drtg": 115.0, "net": 2.6, "p_rk": 7, "o_rk": 6, "d_rk": 19, "ppg": 119.0, "opp": 116.4},
-    # 1610612756: Phoenix Suns
-    1610612756: {"name": "Phoenix Suns", "pace": 98.1, "ortg": 116.8, "drtg": 113.7, "net": 3.1, "p_rk": 15, "o_rk": 8, "d_rk": 13, "ppg": 116.2, "opp": 113.2},
-    # 1610612742: Dallas Mavericks
-    1610612742: {"name": "Dallas Mavericks", "pace": 99.8, "ortg": 117.0, "drtg": 114.9, "net": 2.1, "p_rk": 9, "o_rk": 9, "d_rk": 18, "ppg": 117.9, "opp": 115.6},
-    # 1610612739: Cleveland Cavaliers
-    1610612739: {"name": "Cleveland Cavaliers", "pace": 97.6, "ortg": 114.7, "drtg": 112.1, "net": 2.5, "p_rk": 21, "o_rk": 16, "d_rk": 7, "ppg": 112.6, "opp": 110.2},
-    # 1610612753: Orlando Magic
-    1610612753: {"name": "Orlando Magic", "pace": 97.6, "ortg": 112.9, "drtg": 110.8, "net": 2.2, "p_rk": 20, "o_rk": 22, "d_rk": 3, "ppg": 110.4, "opp": 108.4},
-    # 1610612744: Golden State Warriors
-    1610612744: {"name": "Golden State Warriors", "pace": 99.6, "ortg": 116.9, "drtg": 114.5, "net": 2.4, "p_rk": 11, "o_rk": 14, "d_rk": 15, "ppg": 117.8, "opp": 115.2},
-    # 1610612748: Miami Heat
-    1610612748: {"name": "Miami Heat", "pace": 96.9, "ortg": 113.3, "drtg": 111.5, "net": 1.8, "p_rk": 29, "o_rk": 21, "d_rk": 5, "ppg": 110.1, "opp": 108.4},
-    # 1610612758: Sacramento Kings
-    1610612758: {"name": "Sacramento Kings", "pace": 99.3, "ortg": 116.2, "drtg": 114.4, "net": 1.8, "p_rk": 12, "o_rk": 13, "d_rk": 14, "ppg": 116.6, "opp": 114.8},
-    # 1610612745: Houston Rockets
-    1610612745: {"name": "Houston Rockets", "pace": 98.7, "ortg": 113.7, "drtg": 112.8, "net": 0.9, "p_rk": 13, "o_rk": 20, "d_rk": 10, "ppg": 114.3, "opp": 113.2},
-    # 1610612747: Los Angeles Lakers
-    1610612747: {"name": "Los Angeles Lakers", "pace": 100.8, "ortg": 115.4, "drtg": 114.8, "net": 0.6, "p_rk": 4, "o_rk": 15, "d_rk": 17, "ppg": 118.0, "opp": 117.4},
-    # 1610612741: Chicago Bulls
-    1610612741: {"name": "Chicago Bulls", "pace": 96.9, "ortg": 114.0, "drtg": 115.7, "net": -1.7, "p_rk": 28, "o_rk": 19, "d_rk": 22, "ppg": 112.3, "opp": 113.7},
-    # 1610612737: Atlanta Hawks
-    1610612737: {"name": "Atlanta Hawks", "pace": 100.7, "ortg": 116.4, "drtg": 118.4, "net": -2.0, "p_rk": 6, "o_rk": 12, "d_rk": 27, "ppg": 118.3, "opp": 120.5},
-    # 1610612751: Brooklyn Nets
-    1610612751: {"name": "Brooklyn Nets", "pace": 97.4, "ortg": 112.4, "drtg": 115.4, "net": -3.0, "p_rk": 22, "o_rk": 23, "d_rk": 20, "ppg": 110.4, "opp": 114.1},
-    # 1610612762: Utah Jazz
-    1610612762: {"name": "Utah Jazz", "pace": 100.7, "ortg": 115.0, "drtg": 119.6, "net": -4.6, "p_rk": 5, "o_rk": 18, "d_rk": 30, "ppg": 115.7, "opp": 120.5},
-    # 1610612761: Toronto Raptors
-    1610612761: {"name": "Toronto Raptors", "pace": 99.7, "ortg": 111.8, "drtg": 118.1, "net": -6.3, "p_rk": 10, "o_rk": 24, "d_rk": 26, "ppg": 112.4, "opp": 118.8},
-    # 1610612763: Memphis Grizzlies
-    1610612763: {"name": "Memphis Grizzlies", "pace": 98.2, "ortg": 106.8, "drtg": 113.7, "net": -6.9, "p_rk": 14, "o_rk": 30, "d_rk": 12, "ppg": 105.8, "opp": 112.8},
-    # 1610612759: San Antonio Spurs
-    1610612759: {"name": "San Antonio Spurs", "pace": 101.2, "ortg": 109.3, "drtg": 115.6, "net": -6.3, "p_rk": 3, "o_rk": 26, "d_rk": 21, "ppg": 112.1, "opp": 118.6},
-    # 1610612757: Portland Trail Blazers
-    1610612757: {"name": "Portland Trail Blazers", "pace": 97.7, "ortg": 107.6, "drtg": 116.6, "net": -9.0, "p_rk": 18, "o_rk": 29, "d_rk": 23, "ppg": 106.4, "opp": 115.4},
-    # 1610612765: Detroit Pistons
-    1610612765: {"name": "Detroit Pistons", "pace": 100.1, "ortg": 109.0, "drtg": 118.0, "net": -9.0, "p_rk": 7, "o_rk": 27, "d_rk": 25, "ppg": 109.9, "opp": 119.0},
-    # 1610612764: Washington Wizards
-    1610612764: {"name": "Washington Wizards", "pace": 102.7, "ortg": 110.2, "drtg": 118.9, "net": -8.7, "p_rk": 1, "o_rk": 25, "d_rk": 28, "ppg": 112.8, "opp": 123.0},
-    # 1610612766: Charlotte Hornets
-    1610612766: {"name": "Charlotte Hornets", "pace": 97.1, "ortg": 108.6, "drtg": 119.2, "net": -10.6, "p_rk": 25, "o_rk": 28, "d_rk": 29, "ppg": 106.2, "opp": 116.8},
-}
-
 
 class NBAApiAdapter(BaseStatsProvider):
     """Resilient statistics provider adapter integrating nba_api with rate-limiting and caching."""
@@ -1780,6 +1716,17 @@ class NBAApiAdapter(BaseStatsProvider):
                 return cached
             return TeamAdvancedStatsDTO.model_validate(cached)
 
+        # Check league ratings first
+        league_ratings = await self.get_league_team_ratings(target_season)
+        for t in league_ratings:
+            if t.team_id == team_id:
+                await self.cache.set(cache_key, t.model_dump(), ttl=TTL_DYNAMIC)
+                return t
+
+        team_info = FranchiseLineageRegistry.get_team_identity(team_id, target_season)
+        abbr = team_info.abbreviation or TEAM_ID_TO_ABBR.get(team_id, "NBA")
+        team_name = team_info.team_name or f"{abbr} Basketball Club"
+
         # Detect if current active season 2026-27 has 0 regular season games played
         is_preseason_empty = False
         if target_season == "2026-27":
@@ -1792,68 +1739,19 @@ class NBAApiAdapter(BaseStatsProvider):
             except Exception:
                 is_preseason_empty = True
 
-        abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
-        baseline = OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(team_id, {})
-        team_name = baseline.get("name") or f"{abbr} Basketball Club"
-
-        target_row = None
-        if not is_preseason_empty:
-            def _fetch():
-                endpoint = teamestimatedmetrics.TeamEstimatedMetrics(
-                    season=target_season,
-                    headers=NBA_HEADERS,
-                    timeout=10,
-                    proxy=self._proxy,
-                )
-                return endpoint.get_dict()
-
-            try:
-                data = await self._execute_with_resilience(_fetch)
-                rs = safe_extract_result_set(data, target_name="TeamEstimatedMetrics")
-                headers = rs.get("headers", [])
-                rows = rs.get("rowSet", [])
-                for r in rows:
-                    row_dict = dict(zip(headers, r))
-                    if int(row_dict.get("TEAM_ID") or 0) == team_id:
-                        target_row = row_dict
-                        break
-            except Exception:
-                target_row = None
-
-        if target_row:
-            pace = float(target_row.get("E_PACE") or baseline.get("pace", 99.5))
-            ortg = float(target_row.get("E_OFF_RATING") or baseline.get("ortg", 114.0))
-            drtg = float(target_row.get("E_DEF_RATING") or baseline.get("drtg", 112.0))
-            net_rating = float(target_row.get("E_NET_RATING") or (ortg - drtg))
-            pace_rank = int(target_row.get("E_PACE_RANK") or baseline.get("p_rk", 15))
-            ortg_rank = int(target_row.get("E_OFF_RATING_RANK") or baseline.get("o_rk", 15))
-            drtg_rank = int(target_row.get("E_DEF_RATING_RANK") or baseline.get("d_rk", 15))
-            team_name = str(target_row.get("TEAM_NAME") or team_name)
-            ppg = float(target_row.get("PTS") or baseline.get("ppg", 112.5))
-            opp_ppg = float(target_row.get("OPP_PTS") or baseline.get("opp", 110.2))
-        else:
-            pace = float(baseline.get("pace", 99.5))
-            ortg = float(baseline.get("ortg", 114.0))
-            drtg = float(baseline.get("drtg", 112.0))
-            net_rating = float(baseline.get("net", round(ortg - drtg, 1)))
-            pace_rank = int(baseline.get("p_rk", 15))
-            ortg_rank = int(baseline.get("o_rk", 15))
-            drtg_rank = int(baseline.get("d_rk", 15))
-            ppg = float(baseline.get("ppg", 112.5))
-            opp_ppg = float(baseline.get("opp", 110.2))
-
         dto = TeamAdvancedStatsDTO(
             team_id=team_id,
             team_name=team_name,
-            pace=round(pace, 1),
-            ortg=round(ortg, 1),
-            drtg=round(drtg, 1),
-            net_rating=round(net_rating, 1),
-            pace_rank=pace_rank,
-            ortg_rank=ortg_rank,
-            drtg_rank=drtg_rank,
-            pts_per_game=round(ppg, 1),
-            opp_pts_per_game=round(opp_ppg, 1),
+            team_abbreviation=abbr,
+            pace=0.0,
+            ortg=0.0,
+            drtg=0.0,
+            net_rating=0.0,
+            pace_rank=0,
+            ortg_rank=0,
+            drtg_rank=0,
+            pts_per_game=0.0,
+            opp_pts_per_game=0.0,
             is_preseason_empty=is_preseason_empty,
             season=target_season,
         )
@@ -1889,47 +1787,70 @@ class NBAApiAdapter(BaseStatsProvider):
             pass
 
     async def _fetch_and_persist_team_ratings(self, target_season: str) -> list[TeamAdvancedStatsDTO]:
-        """Fetch fresh team estimated metrics, compute ranks, persist to SQLite and update cache."""
+        """Fetch fresh team estimated metrics or compute historical ratings, persist to SQLite and update cache."""
+        if target_season != "2026-27":
+            # Historical season (1946–2026)
+            from bot.analytics.rules.team_ratings_history import calculate_historical_team_ratings
+            results = calculate_historical_team_ratings(target_season)
+            if results:
+                try:
+                    from bot.database.session import get_session
+                    from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
+                    async with get_session() as session:
+                        repo = TeamRatingsRepository(session)
+                        await repo.save_ratings(results, season=target_season)
+                        logger.info(f"Persisted {len(results)} historical team ratings for {target_season}")
+                except Exception as exc:
+                    logger.debug(f"Could not persist historical ratings to SQLite: {exc}")
+
+                cache_key = f"stats:league_team_ratings:{target_season}"
+                ttl = self.cache.calculate_team_ratings_ttl(target_season)
+                await self.cache.set(cache_key, [d.model_dump() for d in results], ttl=ttl)
+                return results
+
+        # Active season 2026-27: verify if regular season has started
         is_preseason_empty = False
-        if target_season == "2026-27":
-            try:
-                standings = await self.get_standings()
-                all_teams = standings.east + standings.west
-                total_regular_games = sum((t.wins + t.losses) for t in all_teams)
-                if all_teams and total_regular_games == 0:
-                    is_preseason_empty = True
-            except Exception as exc:
-                logger.debug(f"Could not verify standings for preseason check: {exc}")
+        try:
+            standings = await self.get_standings()
+            all_teams = standings.east + standings.west
+            total_regular_games = sum((t.wins + t.losses) for t in all_teams)
+            if all_teams and total_regular_games == 0:
+                is_preseason_empty = True
+        except Exception as exc:
+            logger.debug(f"Could not verify standings for preseason check: {exc}")
+
+        if is_preseason_empty:
+            logger.info("🏀 Preseason active for 2026-27: 0 regular season games played. Suppressing old baseline.")
+            return []
 
         teams_data: dict[int, dict[str, Any]] = {}
         fetch_error: Optional[Exception] = None
 
-        if not is_preseason_empty:
-            def _fetch():
-                endpoint = teamestimatedmetrics.TeamEstimatedMetrics(
-                    season=target_season,
-                    headers=NBA_HEADERS,
-                    timeout=10,
-                    proxy=self._proxy,
-                )
-                return endpoint.get_dict()
+        def _fetch():
+            endpoint = teamestimatedmetrics.TeamEstimatedMetrics(
+                season=target_season,
+                headers=NBA_HEADERS,
+                timeout=10,
+                proxy=self._proxy,
+            )
+            return endpoint.get_dict()
 
-            try:
-                data = await self._execute_with_resilience(_fetch)
-                rs = safe_extract_result_set(data, target_name="TeamEstimatedMetrics")
-                headers = rs.get("headers", [])
-                rows = rs.get("rowSet", [])
-                for r in rows:
-                    row_dict = dict(zip(headers, r))
-                    tid = int(row_dict.get("TEAM_ID") or 0)
-                    if tid > 0:
-                        teams_data[tid] = row_dict
-            except Exception as exc:
-                fetch_error = exc
-                logger.warning(
-                    f"Failed to fetch live team estimated metrics for {target_season}: {exc}. "
-                    "Engaging Circuit Breaker graceful degradation."
-                )
+        try:
+            data = await self._execute_with_resilience(_fetch)
+            rs = safe_extract_result_set(data, target_name="TeamEstimatedMetrics")
+            headers = rs.get("headers", [])
+            rows = rs.get("rowSet", [])
+            for r in rows:
+                row_dict = dict(zip(headers, r))
+                tid = int(row_dict.get("TEAM_ID") or 0)
+                if tid > 0:
+                    teams_data[tid] = row_dict
+        except Exception as exc:
+            fetch_error = exc
+            logger.warning(
+                f"Failed to fetch live team estimated metrics for {target_season}: {exc}. "
+                "Engaging Circuit Breaker graceful degradation."
+            )
 
         # Circuit Breaker / Network failure Graceful Degradation: fallback to SQLite snapshot
         if fetch_error is not None:
@@ -1954,50 +1875,39 @@ class NBAApiAdapter(BaseStatsProvider):
                 logger.warning(f"Failed to load SQLite fallback team ratings: {db_exc}")
 
         results: list[TeamAdvancedStatsDTO] = []
-        for tid, baseline in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.items():
-            abbr = TEAM_ID_TO_ABBR.get(tid, "NBA")
-            team_name = baseline.get("name") or f"{abbr} Basketball Club"
-            row = teams_data.get(tid)
+        if teams_data:
+            for tid, row in teams_data.items():
+                team_info = FranchiseLineageRegistry.get_team_identity(tid, target_season)
+                abbr = team_info.abbreviation or TEAM_ID_TO_ABBR.get(tid, "NBA")
+                team_name = str(row.get("TEAM_NAME") or team_info.team_name or f"{abbr} Basketball Club")
 
-            if row:
-                pace = float(row.get("E_PACE") or baseline.get("pace", 99.5))
-                ortg = float(row.get("E_OFF_RATING") or baseline.get("ortg", 114.0))
-                drtg = float(row.get("E_DEF_RATING") or baseline.get("drtg", 112.0))
-                net_rating = float(row.get("E_NET_RATING") or (ortg - drtg))
-                pace_rank = int(row.get("E_PACE_RANK") or baseline.get("p_rk", 15))
-                ortg_rank = int(row.get("E_OFF_RATING_RANK") or baseline.get("o_rk", 15))
-                drtg_rank = int(row.get("E_DEF_RATING_RANK") or baseline.get("d_rk", 15))
-                team_name = str(row.get("TEAM_NAME") or team_name)
-                ppg = float(row.get("PTS") or baseline.get("ppg", 112.5))
-                opp_ppg = float(row.get("OPP_PTS") or baseline.get("opp", 110.2))
-            else:
-                pace = float(baseline.get("pace", 99.5))
-                ortg = float(baseline.get("ortg", 114.0))
-                drtg = float(baseline.get("drtg", 112.0))
-                net_rating = float(baseline.get("net", round(ortg - drtg, 1)))
-                pace_rank = int(baseline.get("p_rk", 15))
-                ortg_rank = int(baseline.get("o_rk", 15))
-                drtg_rank = int(baseline.get("d_rk", 15))
-                ppg = float(baseline.get("ppg", 112.5))
-                opp_ppg = float(baseline.get("opp", 110.2))
+                pace = float(row.get("E_PACE") or 0.0)
+                ortg = float(row.get("E_OFF_RATING") or 0.0)
+                drtg = float(row.get("E_DEF_RATING") or 0.0)
+                net_rating = float(row.get("E_NET_RATING") or round(ortg - drtg, 1))
+                pace_rank = int(row.get("E_PACE_RANK") or 0)
+                ortg_rank = int(row.get("E_OFF_RATING_RANK") or 0)
+                drtg_rank = int(row.get("E_DEF_RATING_RANK") or 0)
+                ppg = float(row.get("PTS") or 0.0)
+                opp_ppg = float(row.get("OPP_PTS") or 0.0)
 
-            dto = TeamAdvancedStatsDTO(
-                team_id=tid,
-                team_name=team_name,
-                team_abbreviation=abbr,
-                pace=round(pace, 1),
-                ortg=round(ortg, 1),
-                drtg=round(drtg, 1),
-                net_rating=round(net_rating, 1),
-                pace_rank=pace_rank,
-                ortg_rank=ortg_rank,
-                drtg_rank=drtg_rank,
-                pts_per_game=round(ppg, 1),
-                opp_pts_per_game=round(opp_ppg, 1),
-                is_preseason_empty=is_preseason_empty,
-                season=target_season,
-            )
-            results.append(dto)
+                dto = TeamAdvancedStatsDTO(
+                    team_id=tid,
+                    team_name=team_name,
+                    team_abbreviation=abbr,
+                    pace=round(pace, 1),
+                    ortg=round(ortg, 1),
+                    drtg=round(drtg, 1),
+                    net_rating=round(net_rating, 1),
+                    pace_rank=pace_rank,
+                    ortg_rank=ortg_rank,
+                    drtg_rank=drtg_rank,
+                    pts_per_game=round(ppg, 1),
+                    opp_pts_per_game=round(opp_ppg, 1),
+                    is_preseason_empty=is_preseason_empty,
+                    season=target_season,
+                )
+                results.append(dto)
 
         # Recalculate ranks if API didn't provide valid ranks
         has_ranks = all(r.ortg_rank and r.ortg_rank > 0 for r in results)
@@ -2043,24 +1953,15 @@ class NBAApiAdapter(BaseStatsProvider):
         season: Optional[str] = None,
         force_refresh: bool = False,
     ) -> list[TeamAdvancedStatsDTO]:
-        """Fetch league-wide team offensive and defensive ratings for all 30 NBA teams with SWR."""
+        """Fetch league-wide team offensive and defensive ratings from local SQLite under Zero Runtime Math Rule."""
         target_season = season or "2026-27"
         cache_key = f"stats:league_team_ratings:{target_season}"
         ttl = self.cache.calculate_team_ratings_ttl(target_season)
 
+        # 1. In-memory / Redis cache check (sub-millisecond)
         if not force_refresh:
-            async def _revalidate() -> list[dict[str, Any]]:
-                refreshed = await self._fetch_and_persist_team_ratings(target_season)
-                return [r.model_dump() for r in refreshed]
-
             cached_val = None
-            if hasattr(self.cache, "get_swr"):
-                try:
-                    cached_val, _ = await self.cache.get_swr(cache_key, _revalidate, ttl=ttl)
-                except Exception:
-                    cached_val = None
-
-            if cached_val is None and hasattr(self.cache, "get"):
+            if hasattr(self.cache, "get"):
                 cached_val = await self.cache.get(cache_key)
 
             if cached_val is not None and isinstance(cached_val, list):
@@ -2068,24 +1969,46 @@ class NBAApiAdapter(BaseStatsProvider):
                     await self._load_last_ratings_sync_time(target_season)
                 return [TeamAdvancedStatsDTO.model_validate(item) for item in cached_val]
 
-            # Cache miss: check local SQLite repository
+        # 2. Local SQLite lookup (Zero-Network I/O, < 1ms)
+        try:
+            from bot.database.session import get_session
+            from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
+            async with get_session() as session:
+                repo = TeamRatingsRepository(session)
+                db_ratings = await repo.get_by_season(target_season)
+                if db_ratings:
+                    dtos = [r.to_dto() if hasattr(r, "to_dto") else r for r in db_ratings]
+                    last_updated = await repo.get_last_updated(target_season)
+                    if last_updated:
+                        self.last_ratings_sync_time = self._format_sync_time(last_updated)
+                    if force_refresh:
+                        self.is_ratings_fallback = True
+                    await self.cache.set(cache_key, [d.model_dump() for d in dtos], ttl=ttl)
+                    return dtos
+        except Exception as exc:
+            logger.debug(f"SQLite team ratings lookup error: {exc}")
+
+        # 3. If force_refresh is requested on active season, attempt resilient fetch with graceful fallback
+        if force_refresh and target_season == "2026-27":
+            return await self._fetch_and_persist_team_ratings(target_season)
+
+        # 4. Fallback to pre-computed JSON dataset for historical seasons (Zero Runtime Math)
+        from bot.analytics.rules.team_ratings_history import calculate_historical_team_ratings
+        precalculated = calculate_historical_team_ratings(target_season)
+        if precalculated:
             try:
                 from bot.database.session import get_session
                 from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
                 async with get_session() as session:
                     repo = TeamRatingsRepository(session)
-                    db_ratings = await repo.get_by_season(target_season)
-                    if db_ratings and len(db_ratings) >= 30:
-                        dtos = [r.to_dto() if hasattr(r, "to_dto") else r for r in db_ratings]
-                        last_updated = await repo.get_last_updated(target_season)
-                        if last_updated:
-                            self.last_ratings_sync_time = self._format_sync_time(last_updated)
-                        await self.cache.set(cache_key, [d.model_dump() for d in dtos], ttl=ttl)
-                        return dtos
-            except Exception as exc:
-                logger.debug(f"SQLite team ratings lookup error: {exc}")
+                    await repo.save_ratings(precalculated, season=target_season)
+            except Exception:
+                pass
+            await self.cache.set(cache_key, [d.model_dump() for d in precalculated], ttl=ttl)
+            return precalculated
 
-        return await self._fetch_and_persist_team_ratings(target_season)
+        # 5. Preseason isolation for 2026-27: 0 regular season games played
+        return []
 
     async def refresh_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
         """Force refresh league team ratings from API, persist to SQLite and warm cache."""
@@ -2647,7 +2570,6 @@ class NBAApiAdapter(BaseStatsProvider):
             if not home_team_name or home_team_name in ("Home Team", "Home"):
                 home_team_name = (
                     FranchiseLineageRegistry.get_team_identity(home_team_id).team_name
-                    or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(home_team_id, {}).get("name")
                     or home_team_tri
                 )
 
@@ -2655,7 +2577,6 @@ class NBAApiAdapter(BaseStatsProvider):
             if not away_team_name or away_team_name in ("Away Team", "Away"):
                 away_team_name = (
                     FranchiseLineageRegistry.get_team_identity(away_team_id).team_name
-                    or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(away_team_id, {}).get("name")
                     or away_team_tri
                 )
 
@@ -2947,13 +2868,11 @@ class NBAApiAdapter(BaseStatsProvider):
         if not home_name or home_name in ("Home Team", "Home"):
             home_name = (
                 FranchiseLineageRegistry.get_team_identity(home_id).team_name
-                or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(home_id, {}).get("name")
                 or home_tri
             )
         if not away_name or away_name in ("Away Team", "Away"):
             away_name = (
                 FranchiseLineageRegistry.get_team_identity(away_id).team_name
-                or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(away_id, {}).get("name")
                 or away_tri
             )
 
@@ -3287,7 +3206,6 @@ class NBAApiAdapter(BaseStatsProvider):
         if not h_name or h_name in ("Home Team", "Home"):
             h_name = (
                 FranchiseLineageRegistry.get_team_identity(h_id).team_name
-                or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(h_id, {}).get("name")
                 or h_tri
             )
         home_team_dict["team_name"] = h_name
@@ -3296,7 +3214,6 @@ class NBAApiAdapter(BaseStatsProvider):
         if not a_name or a_name in ("Away Team", "Away"):
             a_name = (
                 FranchiseLineageRegistry.get_team_identity(a_id).team_name
-                or OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.get(a_id, {}).get("name")
                 or a_tri
             )
         away_team_dict["team_name"] = a_name

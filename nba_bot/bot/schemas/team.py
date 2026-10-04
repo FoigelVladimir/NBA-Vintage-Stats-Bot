@@ -58,6 +58,8 @@ class TeamStandingEntryDTO(BaseModel):
     games_back: str = Field(default="-", description="Games back from conference leader (e.g. '-' or '2.5')")
     streak: str = Field(default="N/A", description="Current winning/losing streak (e.g. W5, L2)")
     l10: str = Field(default="N/A", description="Record over last 10 games (e.g. 8-2)")
+    points_pg: Optional[float] = Field(default=None, description="Points scored per game")
+    opp_points_pg: Optional[float] = Field(default=None, description="Points conceded per game")
 
     @field_validator("games_back", mode="before")
     @classmethod
@@ -94,6 +96,16 @@ class TeamAdvancedStatsDTO(BaseModel):
     opp_pts_per_game: Optional[float] = Field(default=0.0, description="Points conceded per game")
     is_preseason_empty: bool = Field(default=False, description="True if season has 0 regular season games played (preseason)")
     season: str = Field(default="2026-27", description="Season identifier")
+
+    @property
+    def team_tri(self) -> str:
+        """Helper property to get abbreviation / tri-code."""
+        return self.team_abbreviation or self.abbreviation
+
+    @property
+    def is_preseason(self) -> bool:
+        """Alias for is_preseason_empty flag."""
+        return self.is_preseason_empty
 
     @property
     def abbreviation(self) -> str:

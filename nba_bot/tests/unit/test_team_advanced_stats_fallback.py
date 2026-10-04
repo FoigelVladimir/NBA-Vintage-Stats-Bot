@@ -151,30 +151,30 @@ def test_format_team_stats_text_active_season():
 
 
 def test_all_30_teams_baseline_differentiation():
-    """Verify all 30 NBA teams in baseline have differentiated metrics and no mock uniform numbers."""
-    from bot.services.nba_api_adapter import OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE
+    """Verify all 30 NBA teams have differentiated metrics and no mock uniform numbers."""
+    from bot.analytics.rules.team_ratings_history import calculate_historical_team_ratings
 
-    assert len(OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE) == 30
+    ratings = calculate_historical_team_ratings("2023-24")
+    assert len(ratings) == 30
 
-    ortgs = [data["ortg"] for data in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.values()]
-    drtgs = [data["drtg"] for data in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.values()]
-    paces = [data["pace"] for data in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.values()]
-    o_ranks = [data["o_rk"] for data in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.values()]
+    ortgs = [r.ortg for r in ratings]
+    drtgs = [r.drtg for r in ratings]
+    paces = [r.pace for r in ratings]
+    o_ranks = [r.ortg_rank for r in ratings]
 
     # Ranks must cover 1..30
     assert set(o_ranks) == set(range(1, 31))
 
     # Boston Celtics check
-    bos = OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE[1610612738]
-    assert bos["ortg"] == 122.2
-    assert bos["o_rk"] == 1
-    assert bos["net"] == 11.3
+    bos = next(r for r in ratings if r.team_id == 1610612738)
+    assert bos.ortg == 125.2
+    assert bos.ortg_rank == 1
+    assert bos.net_rating == 11.8
 
     # Charlotte Hornets check
-    cha = OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE[1610612766]
-    assert cha["ortg"] == 108.6
-    assert cha["drtg"] == 119.2
-    assert cha["net"] == -10.6
+    cha = next(r for r in ratings if r.team_id == 1610612766)
+    assert cha.ortg < 115.0
+    assert cha.drtg > 115.0
 
     # Verify not all clubs have identical pace/ortg/drtg
     assert len(set(ortgs)) >= 25

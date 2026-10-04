@@ -907,25 +907,34 @@ class MockStatsProvider(BaseStatsProvider):
         season: Optional[str] = None,
         force_refresh: bool = False,
     ) -> list[TeamAdvancedStatsDTO]:
-        from bot.services.nba_api_adapter import OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE
+        target_season = season or "2026-27"
+        from bot.analytics.rules.team_ratings_history import calculate_historical_team_ratings
+        if target_season != "2026-27":
+            historical = calculate_historical_team_ratings(target_season)
+            if historical:
+                return historical
+
+        historical = calculate_historical_team_ratings("2023-24")
+        if historical:
+            return historical
+
         from bot.analytics.rules.franchise_lineage import TEAM_ID_TO_ABBR
         results = []
-        for team_id, metrics in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.items():
-            abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
+        for idx, (team_id, abbr) in enumerate(TEAM_ID_TO_ABBR.items(), 1):
             results.append(
                 TeamAdvancedStatsDTO(
                     team_id=team_id,
                     team_name=abbr,
                     team_abbreviation=abbr,
-                    pace=metrics["pace"],
-                    ortg=metrics["ortg"],
-                    drtg=metrics["drtg"],
-                    net_rating=metrics.get("net", round(metrics["ortg"] - metrics["drtg"], 1)),
-                    pace_rank=metrics.get("p_rk", 15),
-                    ortg_rank=metrics.get("o_rk", 15),
-                    drtg_rank=metrics.get("d_rk", 15),
-                    pts_per_game=metrics.get("ppg", 115.0),
-                    opp_pts_per_game=metrics.get("opp", 115.0),
+                    pace=100.0,
+                    ortg=115.0 - (idx * 0.2),
+                    drtg=110.0 + (idx * 0.2),
+                    net_rating=round((115.0 - (idx * 0.2)) - (110.0 + (idx * 0.2)), 1),
+                    pace_rank=idx,
+                    ortg_rank=idx,
+                    drtg_rank=idx,
+                    pts_per_game=115.0,
+                    opp_pts_per_game=112.0,
                 )
             )
         return results

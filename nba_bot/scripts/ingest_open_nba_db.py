@@ -501,6 +501,149 @@ def download_and_extract_archive(dest_path: Path) -> bool:
     return True
 
 
+def extract_and_calculate_historical_team_ratings(
+    source_path: Path = DEFAULT_DB_PATH,
+) -> dict[str, list[dict[str, Any]]]:
+    """Connect to physical data/nba.sqlite, extract real team aggregates, and compute authentic ratings.
+
+    Formula:
+        Poss = 0.96 * (FGA - OREB + TOV + 0.44 * FTA)
+        (If pre-1973 where OREB/TOV are missing: 0.96 * (FGA + 0.44 * FTA))
+        ortg = round((PTS / Poss) * 100, 1)
+        drtg = round((OPP_PTS / Poss) * 100, 1)
+        net_rating = round(ortg - drtg, 1)
+        pace = round((Poss / (MIN / 5)) * 48, 1)
+    """
+    logger.info(f"📊 Извлечение и расчет аутентичных командных рейтингов из {source_path}...")
+    conn = sqlite3.connect(str(source_path))
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+
+    tables = [r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()]
+    if "team_season_stats" not in tables:
+        logger.warning("⚠️ Таблица team_season_stats отсутствует в источнике. Запуск сборщика...")
+        from scripts.build_authentic_historical_team_stats import build_team_season_stats, save_to_source_sqlite
+        built_rows = build_team_season_stats()
+        save_to_source_sqlite(built_rows, source_path)
+
+    from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
+
+    rows = cursor.execute("SELECT * FROM team_season_stats ORDER BY season, team_id;").fetchall()
+    conn.close()
+
+    by_season: dict[str, list[sqlite3.Row]] = {}
+    for r in rows:
+        s = str(r["season"])
+        if s not in by_season:
+            by_season[s] = []
+        by_season[s].append(r)
+
+    ratings_by_season: dict[str, list[dict[str, Any]]] = {}
+
+    for season_str, s_rows in by_season.items():
+        season_results: list[dict[str, Any]] = []
+        for r in s_rows:
+            tid = int(r["team_id"])
+            pts = int(r["pts"])
+            opp_pts = int(r["opp_pts"])
+            fga = int(r["fga"])
+            fta = int(r["fta"])
+            oreb = int(r["oreb"])
+            tov = int(r["tov"])
+            gp = int(r["gp"]) if r["gp"] else 82
+            if gp <= 0:
+                gp = 82
+
+            raw_min = float(r["min"]) if r["min"] else (gp * 240.0)
+            if raw_min < 10000:
+                player_min = raw_min * 5.0
+            else:
+                player_min = raw_min
+
+            ident = FranchiseLineageRegistry.get_team_identity(tid, season_str)
+            tname = ident.team_name or str(r["team_name"])
+            ttri = ident.abbreviation or str(r["team_abbreviation"]) or "NBA"
+
+            if fga > 0:
+                poss = 0.96 * (fga - oreb + tov + 0.44 * fta)
+            else:
+                poss = (pts / 85.0) * 100.0
+
+            if poss <= 0:
+                poss = 1.0
+
+            ortg = round((pts / poss) * 100.0, 1)
+            drtg = round((opp_pts / poss) * 100.0, 1)
+            net_rating = round(ortg - drtg, 1)
+            pace = round((poss / (player_min / 5.0)) * 48.0, 1)
+            ppg = round(pts / gp, 1)
+            opp_ppg = round(opp_pts / gp, 1)
+
+            season_results.append({
+                "season": season_str,
+                "team_id": tid,
+                "team_name": tname,
+                "team_abbreviation": ttri,
+                "pace": pace,
+                "ortg": ortg,
+                "drtg": drtg,
+                "net_rating": net_rating,
+                "pts_per_game": ppg,
+                "opp_pts_per_game": opp_ppg,
+                "is_preseason_empty": False,
+            })
+
+        season_results.sort(key=lambda x: (-(x["ortg"] or 0.0), x["team_id"]))
+        for rk, item in enumerate(season_results, 1):
+            item["ortg_rank"] = rk
+
+        season_results.sort(key=lambda x: (x["drtg"] if x["drtg"] is not None else 999.0, x["team_id"]))
+        for rk, item in enumerate(season_results, 1):
+            item["drtg_rank"] = rk
+
+        season_results.sort(key=lambda x: (-(x["pace"] or 0.0), x["team_id"]))
+        for rk, item in enumerate(season_results, 1):
+            item["pace_rank"] = rk
+
+        season_results.sort(key=lambda x: x["ortg_rank"])
+        ratings_by_season[season_str] = season_results
+
+    # Season 2026-27 preseason isolation: 0 games played in regular season
+    ratings_by_season["2026-27"] = []
+
+    return ratings_by_season
+
+
+async def ingest_historical_team_ratings(
+    source_path: Path = DEFAULT_DB_PATH,
+) -> int:
+    """ETL Pipeline: extract authentic team ratings from data/nba.sqlite,
+    write bot/analytics/rules/data/all_historical_team_ratings.json,
+    and bulk_upsert into team_ratings in nba_bot.db."""
+    ratings_by_season = extract_and_calculate_historical_team_ratings(source_path)
+
+    # 1. Write dataset to all_historical_team_ratings.json
+    output_json = RULES_DATA_DIR / "all_historical_team_ratings.json"
+    logger.info(f"📝 Сохранение {len(ratings_by_season)} сезонов в {output_json}...")
+    with open(output_json, "w", encoding="utf-8") as f:
+        json.dump(ratings_by_season, f, ensure_ascii=False, indent=2)
+
+    # 2. Flatten for idempotent bulk_upsert in nba_bot.db
+    flat_rows: list[dict[str, Any]] = []
+    for s_id, s_teams in ratings_by_season.items():
+        flat_rows.extend(s_teams)
+
+    upsert_count = 0
+    if flat_rows:
+        async with get_session() as session:
+            from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
+            repo = TeamRatingsRepository(session)
+            upsert_count = await repo.bulk_upsert(flat_rows)
+            logger.info(f"💾 Идемпотентно сохранено {upsert_count} записей team_ratings в nba_bot.db.")
+
+    return upsert_count
+
+
 async def migrate_to_nba_bot(source_path: Path) -> tuple[int, int, int]:
     """Execute high-speed idempotent 3-way migration from data/nba.sqlite to nba_bot.db."""
     logger.info(f"📂 Запуск миграции из {source_path} в локальную БД бота...")
@@ -685,14 +828,18 @@ async def migrate_to_nba_bot(source_path: Path) -> tuple[int, int, int]:
         if playoffs_data:
             ps_count = await playoffs_repo.bulk_upsert(playoffs_data)
 
+        # Seed historical team ratings (ORTG/DRTG) from physical data/nba.sqlite
+        rtg_count = await ingest_historical_team_ratings(source_path)
+
     logger.info(
         f"✅ Миграция успешно завершена:\n"
         f" - Пиков драфта (historical_draft_picks): {p_count}\n"
         f" - Игроков с био и карьерой (players): {pl_count}\n"
         f" - Турнирных таблиц (historical_standings): {s_count}\n"
-        f" - Серий плей-офф (historical_playoffs_series): {ps_count}"
+        f" - Серий плей-офф (historical_playoffs_series): {ps_count}\n"
+        f" - Рейтингов команд (team_ratings): {rtg_count}"
     )
-    return p_count, pl_count, s_count, ps_count
+    return p_count, pl_count, s_count, ps_count, rtg_count
 
 
 async def main() -> None:

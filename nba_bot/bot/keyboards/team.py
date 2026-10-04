@@ -27,6 +27,7 @@ class TeamRatingsCallback(CallbackData, prefix="team_ratings"):
     """Typed callback payload for league offensive and defensive ratings leaderboards."""
     metric: Literal["ortg", "drtg"] = "ortg"
     page: int = 1
+    season: Optional[str] = None
 
 
 def get_teams_hub_kb() -> InlineKeyboardMarkup:
@@ -304,6 +305,7 @@ def get_team_ratings_kb(
     metric: Literal["ortg", "drtg"] = "ortg",
     page: int = 1,
     total_pages: int = 3,
+    season: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     """Build keyboard for league team ratings leaderboard with tabs and pagination."""
     ortg_text = "🔹 🎯 Атака (ORTG)" if metric == "ortg" else "🎯 Атака (ORTG)"
@@ -312,22 +314,22 @@ def get_team_ratings_kb(
     tabs_row = [
         InlineKeyboardButton(
             text=ortg_text,
-            callback_data=TeamRatingsCallback(metric="ortg", page=1).pack(),
+            callback_data=TeamRatingsCallback(metric="ortg", page=1, season=season).pack(),
         ),
         InlineKeyboardButton(
             text=drtg_text,
-            callback_data=TeamRatingsCallback(metric="drtg", page=1).pack(),
+            callback_data=TeamRatingsCallback(metric="drtg", page=1, season=season).pack(),
         ),
     ]
 
     # Row 2: Pagination [ ◀️ Пред ] [ Стр. 1/3 ] [ След ▶️ ]
     prev_cb = (
-        TeamRatingsCallback(metric=metric, page=page - 1).pack()
+        TeamRatingsCallback(metric=metric, page=page - 1, season=season).pack()
         if page > 1
         else "noop"
     )
     next_cb = (
-        TeamRatingsCallback(metric=metric, page=page + 1).pack()
+        TeamRatingsCallback(metric=metric, page=page + 1, season=season).pack()
         if page < total_pages
         else "noop"
     )
@@ -338,8 +340,17 @@ def get_team_ratings_kb(
         InlineKeyboardButton(text="След ▶️", callback_data=next_cb),
     ]
 
-    # Row 3: Navigation [ ⬅️ В меню команд ] [ 🏠 Главное меню ]
-    nav_row = [
+    # Row 3: Return rows
+    nav_rows: list[list[InlineKeyboardButton]] = []
+    if season == "2025-26":
+        nav_rows.append([
+            InlineKeyboardButton(
+                text="⬅️ Назад в 2026-27",
+                callback_data=TeamRatingsCallback(metric=metric, page=1, season="2026-27").pack(),
+            )
+        ])
+
+    nav_rows.append([
         InlineKeyboardButton(
             text="⬅️ В меню команд",
             callback_data=TeamNavCallback(action="hub").pack(),
@@ -348,7 +359,33 @@ def get_team_ratings_kb(
             text="🏠 Главное меню",
             callback_data=TeamNavCallback(action="menu").pack(),
         ),
-    ]
+    ])
 
-    return InlineKeyboardMarkup(inline_keyboard=[tabs_row, pag_row, nav_row])
+    return InlineKeyboardMarkup(inline_keyboard=[tabs_row, pag_row] + nav_rows)
+
+
+def get_team_ratings_preseason_kb(
+    metric: Literal["ortg", "drtg"] = "ortg",
+) -> InlineKeyboardMarkup:
+    """Build keyboard for 2026-27 preseason status with button to view last completed season (2025-26)."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🏆 Итоги сезона 2025-26",
+                    callback_data=TeamRatingsCallback(metric=metric, page=1, season="2025-26").pack(),
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="⬅️ В меню команд",
+                    callback_data=TeamNavCallback(action="hub").pack(),
+                ),
+                InlineKeyboardButton(
+                    text="🏠 Главное меню",
+                    callback_data=TeamNavCallback(action="menu").pack(),
+                ),
+            ],
+        ]
+    )
 

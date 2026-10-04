@@ -349,6 +349,58 @@ class PercentileRatingService:
         return max(40, min(99, round(ovr)))
 
     @classmethod
+    def _resolve_team_impact_context(
+        cls, season: str, team_tri: Optional[str]
+    ) -> tuple[float, float]:
+        """Resolve team win percentage and point differential for retro scoring.
+
+        Args:
+            season: Target NBA season string (e.g. '1948-49').
+            team_tri: Team tri-code abbreviation (e.g. 'MNL', 'BOS').
+
+        Returns:
+            tuple[float, float]: (win_pct, point_differential).
+            Defaults to (0.50, 0.0) if unmapped or neutral.
+        """
+        if not team_tri or team_tri.upper() in ("TOT", "ALL", "NBA", "N/A", ""):
+            return 0.50, 0.0
+
+        clean_tri = team_tri.strip().upper()
+        win_pct = 0.50
+        pt_diff = 0.0
+
+        try:
+            from bot.analytics.rules.standings_history import get_historical_standings
+            standings = get_historical_standings(season)
+            if standings:
+                for entry in (standings.east + standings.west):
+                    if entry.abbreviation.upper() == clean_tri:
+                        if entry.win_pct is not None:
+                            win_pct = float(entry.win_pct)
+                        if entry.points_pg is not None and entry.opp_points_pg is not None:
+                            pt_diff = float(entry.points_pg - entry.opp_points_pg)
+                        break
+        except Exception as exc:
+            logger.debug(f"Failed to fetch standings for {season} team {clean_tri}: {exc}")
+
+        if pt_diff == 0.0:
+            try:
+                from bot.analytics.rules.team_ratings_history import calculate_historical_team_ratings
+                ratings = calculate_historical_team_ratings(season)
+                if ratings:
+                    for r in ratings:
+                        if (r.team_abbreviation and r.team_abbreviation.upper() == clean_tri) or (r.team_tri and r.team_tri.upper() == clean_tri):
+                            if r.pts_per_game is not None and r.opp_pts_per_game is not None:
+                                pt_diff = float(r.pts_per_game - r.opp_pts_per_game)
+                            elif r.net_rating is not None:
+                                pt_diff = float(r.net_rating)
+                            break
+            except Exception as exc:
+                logger.debug(f"Failed to fetch ratings for {season} team {clean_tri}: {exc}")
+
+        return win_pct, pt_diff
+
+    @classmethod
     def calculate_sub_metrics(
         cls,
         stats: PlayerSeasonStatsDTO,
@@ -472,26 +524,41 @@ class PercentileRatingService:
             else:
                 deff = s_stocks
         else:
+            # Pre-1973 Defense: Statistical impact model using team context and player scoring impact
+            win_pct, pt_diff = cls._resolve_team_impact_context(season, getattr(stats, "team_abbreviation", None))
+            z_team_def = ((win_pct - 0.50) / 0.15) + (pt_diff / 4.0)
+
             if clean_pos.startswith("C") or clean_pos in ("CENTER",):
-                deff = 96 if pts_val >= 30.0 else (94 if pts_val >= 20.0 else 88)
+                z_def = 0.50 * z_team_def + 0.50 * z_pts
             elif clean_pos.startswith("F") or clean_pos in ("SF", "PF", "FORWARD"):
-                deff = 78
+                z_def = 0.50 * z_team_def + 0.35 * z_pts - 0.2
             else:
-                deff = 72
-            logger.debug(f"[{season} {clean_pos}] DEF.RETRO_POS: Score={deff}")
+                z_def = 0.40 * z_team_def + 0.30 * z_pts - 0.4
+
+            deff = cls.calculate_submetric_score(z_def)
+            logger.debug(
+                f"[{season} {clean_pos}] DEF.PRE1973_GROUND_TRUTH: z_pts={z_pts:.2f}, z_team={z_team_def:.2f}, z_def={z_def:.2f} -> Score={deff}"
+            )
 
         # 4. REBOUNDING (REB):
         # Since 1973: 0.4 * Score(OREB) + 0.6 * Score(DREB) (or 1.0 * Score(REB) if split missing)
         # 1950–1972: 1.0 * Score(REB)
-        # Pre-1950: Positional interpolation (60–75)
+        # Pre-1950: Statistical impact proxy using team win% and individual scoring volume
         if year < 1950:
+            win_pct, pt_diff = cls._resolve_team_impact_context(season, getattr(stats, "team_abbreviation", None))
+            z_team_reb = ((win_pct - 0.50) / 0.15) + (pt_diff / 5.0) * 0.5
+
             if clean_pos.startswith("C") or clean_pos in ("CENTER",):
-                reb = 78 if pts_val >= 20.0 else 75
+                z_reb = 0.65 * z_pts + 0.35 * z_team_reb
             elif clean_pos.startswith("F") or clean_pos in ("SF", "PF", "FORWARD"):
-                reb = 68
+                z_reb = 0.40 * z_pts + 0.30 * z_team_reb - 0.3
             else:
-                reb = 60
-            logger.debug(f"[{season} {clean_pos}] REB.PRE1950: Score={reb}")
+                z_reb = 0.20 * z_pts + 0.20 * z_team_reb - 0.8
+
+            reb = cls.calculate_submetric_score(z_reb)
+            logger.debug(
+                f"[{season} {clean_pos}] REB.PRE1950_GROUND_TRUTH: z_pts={z_pts:.2f}, z_team={z_team_reb:.2f}, z_reb={z_reb:.2f} -> Score={reb}"
+            )
         elif year < 1973:
             reb_bm = benchmarks.get("reb", {"mean": 3.5, "std": 2.5})
             reb_val = stats.reb_per_game or 0.0

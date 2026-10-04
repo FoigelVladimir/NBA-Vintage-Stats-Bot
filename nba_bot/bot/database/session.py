@@ -1,11 +1,11 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from pathlib import Path
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from bot.config import config, BASE_DIR
 from bot.database.base import Base
+from bot.database.writer import AsyncDatabaseWriter
 
 def get_engine_url(url: str) -> str:
     """Normalize SQLite URL to absolute path if relative."""
@@ -38,6 +38,40 @@ async_session_maker = async_sessionmaker(
     expire_on_commit=False,
     autoflush=False
 )
+
+# ---------------------------------------------------------------------------
+# Dedicated write engine & session factory (single connection for SWMR)
+# ---------------------------------------------------------------------------
+# pool_size=1 + max_overflow=0 guarantees exactly one connection is used for
+# all writes, eliminating SQLite WAL writer contention.
+write_engine = create_async_engine(
+    get_engine_url(config.database_url),
+    echo=False,
+    future=True,
+    pool_size=1,
+    max_overflow=0,
+)
+
+@event.listens_for(write_engine.sync_engine, "connect")
+def configure_write_pragmas(dbapi_connection, connection_record):
+    """Apply WAL pragmas to the dedicated write connection."""
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL;")
+    cursor.execute("PRAGMA synchronous=NORMAL;")
+    cursor.execute("PRAGMA busy_timeout=10000;")
+    cursor.execute("PRAGMA cache_size=-64000;")
+    cursor.execute("PRAGMA temp_store=MEMORY;")
+    cursor.close()
+
+write_session_maker = async_sessionmaker(
+    bind=write_engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+    autoflush=False,
+)
+
+# Module-level singleton — start() / stop() called from aiogram lifecycle hooks
+db_writer = AsyncDatabaseWriter(write_session_maker, maxsize=5_000)
 
 @asynccontextmanager
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
@@ -80,6 +114,16 @@ async def init_db():
                     if col_name not in existing_cols:
                         try:
                             sync_conn.exec_driver_sql(f"ALTER TABLE players ADD COLUMN {col_name} {col_type};")
+                        except Exception:
+                            pass
+
+                # Migrate historical_standings columns if missing
+                res_stnd = sync_conn.exec_driver_sql("PRAGMA table_info(historical_standings);").fetchall()
+                existing_stnd_cols = {row[1] for row in res_stnd}
+                for col_name, col_type in [("points_pg", "REAL"), ("opp_points_pg", "REAL")]:
+                    if col_name not in existing_stnd_cols:
+                        try:
+                            sync_conn.exec_driver_sql(f"ALTER TABLE historical_standings ADD COLUMN {col_name} {col_type};")
                         except Exception:
                             pass
             except Exception:

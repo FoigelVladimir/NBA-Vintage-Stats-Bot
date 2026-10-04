@@ -1,0 +1,278 @@
+"""
+bot/database/writer.py
+======================
+Single-writer queue for SQLite WAL mode.
+
+Problem
+-------
+SQLite WAL allows many concurrent *readers* but only one *writer* at a time.
+When 5 000+ users trigger handlers simultaneously alongside the LiveDaemon
+background task, multiple coroutines race to write and the losers receive
+``OperationalError: database is locked`` — even with ``busy_timeout=10000``.
+
+Solution
+--------
+``AsyncDatabaseWriter`` serialises *all* writes through a single
+``asyncio.Queue`` processed by one long-lived background task that holds
+the only write-capable ``AsyncSession``.
+
+Usage
+-----
+Fire-and-forget (no result needed)::
+
+    await db_writer.execute(my_stmt)
+
+Awaitable (caller waits for commit)::
+
+    await db_writer.execute(my_stmt, wait=True)
+
+Batch (multiple statements in one transaction)::
+
+    await db_writer.execute_many([stmt1, stmt2, stmt3], wait=True)
+
+Custom coroutine callback::
+
+    async def _my_op(session: AsyncSession) -> None:
+        session.add(MyModel(...))
+
+    await db_writer.submit(_my_op, wait=True)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Optional
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+log = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Internal job type
+# ---------------------------------------------------------------------------
+
+_Callback = Callable[[AsyncSession], Awaitable[None]]
+
+
+@dataclass
+class _WriteJob:
+    """A unit of work placed on the writer queue."""
+
+    callback: _Callback
+    future: Optional[asyncio.Future] = field(default=None, compare=False)
+
+
+# ---------------------------------------------------------------------------
+# Main class
+# ---------------------------------------------------------------------------
+
+
+class AsyncDatabaseWriter:
+    """Serialise all SQLite writes through a single background worker.
+
+    Parameters
+    ----------
+    session_maker:
+        A ``async_sessionmaker`` bound to the write engine.
+    maxsize:
+        Maximum pending jobs.  Back-pressure is applied to callers once the
+        queue is full (``put`` will block until space is available).
+    """
+
+    def __init__(
+        self,
+        session_maker: async_sessionmaker,
+        *,
+        maxsize: int = 5_000,
+    ) -> None:
+        self._session_maker = session_maker
+        self._queue: asyncio.Queue[_WriteJob] = asyncio.Queue(maxsize=maxsize)
+        self._worker_task: Optional[asyncio.Task] = None
+        self._stop_event = asyncio.Event()
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
+
+    @property
+    def is_running(self) -> bool:
+        """Return True if the background worker task is active and not finished."""
+        return self._worker_task is not None and not self._worker_task.done()
+
+    def start(self) -> None:
+        """Spawn the background worker task.
+
+        Call once during application startup (e.g. in the ``on_startup``
+        hook of your aiogram dispatcher).
+        """
+        if self._worker_task is not None and not self._worker_task.done():
+            log.warning("AsyncDatabaseWriter already running — start() ignored")
+            return
+        self._stop_event.clear()
+        loop = asyncio.get_event_loop()
+        self._worker_task = loop.create_task(
+            self._worker_loop(), name="db-writer-worker"
+        )
+        log.info(
+            "AsyncDatabaseWriter started (queue maxsize=%d)", self._queue.maxsize
+        )
+
+    async def stop(self, *, timeout: float = 30.0) -> None:
+        """Gracefully drain the queue and stop the worker.
+
+        Parameters
+        ----------
+        timeout:
+            Seconds to wait for the queue to drain before forcibly
+            cancelling the worker task.
+        """
+        log.info("AsyncDatabaseWriter stopping — draining queue …")
+        self._stop_event.set()
+
+        if self._worker_task is None:
+            return
+
+        try:
+            await asyncio.wait_for(self._worker_task, timeout=timeout)
+        except asyncio.TimeoutError:
+            log.warning(
+                "AsyncDatabaseWriter drain timed out after %.0fs — cancelling",
+                timeout,
+            )
+            self._worker_task.cancel()
+            try:
+                await self._worker_task
+            except asyncio.CancelledError:
+                pass
+        except asyncio.CancelledError:
+            pass
+
+        log.info("AsyncDatabaseWriter stopped")
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
+    async def execute(
+        self,
+        stmt,
+        *,
+        wait: bool = False,
+    ) -> Optional[asyncio.Future]:
+        """Enqueue a single SQLAlchemy statement.
+
+        Parameters
+        ----------
+        stmt:
+            Any executable SQLAlchemy construct (``Insert``, ``Update``,
+            ``Delete``, etc.).
+        wait:
+            If ``True`` the coroutine suspends until the statement is
+            committed (or raises on error).  If ``False`` returns
+            immediately (fire-and-forget).
+
+        Returns
+        -------
+        asyncio.Future | None
+            The future (already resolved) when ``wait=True``, else ``None``.
+        """
+
+        async def _cb(session: AsyncSession) -> None:
+            await session.execute(stmt)
+
+        return await self.submit(_cb, wait=wait)
+
+    async def execute_many(
+        self,
+        stmts: list,
+        *,
+        wait: bool = False,
+    ) -> Optional[asyncio.Future]:
+        """Enqueue multiple statements as a single atomic transaction.
+
+        Parameters
+        ----------
+        stmts:
+            Ordered list of SQLAlchemy executables.
+        wait:
+            Same semantics as :meth:`execute`.
+        """
+
+        async def _cb(session: AsyncSession) -> None:
+            for s in stmts:
+                await session.execute(s)
+
+        return await self.submit(_cb, wait=wait)
+
+    async def submit(
+        self,
+        callback: _Callback,
+        *,
+        wait: bool = False,
+    ) -> Optional[asyncio.Future]:
+        """Enqueue an arbitrary async callback that receives the write session.
+
+        The callback **must not** call ``session.commit()`` or
+        ``session.rollback()`` — the worker manages the transaction
+        boundary.
+
+        Parameters
+        ----------
+        callback:
+            ``async def my_op(session: AsyncSession) -> None: ...``
+        wait:
+            Suspend until the callback has been committed (or failed).
+        """
+        loop = asyncio.get_event_loop()
+        future: Optional[asyncio.Future] = loop.create_future() if wait else None
+        job = _WriteJob(callback=callback, future=future)
+        await self._queue.put(job)
+
+        if wait and future is not None:
+            await future  # raises if the worker caught an exception
+
+        return future
+
+    # ------------------------------------------------------------------
+    # Internal worker
+    # ------------------------------------------------------------------
+
+    async def _worker_loop(self) -> None:
+        """Long-running task: drain the queue inside a single write session."""
+        log.debug("AsyncDatabaseWriter worker loop starting")
+        async with self._session_maker() as session:
+            while True:
+                # Exit only when stop requested AND queue is empty
+                if self._stop_event.is_set() and self._queue.empty():
+                    break
+
+                try:
+                    # Poll at most once per second so stop_event is checked
+                    job = await asyncio.wait_for(self._queue.get(), timeout=1.0)
+                except asyncio.TimeoutError:
+                    continue
+
+                await self._process_job(session, job)
+                self._queue.task_done()
+
+        log.debug("AsyncDatabaseWriter worker loop exited cleanly")
+
+    @staticmethod
+    async def _process_job(session: AsyncSession, job: _WriteJob) -> None:
+        """Execute one job; commit on success, rollback and propagate on error."""
+        try:
+            await job.callback(session)
+            await session.commit()
+            if job.future is not None and not job.future.done():
+                job.future.set_result(None)
+        except Exception as exc:
+            log.exception("AsyncDatabaseWriter: write job failed — rolling back")
+            try:
+                await session.rollback()
+            except Exception:
+                log.exception("AsyncDatabaseWriter: rollback itself failed")
+            if job.future is not None and not job.future.done():
+                job.future.set_exception(exc)

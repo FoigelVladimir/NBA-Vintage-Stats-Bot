@@ -1440,6 +1440,37 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
     return "\n".join(lines)
 
 
+def format_team_ratings_preseason_stub(
+    metric: Literal["ortg", "drtg"] = "ortg",
+    season: str = "2026-27",
+) -> str:
+    """Format strict monospace preseason metrics screen (<= 28 chars).
+
+    Displays an authentic holding screen when regular season has not started yet.
+    """
+    season_label = f" • {season}" if season else ""
+    title = (
+        f"🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG){season_label}</b>"
+        if metric == "drtg"
+        else f"🎯 <b>РЕЙТИНГ АТАКИ (ORTG){season_label}</b>"
+    )
+    content = (
+        "┌──────────────────────────┐\n"
+        "│МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ │\n"
+        "├──────────────────────────┤\n"
+        "│Официальный расчет        │\n"
+        "│ORTG/DRTG начнется        │\n"
+        "│со старта регулярного     │\n"
+        "│чемпионата.               │\n"
+        "└──────────────────────────┘"
+    )
+    footer = (
+        "💡 <i>В предсезонных матчах официальный расчет ORTG/DRTG не ведется. "
+        "Рейтинги станут доступны после первого тура регулярного сезона.</i>"
+    )
+    return f"{title}\n\n<pre>{content}</pre>\n\n{footer}"
+
+
 def format_team_ratings_table(
     teams: list[TeamAdvancedStatsDTO],
     metric: Literal["ortg", "drtg"],
@@ -1447,6 +1478,7 @@ def format_team_ratings_table(
     per_page: int = 10,
     sync_time: Optional[str] = None,
     is_fallback: bool = False,
+    season: Optional[str] = None,
 ) -> str:
     """Format team offensive or defensive ratings leaderboard into a monospace grid.
 
@@ -1457,25 +1489,30 @@ def format_team_ratings_table(
         per_page: Teams per page (default 10).
         sync_time: Optional formatted timestamp string of the data snapshot.
         is_fallback: Whether Circuit Breaker fallback / offline snapshot is currently served.
+        season: Optional season label (e.g. '1995-96' or '2026-27').
 
     Returns:
         Formatted HTML text with <pre> grid and explanation footer.
     """
+    if not teams or all(getattr(t, "is_preseason_empty", False) for t in teams):
+        return format_team_ratings_preseason_stub(metric=metric, season=season or "2026-27")
+
+    season_badge = f" • {season}" if season else ""
     if metric == "drtg":
-        # Sort ascending (lower is better for defense: #1 Minnesota with lowest DRTG)
+        # Sort ascending (lower is better for defense: #1 with lowest DRTG)
         sorted_teams = sorted(
             teams,
-            key=lambda t: (t.drtg if t.drtg is not None else 999.0, t.drtg_rank or 99),
+            key=lambda t: (t.drtg if t.drtg is not None else 999.0),
         )
-        title = "🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG)</b>"
+        title = f"🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG){season_badge}</b>"
         footer = "💡 DRTG — пропущенные очки на 100 владений (меньше = лучше)"
     else:
-        # Sort descending (higher is better for offense: #1 Boston with highest ORTG)
+        # Sort descending (higher is better for offense: #1 with highest ORTG)
         sorted_teams = sorted(
             teams,
-            key=lambda t: (-(t.ortg if t.ortg is not None else -999.0), t.ortg_rank or 99),
+            key=lambda t: -(t.ortg if t.ortg is not None else -999.0),
         )
-        title = "🎯 <b>РЕЙТИНГ АТАКИ (ORTG)</b>"
+        title = f"🎯 <b>РЕЙТИНГ АТАКИ (ORTG){season_badge}</b>"
         footer = "💡 ORTG — набранные очки на 100 владений (норма ~115.0)"
 
     total_teams = len(sorted_teams)
@@ -1492,16 +1529,21 @@ def format_team_ratings_table(
     lines = [header, divider]
 
     for idx, team in enumerate(page_teams, start=start_idx + 1):
-        abbr = (team.team_abbreviation or team.abbreviation or "NBA")[:3].upper()
+        abbr = (
+            getattr(team, "team_abbreviation", None)
+            or getattr(team, "team_tri", None)
+            or getattr(team, "abbreviation", None)
+            or "NBA"
+        )[:3].upper()
         if metric == "drtg":
             val = team.drtg if team.drtg is not None else 0.0
-            rk = team.drtg_rank or idx
         else:
             val = team.ortg if team.ortg is not None else 0.0
-            rk = team.ortg_rank or idx
 
-        rk_str = f"#{rk}"
-        row = f"{idx:>2}   {abbr:<3}    {val:>5.1f}    {rk_str:>4}"
+        # Absolute rank strictly dynamic by sorted position and pagination:
+        # 1st row -> #1, 2nd row -> #2 ... 9th row -> #9, 10th row -> #10
+        rank_label = f"#{idx}"
+        row = f"{idx:>2}   {abbr:<3}    {val:>5.1f}    {rank_label:>4}"
         lines.append(row)
 
     badge = ""

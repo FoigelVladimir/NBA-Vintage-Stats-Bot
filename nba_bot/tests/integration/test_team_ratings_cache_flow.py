@@ -24,27 +24,28 @@ from bot.schemas.team import TeamAdvancedStatsDTO
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.cache_service import CacheService, calculate_team_ratings_ttl
 from bot.services.live_daemon import LiveDaemon
-from bot.services.nba_api_adapter import NBAApiAdapter, OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE
+from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.analytics.rules.franchise_lineage import TEAM_ID_TO_ABBR
 
 
 def _generate_sample_dtos(season: str = "2026-27") -> list[TeamAdvancedStatsDTO]:
-    """Generate 30 valid TeamAdvancedStatsDTO instances from official baseline."""
+    """Generate 30 valid TeamAdvancedStatsDTO instances."""
     dtos: list[TeamAdvancedStatsDTO] = []
-    for tid, base in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.items():
+    for idx, (tid, abbr) in enumerate(TEAM_ID_TO_ABBR.items(), 1):
         dtos.append(
             TeamAdvancedStatsDTO(
                 team_id=tid,
-                team_name=base.get("name", "Team"),
-                team_abbreviation=base.get("name", "NBA")[:3].upper(),
-                pace=float(base.get("pace", 99.5)),
-                ortg=float(base.get("ortg", 114.0)),
-                drtg=float(base.get("drtg", 112.0)),
-                net_rating=float(base.get("net", 2.0)),
-                pace_rank=int(base.get("p_rk", 15)),
-                ortg_rank=int(base.get("o_rk", 15)),
-                drtg_rank=int(base.get("d_rk", 15)),
-                pts_per_game=float(base.get("ppg", 112.5)),
-                opp_pts_per_game=float(base.get("opp", 110.2)),
+                team_name=abbr,
+                team_abbreviation=abbr,
+                pace=99.5,
+                ortg=round(118.0 - idx * 0.3, 1),
+                drtg=round(108.0 + idx * 0.3, 1),
+                net_rating=round((118.0 - idx * 0.3) - (108.0 + idx * 0.3), 1),
+                pace_rank=idx,
+                ortg_rank=idx,
+                drtg_rank=idx,
+                pts_per_game=112.5,
+                opp_pts_per_game=110.2,
                 is_preseason_empty=False,
                 season=season,
             )

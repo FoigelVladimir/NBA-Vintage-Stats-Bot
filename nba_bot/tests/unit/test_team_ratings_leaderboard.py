@@ -12,37 +12,37 @@ from bot.keyboards.team import (
 )
 from bot.presentation.grid_formatter import format_team_ratings_table
 from bot.schemas.team import TeamAdvancedStatsDTO
-from bot.services.nba_api_adapter import (
-    NBAApiAdapter,
-    OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE,
-)
+from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.analytics.rules.team_ratings_history import calculate_historical_team_ratings
 
 
 @pytest.fixture
 def mock_30_teams() -> list[TeamAdvancedStatsDTO]:
-    """Build list of 30 teams with official baseline metrics."""
-    from bot.analytics.rules.franchise_lineage import TEAM_ID_TO_ABBR
+    """Build list of 30 teams with real historical ratings."""
+    teams = calculate_historical_team_ratings("2023-24")
+    if teams:
+        return teams
 
-    teams = []
-    for team_id, metrics in OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE.items():
-        abbr = TEAM_ID_TO_ABBR.get(team_id, "NBA")
-        teams.append(
+    from bot.analytics.rules.franchise_lineage import TEAM_ID_TO_ABBR
+    res = []
+    for idx, (team_id, abbr) in enumerate(TEAM_ID_TO_ABBR.items(), 1):
+        res.append(
             TeamAdvancedStatsDTO(
                 team_id=team_id,
                 team_name=abbr,
                 team_abbreviation=abbr,
-                pace=metrics["pace"],
-                ortg=metrics["ortg"],
-                drtg=metrics["drtg"],
-                net_rating=metrics.get("net", round(metrics["ortg"] - metrics["drtg"], 1)),
-                pace_rank=metrics.get("p_rk", 15),
-                ortg_rank=metrics.get("o_rk", 15),
-                drtg_rank=metrics.get("d_rk", 15),
-                pts_per_game=metrics.get("ppg", 115.0),
-                opp_pts_per_game=metrics.get("opp", 115.0),
+                pace=99.5,
+                ortg=round(118.0 - idx * 0.3, 1),
+                drtg=round(108.0 + idx * 0.3, 1),
+                net_rating=round((118.0 - idx * 0.3) - (108.0 + idx * 0.3), 1),
+                pace_rank=idx,
+                ortg_rank=idx,
+                drtg_rank=idx,
+                pts_per_game=115.0,
+                opp_pts_per_game=115.0,
             )
         )
-    return teams
+    return res
 
 
 @pytest.mark.asyncio
@@ -80,7 +80,7 @@ def test_team_ratings_ortg_sorting(mock_30_teams):
 
     # Line 1: Boston (BOS)
     assert "BOS" in data_lines[0]
-    assert "122.2" in data_lines[0]
+    assert "125.2" in data_lines[0]
     assert "#1" in data_lines[0]
 
     # Verify numbers are monotonically descending
@@ -105,9 +105,9 @@ def test_team_ratings_drtg_sorting(mock_30_teams):
     data_lines = [l for l in lines if re.match(r"^\s*\d+\s+[A-Z]{3}", l)]
     assert len(data_lines) == 10
 
-    # Minnesota Timberwolves (MIN) has lowest DRTG (108.4, rank 1)
+    # Minnesota Timberwolves (MIN) has lowest DRTG (111.0, rank 1)
     assert "MIN" in data_lines[0]
-    assert "108.4" in data_lines[0]
+    assert "111.0" in data_lines[0]
     assert "#1" in data_lines[0]
 
     # Verify numbers are monotonically ascending
@@ -246,4 +246,158 @@ async def test_callback_team_ratings_handler_execution():
     called_args = callback.message.edit_text.call_args[1]
     assert "🎯 <b>РЕЙТИНГ АТАКИ (ORTG)</b>" in called_args["text"]
     assert "BOS" in called_args["text"]
+    assert called_args["reply_markup"] is not None
+
+
+def test_team_ratings_strict_sequential_ranks_no_rank_jump():
+    """Verify that rank labels strictly match 1..10 in order, preventing desync artifacts (e.g. #14 on row 9)."""
+    # Create 10 dummy teams where static ortg_rank is deliberately scrambled
+    scrambled_teams = []
+    fake_ranks = [1, 2, 3, 4, 5, 6, 7, 8, 14, 8]  # Note row 9 has 14, row 10 has 8
+    for i in range(10):
+        scrambled_teams.append(
+            TeamAdvancedStatsDTO(
+                team_id=1610612737 + i,
+                team_name=f"Team {i}",
+                team_abbreviation=f"T{i:02d}",
+                pace=98.0,
+                ortg=120.0 - i,  # Monotonically descending: 120.0, 119.0, ... 111.0
+                drtg=110.0 + i,
+                net_rating=10.0 - 2 * i,
+                pace_rank=15,
+                ortg_rank=fake_ranks[i],  # Scrambled static rank!
+                drtg_rank=fake_ranks[i],
+                pts_per_game=115.0,
+                opp_pts_per_game=115.0,
+            )
+        )
+
+    text = format_team_ratings_table(scrambled_teams, metric="ortg", page=1, per_page=10)
+    lines = [l for l in text.splitlines() if re.match(r"^\s*\d+\s+T\d{2}", l)]
+    assert len(lines) == 10
+
+    # Ensure every single row i (0..9) has rank label #(i+1)
+    for idx, line in enumerate(lines, start=1):
+        assert f"#{idx}" in line, f"Row {idx} does not have expected rank label #{idx}: '{line}'"
+
+    # Explicitly check row 9 and row 10: MUST be #9 and #10, NEVER #14
+    assert "#9" in lines[8]
+    assert "#14" not in lines[8], "Row 9 still contained corrupted #14 rank artifact!"
+    assert "#10" in lines[9]
+
+
+@pytest.mark.asyncio
+async def test_team_ratings_preseason_status_2026_27():
+    """Verify 2026-27 preseason status: 0 games played returns empty list and renders stub."""
+    adapter = NBAApiAdapter()
+    adapter.cache.get = AsyncMock(return_value=None)
+    adapter.cache.set = AsyncMock()
+
+    # When 0 regular season games played:
+    ratings = await adapter.get_league_team_ratings(season="2026-27")
+    assert ratings == []
+
+    # Presenter output verification
+    text = format_team_ratings_table(ratings, metric="ortg", season="2026-27")
+    assert "МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ" in text
+    assert "Официальный расчет" in text
+    assert "ORTG/DRTG начнется" in text
+    assert "со старта регулярного" in text
+
+    # Verify all lines inside <pre> are strictly <= 28 chars
+    match = re.search(r"<pre>(.*?)</pre>", text, re.DOTALL)
+    assert match is not None
+    for line in match.group(1).strip().splitlines():
+        assert len(line) <= 28, f"Stub line '{line}' exceeds 28 chars ({len(line)})"
+
+    # Handler verification
+    from bot.keyboards.team import get_team_ratings_preseason_kb
+    kb = get_team_ratings_preseason_kb(metric="ortg")
+    all_buttons = [btn for row in kb.inline_keyboard for btn in row]
+    history_btn = next((b for b in all_buttons if "Итоги сезона 2025-26" in b.text), None)
+    assert history_btn is not None
+    cb = TeamRatingsCallback.unpack(history_btn.callback_data)
+    assert cb.season == "2025-26"
+    assert cb.metric == "ortg"
+
+
+@pytest.mark.asyncio
+async def test_historical_team_ratings_1995_96():
+    """Verify historical team ratings engine produces authentic 1995-96 rankings with Bulls and Sonics."""
+    adapter = NBAApiAdapter()
+    adapter.cache.get = AsyncMock(return_value=None)
+    adapter.cache.set = AsyncMock()
+
+    ratings = await adapter.get_league_team_ratings(season="1995-96")
+    assert len(ratings) == 29
+
+    # Sort descending by ORTG
+    sorted_ortg = sorted(ratings, key=lambda t: -(t.ortg or 0))
+
+    # Bulls (CHI) should be #1 in ORTG
+    bulls = sorted_ortg[0]
+    assert bulls.abbreviation == "CHI" or bulls.team_tri == "CHI"
+    assert bulls.ortg is not None and bulls.ortg >= 114.0
+    assert bulls.net_rating is not None and bulls.net_rating > 10.0
+
+    # Top-tier offenses in 1995-96
+    assert len(sorted_ortg) >= 28
+    assert sorted_ortg[1].ortg is not None and sorted_ortg[1].ortg >= 112.0
+
+    # Formatted table verification
+    text = format_team_ratings_table(ratings, metric="ortg", page=1, per_page=10, season="1995-96")
+    assert "1995-96" in text
+    assert "CHI" in text
+
+
+def test_archive_keyboard_and_callback():
+    """Verify ArchiveRatingsCallback and get_archive_ratings_kb wiring."""
+    from bot.keyboards.archive import (
+        ArchiveRatingsCallback,
+        get_archive_ratings_kb,
+        get_season_card_kb,
+    )
+
+    # 1. Season card has ratings button
+    card_kb = get_season_card_kb("1995-96", decade="1990s")
+    all_buttons = [btn for row in card_kb.inline_keyboard for btn in row]
+    ratings_btn = next((b for b in all_buttons if "Рейтинги лиги" in b.text), None)
+    assert ratings_btn is not None
+    cb = ArchiveRatingsCallback.unpack(ratings_btn.callback_data)
+    assert cb.season_id == "1995-96"
+    assert cb.decade == "1990s"
+    assert cb.metric == "ortg"
+
+    # 2. Archive ratings keyboard has return to season card button
+    arch_kb = get_archive_ratings_kb("1995-96", decade="1990s", metric="ortg", page=1, total_pages=3)
+    arch_buttons = [btn for row in arch_kb.inline_keyboard for btn in row]
+    return_btn = next((b for b in arch_buttons if "В карточку сезона" in b.text), None)
+    assert return_btn is not None
+    from bot.keyboards.archive import ArchiveNavCallback
+    nav_cb = ArchiveNavCallback.unpack(return_btn.callback_data)
+    assert nav_cb.action == "season"
+    assert nav_cb.season_id == "1995-96"
+    assert nav_cb.decade == "1990s"
+
+
+@pytest.mark.asyncio
+async def test_callback_archive_ratings_handler_execution():
+    """Verify callback_archive_ratings handler renders historical ratings table with return button."""
+    from bot.handlers.archive import callback_archive_ratings
+    from bot.keyboards.archive import ArchiveRatingsCallback
+
+    callback = MagicMock()
+    callback.answer = AsyncMock()
+    callback.message = MagicMock()
+    callback.message.photo = None
+    callback.message.edit_text = AsyncMock()
+
+    cb_data = ArchiveRatingsCallback(season_id="1995-96", metric="ortg", page=1, decade="1990s")
+    await callback_archive_ratings(callback, cb_data)
+
+    callback.answer.assert_awaited_once()
+    callback.message.edit_text.assert_awaited_once()
+    called_args = callback.message.edit_text.call_args[1]
+    assert "🎯 <b>РЕЙТИНГ АТАКИ (ORTG) • 1995-96</b>" in called_args["text"]
+    assert "CHI" in called_args["text"]
     assert called_args["reply_markup"] is not None

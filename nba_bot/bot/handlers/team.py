@@ -14,7 +14,11 @@ from bot.presentation.media_preview import (
     build_team_logo_url,
     build_zero_payload_preview,
 )
-from bot.presentation.grid_formatter import format_team_ratings_table, format_weight
+from bot.presentation.grid_formatter import (
+    format_team_ratings_preseason_stub,
+    format_team_ratings_table,
+    format_weight,
+)
 from bot.database.repositories.user_preference_repository import UserPreferenceRepository
 from bot.keyboards import (
     TEAM_EMOJIS,
@@ -26,6 +30,7 @@ from bot.keyboards import (
     get_standings_kb,
     get_team_card_kb,
     get_team_ratings_kb,
+    get_team_ratings_preseason_kb,
     get_team_roster_kb,
     get_team_stats_kb,
     get_teams_hub_kb,
@@ -469,13 +474,14 @@ async def callback_team_ratings(
     callback: CallbackQuery,
     callback_data: TeamRatingsCallback,
 ) -> None:
-    """Display offensive and defensive ratings leaderboards for all 30 NBA teams."""
+    """Display offensive and defensive ratings leaderboards for NBA teams."""
     await callback.answer()
     metric = callback_data.metric or "ortg"
     page = max(1, callback_data.page)
+    season = callback_data.season
 
     try:
-        ratings = await stats_provider.get_league_team_ratings()
+        ratings = await stats_provider.get_league_team_ratings(season=season)
     except StatsServiceUnavailableError as exc:
         if callback.message:
             await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
@@ -484,6 +490,13 @@ async def callback_team_ratings(
         logger.error(f"Failed to fetch team ratings: {exc}", exc_info=True)
         if callback.message:
             await callback.message.answer("⚠️ Ошибка при загрузке рейтингов команд.")
+        return
+
+    # Check if empty / preseason
+    if not ratings:
+        stub_text = format_team_ratings_preseason_stub(metric=metric, season=season or "2026-27")
+        pre_kb = get_team_ratings_preseason_kb(metric=metric)
+        await safe_edit_content(callback, text=stub_text, reply_markup=pre_kb)
         return
 
     sync_time = getattr(stats_provider, "last_ratings_sync_time", None)
@@ -495,9 +508,10 @@ async def callback_team_ratings(
         per_page=10,
         sync_time=sync_time,
         is_fallback=is_fallback,
+        season=season,
     )
-    total_pages = max(1, (len(ratings) + 9) // 10) if ratings else 3
-    kb = get_team_ratings_kb(metric=metric, page=page, total_pages=total_pages)
+    total_pages = max(1, (len(ratings) + 9) // 10)
+    kb = get_team_ratings_kb(metric=metric, page=page, total_pages=total_pages, season=season)
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 

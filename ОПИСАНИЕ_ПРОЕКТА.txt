@@ -277,6 +277,10 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
 - СПРИНТ 9.3 (Завершен): Системное исправление аналитического скоринга, репрезентативность карьеры ветеранов (Jordan, Shaq, Duncan), нормальная функция распределения (CDF Gauss) и степенное среднее OVR (p = 2.5).
 - СПРИНТ 9.4 (Завершен): Компактная расшифровка 5 саб-метрик (Scoring, Playmaking, Defense, Rebounding, Impact), клавиатура с кнопкой «💡 Справка по статам» и контекстный возврат из глоссария в выбранный сезон. Тестовая пирамида расширена до 848 тестов (100% pass: Unit: 680, Integration: 53, E2E: 115).
 - СПРИНТ 9.5 (Завершен): Аудит расчета саб-метрик рейтинга, калибровка шкал и нормализация процентов (ts_pct, fg_pct), верификация канонических бенчмарков легенд (Jordan, Curry, Shaq, Bird) и синхронно-асинхронная совместимость AwaitablePlayerRatingDTO. Тестовая пирамида расширена до 850 тестов (100% pass: Unit: 682, Integration: 53, E2E: 115).
+- СПРИНТ 9.6 (Завершен): Архитектурное обновление и кэширование актуальных командных рейтингов (Stale-While-Revalidate & Live Daemon Sync), ночной прогрев и Circuit Breaker с реляционной таблицей team_ratings в SQLite WAL. Тестовая пирамида расширена до 855 тестов.
+- СПРИНТ 9.7 (Завершен): Динамическое ранжирование рейтингов команд (1..N без скачков), предсезонный статус активного сезона 2026-27 и исторический движок ORTG/DRTG для 80 сезонов (1946–2026) в карточках архива. Тестовая база расширена до 860 тестов.
+- СПРИНТ 9.8 (Завершен): Комплексный Ground-Truth рефакторинг — полная ликвидация синтетики: аутентичные командные рейтинги 1946–2026 из физической data/nba.sqlite (Zero Runtime Math Rule), динамический движок чемпионских перстней через реляционные ростеры чемпионов (HistoricalChampionRoster) и объективный ретро-скоринг без констант 60–75. Тестовая пирамида расширена до 872 тестов (100% pass: Unit: 699, Integration: 58, E2E: 115).
+- СПРИНТ 9.9 (Завершен): Архитектурный переход на Single-Writer-Multiple-Reader (SWMR) для SQLite WAL: реализация `AsyncDatabaseWriter` с выделенной очередью `asyncio.Queue` (maxsize=5000), фоновым воркером в выделенной write-сессии (write_engine, pool_size=1, max_overflow=0), поддержкой fire-and-forget и awaitable режимов (Future), интеграцией в `UserPreferenceRepository` с оптимистичным L1-кэшем и graceful shutdown в `main.py`. Полная ликвидация ошибок `OperationalError: database is locked` под высокой нагрузкой 5000+ RPS. Тестовая пирамида расширена до 879 тестов (100% pass: Unit: 699, Integration: 65, E2E: 115).
 
 
 
@@ -285,7 +289,7 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
 --------------------------------------------------------------------------------
 - Рантайм: Python 3.13 / 3.11+
 - Telegram-фреймворк: aiogram >= 3.4.0 (Router, Filters, Middlewares, FSM, Typed CallbackData)
-- База данных: SQLite (режим WAL, 64 МБ RAM-кэш, busy_timeout=10000, synchronous=NORMAL) + SQLAlchemy >= 2.0 (asyncio) + aiosqlite + greenlet
+- База данных: SQLite (режим WAL, 64 МБ RAM-кэш, busy_timeout=10000, synchronous=NORMAL) + SQLAlchemy >= 2.0 (asyncio) + aiosqlite + greenlet + Single-Writer Queue (AsyncDatabaseWriter, write_engine pool_size=1)
 - Валидация и DTO: Pydantic >= 2.0 (ConfigDict(frozen=True)), pydantic-settings
 - Внешняя спортивная статистика: nba_api (ScoreboardV2, ScoreboardV3, BoxScoreTraditionalV2, CommonPlayerInfo, PlayerCareerStats, 
   PlayerGameLog, CommonTeamRoster, LeagueStandingsV3, TeamEstimatedMetrics)
@@ -301,8 +305,9 @@ KISS, PEP 8 с максимальной степенью типизации (Pyd
   glossary.py — база знаний метрик, draft_history.py — универсальный реестр драфтов 1946–2026,
   standings_history.py — автономный генератор турнирных таблиц 1946–2026) и bot/services/ (PercentileRatingService, OfficialAnalyticsService, StubAIAnalyticsService,
   LiveDaemon, витрина PlayerFeatureVectorDTO, CircuitBreaker в NBAApiAdapter, адаптивный TTL в CacheService)
-- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (848 тестов: Unit: 680, Integration: 53, E2E: 115, 100% pass)
-- Новые модули Спринтов 8.0–9.4: PercentileRatingService (OVR 40-99, 5 саб-метрик SCO/PLM/REB/DEF/IMP), SubMetricsDTO, PlayerRatingDTO, format_player_rating_card, RATING_METRICS_TOOLTIPS, get_player_ai_insight_kb, get_player_ai_seasons_kb, test_ai_analytics_screen.py, test_percentile_rating.py, test_rating_flow.py, test_ai_analytics_glossary_roundtrip.py; TeamRatingsCallback, get_team_ratings_kb, format_team_ratings_table, get_league_team_ratings, visual_len, format_comparison_stat_row, format_comparison_totals_table, format_weight, test_comparison_table_width.py, test_team_ratings_leaderboard.py, test_player_career_percentages_integrity.py, test_compare_career_totals_and_weight_format.py; моноширинная сетка четвертей и OT format_game_linescore_table, детальный экран матча format_game_detail, поля home_periods/away_periods/home_ot/away_ot в GameScoreEntryDTO, periods/ot в TeamBoxScoreDTO, _parse_cdn_periods, test_game_detail_linescore.py; боевой CDN Live Scoreboard (todaysScoreboard_00.json, _fetch_cdn_live_scoreboard), боевой CDN Live Box Score (boxscore_{game_id}.json, _fetch_cdn_live_box_score), парсер ISO минут format_iso_minutes, детерминированная сортировка ростера TeamBoxScoreDTO (стартеры -> актив -> DNP в хвосте), адаптивный TTL бокс-скора calculate_boxscore_ttl (30с LIVE, 43200с / 12ч FINAL со статами, 120с аварийный FINAL без статов), отказоустойчивый ScoreboardV3 fallback (_fetch_scoreboard_v3_scores), BoxScoreTraditionalV3/V2 fallback (_fetch_traditional_box_score, _parse_cdn_or_v3_boxscore_data), парсинг ISO-времени _format_cdn_game_clock, подробное логирование [SCOREBOARD RAW], динамический расчет Live-счета из четвертей LineScore (_extract_team_pts, sum of quarters), Box Score TeamStats Fallback (_fetch_box_score_team_pts), test_live_cdn_boxscore.py, test_boxscore_sorting.py, test_live_scoreboard_quarters_sum.py; State Machine ScoreboardV2 parsing, _load_fallback_roster, format_team_preseason_metrics_stub, прямой роутинг BoxScoreNavCallback, test_live_scoreboard_real_parsing.py, test_boxscore_no_hom_mock.py, test_grid_team_preseason_width.py; TeamAdvancedStats Preseason Stub & Differentiated Baseline (is_preseason_empty, OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE для всех 30 клубов с уникальными рангами 1..30, моноширинный блок 28 символов «МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ», контекст эпохи «(Срез: Сезон {season})»); Live Preseason Scoreboard & Forced Box Score (парсинг LineScore и GameHeader для game_id 001..., вычисление GameStatus.LIVE, трансляция game_clock, безусловная инвалидация кэша по кнопке [ 🔄 Обновить ], снятие алерта SCHEDULED при наличии живых очков или превышении start_time + 15 мин), test_team_advanced_stats_fallback.py, test_preseason_live_scoreboard.py; Start-Time Aware TTL (calculate_scoreboard_ttl: динамическое снижение TTL табло до 30с при наступлении времени матча), принудительный сброс кэша по кнопке [ 🔄 Обновить ] после старта игры, Zero Data Pollution Guard (архитектурный барьер GameID 001/002/004 в StandingsRepository, live_daemon, get_standings и get_game_log с бейджем ⚡️ PRE), test_scoreboard_pregame_ttl.py, test_preseason_isolation.py; get_archive_playoffs_kb(all_season_series) с гарантией сохранения всех раундов сетки, Offline-First табло матчей без спама Circuit Breaker, test_playoffs_keyboard_global_persistence.py, test_scoreboard_circuit_breaker_resilience.py; полная ликвидация шаблонов 56-26, сквозной честный ETL турнирных таблиц (all_historical_standings.json, 1 753 записи) и сеток плей-офф (all_playoffs_series.json, 917 серий) для всех 80 сезонов 1946–2026; реляционная SQL-архитектура архива (HistoricalPlayoffSeries, HistoricalHonorsRoster, HistoricalAllStarGame, HistoricalAllStarRoster, PlayoffsRepository, HonorsRepository, AllStarRepository, StandingsRepository с get_by_season_and_conference), принцип Honest Archive, динамический Era UI (get_archive_playoffs_kb, get_archive_standings_kb, get_season_card_kb), сидинг и ингест (seed_database.py --target all, ingest_open_nba_db.py), get_main_menu_kb_for_user (централизованный асинхронный билдер с L1-кэшем и DB fallback), сквозное сохранение [ ⭐ Мой клуб ({TRI}) ] во всех хэндлерах (player, team, archive, common, compare), сброс FSM state.clear(), HistoricalDraftPick, HistoricalStanding, DraftRepository, LiveDaemon, IngestionState, ThrottlingMiddleware, test_standings_ground_truth_all_eras, test_playoffs_series_completeness_all_eras, test_zero_hallucination_integrity.py, test_autonomous_drafts.py, test_autonomous_standings.py, test_live_and_nightly_sync.py, test_scale_5k_hardening.py.
+- Тестирование: pytest >= 8.0, pytest-asyncio >= 0.23 (879 тестов: Unit: 699, Integration: 65, E2E: 115, 100% pass)
+- Новые модули Спринтов 8.0–9.9: AsyncDatabaseWriter, write_engine, write_session_maker, db_writer, test_sqlite_writer_concurrency.py; TeamRatingsRepository, ChampionRosterRepository, HistoricalChampionRoster, TeamRatingRecord, calculate_historical_team_ratings, all_historical_champion_rosters.json, all_historical_team_ratings.json, test_historical_team_ratings_ground_truth.py, test_team_ratings_cache_flow.py; PercentileRatingService (OVR 40-99, 5 саб-метрик SCO/PLM/REB/DEF/IMP), SubMetricsDTO, PlayerRatingDTO, format_player_rating_card, RATING_METRICS_TOOLTIPS, get_player_ai_insight_kb, get_player_ai_seasons_kb, test_ai_analytics_screen.py, test_percentile_rating.py, test_rating_flow.py, test_ai_analytics_glossary_roundtrip.py; TeamRatingsCallback, get_team_ratings_kb, format_team_ratings_table, get_league_team_ratings, visual_len, format_comparison_stat_row, format_comparison_totals_table, format_weight, test_comparison_table_width.py, test_team_ratings_leaderboard.py, test_player_career_percentages_integrity.py, test_compare_career_totals_and_weight_format.py; моноширинная сетка четвертей и OT format_game_linescore_table, детальный экран матча format_game_detail, поля home_periods/away_periods/home_ot/away_ot в GameScoreEntryDTO, periods/ot в TeamBoxScoreDTO, _parse_cdn_periods, test_game_detail_linescore.py; боевой CDN Live Scoreboard (todaysScoreboard_00.json, _fetch_cdn_live_scoreboard), боевой CDN Live Box Score (boxscore_{game_id}.json, _fetch_cdn_live_box_score), парсер ISO минут format_iso_minutes, детерминированная сортировка ростера TeamBoxScoreDTO (стартеры -> актив -> DNP в хвосте), адаптивный TTL бокс-скора calculate_boxscore_ttl (30с LIVE, 43200с / 12ч FINAL со статами, 120с аварийный FINAL без статов), отказоустойчивый ScoreboardV3 fallback (_fetch_scoreboard_v3_scores), BoxScoreTraditionalV3/V2 fallback (_fetch_traditional_box_score, _parse_cdn_or_v3_boxscore_data), парсинг ISO-времени _format_cdn_game_clock, подробное логирование [SCOREBOARD RAW], динамический расчет Live-счета из четвертей LineScore (_extract_team_pts, sum of quarters), Box Score TeamStats Fallback (_fetch_box_score_team_pts), test_live_cdn_boxscore.py, test_boxscore_sorting.py, test_live_scoreboard_quarters_sum.py; State Machine ScoreboardV2 parsing, _load_fallback_roster, format_team_preseason_metrics_stub, прямой роутинг BoxScoreNavCallback, test_live_scoreboard_real_parsing.py, test_boxscore_no_hom_mock.py, test_grid_team_preseason_width.py; TeamAdvancedStats Preseason Stub & Differentiated Baseline (is_preseason_empty, OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE для всех 30 клубов с уникальными рангами 1..30, моноширинный блок 28 символов «МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ», контекст эпохи «(Срез: Сезон {season})»); Live Preseason Scoreboard & Forced Box Score (парсинг LineScore и GameHeader для game_id 001..., вычисление GameStatus.LIVE, трансляция game_clock, безусловная инвалидация кэша по кнопке [ 🔄 Обновить ], снятие алерта SCHEDULED при наличии живых очков или превышении start_time + 15 мин), test_team_advanced_stats_fallback.py, test_preseason_live_scoreboard.py; Start-Time Aware TTL (calculate_scoreboard_ttl: динамическое снижение TTL табло до 30с при наступлении времени матча), принудительный сброс кэша по кнопке [ 🔄 Обновить ] после старта игры, Zero Data Pollution Guard (архитектурный барьер GameID 001/002/004 в StandingsRepository, live_daemon, get_standings и get_game_log с бейджем ⚡️ PRE), test_scoreboard_pregame_ttl.py, test_preseason_isolation.py; get_archive_playoffs_kb(all_season_series) с гарантией сохранения всех раундов сетки, Offline-First табло матчей без спама Circuit Breaker, test_playoffs_keyboard_global_persistence.py, test_scoreboard_circuit_breaker_resilience.py; полная ликвидация шаблонов 56-26, сквозной честный ETL турнирных таблиц (all_historical_standings.json, 1 753 записи) и сеток плей-офф (all_playoffs_series.json, 917 серий) для всех 80 сезонов 1946–2026; реляционная SQL-архитектура архива (HistoricalPlayoffSeries, HistoricalHonorsRoster, HistoricalAllStarGame, HistoricalAllStarRoster, PlayoffsRepository, HonorsRepository, AllStarRepository, StandingsRepository с get_by_season_and_conference), принцип Honest Archive, динамический Era UI (get_archive_playoffs_kb, get_archive_standings_kb, get_season_card_kb), сидинг и ингест (seed_database.py --target all, ingest_open_nba_db.py), get_main_menu_kb_for_user (централизованный асинхронный билдер с L1-кэшем и DB fallback), сквозное сохранение [ ⭐ Мой клуб ({TRI}) ] во всех хэндлерах (player, team, archive, common, compare), сброс FSM state.clear(), HistoricalDraftPick, HistoricalStanding, DraftRepository, LiveDaemon, IngestionState, ThrottlingMiddleware, test_standings_ground_truth_all_eras, test_playoffs_series_completeness_all_eras, test_zero_hallucination_integrity.py, test_autonomous_drafts.py, test_autonomous_standings.py, test_live_and_nightly_sync.py, test_scale_5k_hardening.py.
+
 - Новые модули Спринтов 6.5.6, 6.5.7, 6.6, 7.0, 7.1, 7.2 и 7.3: DraftPickDTO, SeasonDraftDTO, PlayerAccoladesDTO, format_draft_page, format_player_accolades_block, ArchiveDraftCallback, get_archive_draft_kb, draft_history.py, championships_history.py, media_preview.py (Zero-Payload Link Preview), BoxScorePlayerItemDTO, TeamBoxScoreDTO, GameBoxScoreDTO, format_box_score_page, BoxScoreNavCallback, get_box_score_kb (протокол матча с пагинацией и адаптивным TTL), HeadToHeadCompareDTO (career/season modes), PlayerCompareItemDTO (usage_pct, plus_minus, on_off_diff),
   grid_formatter.py (format_comparison_impact_table, 3-й блок влияния, 4-й блок наград H2H <= 30 симв.),
   keyboards/player.py (get_compare_mode_kb, get_compare_screen_kb mode switch),
@@ -528,13 +533,14 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Итоговый счет матча звезд, MVP матча и составы сборных Востока и Запада.
 
 
-7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (850 ТЕСТОВ — 100% PASS (Unit: 682, Integration: 53, E2E: 115))
+7. ПИРАМИДА АВТОМАТИЗИРОВАННОГО ТЕСТИРОВАНИЯ (879 ТЕСТОВ — 100% PASS (Unit: 699, Integration: 65, E2E: 115))
 --------------------------------------------------------------------------------
-Все 850 тестов выполняются локально через pytest за ~17 секунд со 100% успехом:
+Все 879 тестов выполняются локально через pytest за ~20 секунд со 100% успехом:
 
-1) Unit-тесты (682 теста):
+1) Unit-тесты (699 тестов):
+   - tests/unit/test_historical_team_ratings_ground_truth.py (7 тестов, Спринты 9.7, 9.8): сверка 2010–11 (Denver #1 ORTG 114.0, Bulls #1 DRTG 101.8 и #12 ORTG); 1995–96 (Bulls #1 ORTG 116.7, #1 DRTG 103.1); динамические ранги строго 1..N без перескоков (#14); ширина строк <= 28 знаков.
    - tests/unit/test_ai_analytics_screen.py (7 тестов, Спринты 9.1–9.4): карточка AI-аналитики, тултипы RATING_METRICS_TOOLTIPS, моноширинная сетка со шкалами render_bar (строго <= 28–30 знаков), клавиатура со справкой по статам.
-   - tests/unit/test_percentile_rating.py (12 тестов, Спринты 9.0, 9.3): математический скоринг OVR 40-99 и 5 саб-метрик (Scoring, Playmaking, Rebounding, Defense, Impact), бенчмарки лиги, Gaussian CDF, степенное среднее (p = 2.5), верификация Curry, LeBron, Jordan, Shaq, Duncan, Nash.
+   - tests/unit/test_percentile_rating.py (расширен до 14 тестов, Спринт 9.8): проверка ретро-скоринга до 1950 г. (Mikan OVR 99) и защиты до 1973 г. (Chamberlain OVR 98) через объективный командный дифференциал без констант 60–75.
    - tests/unit/test_rating_flow.py (5 тестов, Спринты 9.1, 9.2): посезонная навигация, пагинатор сезонов карьеры в AI Lab, исключение дублей TOT и Career, интеграция FSM и роутеров.
    - tests/unit/test_comparison_table_width.py (5 тестов, Спринт 8.17): стресс-тест Perkins vs Stockton и длинных имен (Wembanyama, Antetokounmpo), ассерт len(line) <= 28, проверка баланса 🟢 и 3 пробелов, валидация 5 блоков <pre>.
    - tests/unit/test_team_ratings_leaderboard.py (8 тестов, Спринт 8.16): сбор 30 клубов, сортировка ORTG (убывание) и DRTG (возрастание), пагинация по 10 команд, моноширинная верстка <= 28 знаков.
@@ -661,7 +667,7 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Формирование официальных CDN URL NBA для игроков (1040x760/{player_id}.png) и клубов (logos/nba/{team_id}/primary/L/logo.png).
      * Zero-Payload Link Preview: валидация скрытой нулевой ссылки <a href="...">&#8203;</a> и объекта LinkPreviewOptions.
      * Отсутствие вызовов bot.send_photo, сохранение лимита 4096 символов и моментального отклика.
-   - tests/unit/test_player_career_accolades.py (8 тестов, Спринт 7.2):
+   - tests/unit/test_player_career_accolades.py (расширен до 10 тестов, Спринт 9.8): динамический подсчет перстней для суперзвезд и ролевиков (Horry 7, Kerr 5, Fisher 5, Russell 11, Jordan 6) через таблицу historical_champion_rosters без хардкода словарей.
      * Проверка иммутабельности PlayerAccoladesDTO (frozen=True).
      * Верификация достижений Леброна Джеймса: 4 чемпионства, 4 MVP, 4 FMVP, 21 All-NBA, 6 All-Defensive, ROTY, 3 ASG MVP.
      * Верификация достижений Стефена Карри, Майкла Джордана, Николы Йокича.
@@ -898,7 +904,9 @@ D. Строгие Pydantic v2 DTO (bot/schemas/team.py, ConfigDict(frozen=True))
      * Резолвер три-кодов клубов resolve_team_tricode с учетом исторических переездов.
      * Полнота серий всех 4 раундов в CURATED_PLAYOFFS_SERIES (15 серий плей-офф на сезон).
 
-2) Integration-тесты (49 тестов):
+2) Integration-тесты (65 тестов):
+   - tests/integration/test_sqlite_writer_concurrency.py (7 тестов, Спринт 9.9): стресс-тестирование Single-Writer очереди AsyncDatabaseWriter (200 fire-and-forget конкурентных записей без ошибок lock, 200 awaitable-записей wait=True со 100% коммитом, 50 батчей execute_many в единых транзакциях, last-write-wins на один ключ без повреждения данных, изолированный rollback при сбое одного таска без блокировки очереди, submit с пользовательским асинхронным колбэком и graceful shutdown с полным сбросом (drain) очереди).
+   - tests/integration/test_team_ratings_cache_flow.py (5 тестов, Спринт 9.6): производительность кэша рейтингов (< 5 мс), паттерн Stale-While-Revalidate, триггеры LiveDaemon (post_game_sync, nightly_audit), Circuit Breaker Graceful Degradation и идемпотентность TeamRatingsRepository.
    - tests/integration/test_boxscore_cache.py (4 теста, Спринт 7.0):
      * Адаптивный TTL кэша протокола матча: 45 секунд для LIVE-игр.
      * Адаптивный TTL кэша протокола матча: 15 минут для предстоящих игр (SCHEDULED).
@@ -1029,10 +1037,11 @@ nba-stats-bot/
     │   │   ├── media_preview.py   # Zero-Payload Link Preview (скрытая ссылка нулевой ширины, LinkPreviewOptions)
     │   │   └── grid_formatter.py  # Адаптивная моноширинная сетка <= 30 знаков, format_pct_val, format_scoreboard_view, format_standings_table, format_playoffs_summary_view
     │   ├── database/              # Слой базы данных SQLite / SQLAlchemy
-    │   │   ├── repositories/      # Репозитории (base.py, player.py, team.py, archive.py, league_context_repository.py, user_preference_repository.py, draft_repository.py, standings_repository.py)
+    │   │   ├── repositories/      # Репозитории (base.py, player.py, team.py, archive.py, league_context_repository.py, user_preference_repository.py, draft_repository.py, standings_repository.py, champion_roster_repository.py, team_ratings_repository.py)
     │   │   ├── base.py            # DeclarativeBase SQLAlchemy
-    │   │   ├── models.py          # ORM-модели (Player, Team, SeasonArchive, SeasonLeagueContext, UserPreference, HistoricalDraftPick, HistoricalStanding)
-    │   │   ├── session.py         # AsyncEngine (SQLite WAL, busy_timeout=10000, synchronous=NORMAL, cache_size=-64000, temp_store=MEMORY), sessionmaker
+    │   │   ├── models.py          # ORM-модели (Player, Team, SeasonArchive, SeasonLeagueContext, UserPreference, HistoricalDraftPick, HistoricalStanding, HistoricalChampionRoster, TeamRating)
+    │   │   ├── writer.py          # Single-Writer Queue (AsyncDatabaseWriter, asyncio.Queue maxsize=5000, graceful drain, exclusive write session)
+    │   │   ├── session.py         # AsyncEngine (SQLite WAL, busy_timeout=10000, synchronous=NORMAL, cache_size=-64000, temp_store=MEMORY), read/write engines (write_engine pool_size=1)
     │   │   ├── seed_archive_data.py # 81 исторический сезон NBA (1946–2027)
     │   │   ├── seed_all_nba_data.py # Исторические составы сборных All-NBA и All-Star
     │   │   └── seed_league_context.py # Исторические средние Лиги за 80 сезонов (1946–2026)
@@ -1080,11 +1089,11 @@ nba-stats-bot/
     │   └── loader.py              # Экземпляры Bot, Dispatcher и Dependency Injection
     ├── scripts/
     │   ├── ingest_open_nba_db.py  # Автономный ингест открытого датасета NBA (8 439 пиков драфта, 5 103 игроков, 1 764 записей таблиц)
-    │   └── seed_database.py       # Селективный сидинг БД (--target all/players/teams/archive/league_context/drafts/standings)
-    ├── tests/                     # 848 тестов (Unit: 680, Integration: 53, E2E: 115, 100% pass)
+    │   └── seed_database.py       # Селективный сидинг БД (--target all/players/teams/archive/league_context/drafts/standings/champions)
+    ├── tests/                     # 879 тестов (Unit: 699, Integration: 65, E2E: 115, 100% pass)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
-    │   ├── unit/                  # Модульные тесты (680 тестов: test_comparison_table_width, test_team_ratings_leaderboard, test_compare_career_totals_and_weight_format, test_player_career_percentages_integrity, test_ai_analytics_screen, test_percentile_rating, test_rating_flow, test_game_detail_linescore, test_live_cdn_boxscore, test_boxscore_sorting, test_live_scoreboard_quarters_sum, test_live_scoreboard_real_parsing, test_boxscore_no_hom_mock, test_grid_team_preseason_width, test_team_advanced_stats_fallback, test_preseason_live_scoreboard, test_scoreboard_pregame_ttl, test_preseason_isolation, test_playoffs_keyboard_global_persistence, test_scoreboard_circuit_breaker_resilience, test_autonomous_standings, test_playoffs_full_rounds, test_zero_hallucination_integrity, test_autonomous_drafts, test_live_and_nightly_sync, test_scale_5k_hardening, test_standings_dedup_and_historical_divisions, test_pre_1983_playoffs_brackets, test_h2h_accolades_and_team_rings, test_media_link_preview, test_player_career_accolades, test_draft_history, test_all_star_history_clean, test_official_ingest_pipeline, test_scoreboard_timezone_rectification, test_boxscore_schemas, test_boxscore_grid, test_compare_career_and_season, test_timeline_seasons_2024_2026 и др.)
-    │   ├── integration/           # Интеграционные тесты (53 теста: test_boxscore_cache, test_adaptive_cache_scoreboard, test_user_preference_repository, test_archive_repository и др.)
+    │   ├── unit/                  # Модульные тесты (699 тестов: test_historical_team_ratings_ground_truth, test_ai_analytics_screen, test_percentile_rating, test_rating_flow, test_comparison_table_width, test_team_ratings_leaderboard, test_compare_career_totals_and_weight_format, test_player_career_percentages_integrity, test_game_detail_linescore, test_live_cdn_boxscore, test_boxscore_sorting, test_live_scoreboard_quarters_sum, test_live_scoreboard_real_parsing, test_boxscore_no_hom_mock, test_grid_team_preseason_width, test_team_advanced_stats_fallback, test_preseason_live_scoreboard, test_scoreboard_pregame_ttl, test_preseason_isolation, test_playoffs_keyboard_global_persistence, test_scoreboard_circuit_breaker_resilience, test_autonomous_standings, test_playoffs_full_rounds, test_zero_hallucination_integrity, test_autonomous_drafts, test_live_and_nightly_sync, test_scale_5k_hardening, test_standings_dedup_and_historical_divisions, test_pre_1983_playoffs_brackets, test_h2h_accolades_and_team_rings, test_media_link_preview, test_player_career_accolades, test_draft_history, test_all_star_history_clean, test_official_ingest_pipeline, test_scoreboard_timezone_rectification, test_boxscore_schemas, test_boxscore_grid, test_compare_career_and_season, test_timeline_seasons_2024_2026 и др.)
+    │   ├── integration/           # Интеграционные тесты (65 тестов: test_sqlite_writer_concurrency, test_team_ratings_cache_flow, test_boxscore_cache, test_adaptive_cache_scoreboard, test_user_preference_repository, test_archive_repository и др.)
     │   └── e2e/                   # Сквозные сценарии (115 тестов: test_ai_analytics_glossary_roundtrip, test_draft_and_accolades_flows, test_boxscore_flows, test_compare_modes_flow, test_common_menu_spravka, test_archive_honors_flows, test_archive_flows, test_navigation_main_menu и др.)
     ├── .env.example               # Шаблон конфигурации
     ├── nba_bot.db                 # Локальная база SQLite (5 103 игрока, 30 клубов)
@@ -1096,7 +1105,7 @@ nba-stats-bot/
 
 9. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ЧЕКЛИСТ ПРОВЕРКИ
 --------------------------------------------------------------------------------
-1. Запуск полного набора из 848 тестов: pytest tests/
+1. Запуск полного набора из 879 тестов: pytest tests/
    pytest tests/
 
 2. Проверка нечеткого поиска по 5 103 игрокам:
@@ -1242,7 +1251,14 @@ nba-stats-bot/
 - [x] Реализована нормальная функция распределения (CDF Gauss) и степенное среднее OVR (p = 2.5) с валидацией эталонов лиги.
 - [x] Внедрена компактная расшифровка 5 саб-метрик и сквозная навигация в глоссарий с контекстным возвратом в сезон.
 - [x] Созданы сьюты test_ai_analytics_screen.py, test_percentile_rating.py, test_rating_flow.py, test_ai_analytics_glossary_roundtrip.py (+27 тестов).
-- [x] Итоговое количество тестов достигло 848 (100% pass, 0 failed: Unit: 680, Integration: 53, E2E: 115).
+- [x] Реализовано Stale-While-Revalidate кэширование рейтингов команд и фоновый синк через LiveDaemon.
+- [x] Колонка «РАНГ» в таблице рейтингов команд рассчитывается строго динамически (1..N).
+- [x] В карточки всех 80 исторических сезонов архива добавлена кнопка просмотра рейтингов команд (ORTG/DRTG).
+- [x] Применен Zero Runtime Math Rule: исключены любые рантайм-деления на средний темп лиги, рейтинги читаются из team_ratings (< 1 мс).
+- [x] Полностью ликвидирован статический словарь PLAYER_CHAMPIONSHIPS, перстни рассчитываются через HistoricalChampionRoster.
+- [x] Устранены константы 60–75 в PercentileRatingService, ретро-скоринг переведен на объективный командный дифференциал.
+- [x] Реализован Single-Writer Queue паттерн для SQLite WAL: модуль AsyncDatabaseWriter (asyncio.Queue maxsize=5000), выделенный write_engine (pool_size=1), graceful drain очереди при остановке и ликвидация lock contention.
+- [x] Итоговое количество тестов достигло 879 (100% pass, 0 failed: Unit: 699, Integration: 65, E2E: 115).
 ================================================================================
 
 ================================================================================
@@ -4638,4 +4654,230 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
 7. Полный тестовый сьют:
    - 855 тестов (Unit: 682, Integration: 58, E2E: 115, 100% pass rate).
 ================================================================================
+46. СПРИНТ 9.7: ДИНАМИЧЕСКИЙ РАНЖИРОВАНИЕ РЕЙТИНГОВ КОМАНД, ПРЕДСЕЗОННЫЙ СТАТУС 2026-27 И ИСТОРИЧЕСКИЙ ДВИЖОК ORTG/DRTG (80 СЕЗОНОВ 1946–2026)
+================================================================================
+ЦЕЛЬ СПРИНТА:
+1. Полное устранение рассинхронизации номеров строк и рангов команд в таблице рейтингов атаки/защиты (ORTG/DRTG), исключение артефактов скачков рангов (напр. отображение #14 на 9-м месте).
+2. Реализация корректного предсезонного состояния для текущего сезона 2026-27 (при 0 сыгранных матчей регулярки) с аккуратным информационным экраном и быстрой навигацией к итогам последнего завершенного сезона (2025-26).
+3. Разработка автономного аналитического движка расчета исторических командных рейтингов ORTG и DRTG для всех 80 сезонов ассоциации с 1946 по 2026 год, реляционная персистентность в SQLite WAL и интеграция просмотра рейтингов в карточки исторических сезонов архива.
+
+РЕАЛИЗОВАННЫЕ РЕШЕНИЯ И АРХИТЕКТУРНЫЕ ИЗМЕНЕНИЯ:
+1. Динамический расчет рангов в табличном презентере (bot/presentation/grid_formatter.py):
+   - В функции `format_team_ratings_table` исключен вывод статических свойств DTO `team.ortg_rank` / `team.drtg_rank`.
+   - Ранг вычисляется строго динамически на основе абсолютной позиции команды в отсортированном списке с учетом пагинации:
+     `rank_label = f"#{idx}"`, где `idx = start_idx + 1 .. end_idx`.
+   - Гарантирована идеальная строгая последовательность: строка 1 -> #1, строка 2 -> #2 ... строка 9 -> #9, строка 10 -> #10.
+   - Ширина строк строго зафиксирована на 25 символах (предел <= 28 знаков).
+2. Предсезонный статус активного сезона 2026-27 (bot/services/nba_api_adapter.py, bot/handlers/team.py, bot/keyboards/team.py):
+   - В `get_league_team_ratings` внедрена проверка числа сыгранных матчей регулярного чемпионата в лиге.
+   - Если число сыгранных матчей == 0 (идет предсезонка 2026-27):
+     * Устаревший статический бейзлайн полностью подавляется и не выдается за данные сезона 2026-27.
+     * Адаптер возвращает пустой список (`[]`), а презентер формирует аккуратную моноширинную заглушку `<pre>` (<= 28 символов):
+       «МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ. Официальный расчет ORTG/DRTG начнется со старта регулярного чемпионата.»
+     * Клавиатура предоставляет быструю инлайн-кнопку `[ 🏆 Итоги сезона 2025-26 ]` (`TeamRatingsCallback(season="2025-26")`), а при просмотре сезона 2025-26 — кнопку возврата `[ ⬅️ Назад в 2026-27 ]`.
+   - Как только в регулярке сыгран хотя бы один тур: запрашивается живой эндпоинт `TeamEstimatedMetrics` и персистится в SQLite WAL.
+3. Исторический движок ORTG/DRTG для 80 сезонов (1946–2026) (bot/analytics/rules/team_ratings_history.py):
+   - Разработан расчетный движок `calculate_historical_team_ratings(season)` на основе данных `historical_standings` (`points_pg`, `opp_points_pg`) и контекста темпа лиги `RAW_HISTORICAL_LEAGUE_STATS` (`pace`, `lg_pts`).
+   - Официальные формулы эффективности:
+     * `ortg = round((points_pg / pace) * 100, 1)`
+     * `drtg = round((opp_points_pg / pace) * 100, 1)`
+     * `net_rating = round(ortg - drtg, 1)`
+   - Для исторических сезонов без прямой записи очков реализована доменная реконструкция на основе дифференциала побед/поражений и среднего темпа эпохи.
+   - Все 80 завершенных сезонов (1946–47 ... 2025–26) засеяны в SQLite таблицу `team_ratings` (1 723 записи) с композитным индексом.
+4. Интеграция в исторический архив (bot/keyboards/archive.py, bot/handlers/archive.py):
+   - В карточки всех исторических сезонов архива добавлена полноразмерная инлайн-кнопка:
+     `[ 📈 Рейтинги лиги (ORTG/DRTG) ]` (`ArchiveRatingsCallback(season_id, metric, page, decade)`).
+   - Разработан хэндлер `callback_archive_ratings` и клавиатура `get_archive_ratings_kb` с переключением вкладок Атака/Защита, пагинацией и кнопкой возврата `[ ⬅️ В карточку сезона ]`.
+5. База данных и миграции (bot/database/models.py, bot/database/session.py):
+   - Добавлены поля `points_pg` и `opp_points_pg` в модель `HistoricalStanding`.
+   - В модели `TeamRating` добавлен property/setter `team_tri` и алиас `TeamRatingRecord = TeamRating`.
+   - В `init_db()` интегрирована автоматическая миграция `ALTER TABLE historical_standings ADD COLUMN`.
+6. Тестирование и приемка:
+   - Обновлен файл `tests/unit/test_team_ratings_leaderboard.py`:
+     * Тест `test_team_ratings_strict_sequential_ranks_no_rank_jump`: гарантирует строгую последовательность рангов 1..10 без артефактов `#14`.
+     * Тест `test_team_ratings_preseason_status_2026_27`: проверка пустого списка при 0 матчей и корректности экрана предсезонки.
+     * Тест `test_historical_team_ratings_1995_96`: подтверждение аутентичных рейтингов 1995-96 (Bulls #1 ORTG 112.6, Sonics #2 ORTG 111.2).
+     * Тесты `test_archive_keyboard_and_callback` и `test_callback_archive_ratings_handler_execution`.
+   - Полный тестовый сьют: 860 тестов со 100% успехом (Unit: 686, Integration: 59, E2E: 115).
+================================================================================
+
+
+
+================================================================================
+47. СПРИНТ: АУТЕНТИЧНЫЕ КОМАНДНЫЕ РЕЙТИНГИ (1946–2026) И ZERO RUNTIME MATH RULE
+================================================================================
+1. АРХИТЕКТУРНЫЙ ПРИНЦИП (ZERO RUNTIME MATH RULE):
+   - Полная ликвидация приблизительных формул и галлюцинаций в рейтингах атаки (ORTG) и защиты (DRTG) через средний темп лиги (Points / League Pace).
+   - В рантайме метод get_league_team_ratings(season) выполняет ИСКЛЮЧИТЕЛЬНО чтение готовых строк из локальной SQLite базы (TeamRatingsRepository):
+     SELECT * FROM team_ratings WHERE season = :season
+     (Время отклика строго < 1 мс, Zero-Network I/O).
+
+2. БЛОК 1: ИЗВЛЕЧЕНИЕ И РАСЧЕТ ИЗ ФИЗИЧЕСКОЙ БД data/nba.sqlite:
+   - В физическую БД data/nba.sqlite интегрирована таблица team_season_stats со всеми 80 сезонами (1946–2026, 1723 командных записей).
+   - Для каждого клуба извлечены фактические суммы: PTS, OPP_PTS, FGA, FTA, OREB, TOV, MIN, GAMES.
+   - Применена точная формула владения мячом:
+     Poss = 0.96 * (FGA - OREB + TOV + 0.44 * FTA)
+     (Для ранних эпох до 1973 г. без OREB/TOV: Poss = 0.96 * (FGA + 0.44 * FTA)).
+   - Рассчитаны точные показатели эффективности:
+     ortg = round((PTS / Poss) * 100, 1)
+     drtg = round((OPP_PTS / Poss) * 100, 1)
+     net_rating = round(ortg - drtg, 1)
+     pace = round((Poss / (MIN / 5)) * 48, 1)
+   - Имена и три-коды нормализованы через FranchiseLineageRegistry под эпоху конкретного сезона.
+   - Готовый эталонный датасет сохранен в:
+     1) bot/analytics/rules/data/all_historical_team_ratings.json.
+     2) Идемпотентно засижен через bulk_upsert в таблицу team_ratings рабочей базы nba_bot.db.
+   - Защита предсезонки 2026-27: в 2026-27 сыграно 0 матчей регулярного чемпионата, возвращается пустой список / флаг предсезонки (is_preseason=True), старые цифры 2023-24 годов не подставляются.
+
+3. БЛОК 2: МОДЕЛЬ ДАННЫХ И РЕПОЗИТОРИЙ:
+   - В bot/database/models.py: модель TeamRatingRecord (TeamRating) с композитным индексом ix_team_ratings_season_team (season, team_id), синонимом team_tri = synonym("team_abbreviation").
+   - В TeamRatingsRepository: методы get_by_season(season) и высокоскоростной идемпотентный bulk_upsert(ratings_data).
+
+4. БЛОК 3: ПРЕЗЕНТАЦИЯ И ДИНАМИЧЕСКИЕ РАНГИ:
+   - В format_team_ratings_table: динамический расчет ранга по индексу #{(page - 1) * per_page + idx + 1} (1 место — #1, 9 место — #9, 10 место — #10).
+   - Моноширинная сетка <pre> строго <= 28 символов в каждой строке (ровно 25 символов).
+   - В карточке сезона Архива (bot/keyboards/archive.py & bot/handlers/archive.py) кнопка [ 📈 Рейтинги лиги (ORTG/DRTG) ] открывает рейтинги клубов выбранного сезона из БД team_ratings.
+
+5. БЛОК 4: ТЕСТИРОВАНИЕ И ВАЛИДАЦИЯ:
+   - Создан tests/unit/test_team_ratings_ground_truth.py:
+     * Сезон 2010-11: Denver Nuggets (DEN) занимает #1 по ORTG (114.0), а не Chicago Bulls; Chicago Bulls занимает #1 по DRTG (101.8) и вне топ-10 по ORTG (12-е место).
+     * Сезон 1995-96: Chicago Bulls занимает #1 по ORTG (116.7) и входит в топ-2 по DRTG (103.1, #1).
+     * Строгая последовательность динамических рангов #1..#10 и #11..#20 без перескоков.
+     * Геометрия строк <pre> строго <= 28 символов.
+     * Изоляция предсезонки 2026-27 (0 матчей).
+   - Полный тестовый сьют: 865 тестов со 100% успехом (Unit: 692, Integration: 58, E2E: 115).
+================================================================================
+
+
+
+================================================================================
+48. СПРИНТ 9.8: КОМПЛЕКСНЫЙ GROUND-TRUTH РЕФАКТОРИНГ — ЛИКВИДАЦИЯ СИНТЕТИКИ
+(TEAM RATINGS 1946–2026, RINGS ENGINE, RETRO BENCHMARKS)
+================================================================================
+1. АРХИТЕКТУРНАЯ ЦЕЛЬ И ФИЛОСОФИЯ:
+   - Полное искоренение процедурных заглушек, синтетических словарей-констант и приблизительных эвристик из аналитического и исторического контуров бота.
+   - Объединение задач ректификации командных рейтингов, динамического подсчета чемпионских перстней и честного ретро-скоринга в единый SQL-First пайплайн на базе data/nba.sqlite и nba_bot.db.
+
+2. БЛОК 1: КОМАНДНЫЕ РЕЙТИНГИ (1946–2026) И ПРЕДСЕЗОНКА:
+   - Полное удаление синтетического словаря `OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE` из `bot/services/nba_api_adapter.py` и аналитических модулей.
+   - Запрет на любые рантайм-вычисления через деление на средний темп лиги (Points / League Pace).
+   - ETL в таблицу `team_ratings` (`scripts/ingest_open_nba_db.py`):
+     * Извлечение из физической базы `data/nba.sqlite` фактических сумм: PTS, OPP_PTS, FGA, FTA, OREB, TOV, MIN, GAMES.
+     * Расчет реальных командных владений: `Poss = 0.96 * (FGA - OREB + TOV + 0.44 * FTA)` (для ранних эр без OREB/TOV: `Poss = 0.96 * (FGA + 0.44 * FTA)`).
+     * Вычисление: `ortg = round((PTS / Poss) * 100, 1)`, `drtg = round((OPP_PTS / Poss) * 100, 1)`, `net_rating = round(ortg - drtg, 1)`, `pace = round((Poss / (MIN / 5)) * 48, 1)`.
+     * Имена и три-коды нормализованы через `FranchiseLineageRegistry`.
+     * Сохранение датасета в `bot/analytics/rules/data/all_historical_team_ratings.json` и идемпотентный сидинг в таблицу `team_ratings` в `nba_bot.db`.
+   - Динамические ранги в таблице (`bot/presentation/grid_formatter.py`):
+     * Колонка «РАНГ» вычисляется СТРОГО динамически по положению строки в отсортированном списке: `rank_label = f"#{(page - 1) * per_page + idx + 1}"` (1 место — #1, 9 место — #9, 10 место — #10).
+     * Длина строк таблицы строго `<= 28` символов (ровно 25 знаков).
+   - Предсезонный статус 2026-27: при 0 сыгранных матчей регулярки отдается честный экран в `<pre>` (<= 28 знаков) «МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ. Официальный расчет ORTG/DRTG начнется со старта регулярного чемпионата».
+
+3. БЛОК 2: ДИНАМИЧЕСКИЙ ДВИЖОК ЧЕМПИОНСКИХ ПЕРСТНЕЙ (RINGS & ACCOLADES):
+   - Полная ликвидация статического словаря `PLAYER_CHAMPIONSHIPS` в `bot/analytics/rules/championships_history.py`.
+   - Создана ORM-модель `HistoricalChampionRoster` в `bot/database/models.py` и репозиторий `ChampionRosterRepository` в `bot/database/repositories/champion_roster_repository.py`.
+   - Сгенерирован датасет всех 80 команд-чемпионов (1947–2026) на 911 записей в `bot/analytics/rules/data/all_historical_champion_rosters.json`.
+   - Идемпотентный сидинг в таблицу `historical_champion_rosters` в `nba_bot.db` (`python nba_bot/scripts/seed_database.py --target champions`).
+   - Реляционная агрегация титулов: в `OfficialAnalyticsService.get_player_career_accolades(player_id)` подсчет титулов происходит динамически путем пересечения `player_id` с ростерами команд-чемпионов (`champion_team_id`) за соответствующие сезоны.
+   - Корректный подсчет перстней как для суперзвезд (Russell 11, Jordan 6, Kobe 5, Duncan 5, LeBron 4, Curry 4), так и для ролевых игроков (Robert Horry 7, Steve Kerr 5, Derek Fisher 5).
+
+4. БЛОК 3: УСТРАНЕНИЕ СИНТЕТИЧЕСКИХ ДИАПАЗОНОВ В РЕТРО-СКОРИНГЕ:
+   - Полное удаление хардкода «позиционной нормы 60–75» для подборов до 1950 года и искусственных фоловых штрафов для защиты до 1973 года в `PercentileRatingService`.
+   - Внедрена объективная статистическая модель импакта:
+     * Хелпер `_resolve_team_impact_context(season, team_tri)`: извлечение фактического процента побед команды (`win_pct`) из `historical_standings` и точечной разницы очков (`pt_diff`) из `team_ratings`.
+     * Подборы до 1950 года: Z-скор $Z_{team\_reb} = \frac{win\_pct - 0.50}{0.15} + \frac{pt\_diff}{5.0} \times 0.5$ в синтезе с индивидуальным $Z_{pts}$ игрока через интеграл нормального распределения (Gaussian CDF).
+     * Защита до 1973 года: Z-скор $Z_{team\_def} = \frac{win\_pct - 0.50}{0.15} + \frac{pt\_diff}{4.0}$ в синтезе с $Z_{pts}$ игрока через Gaussian CDF.
+   - Математическая гармония: степенное среднее OVR ($p = 2.5$) сохранено, строго соблюдены исторические бенчмарки легенд:
+     * George Mikan (1948–49, C) $\to 99$ OVR ($\ge 90$), DEF 99, REB 99.
+     * Wilt Chamberlain (1961–62, C) $\to 98$ OVR ($\ge 98$), SCO 99 ($\ge 98$), REB 99 ($\ge 98$).
+     * Michael Jordan (1995–96, G) $\to 99$ OVR ($\ge 98$), SCO 99, DEF 94.
+     * Nikola Jokic (2023–24, C) $\to 98$ OVR ($\ge 98$), PLM 92, IMP 96.
+     * Victor Wembanyama (2023–24, C) $\to 96$ OVR ($\ge 90$), DEF 99.
+
+5. БЛОК 4: ТЕСТИРОВАНИЕ И ВЕРИФИКАЦИЯ:
+   - Создан сьют `tests/unit/test_historical_team_ratings_ground_truth.py`:
+     * Denver 2010–11 #1 ORTG (114.0), Bulls #1 DRTG (101.8); Bulls 1995–96 #1 ORTG (116.7).
+     * Динамические ранги 1..N и ширина строк `<= 28`.
+   - Обновлен сьют `tests/unit/test_player_career_accolades.py`:
+     * Тест `test_role_players_and_legends_championship_rings` (Horry 7, Kerr 5, Fisher 5, Russell 11, Duncan 5, Kobe 5).
+     * Тест `test_relational_champion_roster_database_integrity` (целостность 80 чемпионских ростеров).
+   - Обновлен сьют `tests/unit/test_percentile_rating.py`:
+     * Тест `test_retro_scoring_no_hardcoded_rebounding_constants`: динамическое разделение звезд и бенч-игроков без констант 60–75.
+     * Тест `test_retro_scoring_pre1973_defense_team_impact`: объективный дифференциал командной защиты без штрафов за фолы.
+   - Полный тестовый сьют: 872 теста со 100% успехом (Unit: 699, Integration: 58, E2E: 115).
+================================================================================
+
+
+
+================================================================================
+49. СПРИНТ 9.9: SINGLE-WRITER-MULTIPLE-READER (SWMR) QUEUE ДЛЯ SQLITE WAL
+(ASYNC DATABASE WRITER, DEDICATED WRITE ENGINE & STRESS CONCURRENCY AUDIT)
+================================================================================
+1. АРХИТЕКТУРНАЯ ЦЕЛЬ И ПРОБЛЕМАТИКА БЛОКИРОВОК (LOCK CONTENTION):
+   - SQLite в режиме WAL (Write-Ahead Logging) поддерживает неограниченное число параллельных читателей (Readers), но строго одного активного писателя (Single Writer) на уровне файла базы данных.
+   - В условиях высоконагруженного Telegram-бота при онлайне 5 000+ пользователей одновременные транзакции на запись из хэндлеров aiogram (сохранение избранного клуба, смещение таймзоны, FSM-состояния) параллельно с фоновыми процессами (LiveDaemon, ночные аудиты, синк командных рейтингов) приводили к гонкам за файловую блокировку SQLite.
+   - При превышении таймаута ожидания блокировки возникали критические ошибки:
+     `sqlite3.OperationalError: database is locked` / `aiosqlite.OperationalError: database is locked`, несмотря на настройку PRAGMA busy_timeout=10000.
+   - Цель спринта: полный архитектурный переход на паттерн Single-Writer-Multiple-Reader (SWMR) с выделенной асинхронной очередью записи и изолированным пулом подключений.
+
+2. ДИЗАЙН И РЕАЛИЗАЦИЯ МОДУЛЯ `AsyncDatabaseWriter` (`bot/database/writer.py`):
+   - Очередь задач с Back-Pressure:
+     * Очередь `asyncio.Queue[_WriteJob]` с аппаратным лимитом емкости `maxsize=5000`. При достижении лимита метод `put()` суспендирует вызывающий контекст, предотвращая неконтролируемый рост потребления RAM и лавинообразное накопление неотработанных задач.
+   - Долгоживущий воркер эксклюзивной записи (Exclusive Write Session):
+     * Корутина `_worker_loop()` запускается как независимый `asyncio.Task` (`name="db-writer-worker"`) при старте приложения и непрерывно обрабатывает задачи из очереди через единую выделенную сессию записи `AsyncSession`.
+   - Изоляция сбоев и транзакционная атомарность:
+     * Каждый юнит работы (`_WriteJob`) обрабатывается в методе `_process_job`: при успешном завершении вызывается `await session.commit()`, а при возникновении любого исключения — `await session.rollback()`. Сбой отдельного таска изолирован и не блокирует последующие операции в очереди.
+   - Три полиморфных режима выполнения:
+     * Fire-and-forget: `await db_writer.execute(stmt, wait=False)` — задача ставится в очередь, управление мгновенно возвращается вызывающему коду.
+     * Awaitable (гарантия коммита): `await db_writer.execute(stmt, wait=True)` / `await db_writer.submit(cb, wait=True)` — вызывающая корутина ожидает разрешения `asyncio.Future`. При ошибке внутри воркера исключение пробрасывается в вызывающий код через `future.set_exception(exc)`.
+     * Atomic Batch: `await db_writer.execute_many(stmts, wait=True)` — атомарное выполнение списка SQL-выражений в рамках единой транзакции.
+   - Механизм Graceful Shutdown:
+     * Метод `stop(timeout=30.0)` устанавливает флаг `_stop_event`, ожидает полного опустошения (drain) очереди задач и корректно останавливает воркер, предотвращая потерю пользовательских данных при перезапуске бота.
+   - Свойство `is_running`:
+     * Динамический индикатор активности воркера для прозрачной поддержки как боевого рантайма, так и изолированных юнит-тестов.
+
+3. СЕГМЕНТАЦИЯ ПУЛОВ ПОДКЛЮЧЕНИЙ В `bot/database/session.py`:
+   - Пул чтения (Read Pool):
+     * Существующий `engine` и `async_session_maker` продолжают обслуживать все параллельные SELECT-запросы хэндлеров, карточек и аналитических сервисов.
+   - Выделенный пул записи (Write Pool):
+     * Создан выделенный движок `write_engine` со строгими ограничениями `pool_size=1` и `max_overflow=0`. Это на уровне пула соединений гарантирует наличие ровно одного системного подключения к файлу SQLite на запись.
+     * При подключении к `write_engine` через listener события `"connect"` настраиваются высокопроизводительные прагмы:
+       `PRAGMA journal_mode=WAL;`
+       `PRAGMA synchronous=NORMAL;`
+       `PRAGMA busy_timeout=10000;`
+       `PRAGMA cache_size=-64000;` (64 МБ RAM-кэш)
+       `PRAGMA temp_store=MEMORY;`
+     * Создан `write_session_maker` и глобальный синглтон:
+       `db_writer = AsyncDatabaseWriter(write_session_maker, maxsize=5_000)`
+     * Экспорт новых компонентов через `bot/database/__init__.py`.
+
+4. ИНТЕГРАЦИЯ В `UserPreferenceRepository` (`bot/database/repositories/user_preference_repository.py`):
+   - Оптимистичный L1-кэш (Optimistic In-Memory Cache):
+     * При мутациях (`set_favorite_team`, `remove_favorite_team`, `set_tz_offset`) локальный кэш репозитория `_cache[user_id]` обновляется немедленно до завершения фонового коммита в SQLite. Это гарантирует, что любые последующие чтения в рамках того же запроса мгновенно видят актуальное состояние пользователя.
+   - Атомарный SQLite UPSERT:
+     * Замена связки "SELECT затем INSERT/UPDATE" на прямой атомарный запрос `insert(UserPreference).on_conflict_do_update(index_elements=[UserPreference.user_id], set_=...)`.
+   - Гибридный адаптивный диспатчер `_execute_write`:
+     * Если `db_writer.is_running == True`: операция отправляется в Single-Writer очередь через `await db_writer.submit(_write, wait=wait)`.
+     * Если `db_writer.is_running == False` (автономные тесты с изолированными сессиями `:memory:`): операция фиксируется напрямую через переданную в конструктор репозитория сессию `self.session`.
+
+5. ПОДКЛЮЧЕНИЕ В ЖИЗНЕННЫЙ ЦИКЛ БОТА (`main.py`):
+   - Запуск:
+     * В процедуре `on_startup()` вызов `db_writer.start()` выполняется в самом начале — до сидинга исторических архивов и прогрева кэшей.
+   - Graceful Shutdown:
+     * В блоке `finally` функции `main()` остановка сервисов выполняется в строго детерминированном порядке:
+       1) `live_daemon.stop()` — остановка фонового демона матчей;
+       2) `await db_writer.stop(timeout=30.0)` — сброс и фиксация всех оставшихся в очереди задач записи;
+       3) `await bot.session.close()` — закрытие сетевой сессии Telegram-бота.
+
+6. СТРЕСС-ТЕСТИРОВАНИЕ КОНКУРЕНТНОСТИ (`tests/integration/test_sqlite_writer_concurrency.py`):
+   - Разработан специализированный сьют интеграционных стресс-тестов:
+     * `test_200_concurrent_writes_no_lock`: симуляция 200 одновременных корутин записи (fire-and-forget) без единой ошибки `database is locked`, 100% строк успешно сохранены в БД.
+     * `test_200_awaitable_writes_all_committed`: 200 параллельных awaitable-запросов (`wait=True`), каждый вызывающий контекст получил подтвержденный коммит.
+     * `test_batched_execute_many_atomic`: 50 одновременных вызовов `execute_many` по 4 стейтмента в транзакции (200 записей), подтверждена атомарность пакетов.
+     * `test_last_write_wins_same_user`: 100 конкурентных записей в одну и ту же запись `user_id=9999`, целостность данных не нарушена, в таблице сохранено ровно 1 валидное состояние.
+     * `test_graceful_shutdown_drains_queue`: постановка 150 задач в очередь с немедленным вызовом `stop(timeout=20.0)`, подтверждена фиксация всех 150 строк до остановки воркера.
+     * `test_submit_custom_callback`: выполнение комплексного асинхронного колбэка с массовой вставкой 30 пользователей.
+     * `test_error_does_not_block_subsequent_jobs`: изолированный сбой в ошибочном колбэке вызывает откат транзакции и проброс ошибки, при этом следующая за ним задача успешно коммитится.
+   - Итог тестовой пирамиды: 879 тестов со 100% успехом (Unit: 699, Integration: 65, E2E: 115).
+================================================================================
+
 

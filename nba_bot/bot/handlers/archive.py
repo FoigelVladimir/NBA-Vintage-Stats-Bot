@@ -19,6 +19,7 @@ from bot.keyboards import (
     ArchiveDraftCallback,
     ArchiveNavCallback,
     ArchivePlayoffsCallback,
+    ArchiveRatingsCallback,
     ArchiveRookieCallback,
     ArchiveRosterCallback,
     ArchiveStandingsCallback,
@@ -28,6 +29,7 @@ from bot.keyboards import (
     get_all_star_kb,
     get_archive_draft_kb,
     get_archive_playoffs_kb,
+    get_archive_ratings_kb,
     get_archive_roster_kb,
     get_archive_standings_kb,
     get_decade_seasons_kb,
@@ -40,6 +42,7 @@ from bot.presentation.grid_formatter import (
     format_draft_page,
     format_playoffs_summary_view,
     format_standings_grid,
+    format_team_ratings_table,
     format_weight,
 )
 from bot.schemas.archive import (
@@ -768,6 +771,49 @@ async def callback_archive_draft(
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 
+# 8.1. Historical Season Team Ratings Leaderboard
+@router.callback_query(ArchiveRatingsCallback.filter())
+async def callback_archive_ratings(
+    callback: CallbackQuery,
+    callback_data: ArchiveRatingsCallback,
+) -> None:
+    """Display offensive and defensive ratings leaderboards for a historical season."""
+    await callback.answer()
+    season_id = callback_data.season_id
+    metric = callback_data.metric or "ortg"
+    page = max(1, callback_data.page)
+    decade = callback_data.decade
+
+    try:
+        ratings = await stats_provider.get_league_team_ratings(season=season_id)
+    except StatsServiceUnavailableError as exc:
+        if callback.message:
+            await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        return
+    except Exception as exc:
+        logger.error(f"Failed to load ratings for {season_id}: {exc}", exc_info=True)
+        if callback.message:
+            await callback.message.answer("⚠️ Ошибка при загрузке рейтингов команд.")
+        return
+
+    text = format_team_ratings_table(
+        teams=ratings,
+        metric=metric,
+        page=page,
+        per_page=10,
+        season=season_id,
+    )
+    total_pages = max(1, (len(ratings) + 9) // 10) if ratings else 1
+    kb = get_archive_ratings_kb(
+        season_id=season_id,
+        decade=decade,
+        metric=metric,
+        page=page,
+        total_pages=total_pages,
+    )
+    await safe_edit_content(callback, text=text, reply_markup=kb)
+
+
 # 9. Global Main Menu Return
 @router.callback_query(F.data.in_(["arch_main_menu", "nav:main_menu", "main_menu"]))
 async def callback_arch_global_menu(
@@ -801,6 +847,7 @@ callback_archive_draft_view = callback_archive_draft
 callback_archive_global_menu = callback_arch_global_menu
 callback_archive_rookie_view = callback_archive_all_rookie
 callback_archive_defensive_view = callback_archive_all_defensive
+callback_archive_ratings_view = callback_archive_ratings
 
 
 

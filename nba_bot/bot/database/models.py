@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, JSON, String, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, synonym
 
 from bot.database.base import Base
 
@@ -148,6 +148,8 @@ class HistoricalStanding(Base):
     games_back: Mapped[str] = mapped_column(String(20), default="-", nullable=False)
     streak: Mapped[str] = mapped_column(String(20), default="N/A", nullable=False)
     l10: Mapped[str] = mapped_column(String(20), default="N/A", nullable=False)
+    points_pg: Mapped[Optional[float]] = mapped_column(Float, nullable=True, default=None)
+    opp_points_pg: Mapped[Optional[float]] = mapped_column(Float, nullable=True, default=None)
 
     def __repr__(self) -> str:
         return f"<HistoricalStanding(season='{self.season}', conf='{self.conference}', rank={self.rank}, team='{self.abbreviation}')>"
@@ -254,7 +256,34 @@ class TeamRating(Base):
         Index("ix_team_ratings_season_team", "season", "team_id", unique=True),
     )
 
+    team_tri = synonym("team_abbreviation")
+
     def __repr__(self) -> str:
         return f"<TeamRating(season='{self.season}', team='{self.team_abbreviation}', ortg={self.ortg}, drtg={self.drtg})>"
+
+
+TeamRatingRecord = TeamRating
+
+
+class HistoricalChampionRoster(Base):
+    """Model representing historical championship team rosters."""
+    __tablename__ = "historical_champion_rosters"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    season: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    champion_year: Mapped[str] = mapped_column(String(10), index=True, nullable=False)
+    team_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    team_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    player_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    player_name: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    __table_args__ = (
+        Index("ix_historical_champion_rosters_season_player", "season", "player_id", unique=True),
+    )
+
+    def __repr__(self) -> str:
+        return f"<HistoricalChampionRoster(season='{self.season}', year='{self.champion_year}', player='{self.player_name}' [{self.player_id}])>"
+
+
 
 

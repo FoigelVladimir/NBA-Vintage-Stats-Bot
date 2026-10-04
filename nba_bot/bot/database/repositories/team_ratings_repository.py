@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Optional, Union
+from typing import Any, Optional, Union
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.database.models import TeamRating
+from bot.database.models import TeamRating, TeamRatingRecord
 from bot.database.repositories.base import BaseRepository
 from bot.schemas.team import TeamAdvancedStatsDTO
 
@@ -103,8 +104,62 @@ class TeamRatingsRepository(BaseRepository[TeamRating]):
                 is_preseason_empty=bool(r.is_preseason_empty),
                 updated_at=now_utc,
             )
-            for r in ratings
+            for r in actual_ratings
         ]
         self.session.add_all(entities)
         await self.session.commit()
         return len(entities)
+
+    async def bulk_upsert(self, ratings_data: list[dict[str, Any]]) -> int:
+        """Insert or update team ratings records idempotently in bulk."""
+        if not ratings_data:
+            return 0
+
+        now_utc = datetime.now(timezone.utc)
+        normalized = []
+        for r in ratings_data:
+            normalized.append({
+                "season": str(r["season"]),
+                "team_id": int(r["team_id"]),
+                "team_name": str(r["team_name"]),
+                "team_abbreviation": str(r.get("team_abbreviation") or r.get("team_tri") or "NBA"),
+                "pace": float(r.get("pace") or 99.5),
+                "ortg": float(r.get("ortg") or 114.0),
+                "drtg": float(r.get("drtg") or 112.0),
+                "net_rating": float(r.get("net_rating") or 2.0),
+                "pace_rank": int(r.get("pace_rank") or 15),
+                "ortg_rank": int(r.get("ortg_rank") or 15),
+                "drtg_rank": int(r.get("drtg_rank") or 15),
+                "pts_per_game": float(r.get("pts_per_game") or 112.5),
+                "opp_pts_per_game": float(r.get("opp_pts_per_game") or 110.2),
+                "is_preseason_empty": bool(r.get("is_preseason_empty", False)),
+                "updated_at": now_utc,
+            })
+
+        # Process in chunks of 500 for SQLite parameter limits
+        chunk_size = 500
+        for i in range(0, len(normalized), chunk_size):
+            chunk = normalized[i : i + chunk_size]
+            stmt = sqlite_insert(TeamRating).values(chunk)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=["season", "team_id"],
+                set_={
+                    "team_name": stmt.excluded.team_name,
+                    "team_abbreviation": stmt.excluded.team_abbreviation,
+                    "pace": stmt.excluded.pace,
+                    "ortg": stmt.excluded.ortg,
+                    "drtg": stmt.excluded.drtg,
+                    "net_rating": stmt.excluded.net_rating,
+                    "pace_rank": stmt.excluded.pace_rank,
+                    "ortg_rank": stmt.excluded.ortg_rank,
+                    "drtg_rank": stmt.excluded.drtg_rank,
+                    "pts_per_game": stmt.excluded.pts_per_game,
+                    "opp_pts_per_game": stmt.excluded.opp_pts_per_game,
+                    "is_preseason_empty": stmt.excluded.is_preseason_empty,
+                    "updated_at": stmt.excluded.updated_at,
+                },
+            )
+            await self.session.execute(stmt)
+
+        await self.session.commit()
+        return len(normalized)

@@ -96,6 +96,62 @@ def test_nikola_jokic_career_accolades():
     assert accolades.all_star_appearances >= 7
 
 
+def test_role_players_and_legends_championship_rings():
+    """Verify championship rings aggregation for superstars and role players without hardcode."""
+    service = OfficialAnalyticsService()
+
+    # Robert Horry (7 rings with HOU, LAL, SAS)
+    horry = service.get_player_career_accolades(109)
+    assert horry.championships == ["1994", "1995", "2000", "2001", "2002", "2005", "2007"]
+
+    # Steve Kerr (5 rings with CHI, SAS)
+    kerr = service.get_player_career_accolades(70)
+    assert kerr.championships == ["1996", "1997", "1998", "1999", "2003"]
+
+    # Derek Fisher (5 rings with LAL)
+    fisher = service.get_player_career_accolades(965)
+    assert fisher.championships == ["2000", "2001", "2002", "2009", "2010"]
+
+    # Bill Russell (11 rings with BOS)
+    russell = service.get_player_career_accolades(78049)
+    assert len(russell.championships) == 11
+    assert russell.championships == ["1957", "1959", "1960", "1961", "1962", "1963", "1964", "1965", "1966", "1968", "1969"]
+
+    # Kobe Bryant (5 rings)
+    kobe = service.get_player_career_accolades(977)
+    assert kobe.championships == ["2000", "2001", "2002", "2009", "2010"]
+
+    # Tim Duncan (5 rings)
+    duncan = service.get_player_career_accolades(1495)
+    assert duncan.championships == ["1999", "2003", "2005", "2007", "2014"]
+
+
+@pytest.mark.asyncio
+async def test_relational_champion_roster_database_integrity():
+    """Verify relational database integrity of historical champion rosters."""
+    from bot.database.session import get_session
+    from bot.database.repositories.champion_roster_repository import ChampionRosterRepository
+    from bot.database.repositories.archive import ArchiveRepository
+
+    async with get_session() as session:
+        repo = ChampionRosterRepository(session)
+        archive_repo = ArchiveRepository(session)
+
+        # 1. Robert Horry relational lookup
+        horry_years = await repo.get_championship_years(109)
+        assert horry_years == ["1994", "1995", "2000", "2001", "2002", "2005", "2007"]
+
+        # 2. Steve Kerr relational lookup
+        kerr_years = await repo.get_championship_years(70)
+        assert kerr_years == ["1996", "1997", "1998", "1999", "2003"]
+
+        # 3. Intersect with season_archives champion_team_id
+        for roster in await repo.get_by_player_id(109):
+            archive = await archive_repo.get_season(roster.season)
+            assert archive is not None
+            assert archive.champion_team_id == roster.team_id
+
+
 def test_unknown_or_zero_awards_player():
     """Verify that a player without accolades returns all zero fields and empty block."""
     service = OfficialAnalyticsService()

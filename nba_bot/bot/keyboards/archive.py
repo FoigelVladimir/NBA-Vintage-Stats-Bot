@@ -57,6 +57,14 @@ class ArchiveDefensiveCallback(CallbackData, prefix="arch_def"):
     decade: str = "1990s"
 
 
+class ArchiveRatingsCallback(CallbackData, prefix="arch_rtg"):
+    """Typed callback payload for league offensive and defensive ratings leaderboards in archive."""
+    season_id: str
+    metric: str = "ortg"  # "ortg" | "drtg"
+    page: int = 1
+    decade: str = "2020s"
+
+
 DECADES_LIST: list[tuple[str, str]] = [
     ("2020-е", "2020s"),
     ("2010-е", "2010s"),
@@ -354,6 +362,19 @@ def get_season_card_kb(
             callback_data=ArchiveDraftCallback(
                 season_id=season_id,
                 round_num=1,
+                page=1,
+                decade=decade,
+            ).pack(),
+        )
+    ])
+
+    # Row 5: League Ratings (ORTG/DRTG)
+    buttons.append([
+        InlineKeyboardButton(
+            text="📈 Рейтинги лиги (ORTG/DRTG)",
+            callback_data=ArchiveRatingsCallback(
+                season_id=season_id,
+                metric="ortg",
                 page=1,
                 decade=decade,
             ).pack(),
@@ -982,6 +1003,74 @@ def get_archive_draft_kb(
         buttons.append(player_buttons)
 
     # Row 4: Navigation
+    buttons.append([
+        InlineKeyboardButton(
+            text="⬅️ В карточку сезона",
+            callback_data=ArchiveNavCallback(
+                action="season",
+                season_id=season_id,
+                decade=decade,
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data="arch_main_menu",
+        ),
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def get_archive_ratings_kb(
+    season_id: str,
+    decade: str = "2020s",
+    metric: str = "ortg",
+    page: int = 1,
+    total_pages: int = 3,
+) -> InlineKeyboardMarkup:
+    """Build keyboard for league team ratings in historical archive."""
+    ortg_text = "🔹 🎯 Атака (ORTG)" if metric == "ortg" else "🎯 Атака (ORTG)"
+    drtg_text = "🔹 🛡 Защита (DRTG)" if metric == "drtg" else "🛡 Защита (DRTG)"
+
+    tabs_row = [
+        InlineKeyboardButton(
+            text=ortg_text,
+            callback_data=ArchiveRatingsCallback(
+                season_id=season_id, metric="ortg", page=1, decade=decade
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text=drtg_text,
+            callback_data=ArchiveRatingsCallback(
+                season_id=season_id, metric="drtg", page=1, decade=decade
+            ).pack(),
+        ),
+    ]
+
+    buttons = [tabs_row]
+
+    if total_pages > 1:
+        prev_cb = (
+            ArchiveRatingsCallback(
+                season_id=season_id, metric=metric, page=page - 1, decade=decade
+            ).pack()
+            if page > 1
+            else "noop"
+        )
+        next_cb = (
+            ArchiveRatingsCallback(
+                season_id=season_id, metric=metric, page=page + 1, decade=decade
+            ).pack()
+            if page < total_pages
+            else "noop"
+        )
+        pag_row = [
+            InlineKeyboardButton(text="◀️ Пред", callback_data=prev_cb),
+            InlineKeyboardButton(text=f"Стр. {page}/{total_pages}", callback_data="noop"),
+            InlineKeyboardButton(text="След ▶️", callback_data=next_cb),
+        ]
+        buttons.append(pag_row)
+
     buttons.append([
         InlineKeyboardButton(
             text="⬅️ В карточку сезона",

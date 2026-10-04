@@ -534,3 +534,41 @@ async def test_cache_service_rating_ttl_policy():
     entry_active = cache._cache.get("stats:player:2544:rating:2026-27")
     assert entry_active is not None
     assert entry_active.expires_at is not None  # 12h TTL
+
+
+def test_retro_scoring_no_hardcoded_rebounding_constants():
+    """Verify pre-1950 rebounding is dynamic and not fixed to legacy 60-75 constants."""
+    season = "1948-49"
+    context = _get_test_context(season)
+
+    # 1. Star Center on winning team (MNL: win_pct ~0.733, pt_diff ~+7.3)
+    st_star = PlayerSeasonStatsDTO(season=season, gp=60, pts_per_game=28.3, team_abbreviation="MNL")
+    dto_star = PercentileRatingService.calculate_rating(1, "Star C", season, "C", st_star, context)
+
+    # 2. Bench Center on bottom team (PRO: win_pct ~0.200, pt_diff ~-10.0)
+    st_bench = PlayerSeasonStatsDTO(season=season, gp=60, pts_per_game=4.0, team_abbreviation="PRO")
+    dto_bench = PercentileRatingService.calculate_rating(2, "Bench C", season, "C", st_bench, context)
+
+    # Rebound metric must dynamically separate elite performers from bench players
+    assert dto_star.metrics.rebounding >= 95, f"Expected elite retro C REB >= 95, got {dto_star.metrics.rebounding}"
+    assert dto_bench.metrics.rebounding <= 60, f"Expected bench retro C REB <= 60, got {dto_bench.metrics.rebounding}"
+    assert dto_star.metrics.rebounding != dto_bench.metrics.rebounding
+
+
+def test_retro_scoring_pre1973_defense_team_impact():
+    """Verify pre-1973 defense dynamically factors team impact and player impact without foul penalties."""
+    season = "1961-62"
+    context = _get_test_context(season)
+
+    # Elite defender on top defense (BOS: win_pct 0.75, +9.3 pt_diff)
+    st_boston = PlayerSeasonStatsDTO(season=season, gp=80, pts_per_game=18.9, reb_per_game=23.6, team_abbreviation="BOS")
+    dto_bos = PercentileRatingService.calculate_rating(101, "Boston Big", season, "C", st_boston, context)
+
+    # Player on losing team (CHI/CHP: win_pct 0.225, -6.0 pt_diff)
+    st_chp = PlayerSeasonStatsDTO(season=season, gp=80, pts_per_game=8.0, reb_per_game=5.0, team_abbreviation="CHP")
+    dto_chp = PercentileRatingService.calculate_rating(102, "Losing C", season, "C", st_chp, context)
+
+    assert dto_bos.metrics.defense >= 90, f"Expected elite team C DEF >= 90, got {dto_bos.metrics.defense}"
+    assert dto_chp.metrics.defense <= 75, f"Expected weak team C DEF <= 75, got {dto_chp.metrics.defense}"
+    assert dto_bos.overall > dto_chp.overall
+

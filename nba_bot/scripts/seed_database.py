@@ -30,12 +30,14 @@ from bot.analytics.rules.playoffs_history import CURATED_PLAYOFFS_SERIES
 from bot.analytics.rules.standings_history import get_historical_standings
 from bot.database.repositories.all_star_repository import AllStarRepository
 from bot.database.repositories.archive import ArchiveRepository
+from bot.database.repositories.champion_roster_repository import ChampionRosterRepository
 from bot.database.repositories.draft_repository import DraftRepository
 from bot.database.repositories.honors_repository import HonorsRepository
 from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.playoffs_repository import PlayoffsRepository
 from bot.database.repositories.standings_repository import StandingsRepository
 from bot.database.repositories.team import TeamRepository
+from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
 from bot.database.seed_archive_data import HISTORICAL_SEASONS
 from bot.database.seed_league_context import seed_league_context_data
 from bot.database.session import get_session, init_db
@@ -456,11 +458,38 @@ async def seed_standings(standings_repo: StandingsRepository) -> int:
     return count
 
 
+async def seed_team_ratings(ratings_repo: TeamRatingsRepository) -> int:
+    """Seed authentic physical team ratings for all historical seasons (1946–2026)."""
+    from bot.analytics.rules.team_ratings_history import _load_precalculated_ratings
+    print("⏳ Заполнение таблицы team_ratings (1946–2026)...")
+    ratings_dict = _load_precalculated_ratings()
+    flat_rows = []
+    for s_id, s_teams in ratings_dict.items():
+        flat_rows.extend(s_teams)
+    total_inserted = await ratings_repo.bulk_upsert(flat_rows)
+    print(f"✅ Таблица team_ratings успешно заполнена: {total_inserted} записей.")
+    return total_inserted
+
+
+async def seed_champions(champion_repo: ChampionRosterRepository) -> int:
+    """Seed historical champion rosters (1947–2026)."""
+    print("⏳ Заполнение таблицы historical_champion_rosters (1947–2026)...")
+    json_path = PROJECT_ROOT / "bot" / "analytics" / "rules" / "data" / "all_historical_champion_rosters.json"
+    if not json_path.exists():
+        print("⚠️ Файл all_historical_champion_rosters.json не найден. Пропуск.")
+        return 0
+    with open(json_path, "r", encoding="utf-8") as f:
+        roster_data = json.load(f)
+    count = await champion_repo.bulk_upsert(roster_data)
+    print(f"✅ Таблица historical_champion_rosters успешно заполнена: {count} записей.")
+    return count
+
+
 async def main(target: str = "all") -> None:
     """Initialize DB schema and run seeding for specified target.
 
     Args:
-        target: Seeding target ('all', 'players', 'teams', 'archive', 'league_context', 'drafts', 'standings', 'playoffs', 'honors', 'all_star').
+        target: Seeding target ('all', 'players', 'teams', 'archive', 'league_context', 'drafts', 'standings', 'playoffs', 'honors', 'all_star', 'ratings', 'champions').
     """
     print(f"🚀 Старт инициализации базы данных NBA (цель: {target})...")
     await init_db()
@@ -514,6 +543,16 @@ async def main(target: str = "all") -> None:
             summary_lines.append(f" - Матчей звезд (historical_all_star_games): {games_count}")
             summary_lines.append(f" - Игроков звездных матчей (historical_all_star_rosters): {rosters_count}")
 
+        if target in ("all", "ratings"):
+            ratings_repo = TeamRatingsRepository(session)
+            ratings_count = await seed_team_ratings(ratings_repo)
+            summary_lines.append(f" - Рейтингов команд (team_ratings): {ratings_count}")
+
+        if target in ("all", "champions"):
+            champion_repo = ChampionRosterRepository(session)
+            champions_count = await seed_champions(champion_repo)
+            summary_lines.append(f" - Ростеров чемпионов (historical_champion_rosters): {champions_count}")
+
     print("\n🎉 Сидинг базы данных успешно завершен!")
     print("📊 Итоговая статистика:\n" + "\n".join(summary_lines))
 
@@ -522,7 +561,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="NBA Bot database seeding script")
     parser.add_argument(
         "--target",
-        choices=["all", "players", "teams", "archive", "league_context", "drafts", "standings", "playoffs", "honors", "all_star"],
+        choices=["all", "players", "teams", "archive", "league_context", "drafts", "standings", "playoffs", "honors", "all_star", "ratings", "champions"],
         default="all",
         help="Specify which dataset to seed into SQLite database (default: all)",
     )
