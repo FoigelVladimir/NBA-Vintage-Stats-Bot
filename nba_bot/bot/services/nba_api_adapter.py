@@ -530,6 +530,52 @@ class NBAApiAdapter(BaseStatsProvider):
         fg3a_pg = round(fg3a_val / gp, 1) if (fg3a_val is not None and gp > 0 and spec.three_point_line) else None
         fg3_pct = round(float(fg3_pct_raw), 3) if (fg3_pct_raw is not None and spec.three_point_line) else None
 
+        fgm_val = float(row.get("FGM")) if row.get("FGM") is not None else None
+        fga_val = float(row.get("FGA")) if row.get("FGA") is not None else None
+        ftm_val = float(row.get("FTM")) if row.get("FTM") is not None else None
+        fta_val = float(row.get("FTA")) if row.get("FTA") is not None else None
+        pf_val = float(row.get("PF")) if row.get("PF") is not None else None
+
+        fgm_pg = round(fgm_val / gp, 2) if (fgm_val is not None and gp > 0) else None
+        fga_pg = round(fga_val / gp, 2) if (fga_val is not None and gp > 0) else None
+        ftm_pg = round(ftm_val / gp, 2) if (ftm_val is not None and gp > 0) else None
+        fta_pg = round(fta_val / gp, 2) if (fta_val is not None and gp > 0) else None
+        pf_pg = round(pf_val / gp, 2) if (pf_val is not None and gp > 0) else None
+
+        # Authentic True Shooting Percentage
+        ts_pct = None
+        if fga_pg is not None and fta_pg is not None and (fga_pg + 0.44 * fta_pg) > 0:
+            ts_pct = round(pts_pg / (2.0 * (fga_pg + 0.44 * fta_pg)), 3)
+
+        # Authentic Hollinger Game Score
+        game_score = None
+        if fgm_pg is not None and fga_pg is not None and ftm_pg is not None and fta_pg is not None:
+            if oreb_pg is not None and dreb_pg is not None:
+                reb_contrib = 0.7 * oreb_pg + 0.3 * dreb_pg
+            elif reb_pg is not None:
+                reb_contrib = 0.42 * reb_pg
+            else:
+                reb_contrib = 0.0
+
+            s_val = stl_pg if stl_pg is not None else 0.0
+            b_val = blk_pg if blk_pg is not None else 0.0
+            t_val = tov_pg if tov_pg is not None else 1.0
+            p_val = pf_pg if pf_pg is not None else 2.2
+
+            game_score = round(
+                pts_pg
+                + 0.4 * fgm_pg
+                - 0.7 * fga_pg
+                - 0.4 * (fta_pg - ftm_pg)
+                + reb_contrib
+                + s_val
+                + 0.7 * ast_pg
+                + 0.7 * b_val
+                - 0.4 * p_val
+                - t_val,
+                2
+            )
+
         start_year = int(season_label.split("-")[0]) if ("-" in season_label and season_label.split("-")[0].isdigit()) else 2024
         pm_pg = row.get("_plus_minus_per_game")
         if start_year < 1996:
@@ -548,12 +594,19 @@ class NBAApiAdapter(BaseStatsProvider):
             stl_per_game=stl_pg,
             blk_per_game=blk_pg,
             tov_per_game=tov_pg,
+            pf_per_game=pf_pg,
+            fga_per_game=fga_pg,
+            fgm_per_game=fgm_pg,
+            fta_per_game=fta_pg,
+            ftm_per_game=ftm_pg,
             fg_pct=round(float(row.get("FG_PCT") or 0.0), 3),
             fg3m_per_game=fg3m_pg,
             fg3a_per_game=fg3a_pg,
             fg3_pct=fg3_pct,
             ft_pct=round(float(row.get("FT_PCT") or 0.0), 3),
             plus_minus_per_game=pm_pg,
+            ts_pct=ts_pct,
+            game_score=game_score,
             is_traded=bool(row.get("_is_traded", False)),
             traded_teams=list(row.get("_traded_teams", [])),
             latest_team_id=row.get("_latest_team_id"),
@@ -677,12 +730,15 @@ class NBAApiAdapter(BaseStatsProvider):
             for db_file, tbl in [("nba_bot.db", "players"), ("data/nba.sqlite", "player")]:
                 db_path = BASE_DIR / db_file
                 if db_path.exists():
-                    with sqlite3.connect(str(db_path)) as conn:
-                        conn.execute(
-                            f"UPDATE {tbl} SET gp_career = ?, pts_career = ?, reb_career = ?, ast_career = ?, fg_pct = ?, fg3_pct = ?, ft_pct = ?, career_payload = ? WHERE id = ?",
-                            (gp, pts, reb, ast, fg_pct, fg3_pct, ft_pct, payload_str, player_id)
-                        )
-                        conn.commit()
+                    try:
+                        with sqlite3.connect(str(db_path)) as conn:
+                            conn.execute(
+                                f"UPDATE {tbl} SET gp_career = ?, pts_career = ?, reb_career = ?, ast_career = ?, fg_pct = ?, fg3_pct = ?, ft_pct = ?, career_payload = ? WHERE id = ?",
+                                (gp, pts, reb, ast, fg_pct, fg3_pct, ft_pct, payload_str, player_id)
+                            )
+                            conn.commit()
+                    except Exception as db_exc:
+                        logger.debug(f"Failed to upsert career stats into {db_file}: {db_exc}")
         except Exception as exc:
             logger.debug(f"Failed to upsert career stats for player {player_id}: {exc}")
 
@@ -901,6 +957,18 @@ class NBAApiAdapter(BaseStatsProvider):
             return data
         except Exception as exc:
             logger.warning(f"Failed to fetch live career stats for player {player_id}: {exc}")
+            if local_p and local_p.get("career_payload"):
+                try:
+                    import json
+                    raw_payload = local_p["career_payload"]
+                    payload = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
+                    if isinstance(payload, str):
+                        payload = json.loads(payload)
+                    if isinstance(payload, dict):
+                        await self.cache.set(cache_key, payload, ttl=TTL_STATIC if is_retired else TTL_DYNAMIC)
+                        return payload
+                except Exception:
+                    pass
             if is_retired and local_p:
                 local_gp = local_p.get("gp_career")
                 fg_pct = local_p.get("fg_pct")

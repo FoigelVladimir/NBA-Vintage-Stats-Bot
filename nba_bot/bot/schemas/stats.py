@@ -60,12 +60,19 @@ class PlayerSeasonStatsDTO(BaseModel):
     stl_per_game: Optional[float] = Field(default=None, description="Steals per game")
     blk_per_game: Optional[float] = Field(default=None, description="Blocks per game")
     tov_per_game: Optional[float] = Field(default=None, description="Turnovers per game")
+    pf_per_game: Optional[float] = Field(default=None, description="Personal fouls per game")
+    fga_per_game: Optional[float] = Field(default=None, description="Field goals attempted per game")
+    fgm_per_game: Optional[float] = Field(default=None, description="Field goals made per game")
+    fta_per_game: Optional[float] = Field(default=None, description="Free throws attempted per game")
+    ftm_per_game: Optional[float] = Field(default=None, description="Free throws made per game")
     fg_pct: Optional[float] = Field(default=0.0, description="Field goal percentage (0.0 - 1.0)")
     fg3m_per_game: Optional[float] = Field(default=None, description="3-pointers made per game")
     fg3a_per_game: Optional[float] = Field(default=None, description="3-pointers attempted per game")
     fg3_pct: Optional[float] = Field(default=None, description="3-point field goal percentage (0.0 - 1.0)")
     ft_pct: Optional[float] = Field(default=0.0, description="Free throw percentage (0.0 - 1.0)")
     plus_minus_per_game: Optional[float] = Field(default=None, description="Average +/- per game")
+    ts_pct: Optional[float] = Field(default=None, description="True shooting percentage (0.0 - 1.0)")
+    game_score: Optional[float] = Field(default=None, description="Hollinger Game Score per game")
 
     # Multi-team trade resolution fields
     is_traded: bool = Field(default=False, description="Whether player changed teams in this season")
@@ -97,6 +104,26 @@ class PlayerSeasonStatsDTO(BaseModel):
     @property
     def tov(self) -> Optional[float]:
         return self.tov_per_game
+
+    @property
+    def pf(self) -> Optional[float]:
+        return self.pf_per_game
+
+    @property
+    def fga(self) -> Optional[float]:
+        return self.fga_per_game
+
+    @property
+    def fgm(self) -> Optional[float]:
+        return self.fgm_per_game
+
+    @property
+    def fta(self) -> Optional[float]:
+        return self.fta_per_game
+
+    @property
+    def ftm(self) -> Optional[float]:
+        return self.ftm_per_game
 
 
 class PlayerSeasonSummaryDTO(BaseModel):

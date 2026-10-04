@@ -137,11 +137,11 @@ class FeatureExtractor:
         dreb = round(reb * 0.75, 1)
 
         # Field goal and free throw attempts estimation if not explicitly separated
-        fga = float(getattr(season_stats, "fga_per_game", 0.0))
+        fga = float(getattr(season_stats, "fga_per_game", 0.0) or 0.0)
         if fga <= 0.0:
             fga = round(pts * 0.75, 1) if pts > 0 else 0.0
 
-        fta = float(getattr(season_stats, "fta_per_game", 0.0))
+        fta = float(getattr(season_stats, "fta_per_game", 0.0) or 0.0)
         if fta <= 0.0:
             fta = round(pts * 0.28, 1) if pts > 0 else 0.0
 

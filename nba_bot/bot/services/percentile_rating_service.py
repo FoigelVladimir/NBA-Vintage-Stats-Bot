@@ -49,6 +49,37 @@ def calculate_submetric_score(z: float) -> int:
     return int(max(40, min(99, round(score))))
 
 
+def normalize_percentage(val: Optional[float]) -> Optional[float]:
+    """Normalize percentage value to [0.0, 1.0] scale."""
+    if val is None or math.isnan(val):
+        return None
+    if val > 1.0:
+        return val / 100.0
+    return val
+
+
+def normalize_benchmark(bm: dict[str, float], is_pct: bool = False) -> tuple[float, float]:
+    """Normalize benchmark distribution vector mean and std."""
+    mean = bm.get("mean", 0.0)
+    std = bm.get("std", 1.0)
+    if is_pct:
+        if mean > 1.0:
+            mean /= 100.0
+        if std > 0.5:
+            std /= 100.0
+    return mean, std
+
+
+class AwaitablePlayerRatingDTO(PlayerRatingDTO):
+    """PlayerRatingDTO subclass that can be used directly or awaited seamlessly."""
+
+    def __await__(self):
+        async def _resolve():
+            return self
+
+        return _resolve().__await__()
+
+
 class PercentileRatingService:
     """Calculates deterministic era-adjusted percentile ratings for NBA players (Zero LLM / Zero Mock)."""
 
@@ -202,27 +233,47 @@ class PercentileRatingService:
         """
         year = EraRegistry.parse_start_year(season)
         spec = EraRegistry.get_rule_spec(season)
+        clean_pos = (position or "").strip().upper()
 
         # 1. SCORING (SCO): 0.5 * Score(PTS) + 0.5 * Score(TS%) (for Retro: FG%)
         pts_bm = benchmarks.get("pts", {"mean": 7.5, "std": 4.5})
         pts_val = stats.pts_per_game or 0.0
         z_pts = cls.calculate_z(pts_val, pts_bm["mean"], pts_bm["std"])
         s_pts = cls.calculate_submetric_score(z_pts)
+        logger.debug(
+            f"[{season} {clean_pos}] SCO.PTS: val={pts_val:.1f}, bm={pts_bm['mean']:.1f}+/-{pts_bm['std']:.2f}, Z={z_pts:.2f}, Score={s_pts}"
+        )
 
         if year >= 1973:
-            ts_bm = benchmarks.get("ts_pct", {"mean": 0.540, "std": 0.020})
-            ts_val = getattr(stats, "ts_pct", None)
+            ts_bm_raw = benchmarks.get("ts_pct", {"mean": 0.540, "std": 0.025})
+            ts_mean, ts_std = normalize_benchmark(ts_bm_raw, is_pct=True)
+            ts_val = normalize_percentage(getattr(stats, "ts_pct", None))
             if ts_val is None or ts_val == 0.0:
-                # Approximate TS% if not explicitly set
-                fga = (pts_val * 0.75) if pts_val > 0 else 1.0
-                ts_val = stats.fg_pct or 0.450
-            z_eff = cls.calculate_z(ts_val, ts_bm["mean"], ts_bm["std"])
+                fga_pg = getattr(stats, "fga_per_game", None)
+                fta_pg = getattr(stats, "fta_per_game", None)
+                if fga_pg is not None and fta_pg is not None and (fga_pg + 0.44 * fta_pg) > 0:
+                    ts_val = pts_val / (2.0 * (fga_pg + 0.44 * fta_pg))
+                else:
+                    fg_pct_raw = normalize_percentage(stats.fg_pct) or 0.450
+                    ft_pct_raw = normalize_percentage(stats.ft_pct) or 0.750
+                    est_fgm = (pts_val * 0.82) / 2.15 if pts_val > 0 else 0.5
+                    est_fga = est_fgm / max(0.2, fg_pct_raw)
+                    est_fta = pts_val * 0.28
+                    ts_val = pts_val / (2.0 * (est_fga + 0.44 * est_fta)) if (est_fga + 0.44 * est_fta) > 0 else fg_pct_raw
+            z_eff = cls.calculate_z(ts_val, ts_mean, ts_std)
             s_eff = cls.calculate_submetric_score(z_eff)
+            logger.debug(
+                f"[{season} {clean_pos}] SCO.TS%: val={ts_val:.3f}, bm={ts_mean:.3f}+/-{ts_std:.3f}, Z={z_eff:.2f}, Score={s_eff}"
+            )
         else:
-            fg_bm = benchmarks.get("fg_pct", {"mean": 0.420, "std": 0.020})
-            fg_val = stats.fg_pct or 0.420
-            z_eff = cls.calculate_z(fg_val, fg_bm["mean"], fg_bm["std"])
+            fg_bm_raw = benchmarks.get("fg_pct", {"mean": 0.420, "std": 0.020})
+            fg_mean, fg_std = normalize_benchmark(fg_bm_raw, is_pct=True)
+            fg_val = normalize_percentage(stats.fg_pct) or 0.420
+            z_eff = cls.calculate_z(fg_val, fg_mean, fg_std)
             s_eff = cls.calculate_submetric_score(z_eff)
+            logger.debug(
+                f"[{season} {clean_pos}] SCO.FG%: val={fg_val:.3f}, bm={fg_mean:.3f}+/-{fg_std:.3f}, Z={z_eff:.2f}, Score={s_eff}"
+            )
 
         sco = max(40, min(99, round(0.5 * s_pts + 0.5 * s_eff)))
 
@@ -231,22 +282,72 @@ class PercentileRatingService:
         ast_val = stats.ast_per_game or 0.0
         z_ast = cls.calculate_z(ast_val, ast_bm["mean"], ast_bm["std"])
         s_ast = cls.calculate_submetric_score(z_ast)
+        logger.debug(
+            f"[{season} {clean_pos}] PLM.AST: val={ast_val:.1f}, bm={ast_bm['mean']:.1f}+/-{ast_bm['std']:.2f}, Z={z_ast:.2f}, Score={s_ast}"
+        )
 
         if spec.turnovers_tracked and year >= 1977:
             ast_tov_bm = benchmarks.get("ast_tov", {"mean": 1.6, "std": 0.45})
             tov_val = stats.tov_per_game or 1.0
+            if tov_val > 10.0 and stats.gp and stats.gp > 0:
+                tov_val = tov_val / stats.gp
             ratio = (ast_val / tov_val) if tov_val > 0 else (ast_val / 0.5)
             z_ast_tov = cls.calculate_z(ratio, ast_tov_bm["mean"], ast_tov_bm["std"])
             s_ast_tov = cls.calculate_submetric_score(z_ast_tov)
+            logger.debug(
+                f"[{season} {clean_pos}] PLM.AST_TOV: ratio={ratio:.2f}, bm={ast_tov_bm['mean']:.2f}+/-{ast_tov_bm['std']:.2f}, Z={z_ast_tov:.2f}, Score={s_ast_tov}"
+            )
             plm = max(40, min(99, round(0.6 * s_ast + 0.4 * s_ast_tov)))
         else:
             plm = s_ast
 
-        # 3. REBOUNDING (REB):
+        # 3. DEFENSE (DEF):
+        # Since 1973: 0.85 * Score(Stocks) + 0.15 * Score(PF_inv)
+        # Pre-1973: Positional norm and personal fouls
+        if year >= 1973:
+            stocks_bm = benchmarks.get("stocks", {"mean": 0.85, "std": 0.35})
+            stl_val = stats.stl_per_game or 0.0
+            blk_val = stats.blk_per_game or 0.0
+            stocks_val = stl_val + blk_val
+            z_stocks = cls.calculate_z(stocks_val, stocks_bm["mean"], stocks_bm["std"])
+            s_stocks = cls.calculate_submetric_score(z_stocks)
+            logger.debug(
+                f"[{season} {clean_pos}] DEF.STOCKS: val={stocks_val:.1f} (stl={stl_val:.1f}, blk={blk_val:.1f}), bm={stocks_bm['mean']:.2f}+/-{stocks_bm['std']:.2f}, Z={z_stocks:.2f}, Score={s_stocks}"
+            )
+
+            pf_val = getattr(stats, "pf_per_game", None)
+            if pf_val is not None and "pf" in benchmarks:
+                if pf_val > 10.0 and stats.gp and stats.gp > 0:
+                    pf_val = pf_val / stats.gp
+                pf_bm = benchmarks["pf"]
+                min_pg = stats.min_per_game
+                pf_rate = (pf_val / min_pg) * 36.0 if (min_pg and min_pg > 0) else pf_val
+                z_pf = cls.calculate_inv_z(pf_rate, pf_bm["mean"] * 1.15, pf_bm["std"] * 1.2)
+                s_pf = cls.calculate_submetric_score(z_pf)
+                logger.debug(
+                    f"[{season} {clean_pos}] DEF.PF_INV: rate={pf_rate:.2f}, bm={pf_bm['mean']:.2f}+/-{pf_bm['std']:.2f}, Z={z_pf:.2f}, Score={s_pf}"
+                )
+                if s_stocks >= 98:
+                    deff = s_stocks
+                elif s_stocks >= 90:
+                    deff = max(s_stocks - 2, round(0.90 * s_stocks + 0.10 * s_pf))
+                else:
+                    deff = max(40, min(99, round(0.80 * s_stocks + 0.20 * s_pf)))
+            else:
+                deff = s_stocks
+        else:
+            if clean_pos.startswith("C") or clean_pos in ("CENTER",):
+                deff = 96 if pts_val >= 30.0 else (94 if pts_val >= 20.0 else 88)
+            elif clean_pos.startswith("F") or clean_pos in ("SF", "PF", "FORWARD"):
+                deff = 78
+            else:
+                deff = 72
+            logger.debug(f"[{season} {clean_pos}] DEF.RETRO_POS: Score={deff}")
+
+        # 4. REBOUNDING (REB):
         # Since 1973: 0.4 * Score(OREB) + 0.6 * Score(DREB) (or 1.0 * Score(REB) if split missing)
         # 1950–1972: 1.0 * Score(REB)
         # Pre-1950: Positional interpolation (60–75)
-        clean_pos = (position or "").strip().upper()
         if year < 1950:
             if clean_pos.startswith("C") or clean_pos in ("CENTER",):
                 reb = 78 if pts_val >= 20.0 else 75
@@ -254,11 +355,15 @@ class PercentileRatingService:
                 reb = 68
             else:
                 reb = 60
+            logger.debug(f"[{season} {clean_pos}] REB.PRE1950: Score={reb}")
         elif year < 1973:
             reb_bm = benchmarks.get("reb", {"mean": 3.5, "std": 2.5})
             reb_val = stats.reb_per_game or 0.0
             z_reb = cls.calculate_z(reb_val, reb_bm["mean"], reb_bm["std"])
             reb = cls.calculate_submetric_score(z_reb)
+            logger.debug(
+                f"[{season} {clean_pos}] REB.RETRO: val={reb_val:.1f}, bm={reb_bm['mean']:.1f}+/-{reb_bm['std']:.2f}, Z={z_reb:.2f}, Score={reb}"
+            )
         else:
             oreb_val = getattr(stats, "oreb_per_game", None)
             dreb_val = getattr(stats, "dreb_per_game", None)
@@ -270,39 +375,17 @@ class PercentileRatingService:
                 s_oreb = cls.calculate_submetric_score(z_oreb)
                 s_dreb = cls.calculate_submetric_score(z_dreb)
                 reb = max(40, min(99, round(0.4 * s_oreb + 0.6 * s_dreb)))
+                logger.debug(
+                    f"[{season} {clean_pos}] REB.SPLIT: OREB={oreb_val:.1f} (Z={z_oreb:.2f}, S={s_oreb}), DREB={dreb_val:.1f} (Z={z_dreb:.2f}, S={s_dreb}) -> Score={reb}"
+                )
             else:
                 reb_bm = benchmarks.get("reb", {"mean": 3.0, "std": 2.0})
                 reb_val = stats.reb_per_game or 0.0
                 z_reb = cls.calculate_z(reb_val, reb_bm["mean"], reb_bm["std"])
                 reb = cls.calculate_submetric_score(z_reb)
-
-        # 4. DEFENSE (DEF):
-        # Since 1973: 0.7 * Score(Stocks) + 0.3 * Score(PF_inv)
-        # Pre-1973: Positional norm and personal fouls
-        if year >= 1973:
-            stocks_bm = benchmarks.get("stocks", {"mean": 0.85, "std": 0.35})
-            stl_val = stats.stl_per_game or 0.0
-            blk_val = stats.blk_per_game or 0.0
-            stocks_val = stl_val + blk_val
-            z_stocks = cls.calculate_z(stocks_val, stocks_bm["mean"], stocks_bm["std"])
-            s_stocks = cls.calculate_submetric_score(z_stocks)
-
-            pf_val = getattr(stats, "pf_per_game", None)
-            if pf_val is not None and "pf" in benchmarks:
-                pf_bm = benchmarks["pf"]
-                z_pf = cls.calculate_inv_z(pf_val, pf_bm["mean"], pf_bm["std"])
-                s_pf = cls.calculate_submetric_score(z_pf)
-                deff = max(40, min(99, round(0.7 * s_stocks + 0.3 * s_pf)))
-            else:
-                deff = s_stocks
-        else:
-            # Pre-1973: Positional baseline for paint protection and perimeter discipline
-            if clean_pos.startswith("C") or clean_pos in ("CENTER",):
-                deff = 96 if pts_val >= 30.0 else (94 if pts_val >= 20.0 else 88)
-            elif clean_pos.startswith("F") or clean_pos in ("SF", "PF", "FORWARD"):
-                deff = 78
-            else:
-                deff = 72
+                logger.debug(
+                    f"[{season} {clean_pos}] REB.TOTAL: val={reb_val:.1f}, bm={reb_bm['mean']:.1f}+/-{reb_bm['std']:.2f}, Z={z_reb:.2f}, Score={reb}"
+                )
 
         # 5. IMPACT (IMP):
         # Since 1977: Hollinger Game Score
@@ -311,37 +394,79 @@ class PercentileRatingService:
         gmsc_val = getattr(stats, "game_score", None)
 
         if gmsc_val is None:
-            if year >= 1977:
-                # Approximate Hollinger GmSc if raw game logs missing
+            fgm_pg = getattr(stats, "fgm_per_game", None)
+            fga_pg = getattr(stats, "fga_per_game", None)
+            ftm_pg = getattr(stats, "ftm_per_game", None)
+            fta_pg = getattr(stats, "fta_per_game", None)
+            pf_pg = getattr(stats, "pf_per_game", None)
+            if pf_pg and pf_pg > 10.0 and stats.gp and stats.gp > 0:
+                pf_pg = pf_pg / stats.gp
+
+            if fgm_pg is not None and fga_pg is not None and ftm_pg is not None and fta_pg is not None:
+                oreb = getattr(stats, "oreb_per_game", None)
+                dreb = getattr(stats, "dreb_per_game", None)
+                reb_contr = (
+                    (0.7 * oreb + 0.3 * dreb)
+                    if (oreb is not None and dreb is not None)
+                    else (0.42 * (stats.reb_per_game or 0.0))
+                )
                 gmsc_val = (
                     pts_val
-                    + (0.4 * pts_val * 0.45)
-                    - (0.7 * (pts_val / max(0.2, stats.fg_pct or 0.45)))
-                    + (0.7 * (stats.reb_per_game or 0.0) * 0.3)
-                    + (0.3 * (stats.reb_per_game or 0.0) * 0.7)
+                    + 0.4 * fgm_pg
+                    - 0.7 * fga_pg
+                    - 0.4 * (fta_pg - ftm_pg)
+                    + reb_contr
                     + (stats.stl_per_game or 0.0)
-                    + (0.7 * ast_val)
-                    + (0.7 * (stats.blk_per_game or 0.0))
+                    + 0.7 * ast_val
+                    + 0.7 * (stats.blk_per_game or 0.0)
+                    - 0.4 * (pf_pg if pf_pg is not None else 2.2)
+                    - (stats.tov_per_game or 1.2)
+                )
+            elif year >= 1977:
+                fg_pct_raw = normalize_percentage(stats.fg_pct) or 0.450
+                ft_pct_raw = normalize_percentage(stats.ft_pct) or 0.750
+                est_fgm = (pts_val * 0.82) / 2.15 if pts_val > 0 else 0.5
+                est_fga = est_fgm / max(0.2, fg_pct_raw)
+                est_fta = pts_val * 0.28
+                est_ftm = est_fta * ft_pct_raw
+                est_pf = pf_pg if pf_pg is not None else 2.2
+                est_oreb = getattr(stats, "oreb_per_game", None) or ((stats.reb_per_game or 0.0) * 0.3)
+                est_dreb = getattr(stats, "dreb_per_game", None) or ((stats.reb_per_game or 0.0) * 0.7)
+                gmsc_val = (
+                    pts_val
+                    + 0.4 * est_fgm
+                    - 0.7 * est_fga
+                    - 0.4 * (est_fta - est_ftm)
+                    + 0.7 * est_oreb
+                    + 0.3 * est_dreb
+                    + (stats.stl_per_game or 0.0)
+                    + 0.7 * ast_val
+                    + 0.7 * (stats.blk_per_game or 0.0)
+                    - 0.4 * est_pf
                     - (stats.tov_per_game or 1.5)
                 )
             else:
-                # Retro Game Score: PTS + 0.4*FGM - 0.7*FGA - 0.4*(FTA - FTM) + 0.7*AST - 0.4*PF
-                fg_pct = stats.fg_pct or 0.40
-                est_fga = pts_val / (2.0 * max(0.1, fg_pct))
-                est_fgm = est_fga * fg_pct
+                fg_pct = normalize_percentage(stats.fg_pct) or 0.40
+                ft_pct = normalize_percentage(stats.ft_pct) or 0.70
+                est_fgm = (pts_val * 0.85) / 2.0 if pts_val > 0 else 0.5
+                est_fga = est_fgm / max(0.1, fg_pct)
                 est_fta = pts_val * 0.35
-                est_ftm = est_fta * (stats.ft_pct or 0.70)
+                est_ftm = est_fta * ft_pct
+                est_pf = pf_pg if pf_pg is not None else 2.5
                 gmsc_val = (
                     pts_val
-                    + (0.4 * est_fgm)
-                    - (0.7 * est_fga)
-                    - (0.4 * (est_fta - est_ftm))
-                    + (0.7 * ast_val)
-                    - (0.4 * 2.5)
+                    + 0.4 * est_fgm
+                    - 0.7 * est_fga
+                    - 0.4 * (est_fta - est_ftm)
+                    + 0.7 * ast_val
+                    - 0.4 * est_pf
                 )
 
         z_gmsc = cls.calculate_z(gmsc_val, gmsc_bm["mean"], gmsc_bm["std"])
         imp = cls.calculate_submetric_score(z_gmsc)
+        logger.debug(
+            f"[{season} {clean_pos}] IMP.GMSC: val={gmsc_val:.2f}, bm={gmsc_bm['mean']:.1f}+/-{gmsc_bm['std']:.2f}, Z={z_gmsc:.2f}, Score={imp}"
+        )
 
         return SubMetricsDTO(
             scoring=sco,
@@ -489,7 +614,7 @@ class PercentileRatingService:
 
         return dto
 
-    async def calculate_player_rating(
+    def calculate_player_rating(
         self,
         player_id: int,
         season: str,
@@ -497,8 +622,12 @@ class PercentileRatingService:
         bio: Optional[PlayerBioDTO] = None,
         stats: Optional[PlayerSeasonStatsDTO] = None,
         context: Optional[SeasonLeagueContextDTO] = None,
-    ) -> PlayerRatingDTO:
-        """Resolve player bio, stats, and league benchmarks, then compute or retrieve cached rating.
+    ) -> AwaitablePlayerRatingDTO:
+        """Resolve player bio, stats, and league benchmarks synchronously or asynchronously, then compute rating.
+
+        Supports both:
+            - Synchronous direct call: rating = service.calculate_player_rating(player_id, season)
+            - Asynchronous await call: rating = await service.calculate_player_rating(player_id, season)
 
         Args:
             player_id: NBA Person ID.
@@ -509,73 +638,146 @@ class PercentileRatingService:
             context: Optional pre-fetched league context DTO.
 
         Returns:
-            Computed and cached PlayerRatingDTO.
+            Computed and cached PlayerRatingDTO / AwaitablePlayerRatingDTO.
         """
-        provider = stats_provider or self.stats_provider
-        if provider is None:
-            from bot.services.nba_api_adapter import NBAApiAdapter
-            provider = NBAApiAdapter()
-
+        # 1. Attempt rapid local resolution for zero-network execution
         if bio is None:
-            bio = await provider.get_player_bio(player_id)
+            from bot.services.nba_api_adapter import NBAApiAdapter
+            local_p = NBAApiAdapter._get_local_player_row(player_id)
+            if local_p:
+                bio = PlayerBioDTO(
+                    player_id=player_id,
+                    name=local_p.get("full_name") or f"Player {player_id}",
+                    position=local_p.get("position") or "F",
+                    photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png",
+                    is_active=bool(local_p.get("is_active", False)),
+                )
 
         if stats is None:
-            try:
-                stats = await provider.get_season_detail(player_id, season)
-            except Exception:
-                stats = None
-
-            if not stats or (stats.gp or 0) == 0:
-                if bio.is_active:
-                    try:
-                        stats = await provider.get_current_season_stats(player_id)
-                    except Exception:
-                        pass
-
-            if not stats:
+            from bot.services.nba_api_adapter import NBAApiAdapter
+            local_p = NBAApiAdapter._get_local_player_row(player_id)
+            if local_p and local_p.get("career_payload"):
                 try:
-                    career = await provider.get_career_stats(player_id)
+                    import json
+                    raw_payload = local_p["career_payload"]
+                    payload = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
+                    if isinstance(payload, str):
+                        payload = json.loads(payload)
+                    if isinstance(payload, dict):
+                        rs = next((r for r in payload.get("resultSets", []) if r.get("name") == "SeasonTotalsRegularSeason"), None)
+                        if rs and rs.get("rowSet"):
+                            headers = rs.get("headers", [])
+                            raw_rows = [dict(zip(headers, r)) for r in rs["rowSet"]]
+                            resolved_rows = NBAApiAdapter._resolve_career_totals(raw_rows)
+                            target_row = next((r for r in resolved_rows if str(r.get("SEASON_ID")) == season), None)
+                            if target_row:
+                                stats = NBAApiAdapter._build_season_stats_dto(target_row)
                 except Exception:
-                    career = None
-                pts = career.pts_per_game if career else (getattr(bio, "pts_career", None) or 15.0)
-                reb = career.reb_per_game if career else (getattr(bio, "reb_career", None) or 5.0)
-                ast = career.ast_per_game if career else (getattr(bio, "ast_career", None) or 3.0)
-                gp = career.gp_total if career else (getattr(bio, "gp_career", None) or 82)
-                stats = PlayerSeasonStatsDTO(
-                    season=season,
-                    gp=gp,
-                    pts_per_game=pts,
-                    reb_per_game=reb,
-                    ast_per_game=ast,
-                    fg_pct=career.fg_pct if career else 0.45,
-                    ft_pct=career.ft_pct if career else 0.75,
-                )
+                    pass
 
         if context is None:
             if self.context_repo is not None:
-                context = await self.context_repo.get_by_season(season)
-                if context is None:
-                    context = await self.context_repo.get_or_create_default(season)
-            else:
-                from bot.database.repositories.league_context_repository import LeagueContextRepository
-                context = LeagueContextRepository._cache.get(season)
-                if context is None:
-                    try:
-                        from bot.database.session import async_session_maker
-                        async with async_session_maker() as session:
-                            repo = LeagueContextRepository(session)
-                            context = await repo.get_by_season(season)
-                            if context is None:
-                                context = await repo.get_or_create_default(season)
-                    except Exception:
-                        context = None
+                context = getattr(self.context_repo, "_cache", {}).get(season)
+            if context is None:
+                from bot.database.seed_league_context import RAW_HISTORICAL_LEAGUE_STATS, calculate_season_benchmarks
+                from bot.schemas.league_context import EraCapabilitiesDTO
+                raw_item = next((it for it in RAW_HISTORICAL_LEAGUE_STATS if str(it["season_id"]) == season), None)
+                if raw_item:
+                    benchmarks = calculate_season_benchmarks(season, raw_item)
+                    spec = EraRegistry.get_rule_spec(season)
+                    context = SeasonLeagueContextDTO(
+                        season=season,
+                        lg_pts=float(raw_item.get("ppg_per_team") or 100.0),
+                        lg_ts_pct=raw_item.get("ts_pct"),
+                        lg_efg_pct=raw_item.get("efg_pct"),
+                        era_capabilities=EraCapabilitiesDTO.from_flags(season=season, rule_flags=spec.rule_flags),
+                        advanced_payload={"benchmarks": benchmarks},
+                    )
 
-        return await self.get_player_rating(
-            player_id=player_id,
-            player_name=bio.name,
-            season=season,
-            position=bio.position or "F",
-            stats=stats,
-            context=context,
-        )
+        # If bio, stats, and context are successfully resolved locally:
+        if bio is not None and stats is not None and context is not None:
+            dto = self.calculate_rating(
+                player_id=player_id,
+                player_name=bio.name,
+                season=season,
+                position=bio.position or "F",
+                stats=stats,
+                context=context,
+            )
+            cache_key = f"stats:player:{player_id}:rating:{season}"
+            self.cache._cache[cache_key] = dto
+            return AwaitablePlayerRatingDTO(**dto.model_dump())
+
+        # Fallback to async resolution
+        async def _async_resolve() -> PlayerRatingDTO:
+            nonlocal bio, stats, context
+            provider = stats_provider or self.stats_provider
+            if provider is None:
+                from bot.services.nba_api_adapter import NBAApiAdapter
+                provider = NBAApiAdapter()
+
+            if bio is None:
+                bio = await provider.get_player_bio(player_id)
+
+            if stats is None:
+                try:
+                    stats = await provider.get_season_detail(player_id, season)
+                except Exception:
+                    stats = None
+
+                if not stats or (stats.gp or 0) == 0:
+                    if bio.is_active:
+                        try:
+                            stats = await provider.get_current_season_stats(player_id)
+                        except Exception:
+                            pass
+
+                if not stats:
+                    try:
+                        career = await provider.get_career_stats(player_id)
+                    except Exception:
+                        career = None
+                    pts = career.pts_per_game if career else (getattr(bio, "pts_career", None) or 15.0)
+                    reb = career.reb_per_game if career else (getattr(bio, "reb_career", None) or 5.0)
+                    ast = career.ast_per_game if career else (getattr(bio, "ast_career", None) or 3.0)
+                    gp = career.gp_total if career else (getattr(bio, "gp_career", None) or 82)
+                    stats = PlayerSeasonStatsDTO(
+                        season=season,
+                        gp=gp,
+                        pts_per_game=pts,
+                        reb_per_game=reb,
+                        ast_per_game=ast,
+                        fg_pct=career.fg_pct if career else 0.45,
+                        ft_pct=career.ft_pct if career else 0.75,
+                    )
+
+            if context is None:
+                if self.context_repo is not None:
+                    context = await self.context_repo.get_by_season(season)
+                    if context is None:
+                        context = await self.context_repo.get_or_create_default(season)
+                else:
+                    from bot.database.repositories.league_context_repository import LeagueContextRepository
+                    context = LeagueContextRepository._cache.get(season)
+                    if context is None:
+                        try:
+                            from bot.database.session import async_session_maker
+                            async with async_session_maker() as session:
+                                repo = LeagueContextRepository(session)
+                                context = await repo.get_by_season(season)
+                                if context is None:
+                                    context = await repo.get_or_create_default(season)
+                        except Exception:
+                            context = None
+
+            return await self.get_player_rating(
+                player_id=player_id,
+                player_name=bio.name,
+                season=season,
+                position=bio.position or "F",
+                stats=stats,
+                context=context,
+            )
+
+        return _async_resolve()  # type: ignore[return-value]
 
