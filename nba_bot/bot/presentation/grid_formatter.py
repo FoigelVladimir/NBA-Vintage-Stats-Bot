@@ -11,6 +11,7 @@ from bot.schemas.archive import (
     SeasonPlayoffsSummaryDTO,
 )
 from bot.schemas.compare import HeadToHeadCompareDTO
+from bot.schemas.rating import PlayerRatingDTO
 from bot.schemas.team import TeamStandingEntryDTO
 
 MAX_GRID_WIDTH = 30  # Hard mobile Telegram limit (iOS/Android)
@@ -1265,5 +1266,61 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
             lines.append(f"• <b>{p.full_name}</b> ({p.team_name}): {p.pts} PTS • {p.reb} REB • {p.ast} AST{three_pt_str}")
 
     return "\n".join(lines)
+
+
+def format_player_rating_card(dto: PlayerRatingDTO) -> str:
+    """Format player rating card into monospace block strictly <= 28-30 characters per line.
+
+    Layout in <pre> block:
+        ⭐ OVR: 98 [СУПЕРЗВЕЗДА]
+        Сезон: 1995-96 │ 🏀 СОВРЕМ.
+        ────────────────────────────
+        SCO 99 [██████████]
+        PLM 88 [████████░░]
+        DEF 96 [█████████░]
+        REB 82 [████████░░]
+        IMP 99 [██████████]
+        ────────────────────────────
+        Позиция: G │ База: 82 матча
+
+    Args:
+        dto: PlayerRatingDTO containing evaluated overall rating, sub-metrics, and metadata.
+
+    Returns:
+        Monospace formatted string wrapped in <pre>...</pre>.
+    """
+    divider = "─" * 28
+
+    gp = dto.games_played
+    # Russian grammatical agreement for games
+    if 11 <= (gp % 100) <= 19:
+        gp_suffix = "матчей"
+    elif (gp % 10) == 1:
+        gp_suffix = "матч"
+    elif 2 <= (gp % 10) <= 4:
+        gp_suffix = "матча"
+    else:
+        gp_suffix = "матчей"
+
+    line1 = f"⭐ OVR: {dto.overall} [{dto.tier_label}]"
+    line2 = f"Сезон: {dto.season} │ {dto.era_badge}"
+    line_pos = f"Позиция: {dto.position} │ База: {gp} {gp_suffix}"
+
+    pre_lines = [
+        line1,
+        line2,
+        divider,
+        f"SCO {dto.metrics.scoring:2d} {render_bar(dto.metrics.scoring, length=10)}",
+        f"PLM {dto.metrics.playmaking:2d} {render_bar(dto.metrics.playmaking, length=10)}",
+        f"DEF {dto.metrics.defense:2d} {render_bar(dto.metrics.defense, length=10)}",
+        f"REB {dto.metrics.rebounding:2d} {render_bar(dto.metrics.rebounding, length=10)}",
+        f"IMP {dto.metrics.impact:2d} {render_bar(dto.metrics.impact, length=10)}",
+        divider,
+        line_pos,
+    ]
+
+    pre_content = "\n".join(pre_lines)
+    return f"👤 <b>{dto.player_name}</b>\n\n<pre>\n{pre_content}\n</pre>"
+
 
 

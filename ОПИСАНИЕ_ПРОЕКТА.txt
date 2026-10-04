@@ -1045,9 +1045,11 @@ nba-stats-bot/
     │   │   ├── league_context.py  # DTO контекста лиги: EraCapabilitiesDTO, SeasonLeagueContextDTO
     │   │   ├── ml_features.py     # DTO метрик: OfficialMetricsDTO, PlayerFeatureVectorDTO
     │   │   ├── compare.py         # DTO сравнения: PlayerCompareItemDTO, HeadToHeadCompareDTO
+    │   │   ├── rating.py          # Схемы рейтинговой модели: SubMetricsDTO, PlayerRatingDTO
     │   │   └── glossary.py        # DTO глоссария: MetricExplanationDTO
     │   ├── services/              # Бизнес-логика сервисов
     │   │   ├── base_stats_provider.py # ABC контракт провайдера статистики (+Scoreboard, Standings, Playoffs, All-Rookie, All-Defensive, DraftHistory)
+    │   │   ├── percentile_rating_service.py # Сервис PercentileRatingService (эпохальный скоринг OVR 40-99 и 5 саб-метрик)
     │   │   ├── nba_api_adapter.py # Адаптер nba_api с Zero-Network I/O исторического архива, CircuitBreaker, Standings dedup & conference isolation, Playoffs, Gamelog fallback
     │   │   ├── live_daemon.py     # Адаптивный LiveDaemon (FSM IDLE/PRE_GAME/LIVE_ACTION/FINAL_BURST, interest-driven queue, post-game sync, nightly audit)
     │   │   ├── cache_service.py   # Адаптивный TTL (45с LIVE / 15м SCHEDULED / 12ч FINAL, перманентный кэш)
@@ -1061,7 +1063,7 @@ nba-stats-bot/
     ├── scripts/
     │   ├── ingest_open_nba_db.py  # Автономный ингест открытого датасета NBA (8 439 пиков драфта, 5 103 игроков, 1 764 записей таблиц)
     │   └── seed_database.py       # Селективный сидинг БД (--target all/players/teams/archive/league_context/drafts/standings)
-    ├── tests/                     # 753 теста (Unit: 588, Integration: 53, E2E: 112, 100% pass)
+    ├── tests/                     # 813 тестов (100% pass: Unit: 647, Integration: 54, E2E: 112)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
     │   ├── unit/                  # Модульные тесты (588 тестов: test_zero_synthetic_mocks_audit, test_game_detail_linescore, test_live_cdn_boxscore, test_boxscore_sorting, test_live_scoreboard_quarters_sum, test_live_scoreboard_real_parsing, test_boxscore_no_hom_mock, test_grid_team_preseason_width, test_team_advanced_stats_fallback, test_preseason_live_scoreboard, test_scoreboard_pregame_ttl, test_preseason_isolation, test_playoffs_keyboard_global_persistence, test_scoreboard_circuit_breaker_resilience, test_autonomous_standings, test_playoffs_full_rounds, test_zero_hallucination_integrity, test_autonomous_drafts, test_live_and_nightly_sync, test_scale_5k_hardening, test_standings_dedup_and_historical_divisions, test_pre_1983_playoffs_brackets, test_h2h_accolades_and_team_rings, test_media_link_preview, test_player_career_accolades, test_draft_history, test_all_star_history_clean, test_official_ingest_pipeline, test_scoreboard_timezone_rectification, test_boxscore_schemas, test_boxscore_grid, test_compare_career_and_season, test_timeline_seasons_2024_2026 и др.)
     │   ├── integration/           # Интеграционные тесты (53 теста: test_boxscore_cache, test_adaptive_cache_scoreboard, test_user_preference_repository, test_archive_repository и др.)
@@ -4065,4 +4067,102 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
      * Ни у одного игрока нет одновременных нулей «FG 0.0% | 3PT 0.0% | FT 0.0%» при pts > 0.
      * Тестирование семантики нулевых попыток и прочерков.
    - Полный сьют тестов проекта: 804 passed, 0 failed (100% pass rate).
+================================================================================
+
+================================================================================
+СПРИНТ 9.0: STATISTICAL RATING MODEL (OVR 40–99 & 5 SUB-SCORES) — ЭТАП 1: ДЕТЕРМИНИРОВАННЫЙ ЭПОХАЛЬНЫЙ СКОРИНГ (ZERO LLM / ZERO MOCK) (813 ТЕСТОВ)
+================================================================================
+ЦЕЛЬ СПРИНТА:
+Реализация математически детерминированной эпохальной модели оценки игроков ассоциации без внешних вызовов LLM и без синтетических мок-заглушек. Построение системы рейтинга OVR (от 40 до 99) и 5 ключевых саб-метрик (Scoring, Playmaking, Rebounding, Defense, Impact) с учетом статистического контекста лиги и когорты квалифицированных игроков конкретного исторического сезона (1946–2027).
+
+РЕАЛИЗОВАННЫЕ РЕШЕНИЯ И АРХИТЕКТУРНЫЕ ИЗМЕНЕНИЯ:
+
+1. Data Engineering & Database Benchmarks (bot/database/seed_league_context.py, bot/database/repositories/league_context_repository.py):
+   - Расширен расчет исторических распределений лиги: для всех 80 завершенных сезонов (1946–2026) в поле advanced_payload["benchmarks"] таблицы season_league_context предрассчитаны и засидированы векторы средних (mean) и стандартных отклонений (std) для базовых и расширенных метрик:
+     * Очки (PTS: mean, std)
+     * Подборы (REB: mean, std)
+     * Передачи (AST: mean, std)
+     * Бросковая эффективность (TS% / FG%: mean, std)
+     * Защитные действия (Stocks = STL + BLK: mean, std; фолы PF: mean, std)
+     * Влияние на игру (Game Score GmSc: mean, std)
+   - Реализована калибровка эталонных эпохальных сезонов легенд баскетбола (Jordan 1995-96, Wilt 1961-62, Jokic 2023-24, Mikan 1948-49).
+   - Обеспечен fallback-бенчмарк для активного сезона 2026-27 на базе эталонных показателей 2025-26.
+   - LeagueContextRepository обслуживает бенчмарки через L1-кэш (< 0.01 мс) без динамических тяжелых SQL-агрегаций.
+   - Кэширование рейтингов в CacheService: постоянное кэширование (ttl=None) для завершенных исторических сезонов и ttl=43200 (12 часов) для активного сезона 2026-27.
+
+2. Sports Data Science & Математическая модель скоринга (bot/services/percentile_rating_service.py):
+   - Чистый расчетный сервис PercentileRatingService без внешних сетевых вызовов и LLM.
+   - Сегментация на 3 статистические эры с использованием EraRuleFlag:
+     * Retro Era (1946–1973): базовый бокс-скор (PTS, FG%, FT%, AST; REB с 1950 г.; до 1950 г. интерполяция подборов 60–75). Бейдж: '📻 РЕТРО'.
+     * Classic Era (1973–1979): добавлены STL, BLK, OREB, DREB, TOV (с 1977 г.). Бейдж: '📼 КЛАССИКА'.
+     * Modern Era (1979–н.в.): полный протокол (3PT, TS%, eFG%, AST/TOV, Stocks, Hollinger GmSc). Бейдж: '🏀 СОВРЕМ.'.
+   - Расчет Era-Adjusted Relative Z-Scores с защитой от нулевой дисперсии (std == 0 -> Z = 0.0):
+     * Прямые метрики (PTS, AST, REB, TS%, Stocks, GmSc): Z = (X - mean) / std.
+     * Инверсные метрики (TOV, PF): Z = (mean - X) / std.
+   - Логистическая функция сигмоиды для проекции Z-score в спортивную шкалу 40–99:
+     Score = max(40, min(99, round(40 + 59 / (1 + exp(-0.8 * Z)))))
+     (Z=0.0 -> 70, Z=+1.0 -> 79, Z=+1.8 -> 88, Z=+2.5 -> 93, Z>=+3.5 -> 98-99).
+   - 5 Саб-метрик:
+     1. SCORING (SCO): 0.5 * Score(PTS) + 0.5 * Score(TS%) (для Retro: FG%).
+     2. PLAYMAKING (PLM): 0.6 * Score(AST) + 0.4 * Score(AST/TOV) (при отсутствии TOV — 1.0 * Score(AST)).
+     3. REBOUNDING (REB): с 1973 г. 0.4 * Score(OREB) + 0.6 * Score(DREB); 1950–1972 гг. — 1.0 * Score(REB); до 1950 г. — позиционная норма 60–75.
+     4. DEFENSE (DEF): с 1973 г. 0.7 * Score(Stocks) + 0.3 * Score(PF_inv); до 1973 г. — расчет через позиционную норму и штраф за фолы.
+     5. IMPACT (IMP): с 1977 г. — Hollinger Game Score; до 1977 г. — Retro Game Score:
+        PTS + 0.4*FGM - 0.7*FGA - 0.4*(FTA - FTM) + 0.7*AST - 0.4*PF.
+   - Позиционно-взвешенный Overall (OVR):
+     * Защитники (G, PG, SG): 0.30*SCO + 0.30*PLM + 0.15*DEF + 0.05*REB + 0.20*IMP.
+     * Форварды (F, SF, PF): 0.25*SCO + 0.15*PLM + 0.20*DEF + 0.20*REB + 0.20*IMP.
+     * Центровые (C): 0.20*SCO + 0.05*PLM + 0.25*DEF + 0.30*REB + 0.20*IMP.
+   - Текстовые тиры: 95+ -> 'СУПЕРЗВЕЗДА', 88-94 -> 'ALL-STAR', 78-87 -> 'СТАРТЕР', 70-77 -> 'РОТАЦИЯ', <70 -> 'РЕЗЕРВ'.
+
+3. Схемы данных и DTO (bot/schemas/rating.py, bot/schemas/league_context.py):
+   - SubMetricsDTO (frozen=True): scoring, playmaking, defense, rebounding, impact (int ge=40, le=99).
+   - PlayerRatingDTO (frozen=True): player_id, player_name, season, position, overall (int ge=40, le=99), metrics, era_badge, tier_label, games_played, qualification_met.
+   - SeasonLeagueContextDTO расширен типизацией advanced_payload: Optional[dict[str, Any]].
+
+4. Презентационный слой и моноширинная верстка (bot/presentation/grid_formatter.py):
+   - Реализован генератор карточки format_player_rating_card(dto: PlayerRatingDTO) -> str.
+   - Строгое соблюдение моноширинного стандарта: ровно 28 символов на строку в блоке <pre> (хард-лимит <= 30 знаков).
+   - Визуальные шкалы саб-метрик через существующий render_bar(val, length=10) ([████████░░]).
+   - Полное исключение субъективных текстовых блоков плюсов и минусов.
+   - Канонический вид карточки:
+     ⭐ OVR: 98 [СУПЕРЗВЕЗДА]
+     Сезон: 1995-96 │ 🏀 СОВРЕМ.
+     ────────────────────────────
+     SCO 99 [██████████]
+     PLM 88 [████████░░]
+     DEF 96 [█████████░]
+     REB 82 [████████░░]
+     IMP 99 [██████████]
+     ────────────────────────────
+     Позиция: G │ База: 82 матча
+
+5. Пользовательский интерфейс и навигация (bot/keyboards/player.py, bot/handlers/player.py):
+   - В клавиатуру карточки игрока добавлена инлайн-кнопка [ ⭐ Рейтинг OVR ] (callback: player:rating:{player_id}:{season}).
+   - В клавиатуру экрана рейтинга get_player_rating_kb(player_id, back_to) добавлены кнопки:
+     [ ⬅️ В карточку игрока ] (с сохранением back_to контекста) | [ 🏠 Главное меню ].
+   - Хэндлеры render_player_rating_view и callback_query(player:rating:*) с бесшовным возвратом в карточку сезона/карьеры.
+
+6. Тестирование и верификация (813 тестов, 100% pass):
+   - Модульный сьют tests/unit/test_percentile_rating.py (8 тестов):
+     * Математическая точность сигмоиды и граничные условия (Z = -10.0 -> 40, Z = +10.0 -> 99, std = 0 -> 70).
+     * Контрольные бенчмарки легенд лиги:
+       - Michael Jordan (1995-96, G): OVR >= 97, SCO >= 98, DEF >= 94.
+       - Wilt Chamberlain (1961-62, C): OVR >= 97, SCO >= 98, REB >= 98.
+       - George Mikan (1948-49, C, Retro Era): OVR >= 90.
+       - Nikola Jokic (2023-24, C): OVR >= 96, PLM >= 92, IMP >= 96.
+       - Ролевой игрок ротации (GP >= 60, 6 PTS, 2 REB) -> OVR в диапазоне 68–74 ('РОТАЦИЯ').
+     * Валидация ширины строк верстки format_player_rating_card: строгий assert len(line) <= 28–30 символов на всех тестах.
+   - Сквозной E2E-тест tests/e2e/test_rating_flow.py (1 тест):
+     * Проверка перехода: карточка игрока -> клик «⭐ Рейтинг OVR» -> рендеринг моноширинного блока -> клик «⬅️ В карточку игрока» с сохранением навигационного стека back_to.
+   - Общее количество тестов проекта: 813 passed, 0 failed (100% pass rate).
+
+ЧЕКЛИСТ ПРИЕМКИ СПРИНТА 9.0:
+- [x] Сервис PercentileRatingService реализован, детерминирован и не использует сторонние LLM API.
+- [x] Бенчмарки распределений лиги для всех 80 завершенных сезонов (1946–2026) предрассчитаны и доступны через LeagueContextRepository без динамических тяжелых SQL-агрегаций (<0.01 мс).
+- [x] Инлайн-кнопка [ ⭐ Рейтинг OVR ] добавлена в карточку игрока, контекстный возврат корректно восстанавливает стек экранов.
+- [x] Моноширинный рендеринг рейтинга гарантированно не превышает 28–30 символов на строку на любых исторических данных.
+- [x] Из карточки полностью исключены текстовые блоки плюсов и минусов.
+- [x] Пирамида тестов проекта успешно проходит 100% тестов (pytest tests/ выдает 813 passed, 0 failed).
+- [x] Файлы ОПИСАНИЕ_ПРОЕКТА.txt и README.md актуализированы описанием Спринта 9.0 со всеми метриками и деревом файлов.
 ================================================================================

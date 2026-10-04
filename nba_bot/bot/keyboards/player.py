@@ -44,6 +44,7 @@ def get_player_card_kb(
     is_active: bool,
     back_to: str = "",
     latest_team_id: Optional[int] = None,
+    season: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     """Build the primary 5-branch interactive navigation keyboard for a player's card."""
     buttons: list[list[InlineKeyboardButton]] = []
@@ -114,7 +115,17 @@ def get_player_card_kb(
         ),
     ])
 
-    # Row 4: Head-to-Head Comparison & Stats Glossary
+    # Row 4: Historical Percentile OVR Rating (Sprint 9.0)
+    rating_season = season or ("2024-25" if is_active else "1995-96")
+    cb_rating = f"player:rating:{player_id}:{rating_season}:{back_to}" if back_to else f"player:rating:{player_id}:{rating_season}"
+    buttons.append([
+        InlineKeyboardButton(
+            text="⭐ Рейтинг OVR",
+            callback_data=cb_rating,
+        )
+    ])
+
+    # Row 5: Head-to-Head Comparison & Stats Glossary
     buttons.append([
         InlineKeyboardButton(
             text="⚖️ Сравнить с другим игроком",
@@ -352,6 +363,32 @@ def get_advanced_stats_kb(player_id: int, back_to: str = "") -> InlineKeyboardMa
             ],
         ]
     )
+
+
+def get_player_rating_kb(player_id: int, back_to: str = "") -> InlineKeyboardMarkup:
+    """Build navigation keyboard for player rating view with back and home buttons."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="⬅️ В карточку игрока",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="card",
+                        back_to=back_to,
+                    ).pack(),
+                ),
+                InlineKeyboardButton(
+                    text="🏠 Главное меню",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="menu",
+                    ).pack(),
+                ),
+            ]
+        ]
+    )
+
 
 
 def get_seasons_paginator_kb(

@@ -19,11 +19,13 @@ from bot.keyboards import (
     get_back_to_card_kb,
     get_gamelog_kb,
     get_player_card_kb,
+    get_player_rating_kb,
     get_seasons_paginator_kb,
 )
 from bot.presentation.grid_formatter import (
     format_game_log_header,
     format_pct_val,
+    format_player_rating_card,
     format_plus_minus,
     format_traded_team_label,
     render_bar,
@@ -588,6 +590,17 @@ async def send_player_card(
             conf = "West" if "West" in back_to else "East"
             back_to = f"troster_{latest_team_id}_{conf}"
 
+    target_season = None
+    if season_stats and season_stats.season:
+        target_season = season_stats.season
+    elif not bio.is_active:
+        try:
+            seasons_list = await stats_provider.get_seasons_list(player_id)
+            if seasons_list:
+                target_season = seasons_list[0].season_id
+        except Exception:
+            pass
+
     text = format_bio_summary(
         bio,
         season_stats=season_stats,
@@ -599,6 +612,7 @@ async def send_player_card(
         is_active=bio.is_active,
         back_to=back_to,
         latest_team_id=latest_team_id,
+        season=target_season,
     )
 
     media_url = build_player_headshot_url(player_id)
@@ -745,6 +759,16 @@ async def handle_player_nav_callback(
                     "🔍 Введите имя или фамилию игрока (например, <i>Curry</i> или <i>Леброн</i>):"
                 )
 
+        elif action == "rating":
+            season_id = callback_data.sub_key or "2024-25"
+            await render_player_rating_view(
+                callback=callback,
+                player_id=player_id,
+                season_id=season_id,
+                back_to=back_to,
+                session=session,
+            )
+
         elif action == "menu":
             if state:
                 await state.clear()
@@ -762,3 +786,124 @@ async def handle_player_nav_callback(
     except Exception as exc:
         logger.error(f"Unexpected error in player callback {callback_data}: {exc}", exc_info=True)
         await callback.message.answer("⚠️ Произошла ошибка при получении данных. Попробуйте позже.")
+
+
+async def render_player_rating_view(
+    callback: CallbackQuery,
+    player_id: int,
+    season_id: str,
+    back_to: str = "",
+    session: Optional[AsyncSession] = None,
+) -> None:
+    """Resolve player stats, compute era-adjusted percentile rating, and render rating card."""
+    from bot.database.repositories.league_context_repository import LeagueContextRepository
+    from bot.services.percentile_rating_service import PercentileRatingService
+
+    bio = await stats_provider.get_player_bio(player_id)
+
+    # Determine authentic season if season_id is generic or not set
+    if not season_id or season_id in ("career", "latest", "default"):
+        if bio.is_active:
+            season_id = "2024-25"
+        else:
+            try:
+                seasons = await stats_provider.get_seasons_list(player_id)
+                season_id = seasons[0].season_id if seasons else "1995-96"
+            except Exception:
+                season_id = "1995-96"
+
+    # Fetch season stats
+    season_stats = None
+    try:
+        season_stats = await stats_provider.get_season_detail(player_id, season_id)
+    except Exception:
+        pass
+
+    if not season_stats or (season_stats.gp or 0) == 0:
+        if bio.is_active:
+            try:
+                season_stats = await stats_provider.get_current_season_stats(player_id)
+            except Exception:
+                pass
+
+    if not season_stats:
+        # Fallback to career stats wrapped in season stats DTO
+        career = None
+        try:
+            career = await stats_provider.get_career_stats(player_id)
+        except Exception:
+            pass
+        pts = career.pts_per_game if career else (getattr(bio, "pts_career", None) or 15.0)
+        reb = career.reb_per_game if career else (getattr(bio, "reb_career", None) or 5.0)
+        ast = career.ast_per_game if career else (getattr(bio, "ast_career", None) or 3.0)
+        gp = career.gp_total if career else (getattr(bio, "gp_career", None) or 82)
+        season_stats = PlayerSeasonStatsDTO(
+            season=season_id,
+            gp=gp,
+            pts_per_game=pts,
+            reb_per_game=reb,
+            ast_per_game=ast,
+            fg_pct=career.fg_pct if career else 0.45,
+            ft_pct=career.ft_pct if career else 0.75,
+        )
+
+    context_repo = LeagueContextRepository(session) if session else None
+    rating_service = PercentileRatingService(context_repo=context_repo)
+
+    league_context = None
+    if context_repo:
+        league_context = await context_repo.get_by_season(season_id)
+        if not league_context:
+            league_context = await context_repo.get_or_create_default(season_id)
+
+    rating_dto = await rating_service.get_player_rating(
+        player_id=player_id,
+        player_name=bio.name,
+        season=season_id,
+        position=bio.position or "F",
+        stats=season_stats,
+        context=league_context,
+    )
+
+    card_text = format_player_rating_card(rating_dto)
+    rating_kb = get_player_rating_kb(player_id, back_to=back_to)
+    await safe_edit_content(callback, card_text, rating_kb)
+
+
+# Dedicated callback handler for [ ⭐ Рейтинг OVR ] button
+@router.callback_query(F.data.startswith("player:rating:"))
+async def handle_player_rating_callback(
+    callback: CallbackQuery,
+    session: Optional[AsyncSession] = None,
+) -> None:
+    """Handle click on ⭐ Рейтинг OVR button."""
+    raw_data = callback.data or ""
+    parts = raw_data.split(":")
+    if len(parts) < 4:
+        await callback.answer("Некорректный запрос рейтинга.", show_alert=True)
+        return
+
+    try:
+        player_id = int(parts[2])
+    except ValueError:
+        await callback.answer("Некорректный ID игрока.", show_alert=True)
+        return
+
+    season_id = parts[3]
+    back_to = ":".join(parts[4:]) if len(parts) > 4 else ""
+
+    await callback.answer()
+    try:
+        await render_player_rating_view(
+            callback=callback,
+            player_id=player_id,
+            season_id=season_id,
+            back_to=back_to,
+            session=session,
+        )
+    except StatsServiceUnavailableError as exc:
+        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+    except Exception as exc:
+        logger.error(f"Error rendering player rating for {player_id} {season_id}: {exc}", exc_info=True)
+        await callback.message.answer("⚠️ Не удалось загрузить рейтинг игрока. Попробуйте позже.")
+

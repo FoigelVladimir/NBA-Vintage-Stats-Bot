@@ -1,6 +1,7 @@
 """Presentation layer for Telegram messages, tables, and adaptive layouts."""
 from bot.presentation.grid_formatter import (
     MAX_GRID_WIDTH,
+    format_player_rating_card,
     format_standings_grid,
     pad_cell,
     render_bar,
@@ -18,6 +19,7 @@ from bot.presentation.media_preview import (
 
 __all__ = [
     "MAX_GRID_WIDTH",
+    "format_player_rating_card",
     "format_standings_grid",
     "pad_cell",
     "render_bar",
