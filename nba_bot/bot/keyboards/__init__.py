@@ -43,6 +43,7 @@ from bot.keyboards.player import (
     get_player_ai_insight_kb,
     get_player_rating_kb,
     get_seasons_paginator_kb,
+    get_ai_seasons_paginator_kb,
 )
 from bot.keyboards.team import (
     TEAM_EMOJIS,
@@ -110,6 +111,7 @@ __all__ = [
     "get_player_rating_kb",
     "get_advanced_stats_kb",
     "get_seasons_paginator_kb",
+    "get_ai_seasons_paginator_kb",
     "get_back_to_card_kb",
     "get_gamelog_kb",
     "TeamNavCallback",

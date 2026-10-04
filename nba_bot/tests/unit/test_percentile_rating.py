@@ -25,26 +25,34 @@ def _get_test_context(season: str) -> SeasonLeagueContextDTO:
 
 
 def test_sigmoid_score_boundaries_and_zero_variance():
-    """Verify mathematical accuracy of logistic projection and edge conditions."""
+    """Verify mathematical accuracy of piecewise exponential projection and edge conditions."""
     # Z = -10.0 -> 40
     assert PercentileRatingService.calculate_sigmoid_score(-10.0) == 40
     # Z = +10.0 -> 99
     assert PercentileRatingService.calculate_sigmoid_score(10.0) == 99
-    # Z = 0.0 -> 70
-    assert PercentileRatingService.calculate_sigmoid_score(0.0) == 70
+    # Z = 0.0 -> 74
+    assert PercentileRatingService.calculate_sigmoid_score(0.0) == 74
+    # Z = +1.0 -> 89
+    assert PercentileRatingService.calculate_sigmoid_score(1.0) == 89
+    # Z = +2.0 -> 95
+    assert PercentileRatingService.calculate_sigmoid_score(2.0) == 95
+    # Z = -1.0 -> 57
+    assert PercentileRatingService.calculate_sigmoid_score(-1.0) == 57
+    # Z <= -2.5 -> 40
+    assert PercentileRatingService.calculate_sigmoid_score(-2.5) == 40
 
     # std == 0 protection
     z_zero = PercentileRatingService.calculate_z(25.0, mean=20.0, std=0.0)
     assert z_zero == 0.0
-    assert PercentileRatingService.calculate_sigmoid_score(z_zero) == 70
+    assert PercentileRatingService.calculate_sigmoid_score(z_zero) == 74
 
     inv_z_zero = PercentileRatingService.calculate_inv_z(2.0, mean=2.0, std=0.0)
     assert inv_z_zero == 0.0
-    assert PercentileRatingService.calculate_sigmoid_score(inv_z_zero) == 70
+    assert PercentileRatingService.calculate_sigmoid_score(inv_z_zero) == 74
 
 
 def test_michael_jordan_1995_96_benchmark():
-    """Michael Jordan (1995-96, G): OVR >= 97, SCO >= 98, DEF >= 94."""
+    """Michael Jordan (1995-96, G): OVR >= 98, SCO >= 98, DEF >= 94."""
     season = "1995-96"
     context = _get_test_context(season)
     stats = PlayerSeasonStatsDTO(
@@ -75,7 +83,7 @@ def test_michael_jordan_1995_96_benchmark():
         context=context,
     )
 
-    assert dto.overall >= 97, f"Expected Jordan OVR >= 97, got {dto.overall}"
+    assert dto.overall >= 98, f"Expected Jordan OVR >= 98, got {dto.overall}"
     assert dto.metrics.scoring >= 98, f"Expected Jordan SCO >= 98, got {dto.metrics.scoring}"
     assert dto.metrics.defense >= 94, f"Expected Jordan DEF >= 94, got {dto.metrics.defense}"
     assert dto.tier_label == "СУПЕРЗВЕЗДА"
@@ -83,7 +91,7 @@ def test_michael_jordan_1995_96_benchmark():
 
 
 def test_wilt_chamberlain_1961_62_benchmark():
-    """Wilt Chamberlain (1961-62, C): OVR >= 97, SCO >= 98, REB >= 98."""
+    """Wilt Chamberlain (1961-62, C): OVR >= 98, SCO >= 98, REB >= 98."""
     season = "1961-62"
     context = _get_test_context(season)
     stats = PlayerSeasonStatsDTO(
@@ -106,7 +114,7 @@ def test_wilt_chamberlain_1961_62_benchmark():
         context=context,
     )
 
-    assert dto.overall >= 97, f"Expected Wilt OVR >= 97, got {dto.overall}"
+    assert dto.overall >= 98, f"Expected Wilt OVR >= 98, got {dto.overall}"
     assert dto.metrics.scoring >= 98, f"Expected Wilt SCO >= 98, got {dto.metrics.scoring}"
     assert dto.metrics.rebounding >= 98, f"Expected Wilt REB >= 98, got {dto.metrics.rebounding}"
     assert dto.tier_label == "СУПЕРЗВЕЗДА"
@@ -141,7 +149,7 @@ def test_george_mikan_1948_49_retro_era_benchmark():
 
 
 def test_nikola_jokic_2023_24_benchmark():
-    """Nikola Jokic (2023-24, C): OVR >= 96, PLM >= 92, IMP >= 96."""
+    """Nikola Jokic (2023-24, C): OVR >= 98, PLM >= 92, IMP >= 96."""
     season = "2023-24"
     context = _get_test_context(season)
     stats = PlayerSeasonStatsDTO(
@@ -170,15 +178,85 @@ def test_nikola_jokic_2023_24_benchmark():
         context=context,
     )
 
-    assert dto.overall >= 96, f"Expected Jokic OVR >= 96, got {dto.overall}"
+    assert dto.overall >= 98, f"Expected Jokic OVR >= 98, got {dto.overall}"
     assert dto.metrics.playmaking >= 92, f"Expected Jokic PLM >= 92, got {dto.metrics.playmaking}"
     assert dto.metrics.impact >= 96, f"Expected Jokic IMP >= 96, got {dto.metrics.impact}"
     assert dto.tier_label == "СУПЕРЗВЕЗДА"
     assert dto.era_badge == "🏀 СОВРЕМ."
 
 
+def test_victor_wembanyama_2023_24_benchmark():
+    """Victor Wembanyama (2023-24, C): OVR >= 90 (90-93+ OVR)."""
+    season = "2023-24"
+    context = _get_test_context(season)
+    stats = PlayerSeasonStatsDTO(
+        season=season,
+        gp=71,
+        pts_per_game=21.4,
+        reb_per_game=10.6,
+        oreb_per_game=2.2,
+        dreb_per_game=8.4,
+        ast_per_game=3.9,
+        stl_per_game=1.2,
+        blk_per_game=3.6,
+        tov_per_game=3.7,
+        fg_pct=0.465,
+        ft_pct=0.796,
+    )
+    object.__setattr__(stats, "ts_pct", 0.565)
+    object.__setattr__(stats, "game_score", 17.5)
+
+    dto = PercentileRatingService.calculate_rating(
+        player_id=1641705,
+        player_name="Victor Wembanyama",
+        season=season,
+        position="C",
+        stats=stats,
+        context=context,
+    )
+
+    assert dto.overall >= 90, f"Expected Wemby OVR >= 90, got {dto.overall}"
+    assert dto.metrics.defense >= 95, f"Expected Wemby DEF >= 95, got {dto.metrics.defense}"
+    assert dto.era_badge == "🏀 СОВРЕМ."
+
+
+def test_average_league_player_benchmark():
+    """Average league player (Z ~ 0) -> OVR in range 73..75."""
+    season = "2023-24"
+    context = _get_test_context(season)
+    bm = context.advanced_payload["benchmarks"]
+    # Exact average stats matching league benchmark means
+    stats = PlayerSeasonStatsDTO(
+        season=season,
+        gp=70,
+        pts_per_game=bm["pts"]["mean"],
+        reb_per_game=bm["reb"]["mean"],
+        oreb_per_game=bm["oreb"]["mean"],
+        dreb_per_game=bm["dreb"]["mean"],
+        ast_per_game=bm["ast"]["mean"],
+        stl_per_game=0.4,
+        blk_per_game=0.4,
+        tov_per_game=bm["tov"]["mean"],
+        fg_pct=bm["fg_pct"]["mean"],
+        ft_pct=0.780,
+    )
+    object.__setattr__(stats, "ts_pct", bm["ts_pct"]["mean"])
+    object.__setattr__(stats, "game_score", bm["game_score"]["mean"])
+
+    dto = PercentileRatingService.calculate_rating(
+        player_id=999999,
+        player_name="League Average",
+        season=season,
+        position="F",
+        stats=stats,
+        context=context,
+    )
+
+    assert dto.overall in range(73, 76), f"Expected average player OVR in range(73, 76), got {dto.overall}"
+
+
 def test_rotation_role_player_ovr_range():
-    """Role player (GP >= 60, 6 PTS, 2 REB) -> OVR in range 68–74."""
+    """Role player (GP >= 60, 6 PTS, 2 REB) -> OVR in range 68–76."""
     season = "2023-24"
     context = _get_test_context(season)
     stats = PlayerSeasonStatsDTO(
@@ -205,8 +283,9 @@ def test_rotation_role_player_ovr_range():
         context=context,
     )
 
-    assert 68 <= dto.overall <= 74, f"Expected role player OVR in 68..74, got {dto.overall}"
-    assert dto.tier_label in ("РОТАЦИЯ", "РЕЗЕРВ")
+    assert 68 <= dto.overall <= 76, f"Expected role player OVR in 68..76, got {dto.overall}"
+    assert dto.tier_label in ("РОТАЦИЯ", "РЕЗЕРВ", "СТАРТЕР")
+
 
 
 def test_format_player_rating_card_width_and_purity():

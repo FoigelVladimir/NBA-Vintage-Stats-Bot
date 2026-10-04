@@ -42,8 +42,10 @@ class PercentileRatingService:
     def calculate_sigmoid_score(z: float) -> int:
         """Project relative standard score Z into sports rating scale 40–99.
 
-        Formula:
-            Score = max(40, min(99, round(40 + 59 / (1 + exp(-0.8 * Z)))))
+        Piecewise-exponential projection:
+            - For Z >= 0: Score = round(74 + 25 * (1 - exp(-0.9 * Z)))
+            - For Z < 0:  Score = round(74 - 34 * (1 - exp(0.7 * Z)))
+            Clamped strictly between 40 and 99.
 
         Args:
             z: Relative standard score Z.
@@ -52,9 +54,14 @@ class PercentileRatingService:
             Integer rating strictly clamped between 40 and 99.
         """
         if math.isnan(z) or math.isinf(z):
-            return 70
+            return 74
         try:
-            val = 40.0 + (59.0 / (1.0 + math.exp(-0.8 * z)))
+            if z <= -2.5:
+                return 40
+            if z >= 0.0:
+                val = 74.0 + 25.0 * (1.0 - math.exp(-0.9 * z))
+            else:
+                val = 74.0 - 34.0 * (1.0 - math.exp(0.7 * z))
             return max(40, min(99, round(val)))
         except OverflowError:
             return 99 if z > 0 else 40
@@ -385,7 +392,7 @@ class PercentileRatingService:
             position=position,
         )
 
-        overall = cls.calculate_positional_overall(
+        ovr_base = cls.calculate_positional_overall(
             position=position,
             sco=metrics.scoring,
             plm=metrics.playmaking,
@@ -393,6 +400,20 @@ class PercentileRatingService:
             reb=metrics.rebounding,
             imp=metrics.impact,
         )
+
+        peak_score = max(
+            metrics.scoring,
+            metrics.playmaking,
+            metrics.defense,
+            metrics.rebounding,
+            metrics.impact,
+        )
+
+        if metrics.impact >= 92 or peak_score >= 95:
+            boosted = round(0.65 * ovr_base + 0.25 * metrics.impact + 0.10 * peak_score)
+            overall = max(40, min(99, boosted))
+        else:
+            overall = ovr_base
 
         tier_label = cls.resolve_tier_label(overall)
         era_badge = cls.resolve_era_badge(season)

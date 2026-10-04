@@ -16,8 +16,10 @@ from bot.presentation.media_preview import (
 from bot.keyboards import (
     PlayerNavCallback,
     get_advanced_stats_kb,
+    get_ai_seasons_paginator_kb,
     get_back_to_card_kb,
     get_gamelog_kb,
+    get_player_ai_insight_kb,
     get_player_card_kb,
     get_player_rating_kb,
     get_seasons_paginator_kb,
@@ -38,6 +40,7 @@ from bot.schemas.stats import (
     PlayerBioDTO,
     PlayerCareerStatsDTO,
     PlayerSeasonStatsDTO,
+    PlayerSeasonSummaryDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.nba_api_adapter import NBAApiAdapter
@@ -742,23 +745,52 @@ async def handle_player_nav_callback(
             kb = get_glossary_overview_kb(back_player_id=player_id, back_to=back_to)
             await safe_edit_content(callback, text, kb)
 
-        elif action in ("ai_insight", "ai_insights"):
+        elif action in ("ai_insight", "ai_insights", "ai_seasons"):
+            bio = await stats_provider.get_player_bio(player_id)
+            try:
+                seasons = await stats_provider.get_seasons_list(player_id)
+            except Exception:
+                seasons = []
+
+            if not seasons:
+                fallback_season = "2024-25" if getattr(bio, "is_active", True) else "1995-96"
+                seasons = [
+                    PlayerSeasonSummaryDTO(
+                        season_id=fallback_season,
+                        team_abbreviation="NBA",
+                        gp=82,
+                        pts_per_game=getattr(bio, "pts_career", 0.0) or 15.0,
+                    )
+                ]
+            else:
+                # Ensure newest seasons first (e.g. 2023-24, 2022-23...)
+                try:
+                    y_first = int(seasons[0].season_id.split("-")[0])
+                    y_last = int(seasons[-1].season_id.split("-")[0])
+                    if y_first < y_last:
+                        seasons = list(reversed(seasons))
+                except Exception:
+                    pass
+
+            text = (
+                f"🧠 <b>AI LAB: ВЫБОР СЕЗОНА</b>\n"
+                f"Выберите сезон для расчета аналитического профиля <b>{bio.name}</b>:"
+            )
+            kb = get_ai_seasons_paginator_kb(
+                player_id=player_id,
+                seasons=seasons,
+                page=callback_data.page,
+                back_to=back_to,
+            )
+            await safe_edit_content(callback, text, kb)
+
+        elif action == "ai_season_select":
             from bot.loader import ai_analytics_service
             bio = await stats_provider.get_player_bio(player_id)
-            season_id = callback_data.sub_key
-            if not season_id or season_id in ("career", "latest", "default"):
-                if bio.is_active:
-                    season_id = "2024-25"
-                else:
-                    try:
-                        seasons = await stats_provider.get_seasons_list(player_id)
-                        season_id = seasons[0].season_id if seasons else "1995-96"
-                    except Exception:
-                        season_id = "1995-96"
-
+            season_id = callback_data.season or callback_data.sub_key or "2024-25"
             payload = await ai_analytics_service.get_ai_insight(player_id, season=season_id)
             text = format_ai_analytics_screen(payload, player_name=bio.name)
-            kb = get_player_rating_kb(player_id, back_to=back_to)
+            kb = get_player_ai_insight_kb(player_id, back_to=back_to)
             await safe_edit_content(callback, text, kb)
 
         elif action == "back_search":

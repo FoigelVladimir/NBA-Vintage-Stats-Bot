@@ -5,6 +5,7 @@ from aiogram.types import InlineKeyboardMarkup
 
 from bot.keyboards.player import (
     PlayerNavCallback,
+    get_ai_seasons_paginator_kb,
     get_player_ai_insight_kb,
     get_player_card_kb,
     get_player_rating_kb,
@@ -12,6 +13,7 @@ from bot.keyboards.player import (
 from bot.presentation.grid_formatter import format_ai_analytics_screen
 from bot.schemas.ml_features import AIAnalyticsPayloadDTO
 from bot.schemas.rating import PlayerRatingDTO, SubMetricsDTO
+from bot.schemas.stats import PlayerSeasonSummaryDTO
 from bot.services.cache_service import CacheService
 from bot.services.percentile_rating_service import PercentileRatingService
 from bot.services.stub_ai_analytics_service import StubAIAnalyticsService
@@ -194,17 +196,76 @@ def test_player_card_keyboard_has_no_ovr_button_and_retains_ai_insight():
 
 
 def test_ai_insight_keyboard_navigation():
-    """Test that get_player_ai_insight_kb provides back and home navigation preserving back_to."""
+    """Test that get_player_ai_insight_kb provides change season, back and home navigation preserving back_to."""
     kb = get_player_ai_insight_kb(player_id=2544, back_to="roster")
     buttons = [btn for row in kb.inline_keyboard for btn in row]
 
+    change_season_btn = next((b for b in buttons if "Сменить сезон" in b.text), None)
     back_btn = next((b for b in buttons if "В карточку игрока" in b.text), None)
     home_btn = next((b for b in buttons if "Главное меню" in b.text), None)
 
+    assert change_season_btn is not None
     assert back_btn is not None
     assert home_btn is not None
+
+    cs_cb = PlayerNavCallback.unpack(change_season_btn.callback_data)
+    assert cs_cb.action in ("ai_seasons", "ai_insight")
+    assert cs_cb.player_id == 2544
+    assert cs_cb.back_to == "roster"
 
     back_cb = PlayerNavCallback.unpack(back_btn.callback_data)
     assert back_cb.action == "card"
     assert back_cb.player_id == 2544
     assert back_cb.back_to == "roster"
+
+
+def test_ai_seasons_paginator_keyboard_structure_and_pagination():
+    """Test AI Lab seasons paginator grid, pagination controls, and callback data."""
+    # 1. 6 seasons (<= 8 items) -> no pagination buttons
+    short_seasons = [
+        PlayerSeasonSummaryDTO(season_id=f"202{i}-{i+1}", team_abbreviation="LAL", gp=70, pts_per_game=25.0)
+        for i in range(6)
+    ]
+    kb_short = get_ai_seasons_paginator_kb(player_id=2544, seasons=short_seasons, page=1, page_size=8, back_to="search")
+    all_btns_short = [b for row in kb_short.inline_keyboard for b in row]
+
+    assert not any("◀️" in b.text for b in all_btns_short)
+    assert not any("▶️" in b.text for b in all_btns_short)
+    assert any("В карточку игрока" in b.text for b in all_btns_short)
+    assert any("Главное меню" in b.text for b in all_btns_short)
+
+    # Verify season button callback
+    s_btn = next((b for b in all_btns_short if "2020-1" in b.text), None)
+    assert s_btn is not None
+    s_cb = PlayerNavCallback.unpack(s_btn.callback_data)
+    assert s_cb.action == "ai_season_select"
+    assert s_cb.season == "2020-1"
+    assert s_cb.back_to == "search"
+
+    # 2. 18 seasons (> 8 items) -> 3 pages of pagination
+    long_seasons = [
+        PlayerSeasonSummaryDTO(season_id=f"Season-{i}", team_abbreviation="NBA", gp=60, pts_per_game=20.0)
+        for i in range(18)
+    ]
+
+    # Page 1
+    kb_p1 = get_ai_seasons_paginator_kb(player_id=2544, seasons=long_seasons, page=1, page_size=8)
+    btns_p1 = [b for row in kb_p1.inline_keyboard for b in row]
+    assert any("Стр. 1/3" in b.text for b in btns_p1)
+    assert any("▶️" in b.text for b in btns_p1)
+    assert not any("◀️" in b.text for b in btns_p1)
+
+    # Page 2
+    kb_p2 = get_ai_seasons_paginator_kb(player_id=2544, seasons=long_seasons, page=2, page_size=8)
+    btns_p2 = [b for row in kb_p2.inline_keyboard for b in row]
+    assert any("Стр. 2/3" in b.text for b in btns_p2)
+    assert any("◀️" in b.text for b in btns_p2)
+    assert any("▶️" in b.text for b in btns_p2)
+
+    # Page 3
+    kb_p3 = get_ai_seasons_paginator_kb(player_id=2544, seasons=long_seasons, page=3, page_size=8)
+    btns_p3 = [b for row in kb_p3.inline_keyboard for b in row]
+    assert any("Стр. 3/3" in b.text for b in btns_p3)
+    assert any("◀️" in b.text for b in btns_p3)
+    assert not any("▶️" in b.text for b in btns_p3)
+

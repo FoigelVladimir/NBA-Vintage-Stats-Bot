@@ -2,6 +2,7 @@
 from typing import Any, Optional, Sequence
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from pydantic import model_validator
 
 from bot.schemas.stats import PlayerSeasonSummaryDTO
 
@@ -33,10 +34,22 @@ def _resolve_decade_from_season(season_id: str) -> str:
 class PlayerNavCallback(CallbackData, prefix="pnav"):
     """Typed callback payload for player interactive card transitions."""
     player_id: int
-    action: str  # "card", "current", "career", "seasons", "season_detail", "gamelog", "advanced", "back_search", "menu"
+    action: str  # "card", "current", "career", "seasons", "season_detail", "gamelog", "advanced", "back_search", "menu", "ai_insight", "ai_seasons", "ai_season_select"
     sub_key: str = ""  # Optional season_id or sub-context
     page: int = 1
     back_to: str = ""  # Context for seamless cross-linking (e.g. "team_roster:1610612738:East")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _remap_season(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "season" in data and not data.get("sub_key"):
+                data["sub_key"] = data.pop("season")
+        return data
+
+    @property
+    def season(self) -> str:
+        return self.sub_key
 
 
 def get_player_card_kb(
@@ -357,10 +370,20 @@ def get_advanced_stats_kb(player_id: int, back_to: str = "") -> InlineKeyboardMa
     )
 
 
-def get_player_rating_kb(player_id: int, back_to: str = "") -> InlineKeyboardMarkup:
-    """Build navigation keyboard for player rating / AI Lab view with back and home buttons."""
+def get_player_ai_insight_kb(player_id: int, back_to: str = "") -> InlineKeyboardMarkup:
+    """Build navigation keyboard for AI Analytics view with change season, back and home buttons."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🗓 Сменить сезон",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="ai_seasons",
+                        back_to=back_to,
+                    ).pack(),
+                ),
+            ],
             [
                 InlineKeyboardButton(
                     text="⬅️ В карточку игрока",
@@ -377,13 +400,115 @@ def get_player_rating_kb(player_id: int, back_to: str = "") -> InlineKeyboardMar
                         action="menu",
                     ).pack(),
                 ),
-            ]
+            ],
         ]
     )
 
 
 # Alias for AI Lab screen navigation
-get_player_ai_insight_kb = get_player_rating_kb
+get_player_rating_kb = get_player_ai_insight_kb
+
+
+def get_ai_seasons_paginator_kb(
+    player_id: int,
+    seasons: Sequence[PlayerSeasonSummaryDTO],
+    page: int = 1,
+    page_size: int = 8,
+    back_to: str = "",
+) -> InlineKeyboardMarkup:
+    """Build a paginated grid keyboard for AI Lab season selection."""
+    total_seasons = len(seasons)
+    total_pages = max(1, (total_seasons + page_size - 1) // page_size)
+    current_page = max(1, min(page, total_pages))
+
+    start_idx = (current_page - 1) * page_size
+    end_idx = start_idx + page_size
+    page_seasons = seasons[start_idx:end_idx]
+
+    buttons: list[list[InlineKeyboardButton]] = []
+
+    # Grid of seasons (3–4 buttons per row)
+    grid_row: list[InlineKeyboardButton] = []
+    for s in page_seasons:
+        grid_row.append(
+            InlineKeyboardButton(
+                text=s.season_id,
+                callback_data=PlayerNavCallback(
+                    player_id=player_id,
+                    action="ai_season_select",
+                    season=s.season_id,
+                    back_to=back_to,
+                ).pack(),
+            )
+        )
+        if len(grid_row) == 4:
+            buttons.append(grid_row)
+            grid_row = []
+
+    if grid_row:
+        buttons.append(grid_row)
+
+    # Pagination navigation row (only if more than 1 page)
+    if total_pages > 1:
+        nav_row: list[InlineKeyboardButton] = []
+        if current_page > 1:
+            nav_row.append(
+                InlineKeyboardButton(
+                    text="◀️",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="ai_seasons",
+                        page=current_page - 1,
+                        back_to=back_to,
+                    ).pack(),
+                )
+            )
+        nav_row.append(
+            InlineKeyboardButton(
+                text=f"Стр. {current_page}/{total_pages}",
+                callback_data=PlayerNavCallback(
+                    player_id=player_id,
+                    action="ai_seasons",
+                    page=current_page,
+                    back_to=back_to,
+                ).pack(),
+            )
+        )
+        if current_page < total_pages:
+            nav_row.append(
+                InlineKeyboardButton(
+                    text="▶️",
+                    callback_data=PlayerNavCallback(
+                        player_id=player_id,
+                        action="ai_seasons",
+                        page=current_page + 1,
+                        back_to=back_to,
+                    ).pack(),
+                )
+            )
+        buttons.append(nav_row)
+
+    # Bottom row: [ ⬅️ В карточку игрока ] | [ 🏠 Главное меню ]
+    buttons.append([
+        InlineKeyboardButton(
+            text="⬅️ В карточку игрока",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="card",
+                back_to=back_to,
+            ).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🏠 Главное меню",
+            callback_data=PlayerNavCallback(
+                player_id=player_id,
+                action="menu",
+                back_to=back_to,
+            ).pack(),
+        ),
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
 
