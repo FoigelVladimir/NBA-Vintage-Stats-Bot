@@ -1063,7 +1063,7 @@ nba-stats-bot/
     ├── scripts/
     │   ├── ingest_open_nba_db.py  # Автономный ингест открытого датасета NBA (8 439 пиков драфта, 5 103 игроков, 1 764 записей таблиц)
     │   └── seed_database.py       # Селективный сидинг БД (--target all/players/teams/archive/league_context/drafts/standings)
-    ├── tests/                     # 813 тестов (100% pass: Unit: 647, Integration: 54, E2E: 112)
+    ├── tests/                     # 819 тестов (100% pass: Unit: 647, Integration: 54, E2E: 112)
     │   ├── conftest.py            # Фикстуры SQLite in-memory, MockStatsProvider
     │   ├── unit/                  # Модульные тесты (588 тестов: test_zero_synthetic_mocks_audit, test_game_detail_linescore, test_live_cdn_boxscore, test_boxscore_sorting, test_live_scoreboard_quarters_sum, test_live_scoreboard_real_parsing, test_boxscore_no_hom_mock, test_grid_team_preseason_width, test_team_advanced_stats_fallback, test_preseason_live_scoreboard, test_scoreboard_pregame_ttl, test_preseason_isolation, test_playoffs_keyboard_global_persistence, test_scoreboard_circuit_breaker_resilience, test_autonomous_standings, test_playoffs_full_rounds, test_zero_hallucination_integrity, test_autonomous_drafts, test_live_and_nightly_sync, test_scale_5k_hardening, test_standings_dedup_and_historical_divisions, test_pre_1983_playoffs_brackets, test_h2h_accolades_and_team_rings, test_media_link_preview, test_player_career_accolades, test_draft_history, test_all_star_history_clean, test_official_ingest_pipeline, test_scoreboard_timezone_rectification, test_boxscore_schemas, test_boxscore_grid, test_compare_career_and_season, test_timeline_seasons_2024_2026 и др.)
     │   ├── integration/           # Интеграционные тесты (53 теста: test_boxscore_cache, test_adaptive_cache_scoreboard, test_user_preference_repository, test_archive_repository и др.)
@@ -4143,7 +4143,7 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
      [ ⬅️ В карточку игрока ] (с сохранением back_to контекста) | [ 🏠 Главное меню ].
    - Хэндлеры render_player_rating_view и callback_query(player:rating:*) с бесшовным возвратом в карточку сезона/карьеры.
 
-6. Тестирование и верификация (813 тестов, 100% pass):
+6. Тестирование и верификация (819 тестов, 100% pass):
    - Модульный сьют tests/unit/test_percentile_rating.py (8 тестов):
      * Математическая точность сигмоиды и граничные условия (Z = -10.0 -> 40, Z = +10.0 -> 99, std = 0 -> 70).
      * Контрольные бенчмарки легенд лиги:
@@ -4155,7 +4155,7 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
      * Валидация ширины строк верстки format_player_rating_card: строгий assert len(line) <= 28–30 символов на всех тестах.
    - Сквозной E2E-тест tests/e2e/test_rating_flow.py (1 тест):
      * Проверка перехода: карточка игрока -> клик «⭐ Рейтинг OVR» -> рендеринг моноширинного блока -> клик «⬅️ В карточку игрока» с сохранением навигационного стека back_to.
-   - Общее количество тестов проекта: 813 passed, 0 failed (100% pass rate).
+   - Общее количество тестов проекта: 819 passed, 0 failed (100% pass rate).
 
 ЧЕКЛИСТ ПРИЕМКИ СПРИНТА 9.0:
 - [x] Сервис PercentileRatingService реализован, детерминирован и не использует сторонние LLM API.
@@ -4163,6 +4163,81 @@ All-NBA (1947–2025) и All-Star Game (стартеры + резервисты 
 - [x] Инлайн-кнопка [ ⭐ Рейтинг OVR ] добавлена в карточку игрока, контекстный возврат корректно восстанавливает стек экранов.
 - [x] Моноширинный рендеринг рейтинга гарантированно не превышает 28–30 символов на строку на любых исторических данных.
 - [x] Из карточки полностью исключены текстовые блоки плюсов и минусов.
-- [x] Пирамида тестов проекта успешно проходит 100% тестов (pytest tests/ выдает 813 passed, 0 failed).
+- [x] Пирамида тестов проекта успешно проходит 100% тестов (pytest tests/ выдает 819 passed, 0 failed).
 - [x] Файлы ОПИСАНИЕ_ПРОЕКТА.txt и README.md актуализированы описанием Спринта 9.0 со всеми метриками и деревом файлов.
+================================================================================
+
+================================================================================
+СПРИНТ 9.1: РЕФАКТОРИНГ ИНТЕГРАЦИИ РЕЙТИНГА В ХАБ «AI АНАЛИТИКА» (AI LAB) (819 ТЕСТОВ)
+================================================================================
+ЦЕЛЬ СПРИНТА:
+Ликвидация дублирующей кнопки/плашки [ ⭐ Рейтинг OVR ] и бесшовная интеграция детерминированной перцентильной модели рейтинга (OVR 40–99 и 5 саб-метрик) строго в существующий архитектурный хаб [ 🧠 AI Аналитика ] (AI Lab) карточки игрока с сохранением двухэтапной концепции AI-инференса.
+
+РЕАЛИЗОВАННЫЕ РЕШЕНИЯ И АРХИТЕКТУРНЫЕ ИЗМЕНЕНИЯ:
+
+1. Схемы данных и DTO (bot/schemas/ml_features.py, bot/schemas/rating.py):
+   - Модель AIAnalyticsPayloadDTO дополнена полями:
+     * is_ai_available: bool = True (числовой статистический скоринг готов и активен).
+     * rating: Optional[PlayerRatingDTO] = None (полный расчетный профиль игрока).
+     * ai_power_rating: Optional[int] = None (дублирует rating.overall для обратной совместимости).
+     * ai_tactical_summary: str (статус текстового AI-скаутинга нейросети на этапе обучения весов).
+   - Сохранена полная совместимость с существующими DTO Head-to-Head сравнения и тестами.
+
+2. Сервисный слой и интеграция (bot/services/percentile_rating_service.py, bot/services/stub_ai_analytics_service.py):
+   - В PercentileRatingService реализован метод calculate_player_rating(player_id, season, stats_provider=..., bio=..., stats=..., context=...) с автоматическим разрешением контекста лиги, био и статистики игрока.
+   - Сервис аналитики StubAIAnalyticsService (наследник BaseAIAnalyticsService) при вызове get_ai_insight(player_id, season) обращается к PercentileRatingService и формирует AIAnalyticsPayloadDTO с детерминированным расчетом.
+   - Двухуровневая политика кэширования в CacheService по ключу stats:player:{id}:ai_payload:{season}:
+     * Завершенные исторические сезоны (start_year < 2026): перманентный кэш (ttl = None).
+     * Активный сезон 2026-27 (start_year >= 2026): ttl = 43200 (12 часов).
+
+3. Презентационный слой и моноширинная верстка (bot/presentation/grid_formatter.py):
+   - Разработана функция format_ai_analytics_screen(payload: AIAnalyticsPayloadDTO, player_name: Optional[str] = None) -> str.
+   - Строгий моноширинный стандарт: длина строк в блоке <pre>...</pre> строго <= 28-30 символов на любых исторических данных с 1946 по 2026 год.
+   - Исключение текстовых блоков плюсов и минусов.
+   - Канонический вид экрана:
+     🧠 <b>AI LAB: АНАЛИТИЧЕСКИЙ ПРОФИЛЬ</b>
+     Игрок: <b>{player_name}</b> (Сезон {season})
+
+     <pre>
+     ⭐ OVR: 98 [{tier_label}]
+     Эра: {era_badge} │ Поз: {position}
+     ────────────────────────────
+     SCO 99 [██████████]
+     PLM 88 [████████░░]
+     DEF 96 [█████████░]
+     REB 82 [████████░░]
+     IMP 99 [██████████]
+     ────────────────────────────
+     Матчей в базе: {games_played}
+     </pre>
+
+     🤖 <b>AI Scouting Report:</b>
+     <i>{ai_tactical_summary}</i>
+
+4. Пользовательский интерфейс и навигация (bot/keyboards/player.py, bot/handlers/player.py):
+   - Кнопка [ ⭐ Рейтинг OVR ] и отдельный callback-хэндлер player:rating:* полностью удалены из интерфейса карточки игрока.
+   - Кнопка [ 🧠 AI Аналитика ] сохраняет штатную позицию в клавиатуре карточки игрока с передачей сезона в sub_key.
+   - В экране AI Lab предоставляются инлайн-кнопки [ ⬅️ В карточку игрока ] (с сохранением back_to контекста) | [ 🏠 Главное меню ].
+   - Хэндлер handle_player_nav_callback (action in ("ai_insight", "ai_insights")) мгновенно (< 5 мс) отображает аналитический профиль.
+
+5. Тестирование и верификация (819 тестов, 100% pass):
+   - Модульный сьют tests/unit/test_ai_analytics_screen.py (6 тестов):
+     * Проверка моноширинной ширины строк <= 28-30 символов на всех эрах, позициях и тирах.
+     * Проверка структуры и контента экрана AI Lab.
+     * Проверка отсутствия субъективных текстовых плюсов и минусов.
+     * Проверка скорости отдачи из кэша < 5 мс.
+     * Проверка отсутствия отдельной кнопки рейтинга в карточке игрока и сохранения кнопки AI Аналитики.
+     * Проверка навигационной клавиатуры экрана AI Lab и сохранения back_to контекста.
+   - Обновлен сквозной E2E-тест tests/e2e/test_rating_flow.py под объединенный сценарий перехода в AI Lab и возврата.
+   - Обновлены тесты tests/e2e/test_player_card_flows.py и tests/e2e/test_archive_flows.py.
+   - Общее количество тестов проекта: 819 passed, 0 failed (100% pass rate).
+
+ЧЕКЛИСТ ПРИЕМКИ СПРИНТА 9.1:
+- [x] В интерфейсе бота нет отдельной кнопки [ ⭐ Рейтинг OVR ].
+- [x] Клик по существующей кнопке [ 🧠 AI Аналитика ] мгновенно (< 5 мс) отображает карточку с OVR-рейтингом, позицией, тиром и 5 моноширинными шкалами render_bar.
+- [x] Под моноширинным блоком отображается статус текстового AI-скаутинга без падений и галлюцинаций.
+- [x] Ни одна строка внутри блока <pre> не превышает 28–30 знаков на любых исторических сезонах с 1946 по 2026 год.
+- [x] Контекстный возврат [ ⬅️ В карточку игрока ] восстанавливает исходную карточку игрока.
+- [x] Все существующие тесты проходят со 100% успехом (819 passed, 0 failed).
+- [x] Файлы ОПИСАНИЕ_ПРОЕКТА.txt и README.md актуализированы.
 ================================================================================

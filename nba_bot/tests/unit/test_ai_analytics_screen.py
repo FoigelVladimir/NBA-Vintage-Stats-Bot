@@ -1,0 +1,210 @@
+"""Unit tests for the integrated AI Lab (AI Analytics) screen and rating presentation."""
+import time
+import pytest
+from aiogram.types import InlineKeyboardMarkup
+
+from bot.keyboards.player import (
+    PlayerNavCallback,
+    get_player_ai_insight_kb,
+    get_player_card_kb,
+    get_player_rating_kb,
+)
+from bot.presentation.grid_formatter import format_ai_analytics_screen
+from bot.schemas.ml_features import AIAnalyticsPayloadDTO
+from bot.schemas.rating import PlayerRatingDTO, SubMetricsDTO
+from bot.services.cache_service import CacheService
+from bot.services.percentile_rating_service import PercentileRatingService
+from bot.services.stub_ai_analytics_service import StubAIAnalyticsService
+from tests.conftest import MockStatsProvider
+
+
+@pytest.fixture
+def sample_payloads():
+    """Build diverse PlayerRatingDTO and AIAnalyticsPayloadDTO across all 3 eras and positions."""
+    eras_data = [
+        # Retro era center (Mikan / Chamberlain)
+        (
+            99, "СУПЕРЗВЕЗДА", "1961-62", "📻 РЕТРО", "C", 80,
+            SubMetricsDTO(scoring=99, playmaking=65, defense=95, rebounding=99, impact=99),
+            "Wilt Chamberlain"
+        ),
+        # Classic era forward (Erving / Kareem)
+        (
+            96, "СУПЕРЗВЕЗДА", "1976-77", "📼 КЛАССИКА", "F", 82,
+            SubMetricsDTO(scoring=95, playmaking=78, defense=90, rebounding=92, impact=97),
+            "Julius Erving"
+        ),
+        # Modern era guard (Jordan)
+        (
+            98, "СУПЕРЗВЕЗДА", "1995-96", "🏀 СОВРЕМ.", "G", 82,
+            SubMetricsDTO(scoring=99, playmaking=88, defense=96, rebounding=82, impact=99),
+            "Michael Jordan"
+        ),
+        # Modern era center (Jokic)
+        (
+            97, "СУПЕРЗВЕЗДА", "2023-24", "🏀 СОВРЕМ.", "C", 79,
+            SubMetricsDTO(scoring=96, playmaking=94, defense=85, rebounding=97, impact=98),
+            "Nikola Jokic"
+        ),
+        # Starter forward
+        (
+            82, "СТАРТЕР", "2024-25", "🏀 СОВРЕМ.", "F", 75,
+            SubMetricsDTO(scoring=82, playmaking=74, defense=80, rebounding=81, impact=83),
+            "Solid Starter"
+        ),
+        # Rotation guard
+        (
+            72, "РОТАЦИЯ", "2024-25", "🏀 СОВРЕМ.", "G", 65,
+            SubMetricsDTO(scoring=71, playmaking=72, defense=70, rebounding=65, impact=73),
+            "Role Player"
+        ),
+        # Reserve center
+        (
+            58, "РЕЗЕРВ", "2024-25", "🏀 СОВРЕМ.", "C", 40,
+            SubMetricsDTO(scoring=55, playmaking=48, defense=60, rebounding=64, impact=56),
+            "Deep Bench"
+        ),
+    ]
+
+    payloads = []
+    for ovr, tier, season, era, pos, gp, metrics, name in eras_data:
+        dto = PlayerRatingDTO(
+            player_id=101,
+            player_name=name,
+            season=season,
+            position=pos,
+            overall=ovr,
+            metrics=metrics,
+            era_badge=era,
+            tier_label=tier,
+            games_played=gp,
+            qualification_met=True,
+        )
+        payload = AIAnalyticsPayloadDTO(
+            player_id=101,
+            season=season,
+            is_ai_available=True,
+            rating=dto,
+            ai_power_rating=ovr,
+            ai_tactical_summary="Текстовый AI-скаутинг находится на этапе обучения нейросети (Этап 2). Числовой скоринг рассчитан на базе перцентилей лиги.",
+        )
+        payloads.append((payload, name))
+    return payloads
+
+
+def test_ai_analytics_screen_monospace_width_all_eras(sample_payloads):
+    """Test that every line inside <pre>...</pre> is strictly <= 28-30 chars across all eras and tiers."""
+    for payload, name in sample_payloads:
+        screen = format_ai_analytics_screen(payload, player_name=name)
+        assert "<pre>" in screen and "</pre>" in screen
+
+        pre_start = screen.find("<pre>") + len("<pre>")
+        pre_end = screen.find("</pre>")
+        pre_content = screen[pre_start:pre_end].strip()
+
+        lines = pre_content.split("\n")
+        assert len(lines) >= 8
+
+        for line in lines:
+            line_len = len(line)
+            assert line_len <= 30, (
+                f"Line '{line}' exceeds 30 chars limit! Length: {line_len} (Player: {name}, Season: {payload.season})"
+            )
+            assert line_len <= 28 or "─" in line or line_len <= 30
+
+
+def test_ai_analytics_screen_content_and_structure(sample_payloads):
+    """Test required layout elements: header, player name, season, OVR, 5 sub-scores, report."""
+    payload, name = sample_payloads[2]  # Michael Jordan
+    screen = format_ai_analytics_screen(payload, player_name=name)
+
+    assert "🧠 <b>AI LAB: АНАЛИТИЧЕСКИЙ ПРОФИЛЬ</b>" in screen
+    assert f"Игрок: <b>{name}</b> (Сезон 1995-96)" in screen
+    assert "⭐ OVR: 98 [СУПЕРЗВЕЗДА]" in screen
+    assert "Эра: 🏀 СОВРЕМ. │ Поз: G" in screen
+    assert "SCO 99" in screen
+    assert "PLM 88" in screen
+    assert "DEF 96" in screen
+    assert "REB 82" in screen
+    assert "IMP 99" in screen
+    assert "Матчей в базе: 82" in screen
+    assert "🤖 <b>AI Scouting Report:</b>" in screen
+    assert "Текстовый AI-скаутинг находится на этапе обучения" in screen
+
+
+def test_ai_analytics_screen_no_pros_and_cons_purity(sample_payloads):
+    """Test complete absence of subjective textual pros/cons in formatted output."""
+    for payload, name in sample_payloads:
+        screen = format_ai_analytics_screen(payload, player_name=name)
+        lower_screen = screen.lower()
+        assert "плюсы" not in lower_screen
+        assert "минусы" not in lower_screen
+        assert "достоинства" not in lower_screen
+        assert "недостатки" not in lower_screen
+
+
+@pytest.mark.asyncio
+async def test_stub_ai_analytics_service_caching_and_sub_5ms_speed():
+    """Test that StubAIAnalyticsService caches AIAnalyticsPayloadDTO and returns in < 5ms."""
+    mock_provider = MockStatsProvider()
+    cache = CacheService()
+    rating_service = PercentileRatingService(cache_service=cache, stats_provider=mock_provider)
+    ai_service = StubAIAnalyticsService(
+        stats_provider=mock_provider,
+        rating_service=rating_service,
+        cache_service=cache,
+    )
+
+    # First call: computes and caches
+    payload1 = await ai_service.get_ai_insight(player_id=2544, season="2024-25")
+    assert payload1.is_ai_available is True
+    assert payload1.rating is not None
+    assert payload1.ai_power_rating == payload1.rating.overall
+
+    # Second call: cache hit < 5 ms
+    start_time = time.perf_counter()
+    payload2 = await ai_service.get_ai_insight(player_id=2544, season="2024-25")
+    elapsed_ms = (time.perf_counter() - start_time) * 1000.0
+
+    assert payload2 is payload1 or payload2.rating == payload1.rating
+    assert elapsed_ms < 5.0, f"Cache retrieval took {elapsed_ms:.2f} ms (expected < 5 ms)"
+
+
+def test_player_card_keyboard_has_no_ovr_button_and_retains_ai_insight():
+    """Test that player card keyboard has NO [ ⭐ Рейтинг OVR ] and DOES have [ 🧠 AI Аналитика ]."""
+    kb: InlineKeyboardMarkup = get_player_card_kb(player_id=2544, is_active=True, season="2024-25")
+
+    found_ovr = False
+    ai_btn = None
+
+    for row in kb.inline_keyboard:
+        for btn in row:
+            if "Рейтинг OVR" in btn.text:
+                found_ovr = True
+            if "AI Аналитика" in btn.text:
+                ai_btn = btn
+
+    assert not found_ovr, "Separate [ ⭐ Рейтинг OVR ] button MUST be removed from player card keyboard"
+    assert ai_btn is not None, "Button [ 🧠 AI Аналитика ] MUST be present on player card keyboard"
+
+    cb = PlayerNavCallback.unpack(ai_btn.callback_data)
+    assert cb.action == "ai_insight"
+    assert cb.player_id == 2544
+    assert cb.sub_key == "2024-25"
+
+
+def test_ai_insight_keyboard_navigation():
+    """Test that get_player_ai_insight_kb provides back and home navigation preserving back_to."""
+    kb = get_player_ai_insight_kb(player_id=2544, back_to="roster")
+    buttons = [btn for row in kb.inline_keyboard for btn in row]
+
+    back_btn = next((b for b in buttons if "В карточку игрока" in b.text), None)
+    home_btn = next((b for b in buttons if "Главное меню" in b.text), None)
+
+    assert back_btn is not None
+    assert home_btn is not None
+
+    back_cb = PlayerNavCallback.unpack(back_btn.callback_data)
+    assert back_cb.action == "card"
+    assert back_cb.player_id == 2544
+    assert back_cb.back_to == "roster"

@@ -23,7 +23,7 @@ def inject_mock_stats_provider():
 
 @pytest.mark.asyncio
 async def test_e2e_player_rating_flow_and_navigation():
-    """E2E Test: Player card -> click '⭐ Рейтинг OVR' -> monospace card -> click '⬅️ В карточку игрока'."""
+    """E2E Test: Player card has no separate OVR button -> click '🧠 AI Аналитика' -> AI Lab screen -> click '⬅️ В карточку игрока'."""
     # 1. Primary card rendering with back_to context
     msg = create_mock_message("placeholder")
     await player_module.send_player_card(msg, player_id=2544, is_edit=False, back_to="search")
@@ -31,29 +31,35 @@ async def test_e2e_player_rating_flow_and_navigation():
     msg.answer.assert_called_once()
     initial_kb: InlineKeyboardMarkup = msg.answer.call_args.kwargs["reply_markup"]
 
-    # Verify [ ⭐ Рейтинг OVR ] button presence
+    # Verify [ ⭐ Рейтинг OVR ] button is ABSENT
     rating_btn = None
+    ai_btn = None
     for row in initial_kb.inline_keyboard:
         for btn in row:
             if "Рейтинг OVR" in btn.text:
                 rating_btn = btn
-                break
-        if rating_btn:
-            break
+            elif "AI Аналитика" in btn.text:
+                ai_btn = btn
 
-    assert rating_btn is not None, "Button [ ⭐ Рейтинг OVR ] must be present on player card keyboard"
-    assert rating_btn.callback_data.startswith("player:rating:2544:")
+    assert rating_btn is None, "Button [ ⭐ Рейтинг OVR ] must NOT be present on player card keyboard"
+    assert ai_btn is not None, "Button [ 🧠 AI Аналитика ] must be present on player card keyboard"
 
-    # 2. Click [ ⭐ Рейтинг OVR ]
+    ai_cb = PlayerNavCallback.unpack(ai_btn.callback_data)
+    assert ai_cb.action == "ai_insight"
+    assert ai_cb.player_id == 2544
+    assert ai_cb.back_to == "search"
+
+    # 2. Click [ 🧠 AI Аналитика ]
     chat_msg = create_mock_message("placeholder")
-    callback = create_mock_callback(rating_btn.callback_data, message=chat_msg)
-    await player_module.handle_player_rating_callback(callback)
+    callback = create_mock_callback(ai_btn.callback_data, message=chat_msg)
+    await player_module.handle_player_nav_callback(callback, ai_cb)
 
     chat_msg.edit_text.assert_called_once()
     rating_text = chat_msg.edit_text.call_args.kwargs["text"]
     rating_kb: InlineKeyboardMarkup = chat_msg.edit_text.call_args.kwargs["reply_markup"]
 
-    # Verify monospace <pre> block and core metrics
+    # Verify AI Lab header, monospace <pre> block, and core metrics
+    assert "AI LAB: АНАЛИТИЧЕСКИЙ ПРОФИЛЬ" in rating_text
     assert "<pre>" in rating_text and "</pre>" in rating_text
     assert "⭐ OVR:" in rating_text
     assert "SCO " in rating_text
@@ -61,6 +67,7 @@ async def test_e2e_player_rating_flow_and_navigation():
     assert "DEF " in rating_text
     assert "REB " in rating_text
     assert "IMP " in rating_text
+    assert "AI Scouting Report:" in rating_text
 
     # Verify no textual plus/minus blocks
     assert "плюсы" not in rating_text.lower()

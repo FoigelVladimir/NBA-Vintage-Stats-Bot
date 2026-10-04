@@ -151,7 +151,7 @@ async def test_e2e_branch_5_advanced_stats():
 
 @pytest.mark.asyncio
 async def test_e2e_branch_6_ai_insight():
-    """E2E Test: Clicking 'AI Аналитика' renders dedicated AI Lab screen."""
+    """E2E Test: Clicking 'AI Аналитика' renders dedicated AI Lab screen with OVR rating."""
     chat_msg = create_mock_message("placeholder")
     cb_data = PlayerNavCallback(player_id=2544, action="ai_insight")
     callback = create_mock_callback(cb_data.pack(), message=chat_msg)
@@ -160,10 +160,10 @@ async def test_e2e_branch_6_ai_insight():
 
     chat_msg.edit_text.assert_called_once()
     text = chat_msg.edit_text.call_args.kwargs["text"]
-    assert "НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)" in text
+    assert "AI LAB: АНАЛИТИЧЕСКИЙ ПРОФИЛЬ" in text
     assert "LeBron James" in text
-    assert "Модуль отключен до этапа обучения собственной LLM" in text
-    assert "Запланированный функционал" in text
+    assert "⭐ OVR:" in text
+    assert "AI Scouting Report:" in text
 
 
 @pytest.mark.asyncio

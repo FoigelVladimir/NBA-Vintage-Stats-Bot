@@ -330,12 +330,14 @@ async def test_e2e_official_analytics_and_stub_ai_pipeline():
     assert feature_vector.metrics.true_shooting_pct > 0.0
     assert feature_vector.metrics.stocks_per_game > 0.0
 
-    # 2. Stub AI Analytics extension point
+    # 2. Stub AI Analytics extension point with integrated percentile rating
     ai_payload = await ai_service.get_ai_insight(player_id=2544, season="2024-25")
     assert isinstance(ai_payload, AIAnalyticsPayloadDTO)
-    assert ai_payload.is_ai_available is False
-    assert ai_payload.ai_power_rating is None
-    assert "НЕЙРОСЕТЕВОЙ АНАЛИТИКИ (AI LAB)" in ai_payload.ai_tactical_summary
+    assert ai_payload.is_ai_available is True
+    assert ai_payload.rating is not None
+    assert ai_payload.ai_power_rating is not None
+    assert ai_payload.ai_power_rating >= 40
+    assert "AI-скаутинг" in ai_payload.ai_tactical_summary
 
 
 @pytest.mark.asyncio

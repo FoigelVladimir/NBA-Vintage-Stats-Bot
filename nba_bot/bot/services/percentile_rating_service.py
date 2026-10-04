@@ -12,6 +12,7 @@ from bot.database.repositories.league_context_repository import LeagueContextRep
 from bot.schemas.league_context import SeasonLeagueContextDTO
 from bot.schemas.rating import PlayerRatingDTO, SubMetricsDTO
 from bot.schemas.stats import PlayerBioDTO, PlayerSeasonStatsDTO
+from bot.services.base_stats_provider import BaseStatsProvider
 from bot.services.cache_service import CacheService
 
 logger = logging.getLogger(__name__)
@@ -24,15 +25,18 @@ class PercentileRatingService:
         self,
         cache_service: Optional[CacheService] = None,
         context_repo: Optional[LeagueContextRepository] = None,
+        stats_provider: Optional[BaseStatsProvider] = None,
     ) -> None:
-        """Initialize PercentileRatingService with cache and optional repository.
+        """Initialize PercentileRatingService with cache, optional repository, and stats provider.
 
         Args:
             cache_service: In-memory CacheService instance for caching evaluated ratings.
             context_repo: LeagueContextRepository instance for resolving historical benchmarks.
+            stats_provider: BaseStatsProvider instance for fetching player bio/season stats.
         """
         self.cache = cache_service or CacheService()
         self.context_repo = context_repo
+        self.stats_provider = stats_provider
 
     @staticmethod
     def calculate_sigmoid_score(z: float) -> int:
@@ -466,3 +470,94 @@ class PercentileRatingService:
         await self.cache.set(cache_key, dto, ttl=ttl)
 
         return dto
+
+    async def calculate_player_rating(
+        self,
+        player_id: int,
+        season: str,
+        stats_provider: Optional[BaseStatsProvider] = None,
+        bio: Optional[PlayerBioDTO] = None,
+        stats: Optional[PlayerSeasonStatsDTO] = None,
+        context: Optional[SeasonLeagueContextDTO] = None,
+    ) -> PlayerRatingDTO:
+        """Resolve player bio, stats, and league benchmarks, then compute or retrieve cached rating.
+
+        Args:
+            player_id: NBA Person ID.
+            season: Season label (e.g. '1995-96' or '2024-25').
+            stats_provider: Optional provider for stats retrieval.
+            bio: Optional pre-fetched bio DTO.
+            stats: Optional pre-fetched season stats DTO.
+            context: Optional pre-fetched league context DTO.
+
+        Returns:
+            Computed and cached PlayerRatingDTO.
+        """
+        provider = stats_provider or self.stats_provider
+        if provider is None:
+            from bot.services.nba_api_adapter import NBAApiAdapter
+            provider = NBAApiAdapter()
+
+        if bio is None:
+            bio = await provider.get_player_bio(player_id)
+
+        if stats is None:
+            try:
+                stats = await provider.get_season_detail(player_id, season)
+            except Exception:
+                stats = None
+
+            if not stats or (stats.gp or 0) == 0:
+                if bio.is_active:
+                    try:
+                        stats = await provider.get_current_season_stats(player_id)
+                    except Exception:
+                        pass
+
+            if not stats:
+                try:
+                    career = await provider.get_career_stats(player_id)
+                except Exception:
+                    career = None
+                pts = career.pts_per_game if career else (getattr(bio, "pts_career", None) or 15.0)
+                reb = career.reb_per_game if career else (getattr(bio, "reb_career", None) or 5.0)
+                ast = career.ast_per_game if career else (getattr(bio, "ast_career", None) or 3.0)
+                gp = career.gp_total if career else (getattr(bio, "gp_career", None) or 82)
+                stats = PlayerSeasonStatsDTO(
+                    season=season,
+                    gp=gp,
+                    pts_per_game=pts,
+                    reb_per_game=reb,
+                    ast_per_game=ast,
+                    fg_pct=career.fg_pct if career else 0.45,
+                    ft_pct=career.ft_pct if career else 0.75,
+                )
+
+        if context is None:
+            if self.context_repo is not None:
+                context = await self.context_repo.get_by_season(season)
+                if context is None:
+                    context = await self.context_repo.get_or_create_default(season)
+            else:
+                from bot.database.repositories.league_context_repository import LeagueContextRepository
+                context = LeagueContextRepository._cache.get(season)
+                if context is None:
+                    try:
+                        from bot.database.session import async_session_maker
+                        async with async_session_maker() as session:
+                            repo = LeagueContextRepository(session)
+                            context = await repo.get_by_season(season)
+                            if context is None:
+                                context = await repo.get_or_create_default(season)
+                    except Exception:
+                        context = None
+
+        return await self.get_player_rating(
+            player_id=player_id,
+            player_name=bio.name,
+            season=season,
+            position=bio.position or "F",
+            stats=stats,
+            context=context,
+        )
+

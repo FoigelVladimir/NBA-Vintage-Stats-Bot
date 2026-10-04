@@ -96,6 +96,7 @@ def get_player_card_kb(
     ])
 
     # Row 3: Official Advanced Stats & AI Lab
+    ai_season = season or ("2024-25" if is_active else "1995-96")
     buttons.append([
         InlineKeyboardButton(
             text="📈 Advanced Stats",
@@ -110,22 +111,13 @@ def get_player_card_kb(
             callback_data=PlayerNavCallback(
                 player_id=player_id,
                 action="ai_insight",
+                sub_key=ai_season,
                 back_to=back_to,
             ).pack()
         ),
     ])
 
-    # Row 4: Historical Percentile OVR Rating (Sprint 9.0)
-    rating_season = season or ("2024-25" if is_active else "1995-96")
-    cb_rating = f"player:rating:{player_id}:{rating_season}:{back_to}" if back_to else f"player:rating:{player_id}:{rating_season}"
-    buttons.append([
-        InlineKeyboardButton(
-            text="⭐ Рейтинг OVR",
-            callback_data=cb_rating,
-        )
-    ])
-
-    # Row 5: Head-to-Head Comparison & Stats Glossary
+    # Row 4: Head-to-Head Comparison & Stats Glossary
     buttons.append([
         InlineKeyboardButton(
             text="⚖️ Сравнить с другим игроком",
@@ -366,7 +358,7 @@ def get_advanced_stats_kb(player_id: int, back_to: str = "") -> InlineKeyboardMa
 
 
 def get_player_rating_kb(player_id: int, back_to: str = "") -> InlineKeyboardMarkup:
-    """Build navigation keyboard for player rating view with back and home buttons."""
+    """Build navigation keyboard for player rating / AI Lab view with back and home buttons."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -388,6 +380,10 @@ def get_player_rating_kb(player_id: int, back_to: str = "") -> InlineKeyboardMar
             ]
         ]
     )
+
+
+# Alias for AI Lab screen navigation
+get_player_ai_insight_kb = get_player_rating_kb
 
 
 

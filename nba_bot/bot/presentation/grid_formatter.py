@@ -11,6 +11,7 @@ from bot.schemas.archive import (
     SeasonPlayoffsSummaryDTO,
 )
 from bot.schemas.compare import HeadToHeadCompareDTO
+from bot.schemas.ml_features import AIAnalyticsPayloadDTO
 from bot.schemas.rating import PlayerRatingDTO
 from bot.schemas.team import TeamStandingEntryDTO
 
@@ -1321,6 +1322,76 @@ def format_player_rating_card(dto: PlayerRatingDTO) -> str:
 
     pre_content = "\n".join(pre_lines)
     return f"👤 <b>{dto.player_name}</b>\n\n<pre>\n{pre_content}\n</pre>"
+
+
+def format_ai_analytics_screen(
+    payload: AIAnalyticsPayloadDTO,
+    player_name: Optional[str] = None,
+) -> str:
+    """Format AI Lab screen with deterministic percentile rating and tactical scouting report.
+
+    Layout:
+        🧠 <b>AI LAB: АНАЛИТИЧЕСКИЙ ПРОФИЛЬ</b>
+        Игрок: <b>{player_name}</b> (Сезон {season})
+
+        <pre>
+        ⭐ OVR: 98 [{tier_label}]
+        Эра: {era_badge} │ Поз: {position}
+        ────────────────────────────
+        SCO 99 [██████████]
+        PLM 88 [████████░░]
+        DEF 96 [█████████░]
+        REB 82 [████████░░]
+        IMP 99 [██████████]
+        ────────────────────────────
+        Матчей в базе: {games_played}
+        </pre>
+
+        🤖 <b>AI Scouting Report:</b>
+        <i>{ai_tactical_summary}</i>
+
+    Strictly satisfies monospace requirement: lines within <pre>...</pre> <= 28-30 chars.
+
+    Args:
+        payload: AIAnalyticsPayloadDTO instance with rating and tactical summary.
+        player_name: Optional player name if not populated in rating DTO.
+
+    Returns:
+        Formatted HTML screen text for Telegram message.
+    """
+    pname = player_name or (payload.rating.player_name if payload.rating else "Игрок")
+    divider = "─" * 28
+
+    if payload.rating:
+        r = payload.rating
+        pre_lines = [
+            f"⭐ OVR: {r.overall} [{r.tier_label}]",
+            f"Эра: {r.era_badge} │ Поз: {r.position}",
+            divider,
+            f"SCO {r.metrics.scoring:2d} {render_bar(r.metrics.scoring, length=10)}",
+            f"PLM {r.metrics.playmaking:2d} {render_bar(r.metrics.playmaking, length=10)}",
+            f"DEF {r.metrics.defense:2d} {render_bar(r.metrics.defense, length=10)}",
+            f"REB {r.metrics.rebounding:2d} {render_bar(r.metrics.rebounding, length=10)}",
+            f"IMP {r.metrics.impact:2d} {render_bar(r.metrics.impact, length=10)}",
+            divider,
+            f"Матчей в базе: {r.games_played}",
+        ]
+        pre_block = "<pre>\n" + "\n".join(pre_lines) + "\n</pre>"
+    else:
+        pre_block = ""
+
+    parts = [
+        "🧠 <b>AI LAB: АНАЛИТИЧЕСКИЙ ПРОФИЛЬ</b>",
+        f"Игрок: <b>{pname}</b> (Сезон {payload.season})",
+    ]
+    if pre_block:
+        parts.extend(["", pre_block])
+    parts.extend([
+        "",
+        "🤖 <b>AI Scouting Report:</b>",
+        f"<i>{payload.ai_tactical_summary}</i>",
+    ])
+    return "\n".join(parts).strip()
 
 
 
