@@ -16,14 +16,20 @@ from bot.presentation.media_preview import (
 from bot.keyboards import (
     PlayerNavCallback,
     get_advanced_stats_kb,
+    get_ai_seasons_paginator_kb,
     get_back_to_card_kb,
     get_gamelog_kb,
+    get_player_ai_insight_kb,
     get_player_card_kb,
+    get_player_rating_kb,
     get_seasons_paginator_kb,
 )
 from bot.presentation.grid_formatter import (
+    RATING_METRICS_TOOLTIPS,
+    format_ai_analytics_screen,
     format_game_log_header,
     format_pct_val,
+    format_player_rating_card,
     format_plus_minus,
     format_traded_team_label,
     render_bar,
@@ -35,6 +41,7 @@ from bot.schemas.stats import (
     PlayerBioDTO,
     PlayerCareerStatsDTO,
     PlayerSeasonStatsDTO,
+    PlayerSeasonSummaryDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.nba_api_adapter import NBAApiAdapter
@@ -508,19 +515,14 @@ def format_advanced_stats(
 
 
 def format_ai_insight(bio: PlayerBioDTO, payload: Optional[AIAnalyticsPayloadDTO] = None) -> str:
-    """Format AI Lab screen cleanly isolated from official statistics."""
-    lines = [
-        "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>",
-        f"Игрок: <b>{bio.name}</b>",
-        "━━━━━━━━━━━━━━━━━━━━",
-        "<b>Статус:</b> Модуль отключен до этапа обучения собственной LLM.",
-        "",
-        "<b>Запланированный функционал:</b>",
-        "• Комплексный объективный Power Rating на базе нейросети.",
-        "• Персональный скаутинг-отчет по игроку.",
-        "• Сравнение эффективности с историческими аналогами.",
-    ]
-    return "\n".join(lines)
+    """Format AI Lab screen with deterministic percentile rating and tactical report."""
+    if payload:
+        return format_ai_analytics_screen(payload, player_name=bio.name)
+    dummy_payload = AIAnalyticsPayloadDTO(
+        player_id=bio.player_id,
+        season="2024-25" if bio.is_active else "1995-96",
+    )
+    return format_ai_analytics_screen(dummy_payload, player_name=bio.name)
 
 
 async def safe_edit_content(
@@ -588,6 +590,17 @@ async def send_player_card(
             conf = "West" if "West" in back_to else "East"
             back_to = f"troster_{latest_team_id}_{conf}"
 
+    target_season = None
+    if season_stats and season_stats.season:
+        target_season = season_stats.season
+    elif not bio.is_active:
+        try:
+            seasons_list = await stats_provider.get_seasons_list(player_id)
+            if seasons_list:
+                target_season = seasons_list[0].season_id
+        except Exception:
+            pass
+
     text = format_bio_summary(
         bio,
         season_stats=season_stats,
@@ -599,6 +612,7 @@ async def send_player_card(
         is_active=bio.is_active,
         back_to=back_to,
         latest_team_id=latest_team_id,
+        season=target_season,
     )
 
     media_url = build_player_headshot_url(player_id)
@@ -732,12 +746,64 @@ async def handle_player_nav_callback(
             kb = get_glossary_overview_kb(back_player_id=player_id, back_to=back_to)
             await safe_edit_content(callback, text, kb)
 
-        elif action == "ai_insight":
+        elif action in ("ai_insight", "ai_insights", "ai_seasons"):
+            bio = await stats_provider.get_player_bio(player_id)
+            try:
+                raw_seasons = await stats_provider.get_seasons_list(player_id)
+            except Exception:
+                raw_seasons = []
+
+            # Exclude 'TOT', 'Career' and ensure unique season_id
+            clean_seasons = []
+            seen_ids = set()
+            for s in raw_seasons:
+                sid = (s.season_id or "").strip()
+                if not sid or sid.upper() in ("TOT", "CAREER", "N/A"):
+                    continue
+                if sid not in seen_ids:
+                    seen_ids.add(sid)
+                    clean_seasons.append(s)
+
+            if not clean_seasons:
+                fallback_season = "2024-25" if getattr(bio, "is_active", True) else "1995-96"
+                seasons = [
+                    PlayerSeasonSummaryDTO(
+                        season_id=fallback_season,
+                        team_abbreviation="NBA",
+                        gp=82,
+                        pts_per_game=getattr(bio, "pts_career", 0.0) or 15.0,
+                    )
+                ]
+            else:
+                # Ensure newest seasons first (e.g. 2023-24, 2022-23...)
+                def parse_season_year(s_obj):
+                    try:
+                        return int(s_obj.season_id.split("-")[0])
+                    except Exception:
+                        return 0
+                clean_seasons.sort(key=parse_season_year, reverse=True)
+                seasons = clean_seasons
+
+            text = (
+                f"🧠 <b>AI LAB: ВЫБОР СЕЗОНА</b>\n"
+                f"Выберите сезон для расчета аналитического профиля <b>{bio.name}</b>:"
+            )
+            kb = get_ai_seasons_paginator_kb(
+                player_id=player_id,
+                seasons=seasons,
+                page=callback_data.page,
+                back_to=back_to,
+            )
+            await safe_edit_content(callback, text, kb)
+
+        elif action == "ai_season_select":
             from bot.loader import ai_analytics_service
             bio = await stats_provider.get_player_bio(player_id)
-            payload = await ai_analytics_service.get_ai_insight(player_id)
-            text = format_ai_insight(bio, payload)
-            await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
+            season_id = callback_data.season or callback_data.sub_key or "2024-25"
+            payload = await ai_analytics_service.get_ai_insight(player_id, season=season_id)
+            text = format_ai_analytics_screen(payload, player_name=bio.name)
+            kb = get_player_ai_insight_kb(player_id, back_to=back_to, season=season_id)
+            await safe_edit_content(callback, text, kb)
 
         elif action == "back_search":
             if callback.message:
@@ -762,3 +828,9 @@ async def handle_player_nav_callback(
     except Exception as exc:
         logger.error(f"Unexpected error in player callback {callback_data}: {exc}", exc_info=True)
         await callback.message.answer("⚠️ Произошла ошибка при получении данных. Попробуйте позже.")
+
+
+# Alias for backward compatibility
+handle_player_callback = handle_player_nav_callback
+
+

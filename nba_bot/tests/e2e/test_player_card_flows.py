@@ -151,19 +151,46 @@ async def test_e2e_branch_5_advanced_stats():
 
 @pytest.mark.asyncio
 async def test_e2e_branch_6_ai_insight():
-    """E2E Test: Clicking 'AI Аналитика' renders dedicated AI Lab screen."""
+    """E2E Test: Clicking 'AI Аналитика' opens season selection grid and selecting season renders AI Lab screen."""
     chat_msg = create_mock_message("placeholder")
     cb_data = PlayerNavCallback(player_id=2544, action="ai_insight")
     callback = create_mock_callback(cb_data.pack(), message=chat_msg)
 
+    # 1. Click AI Analytics button -> opens season selection grid
     await player_module.handle_player_nav_callback(callback, cb_data)
 
     chat_msg.edit_text.assert_called_once()
-    text = chat_msg.edit_text.call_args.kwargs["text"]
-    assert "НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)" in text
+    seasons_text = chat_msg.edit_text.call_args.kwargs["text"]
+    assert "AI LAB: ВЫБОР СЕЗОНА" in seasons_text
+    assert "LeBron James" in seasons_text
+    seasons_kb = chat_msg.edit_text.call_args.kwargs["reply_markup"]
+
+    # 2. Find and select season button
+    season_btn = None
+    for row in seasons_kb.inline_keyboard:
+        for btn in row:
+            if "2024-25" in btn.text:
+                season_btn = btn
+                break
+        if season_btn:
+            break
+
+    assert season_btn is not None
+    season_cb = PlayerNavCallback.unpack(season_btn.callback_data)
+    assert season_cb.action == "ai_season_select"
+    assert season_cb.season == "2024-25"
+
+    # 3. Click season -> renders AI Lab profile screen
+    profile_msg = create_mock_message("placeholder")
+    profile_cb = create_mock_callback(season_btn.callback_data, message=profile_msg)
+    await player_module.handle_player_nav_callback(profile_cb, season_cb)
+
+    profile_msg.edit_text.assert_called_once()
+    text = profile_msg.edit_text.call_args.kwargs["text"]
+    assert "AI LAB: АНАЛИТИЧЕСКИЙ ПРОФИЛЬ" in text
     assert "LeBron James" in text
-    assert "Модуль отключен до этапа обучения собственной LLM" in text
-    assert "Запланированный функционал" in text
+    assert "⭐ OVR:" in text
+    assert "AI Scouting Report:" in text
 
 
 @pytest.mark.asyncio

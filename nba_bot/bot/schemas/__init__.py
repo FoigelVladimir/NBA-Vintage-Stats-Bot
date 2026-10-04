@@ -23,6 +23,7 @@ from bot.schemas.ml_features import (
     PlayerFeatureVectorDTO,
 )
 from bot.schemas.player import PlayerBase, PlayerDetail, PlayerSearchResult
+from bot.schemas.rating import PlayerRatingDTO, SubMetricsDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -55,6 +56,8 @@ __all__ = [
     "PlayerBase",
     "PlayerSearchResult",
     "PlayerDetail",
+    "SubMetricsDTO",
+    "PlayerRatingDTO",
     "TeamSchema",
     "RosterPlayerDTO",
     "TeamRosterDTO",

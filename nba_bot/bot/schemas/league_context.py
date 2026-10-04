@@ -1,5 +1,5 @@
 """Pydantic v2 DTOs for NBA historical league context, averages, and era capabilities."""
-from typing import Optional, Union
+from typing import Any, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field
 
 from bot.analytics.rules.era_flags import EraRuleFlag
@@ -113,6 +113,6 @@ class SeasonLeagueContextDTO(BaseModel):
     lg_3par: Optional[float] = Field(default=None, description="Average league 3-Point Attempt Rate (3PAr)")
     lg_ftr: Optional[float] = Field(default=None, description="Average league Free Throw Attempt Rate (FTr)")
     era_capabilities: EraCapabilitiesDTO = Field(..., description="Decoded statistical tracking capabilities and era rules")
-    advanced_payload: Optional[dict[str, Union[float, int, str, bool, None]]] = Field(
+    advanced_payload: Optional[dict[str, Any]] = Field(
         default=None, description="Flexible container for extended league metrics without schema changes"
     )

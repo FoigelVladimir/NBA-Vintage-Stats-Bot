@@ -74,9 +74,17 @@ async def handle_glossary_callback(
     back_player_id = callback_data.back_player_id
     back_to = callback_data.back_to
 
+    if back_player_id == 0 and back_to.startswith("ai_season_"):
+        try:
+            p_parts = back_to.split("_")
+            if len(p_parts) >= 3 and p_parts[2].isdigit():
+                back_player_id = int(p_parts[2])
+        except (IndexError, ValueError):
+            pass
+
     await callback.answer()
 
-    if action == "list":
+    if action in ("list", "hub"):
         text = format_glossary_hub()
         kb = get_glossary_overview_kb(back_player_id=back_player_id, back_to=back_to)
         if callback.message:
@@ -96,8 +104,31 @@ async def handle_glossary_callback(
 
 @router.callback_query(F.data.startswith("glossary:"))
 async def handle_glossary_raw_callback(callback: CallbackQuery) -> None:
-    """Handle raw glossary metric callback (e.g. glossary:ORTG_DRTG or glossary:TS%)."""
+    """Handle raw glossary callback (e.g. glossary:hub, glossary:hub:ai_season_..., or glossary:ORTG_DRTG)."""
     raw_data = callback.data or ""
+    parts = raw_data.split(":", 2)
+    sub = parts[1] if len(parts) > 1 else ""
+
+    if sub == "hub":
+        back_to = parts[2] if len(parts) > 2 else ""
+        back_player_id = 0
+        if back_to.startswith("ai_season_"):
+            try:
+                p_parts = back_to.split("_")
+                if len(p_parts) >= 3 and p_parts[2].isdigit():
+                    back_player_id = int(p_parts[2])
+            except (IndexError, ValueError):
+                pass
+        elif back_to.isdigit():
+            back_player_id = int(back_to)
+
+        text = format_glossary_hub()
+        kb = get_glossary_overview_kb(back_player_id=back_player_id, back_to=back_to)
+        await callback.answer()
+        if callback.message:
+            await callback.message.edit_text(text=text, reply_markup=kb)
+        return
+
     code = raw_data.split(":", 1)[1] if ":" in raw_data else ""
     metric = get_metric_explanation(code)
     await callback.answer()

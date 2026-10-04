@@ -36,3 +36,24 @@ class QualificationPolicy:
             True if player meets or exceeds 70% games threshold, False otherwise.
         """
         return games_played >= cls.min_games_for_qualification(scheduled_games)
+
+    @classmethod
+    def qualifies_for_cohort(
+        cls,
+        games_played: int,
+        scheduled_games: int = 82,
+        min_per_game: float = 0.0,
+    ) -> bool:
+        """Check whether a player qualifies for representative normalization cohort.
+
+        A player qualifies if GP >= math.ceil(total_games * 0.70) or MIN >= 15.0.
+
+        Args:
+            games_played: Number of games played by the player.
+            scheduled_games: Scheduled games in that season (default 82).
+            min_per_game: Minutes per game.
+
+        Returns:
+            True if player satisfies either condition, False otherwise.
+        """
+        return cls.qualifies_for_leaderboard(games_played, scheduled_games) or (min_per_game >= 15.0)

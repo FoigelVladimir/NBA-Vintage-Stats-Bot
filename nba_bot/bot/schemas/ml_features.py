@@ -40,19 +40,25 @@ class PlayerFeatureVectorDTO(BaseModel):
     )
 
 
+from bot.schemas.rating import PlayerRatingDTO
+
+DEFAULT_AI_TACTICAL_SUMMARY = (
+    "🧠 МОДУЛЬ НЕЙРОСЕТЕВОЙ АНАЛИТИКИ (AI LAB)\n"
+    "Инференс собственной LLM-модели находится на этапе обучения весов на датасетах NBA. "
+    "Релиз запланирован в Спринте 6."
+)
+
+
 class AIAnalyticsPayloadDTO(BaseModel):
-    """Payload model for the future trained neural network / LLM inference module."""
+    """Payload model for the trained neural network / LLM inference module."""
     model_config = ConfigDict(frozen=True)
 
     player_id: int
     season: str
-    is_ai_available: bool = False
-    ai_power_rating: Optional[float] = None
-    ai_tactical_summary: str = (
-        "🧠 МОДУЛЬ НЕЙРОСЕТЕВОЙ АНАЛИТИКИ (AI LAB)\n"
-        "Инференс собственной LLM-модели находится на этапе обучения весов на датасетах NBA. "
-        "Релиз запланирован в Спринте 6."
-    )
+    is_ai_available: bool = True
+    rating: Optional[PlayerRatingDTO] = None
+    ai_power_rating: Optional[int] = None   # Duplicate rating.overall for backward compatibility
+    ai_tactical_summary: str = DEFAULT_AI_TACTICAL_SUMMARY
 
 
 # Legacy compatibility alias
