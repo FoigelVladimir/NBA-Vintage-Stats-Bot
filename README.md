@@ -2,7 +2,7 @@
 `
 Асинхронный высокопроизводительный Telegram-бот на базе **Python 3.13** и **aiogram 3.x**, предоставляющий мгновенный доступ к актуальной и исторической статистике Национальной Баскетбольной Ассоциации (NBA).
 `
-Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (655 тестов: Unit: 491, Integration: 52, E2E: 112, 100% pass).
+Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (734 теста: Unit: 570, Integration: 52, E2E: 112, 100% pass).
 `
 ---
 `
@@ -12,11 +12,11 @@
 * **Telegram-фреймворк:** `aiogram >= 3.4.0` (Router, Filters, Middlewares, FSM, Typed CallbackData)
 * **База данных и ORM:** SQLite (режим WAL, 64 МБ RAM-кэш, busy_timeout 10с), `SQLAlchemy >= 2.0` (асинхронный движок), `aiosqlite`, `greenlet`
 * **Схемы и валидация:** `Pydantic >= 2.0` (`ConfigDict(frozen=True)` для всех DTO), `pydantic-settings`
-* **Внешняя статистика:** `nba_api` (`ScoreboardV2`, `BoxScoreTraditionalV2`, `CommonPlayerInfo`, `PlayerCareerStats`, `PlayerGameLog`, `CommonTeamRoster`, `LeagueStandingsV3`, `TeamEstimatedMetrics`)
+* **Внешняя статистика:** `nba_api` (`ScoreboardV2`, `ScoreboardV3`, `BoxScoreTraditionalV2`, `CommonPlayerInfo`, `PlayerCareerStats`, `PlayerGameLog`, `CommonTeamRoster`, `LeagueStandingsV3`, `TeamEstimatedMetrics`)
 * **Поисковый движок:** `rapidfuzz` (WRatio, токенизация, нормализация европейской диакритики)
 * **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, `championships_history.py`, `draft_history.py`, `standings_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`, `LiveDaemon`)
 * **Сетевая защита и масштабирование:** Паттерн `CircuitBreaker` в `NBAApiAdapter`, `ThrottlingMiddleware` (in-memory rate limiting 3 клика / 1.0с), Zero-Network I/O для исторического архива
-* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (655 тестов: Unit: 491, Integration: 52, E2E: 112, 100% pass)
+* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (734 теста: Unit: 570, Integration: 52, E2E: 112, 100% pass)
 `
 ---
 `
@@ -56,7 +56,7 @@
 `
 ---
 `
-## 🚀 Хронология разработки (Спринты 1–8.4)
+## 🚀 Хронология разработки (Спринты 1–8.12)
 `
 ### Спринт 1: Фундамент данных и нечеткий поиск
 * Реализован слой доступа к данным через паттерн **Repository** (`BaseRepository[ModelType]`, `PlayerRepository`, `TeamRepository`).
@@ -525,6 +525,42 @@
   * **Динамический интерфейс эпох (Dynamic Era UI):** `get_archive_playoffs_kb` динамически адаптирует кнопки раундов под эпоху (сезон 1954-55 скрывает «1-й раунд»); `get_archive_standings_kb` выводит точный размер конференций `[ Восток (1-N) ]` и `[ Запад (1-N) ]` (1968-69 содержит ровно 14 клубов: 7 Восток и 7 Запад без современных франшиз); `get_season_card_kb` динамически скрывает кнопки наград до их исторического учреждения (All-Defensive < 1968, All-Rookie < 1962, All-Star < 1950).
   * **Zero-Network I/O:** Все исторические протоколы и карточки ветеранов (`is_active == False`) обслуживаются исключительно из локальной базы SQLite в режиме WAL за < 1 мс без единого внешнего HTTP-запроса.
   * **Тестовая пирамида:** Расширена до **655 тестов (100% pass, 0 failed)** (+19 новых тестов в `test_zero_hallucination_integrity.py`).
+* **Спринт 8.5 — Системная ректификация регулярных таблиц и сеток плей-офф для всех 80 сезонов NBA (1946–2026):**
+  * **Полная ликвидация шаблонной болванки 56-26:** Вырезаны процедурные шаблоны с одинаковыми числами (56-26, 53-29 и др.). Все 80 сезонов загружаются из единого предрассчитанного реестра `all_historical_standings.json` (1 753 записи) и `all_playoffs_series.json` (917 серий).
+  * **Сквозной честный ETL таблиц (1946–2026):** Извлечены реальные W, L, Win%, Games Back и Rank для всех сезонов из `data/nbaallelo.csv` (1946–2015), `data/bbgm_2025.json` (2015–2024) и кураторских реестров (2024–2026). Состав участников строго аутентичен эпохе (нет клубов до основания: DAL до 1980, MIA/CHA до 1988, ORL/MIN до 1989, TOR/VAN до 1995, NOP до 2002; в дивизионах ранних лет ровно 4, 5, 8, 9 клубов). Games Back у лидера строго `"-"`, у остальных `max(0.0, ...)`.
+  * **Сквозной ингест сеток плей-офф (1947–2026):** 917 реальных серий плей-офф охватывают полуфиналы дивизионов/конференций (1947–1974), первый раунд с bye (1975–1983) и классические 15 серий (1984–2026). Ликвидированы пустые экраны «Нет данных для раунда» для завершенных сезонов; на вкладке «🏆 Финал NBA» всегда отображается аутентичный чемпион и точный счет серии.
+  * **Синхронизация в базы данных:** `scripts/ingest_open_nba_db.py` заполняет `standings` и `playoffs_history` в `data/nba.sqlite`, а также выполняет миграцию в `historical_standings` и `historical_playoffs_series` в `nba_bot.db`. `scripts/seed_database.py --target all` идемпотентно сидирует оба реестра.
+  * **Тестовая пирамида:** Расширена до **690 тестов (100% pass, 0 failed)** (+35 новых параметризованных тестов: `test_standings_ground_truth_all_eras` и `test_playoffs_series_completeness_all_eras`).
+* **Спринт 8.6 — Персистентность клавиатур сетки плей-офф и Zero-Crash Scoreboard:**
+  * **100% сохранение всех раундов плей-офф:** Рефакторинг `get_archive_playoffs_kb(all_season_series)` и хэндлера `callback_archive_playoffs`: доступные стадии вычисляются из полного списка серий сезона, исключая скрытие кнопок при переключениях между этапами. Для современной эры (>= 1983 г.) строго гарантированы все 4 раунда в 2 ряда; для ранних эр (< 1983 г.) сохраняются все дивизионные/конференционные полуфиналы и финалы. Активный раунд подсвечивается маркером `🔹`.
+  * **Zero-Crash Scoreboard и изоляция Circuit Breaker:** Перевод табло матчей (`cmd_scoreboard`, `callback_scoreboard_nav`) на принцип Offline-First / Graceful Degradation. При недоступности `stats.nba.com` или размыкании Circuit Breaker бот никогда не выводит ошибок пользователю, а отдает эстетичную моноширинную сетку статуса («Матчи еще не начались либо расписание формируется ассоциацией») с полным навигатором дат.
+  * **Мягкий тост актуальности счета:** Перехват `TelegramBadRequest("message is not modified")` при клике на «🔄 Обновить» с моментальным показом тоста «⚡️ Счет актуален (изменений нет)».
+  * **Тестовая пирамида:** Расширена до **704 тестов (100% pass, 0 failed)** (+14 новых тестов в `test_playoffs_keyboard_global_persistence.py` и `test_scoreboard_circuit_breaker_resilience.py`).
+* **Спринт 8.7 — Динамический переход Live-матчей, сброс TTL кэша и изоляция Preseason:**
+  * **Start-Time Aware TTL для Scoreboard:** В `CacheService.calculate_scoreboard_ttl` реализован динамический анализ времени старта игр. Если все игры имеют статус `SCHEDULED`, но текущее время наступило или превысило `start_time_utc` хотя бы одного матча (`now_utc >= st_utc`), TTL кэша табло автоматически снижается с дефолтных 15 минут (900 с) до 30 секунд. Это исключает 15-минутное зависание статуса предстоящей игры и обеспечивает моментальный переход в `🟢 LIVE` сразу после начала матча.
+  * **Принудительный refresh по кнопке [ 🔄 Обновить ]:** Если пользователь нажимает кнопку обновления табло во время или после старта матча, локальный кэш даты сбрасывается (`cache_service.invalidate`) и выполняется свежий запрос к API, предотвращая залипание тоста «Счет актуален».
+  * **Нулевое загрязнение данных (Zero Data Pollution Guard):** Строгий барьер префиксов NBA GameID (`001` — Preseason, `002` — Regular Season, `004` — Playoffs). В `StandingsRepository` запрещено обновление баланса побед/поражений (W-L) на основе нерегулярных матчей (возврат `False` без модификации БД). В `LiveDaemon` и `post_game_sync` предсезонные матчи исключены из регулярных счетчиков карьеры игроков. В `PlayerGameLog` предсезонка маркируется бейджем `⚡️ PRE` и изолирована от регулярного среза (`🏀 РЕГ`).
+  * **Тестовая пирамида:** Расширена до **714 тестов (100% pass, 0 failed)** (+10 новых тестов в `test_scoreboard_pregame_ttl.py` и `test_preseason_isolation.py`).
+* **Спринт 8.8 — Дифференциация командных рейтингов, живой парсинг Preseason Scoreboard/Box Score и реставрация документации:**
+  * **Ликвидация шаблонных одинаковых цифр командной эффективности:** Полное удаление синтетического фоллбека (Pace 99.5, ORTG 114.0, DRTG 112.0) у всех 30 клубов NBA. В межсезонье/предсезонке при 0 сыгранных матчей регулярного чемпионата в сезоне 2026-27 выводится чистый моноширинный экран `«МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ»` (ровно 28 символов) с прочерками (`—`). При запросе исторических или активных сезонов в заголовке указывается контекст эпохи `(Срез: Сезон {season})`, а для всех 30 клубов сформирован эталонный бейзлайн `OFFICIAL_TEAM_ADVANCED_METRICS_BASELINE` со строго уникальными реальными показателями (BOS ORTG 122.2 #1, Net +11.3; GSW ORTG 116.9 #14; CHA ORTG 108.6 #28, DRTG 119.2 #29) и уникальными рангами 1..30 без коллизий.
+  * **Живой парсинг предсезонки (Preseason GameID `001...`):** Из таблиц `LineScore` и `GameHeader` эндпоинта `ScoreboardV2` считываются реальные очки (`PTS_HOME`, `PTS_AWAY`), четверть (`LIVE_PERIOD`) и таймер (`LIVE_PC_TIME`). При наступлении времени старта (`now >= start_time`) или очках > 0 статус матча принудительно переводится в `🟢 LIVE`, а в `game_clock` транслируется реальная четверть и время (`Q1 08:32`, `Halftime`, `Q4 01:20`).
+  * **Безусловная инвалидация табло и принудительный Live Box Score:** При клике на `[ 🔄 Обновить ]` кэш табло безусловно сбрасывается (`cache_service.invalidate`) и моментально возвращается тост `«⚡️ Табло обновлено»` без залипания. Для идущих матчей снимается блокировка `SCHEDULED` («Протокол матча будет доступен после начала игры») и открывается актуальный живой протокол матча с постраничной статистикой вышедших игроков.
+  * **Тестовая пирамида:** Расширена до **721 теста (100% pass, 0 failed)** (+7 новых тестов в `test_team_advanced_stats_fallback.py` и `test_preseason_live_scoreboard.py`).
+* **Спринт 8.10 — Железный Live Scoreboard, устранение моков HOM/AWY, прямой роутинг Box Score и калибровка сетки команд:**
+  * **Железный State Machine парсинг Live Scoreboard:** Рефакторинг парсинга `ScoreboardV2` (`get_scoreboard`) с разделением данных из наборов `GameHeader` и `LineScore`. Статус строго вычисляется по схеме: если `GAME_STATUS_ID == 3` или `"final"` в тексте $\to$ `GameStatus.FINAL`; если зафиксированы очки в `LineScore` (`PTS > 0`) ИЛИ (`now_utc >= start_time_utc`) $\to$ статус строго `GameStatus.LIVE` (игнорируя задержку смены `GAME_STATUS_ID == 1` со стороны API NBA); иначе $\to$ `GameStatus.SCHEDULED`. Очки берутся напрямую из `LineScore`, гарантируя реальный счет ("MIA 48 : 42 TOR") вместо прочерков. Игровой таймер формируется из `LIVE_PERIOD` и `LIVE_PC_TIME` (напр. "Q2 04:12", "Halftime").
+  * **Искоренение мока HOM/AWY и прямой роутинг Box Score:** Из `get_game_box_score` полностью удалены любые фиктивные заглушки (`HOM`, `AWY`, `Home Team`, `Away Team`). Реальные три-коды и `team_id` извлекаются из `TeamStats`, родительского `Scoreboard` или обратного справочника `TEAM_ID_TO_ABBR`. При пустом `PlayerStats` во время Live/предсезонки ростер клуба загружается из локального SQLite-репозитория `TeamRepository` / `CommonTeamRoster` с отметками DNP и 0 очков, исключая отображение «Состав пуст». В колбэках Box Score (`BoxScoreNavCallback`) убран блокирующий поиск по табло — запрос `get_game_box_score(game_id)` выполняется напрямую, ликвидируя ошибку «Матч не найден на табло».
+  * **Калибровка моноширинной геометрии предсезонки команд:** Текст предсезонной плашки «МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ» обернут в тег `<pre>...</pre>`, гарантируя моноширинное отображение на всех платформах Telegram (iOS, Android, Desktop). Функция `format_team_preseason_metrics_stub(width=28)` форматирует каждую из 9 строк строго ровно в 28 символов (`len == 28`) через `pad_cell` без неровных пробелов.
+  * **Интеграция с LiveDaemon и мгновенный сброс кэша:** По кнопке `[ 🔄 Обновить ]` в табло (`action == "refresh"`) безусловно удаляется ключ кэша `stats:scoreboard:{target_date}`, вызывается `get_scoreboard(target_date)`, обновляется сообщение и пользователю возвращается моментальный тост `await callback.answer("⚡️ Счет обновлен", show_alert=False)`.
+  * **Тестовая пирамида:** Расширена до **728 тестов (100% pass, 0 failed)** (+7 новых тестов в `test_live_scoreboard_real_parsing.py`, `test_boxscore_no_hom_mock.py` и `test_grid_team_preseason_width.py`).
+* **Спринт 8.11 — Расчет живого счета из четвертей (Sum of Quarters) и Box Score Fallback:**
+  * **Динамический расчет счета в Live Scoreboard:** Рефакторинг парсинга `LineScore` в `ScoreboardV2` (`get_scoreboard`). При извлечении очков команды сначала проверяется поле `PTS`. Если `PTS is None` или `PTS == 0` во время идущей игры, производится суммирование очков по всем сыгранным четвертям и овертаймам (`PTS_QTR1..PTS_QTR4`, `PTS_OT1..PTS_OT10`). Если рассчитанная сумма больше 0, итоговый счет команды устанавливается равным сумме четвертей, полностью исключая застывание табло на «0 : 0».
+  * **Надежный Fallback на BoxScoreTraditionalV2 ('TeamStats'):** Если после парсинга табло игра имеет статус `GameStatus.LIVE`, но счет обеих команд остался нулевым (`home_score == 0 and away_score == 0`), выполняется изолированный запрос очков команд из набора `TeamStats` протокола матча (`_fetch_box_score_team_pts`), гарантируя актуализацию счета даже при пустых четвертях в `LineScore`.
+  * **Тестовая пирамида:** Расширена до **731 теста (100% pass, 0 failed)** (+3 новых теста в `test_live_scoreboard_quarters_sum.py`).
+* **Спринт 8.12 — Боевой CDN Live Endpoint, ScoreboardV3 Fallback и устранение счета 0:0:**
+  * **Интеграция официального CDN Live JSON Endpoint:** Реализован метод `_fetch_cdn_live_scoreboard()`, опрашивающий легковесный моментальный эндпоинт `https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json` с timeout=5s. Приоритетный парсинг реального счета (`homeTeam.score`, `awayTeam.score`), игрового времени (`gameClock`, напр. `"PT02M15.00S"` $\to$ `"02:15"`), четверти (`period`) и статуса (`gameStatusText`).
+  * **Отказоустойчивый Fallback на ScoreboardV3:** При сетевых ограничениях CDN или архивации матча реализован метод `_fetch_scoreboard_v3_scores()`, обращающийся к современному API `ScoreboardV3`. Гарантировано получение 100% точных живых очков даже при депрекации `LineScore` в `ScoreboardV2` для сезона 2025-26.
+  * **Сквозное логирование сырого ответа:** Внедрено подробное логирование структуры `ScoreboardV2` (`[SCOREBOARD RAW] game_date={game_date}, target_date={target_date}, gh_rows=..., ls_rows=...`) с выводом колонок и строк `LineScore`.
+  * **Тестовая пирамида:** Расширена до **734 тестов (100% pass, 0 failed)** (+3 новых теста в `test_live_scoreboard_quarters_sum.py`).
 `
 ---
 `
@@ -604,9 +640,13 @@ nba_bot/
 ├── scripts/
 │   ├── seed_database.py         # Селективный сидинг БД (--target all/players/teams/archive/league_context)
 │   └── ingest_open_nba_db.py    # Автономный ингест SQLite для исторических драфтов и таблиц
-├── tests/                       # 655 тестов (Unit: 491, Integration: 52, E2E: 112, 100% pass)
+├── tests/                       # 714 тестов (Unit: 550, Integration: 52, E2E: 112, 100% pass)
 │   ├── conftest.py              # Фикстуры SQLite in-memory, MockStatsProvider
-│   ├── unit/                    # 491 модульный тест
+│   ├── unit/                    # 550 модульных тестов
+│   │   ├── test_scoreboard_pregame_ttl.py     # 6 тестов: Start-Time Aware TTL, переход 900с -> 30с при наступлении времени матча
+│   │   ├── test_preseason_isolation.py        # 4 теста: барьер GameID 001/002/004, нулевое загрязнение Standings и карьерных логов
+│   │   ├── test_autonomous_standings.py       # 25 тестов: автономный ингест таблиц 1946–2026, неотрицательный GB, клубы 1959 года, ранги 1..N, ground-truth по всем эпохам
+│   │   ├── test_playoffs_full_rounds.py       # 26 тестов: полнота сеток плей-офф, 15 серий современной эры, аутентичные чемпионы и финалисты 1947–2025
 │   │   ├── test_zero_hallucination_integrity.py # 19 тестов: SQL-First целостность архива, Zero-Hallucination, Honest Archive, Dynamic Era UI
 │   │   ├── test_autonomous_drafts.py          # 11 тестов: автономный ингест драфтов, 30 пиков/раунд, драфт 2016 без заглушек, пагинация 1/3, Zero-I/O
 │   │   ├── test_autonomous_standings.py       # 10 тестов: автономный ингест таблиц 1946–2026, неотрицательный GB, клубы 1959 года, ранги 1..N, Circuit Breaker resilience
@@ -689,9 +729,21 @@ nba_bot/
 `
 ## 🧪 Пирамида автоматизированного тестирования
 `
-Проект покрыт **655 тестами** (100% pass: Unit: 491, Integration: 52, E2E: 112):
+Проект покрыт **714 тестами** (100% pass: Unit: 550, Integration: 52, E2E: 112):
 `
-### Unit-тесты (491 тест)
+### Unit-тесты (550 тестов)
+* **Динамический переход Live-матчей, Start-Time Aware TTL и изоляция Preseason — Спринт 8.7 (`test_scoreboard_pregame_ttl.py`, `test_preseason_isolation.py`, 10 тестов):**
+  - `test_scoreboard_pregame_ttl.py`: Start-Time Aware расчет TTL — автоматическое снижение TTL с 900с (15 минут) до 30 секунд при наступлении или превышении времени старта игры (`now_utc >= start_time_utc`), сохранение 900с для будущих матчей, 30с для активных LIVE-матчей, 3600с для завершенных FINAL.
+  - `test_preseason_isolation.py`: барьер префиксов NBA GameID (`001` Preseason, `002` Regular Season, `004` Playoffs). StandingsRepository блокирует обновление W-L для предсезонных матчей (баланс Майами и Торонто строго 0-0); LiveDaemon и post_game_sync не увеличивают карьерные регулярные счетчики игроков; PlayerGameLog маркирует предсезонку бейджем `⚡️ PRE` и изолирует от регулярного чемпионата (`🏀 РЕГ`).
+* **Персистентность клавиатур плей-офф и Zero-Crash Scoreboard — Спринт 8.6 (`test_playoffs_keyboard_global_persistence.py`, `test_scoreboard_circuit_breaker_resilience.py`, 14 тестов):**
+  - `test_playoffs_keyboard_rounds_never_shrink_on_any_stage`: параметризованная верификация всех эпох лиги (1948-49, 1959-60, 1973-74, 1995-96, 2016-17, 2024-25) — при переключении на любую стадию набор кнопок раундов не уменьшается, финал и полуфиналы никогда не исчезают, активная стадия подсвечивается маркером `🔹`.
+  - `test_callback_archive_playoffs_preserves_all_stages`: сквозная передача `all_season_series` в `get_archive_playoffs_kb` и проверка сохранения интерактивности клавиатуры в хэндлере.
+  - `test_cmd_scoreboard_circuit_breaker_open_graceful_degradation` и `test_callback_scoreboard_nav_circuit_breaker_open_graceful_degradation`: полная изоляция Circuit Breaker в табло — 0 сообщений об ошибках, моноширинный статус расписания и сохранение навигатора дат.
+  - `test_callback_scoreboard_refresh_unmodified_soft_toast`: показ тоста `⚡️ Счет актуален (изменений нет)` при неизменном табло.
+  - `test_scoreboard_normal_rendering_when_healthy`: восстановление полного интерактивного табло при штатной работе.
+* **Ректификация турнирных таблиц и сеток плей-офф — Спринт 8.5 (`test_autonomous_standings.py`, `test_playoffs_full_rounds.py`, 35 тестов):**
+  - `test_standings_ground_truth_all_eras`: параметризованная проверка 15 сезонов всех эпох (1951-52 ... 2023-24) — отсутствие дублирования рекордов, отсутствие шаблона 56-26 (2016-17: GSW 67-15, LAL 26-56), отсутствие анахронистичных клубов в ранние сезоны, неотрицательный Games Back.
+  - `test_playoffs_series_completeness_all_eras`: параметризованная проверка 20 сезонов (1947-48 ... 2023-24) — отсутствие строки «Нет данных для раунда» на завершенных раундах, 100% соответствие чемпиона и финалиста реальным историческим карточкам (1976-77: POR 4-2 PHI; 1984-85: LAL 4-2 BOS; 1995-96: CHI 4-2 SEA; 2015-16: CLE 4-3 GSW; 2023-24: BOS 4-1 DAL).
 * **Целостность архива, SQL-First и Zero-Hallucination — Спринт 8.4 (`test_zero_hallucination_integrity.py`, 19 тестов):**
   - Верификация чистоты турнирных таблиц без анахронизмов (1968-69: строго 14 клубов, 7 Восток, 7 Запад; отсутствие MIA, SAS, DEN, DAL).
   - Неотрицательные значения Games Back (GB >= 0.0, у лидера "-").

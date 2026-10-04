@@ -199,11 +199,12 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_team_stats(self, team_id: int) -> TeamAdvancedStatsDTO:
+    async def get_team_stats(self, team_id: int, season: Optional[str] = None) -> TeamAdvancedStatsDTO:
         """Retrieve advanced and baseline team metrics (Pace, ORTG, DRTG, Net Rating, ranks).
 
         Args:
             team_id: Unique NBA Team ID.
+            season: Optional NBA season (defaults to active season).
 
         Returns:
             TeamAdvancedStatsDTO instance.
@@ -305,3 +306,12 @@ class BaseStatsProvider(ABC):
             StatsServiceUnavailableError: On external network failure or rate limits.
         """
         pass
+
+    async def invalidate_scoreboard_cache(self, date_str: Optional[str] = None) -> None:
+        """Evict cached scoreboard for a given date.
+
+        Args:
+            date_str: Target date string ('YYYY-MM-DD') or None for default date.
+        """
+        pass
+

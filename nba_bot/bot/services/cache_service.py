@@ -59,6 +59,10 @@ class CacheService:
         async with self._lock:
             self._cache.pop(key, None)
 
+    async def invalidate(self, key: str) -> None:
+        """Evict/invalidate a specific key from cache."""
+        await self.delete(key)
+
     async def clear(self) -> None:
         """Purge all entries from cache."""
         async with self._lock:
@@ -75,25 +79,52 @@ class CacheService:
             return len(self._cache)
 
 
-def calculate_scoreboard_ttl(scoreboard: Any) -> int:
-    """Calculate adaptive dynamic cache TTL based on game states.
+def calculate_scoreboard_ttl(scoreboard: Any, now: Optional[Any] = None) -> int:
+    """Calculate adaptive dynamic cache TTL based on game states and tip-off time.
 
     - Active games (at least one LIVE): 45 seconds.
     - Completed day (all FINAL and total_games > 0): 43200 seconds (12 hours).
-    - Upcoming day (all SCHEDULED): 900 seconds (15 minutes).
+    - Start-Time Aware TTL: If all games are SCHEDULED, but current time has exceeded
+      start_time_utc of at least one game: 30 seconds.
+    - Upcoming day (all SCHEDULED and none started yet): 900 seconds (15 minutes).
     - Default / mixed / empty: 900 seconds (15 minutes).
     """
+    from datetime import datetime, timezone
     from bot.schemas.scoreboard import GameStatus
 
     games = getattr(scoreboard, "games", [])
     if not games:
         return 900
 
-    if any(g.status == GameStatus.LIVE for g in games):
+    if any(getattr(g, "status", None) == GameStatus.LIVE for g in games):
         return 45
-    if all(g.status == GameStatus.FINAL for g in games):
+    if all(getattr(g, "status", None) == GameStatus.FINAL for g in games):
         return 43200
-    if all(g.status == GameStatus.SCHEDULED for g in games):
+
+    # Start-Time Aware TTL: check if any scheduled game has reached or passed its start time
+    current_time_utc = now if now is not None else datetime.now(timezone.utc)
+    if isinstance(current_time_utc, datetime):
+        if current_time_utc.tzinfo is None:
+            current_time_utc = current_time_utc.replace(tzinfo=timezone.utc)
+        else:
+            current_time_utc = current_time_utc.astimezone(timezone.utc)
+
+    for g in games:
+        if getattr(g, "status", None) == GameStatus.SCHEDULED:
+            st = getattr(g, "start_time_utc", None)
+            if st is not None:
+                if isinstance(st, str):
+                    try:
+                        st = datetime.fromisoformat(st)
+                    except Exception:
+                        st = None
+                if isinstance(st, datetime):
+                    st_utc = st if st.tzinfo is not None else st.replace(tzinfo=timezone.utc)
+                    st_utc = st_utc.astimezone(timezone.utc)
+                    if isinstance(current_time_utc, datetime) and current_time_utc >= st_utc:
+                        return 30
+
+    if all(getattr(g, "status", None) == GameStatus.SCHEDULED for g in games):
         return 900
     return 900
 

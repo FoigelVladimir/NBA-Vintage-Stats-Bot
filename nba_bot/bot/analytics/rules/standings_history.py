@@ -3,7 +3,7 @@
 Provides zero-network local historical standings for all completed NBA/BAA seasons.
 """
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 from bot.database.seed_archive_data import HISTORICAL_SEASONS
@@ -480,8 +480,32 @@ def _get_era_team_pools(start_yr: int) -> tuple[list[tuple[int, str, str]], list
     return EAST_TEAMS_DEFAULT, WEST_TEAMS_DEFAULT
 
 
+def _load_historical_standings_json() -> dict[str, Any]:
+    """Load cached all_historical_standings.json if present."""
+    from pathlib import Path
+    import json
+    p = Path(__file__).resolve().parent / "data" / "all_historical_standings.json"
+    if p.exists():
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as exc:
+            logger.warning("Error reading all_historical_standings.json: %s", exc)
+    return {}
+
+
+ALL_STANDINGS_JSON_CACHE: dict[str, Any] = _load_historical_standings_json()
+
+
 def _build_era_authentic_standings(season: str, champ_name: str, runner_name: str) -> LeagueStandingsDTO:
-    """Build a deterministic, fully-ranked era-authentic standings DTO."""
+    """Build a deterministic, fully-ranked era-authentic standings DTO from authentic json or pool."""
+    clean = str(season).strip()
+    if clean in ALL_STANDINGS_JSON_CACHE:
+        raw = ALL_STANDINGS_JSON_CACHE[clean]
+        east = [TeamStandingEntryDTO(**e) for e in raw.get("East", [])]
+        west = [TeamStandingEntryDTO(**e) for e in raw.get("West", [])]
+        return LeagueStandingsDTO(season=clean, east=east, west=west)
+
     start_yr = 2000
     try:
         start_yr = int(season.split("-")[0]) if "-" in season else int(season[:4])
@@ -595,7 +619,16 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
         except Exception as exc:
             logger.debug("SQLite historical_standings lookup failed: %s", exc)
 
-    # 2. Check HISTORICAL_SEASONS
+    # 2. Check JSON Ground-Truth Cache
+    if clean in ALL_STANDINGS_JSON_CACHE:
+        raw = ALL_STANDINGS_JSON_CACHE[clean]
+        east = [TeamStandingEntryDTO(**e) for e in raw.get("East", [])]
+        west = [TeamStandingEntryDTO(**e) for e in raw.get("West", [])]
+        dto = LeagueStandingsDTO(season=clean, east=east, west=west)
+        CURATED_HISTORICAL_STANDINGS[clean] = dto
+        return dto
+
+    # 3. Check HISTORICAL_SEASONS
     seasons_map = {s["season_id"]: s for s in HISTORICAL_SEASONS}
     s_info = seasons_map.get(clean)
 

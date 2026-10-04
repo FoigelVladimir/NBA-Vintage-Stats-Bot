@@ -141,6 +141,7 @@ class GameLogEntryDTO(BaseModel):
     """Single game log boxscore entry with tournament context."""
     model_config = ConfigDict(frozen=True)
 
+    game_id: Optional[str] = Field(default=None, description="Unique NBA game id")
     game_date: str = Field(..., description="Formatted game date (e.g. Nov 15, 2024)")
     matchup: str = Field(..., description="Matchup details (e.g. LAL vs. GSW)")
     wl: str = Field(default="N/A", description="Result indicator and margin (e.g. W (+12))")
@@ -151,8 +152,8 @@ class GameLogEntryDTO(BaseModel):
     stl: int = Field(default=0, description="Steals")
     blk: int = Field(default=0, description="Blocks")
     fg_pct: float = Field(default=0.0, description="Field goal percentage in game")
-    season_type: str = Field(default="Regular Season", description="Regular Season | Playoffs | Play-In")
-    game_badge: str = Field(default="🏀 РЕГ", description="🏀 РЕГ | 🏆 ПО | ⚡️ PLAY-IN")
+    season_type: str = Field(default="Regular Season", description="Regular Season | Playoffs | Play-In | Pre Season")
+    game_badge: str = Field(default="🏀 РЕГ", description="🏀 РЕГ | 🏆 ПО | ⚡️ PLAY-IN | ⚡️ PRE")
     series_status: Optional[str] = Field(default=None, description="Playoff series status (e.g. Серия: 2-1)")
     season_id: Optional[str] = Field(default=None, description="Season label (e.g. 2023-24)")
 

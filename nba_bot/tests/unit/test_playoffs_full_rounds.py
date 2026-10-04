@@ -73,8 +73,8 @@ def test_playoffs_no_missing_notice_for_modern_era_seasons():
             rendered = format_playoffs_summary_view(summary, round_filter=rf)
             assert "Нет данных для раунда" not in rendered, f"Failed for season {season_id} round {rf}"
 
-    # Verify unrecorded modern season follows Honest Archive: strictly 0 synthetic series and neutral banner
-    unrecorded = build_playoffs_summary("1992-93", "Chicago Bulls", "Phoenix Suns", "4-2")
+    # Verify genuinely unrecorded season follows Honest Archive: strictly 0 synthetic series and neutral banner
+    unrecorded = build_playoffs_summary("1900-01", "Champion", "Runner", "4-0")
     assert len(unrecorded.series) == 0
     view = format_playoffs_summary_view(unrecorded)
     assert "находятся в архиве лиги" in view
@@ -114,3 +114,49 @@ def test_playoffs_vintage_pre_1984_era_preserves_finals_and_notice_for_unrecorde
     )
     empty_r1_view = format_playoffs_summary_view(empty_summary, round_filter="round1")
     assert "Нет данных для раунда" in empty_r1_view
+
+
+@pytest.mark.parametrize(
+    "season_id",
+    [
+        "1947-48", "1954-55", "1960-61", "1967-68", "1970-71",
+        "1974-75", "1976-77", "1979-80", "1983-84", "1987-88",
+        "1990-91", "1995-96", "2000-01", "2007-08", "2012-13",
+        "2015-16", "2016-17", "2019-20", "2021-22", "2023-24",
+    ]
+)
+def test_playoffs_series_completeness_all_eras(season_id: str):
+    """Parametric test verifying completeness of playoff series across all eras (1947–2024)."""
+    from bot.database.seed_archive_data import HISTORICAL_SEASONS
+    s_info = next((s for s in HISTORICAL_SEASONS if s["season_id"] == season_id), None)
+    assert s_info is not None, f"Season {season_id} not found in HISTORICAL_SEASONS"
+
+    champ = s_info.get("champion_name", "Champion")
+    runner = s_info.get("runner_up_name", "Runner")
+    score = s_info.get("finals_score", "4-0")
+
+    summary = build_playoffs_summary(season_id, champ, runner, score)
+    assert len(summary.series) >= 5, f"Season {season_id} has insufficient series ({len(summary.series)})"
+
+    # Default view (active tab Finals) MUST contain finals series and champion
+    finals_view = format_playoffs_summary_view(summary, round_filter="finals")
+    assert "Нет данных для раунда" not in finals_view
+    assert "<pre>" in finals_view
+    assert score in finals_view or f"{score[2]}-{score[0]}" in finals_view
+
+    # Verify that rounds actually present in the season do NOT display 'Нет данных для раунда'
+    available_slugs = set()
+    for s in summary.series:
+        name_lower = s.round_name.lower()
+        if "final" in name_lower and not any(k in name_lower for k in ("ecf", "wcf", "conf", "edf", "wdf", "division", "дифинал")):
+            available_slugs.add("finals")
+        if any(k in name_lower for k in ("ecf", "wcf", "conf", "edf", "wdf", "division final", "дифинал")):
+            available_slugs.add("conf_finals")
+        if any(k in name_lower for k in ("semi", "1/2", "cs")):
+            available_slugs.add("semis")
+        if any(k in name_lower for k in ("r1", "round 1", "round1", "1-й раунд", "1st")):
+            available_slugs.add("round1")
+
+    for slug in available_slugs:
+        round_view = format_playoffs_summary_view(summary, round_filter=slug)
+        assert "Нет данных для раунда" not in round_view, f"Season {season_id} slug {slug} gave missing notice!"

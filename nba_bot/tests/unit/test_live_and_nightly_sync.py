@@ -241,7 +241,7 @@ async def test_scoreboard_refresh_toast_when_message_not_modified():
     cb_data = ScoreboardNavCallback(action="refresh", date_str="2025-10-22", page=0)
     await callback_scoreboard_nav(callback, cb_data)
 
-    callback.answer.assert_called_with("⚡️ Счет актуален (изменений нет)", show_alert=False)
+    callback.answer.assert_called_with("⚡️ Счет обновлен", show_alert=False)
 
 
 def test_live_daemon_lifecycle_start_stop():

@@ -147,7 +147,9 @@ class LiveDaemon:
                     status_val = getattr(g.status, "value", str(g.status)).lower()
                     if status_val == "final" and g.game_id not in self._synced_games:
                         self._synced_games.add(g.game_id)
-                        asyncio.create_task(self.post_game_sync(g.game_id))
+                        # Zero data pollution guard: Preseason games (prefix '001') do NOT trigger post_game_sync of career regular season stats
+                        if not g.game_id.startswith("001"):
+                            asyncio.create_task(self.post_game_sync(g.game_id))
 
             return sb
         except Exception as exc:
@@ -156,6 +158,10 @@ class LiveDaemon:
 
     async def post_game_sync(self, game_id: str) -> int:
         """Post-game sync: background update of player career stats for participants."""
+        if not game_id or game_id.startswith("001"):
+            logger.info(f"Skipping post_game_sync for preseason game {game_id}")
+            return 0
+
         logger.info(f"🔄 Post-game sync triggered for game {game_id}")
         if not self.stats_provider or not hasattr(self.stats_provider, "get_box_score"):
             return 0

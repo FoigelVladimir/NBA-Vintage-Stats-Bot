@@ -8,6 +8,7 @@ from bot.schemas.archive import (
     AllNBATeamDTO,
     AllRookieTeamDTO,
     AllStarGameSummaryDTO,
+    PlayoffsSeriesEntryDTO,
     SeasonArchiveDTO,
     SeasonDraftDTO,
 )
@@ -783,8 +784,11 @@ def get_archive_standings_kb(
 
 def get_archive_playoffs_kb(
     season_id: str,
-    round_filter: str = "finals",
+    current_round: str = "finals",
     decade: str = "2020s",
+    all_season_series: Optional[list[PlayoffsSeriesEntryDTO]] = None,
+    *,
+    round_filter: Optional[str] = None,
     available_rounds: Optional[list[str]] = None,
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for playoffs bracket rounds, dynamically adapting to era."""
@@ -793,17 +797,41 @@ def get_archive_playoffs_kb(
     except Exception:
         start_year = 2000
 
+    active_round = round_filter if round_filter is not None else current_round
+
     if available_rounds is None:
-        if start_year < 1974:
-            available_rounds = ["semis", "conf_finals", "finals"]
-        else:
+        if start_year >= 1983:
+            # Modern era (16 teams format): always strictly 4 rounds
             available_rounds = ["round1", "semis", "conf_finals", "finals"]
+        elif all_season_series:
+            # Early era: compute available stages from all authentic season series
+            avail = []
+            has_r1 = any(any(k in s.round_name.lower() for k in ("r1", "round 1", "round1", "1-й раунд", "1st")) for s in all_season_series)
+            has_semis = any(any(k in s.round_name.lower() for k in ("sem", "semi", "1/2", "cs", "2nd", "полуфинал")) for s in all_season_series)
+            has_cf = any(any(k in s.round_name.lower() for k in ("conf f", "ecf", "wcf", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал", "финал конф", "финалы конф", "финалы дивизион")) and not any(k in s.round_name.lower() for k in ("semi", "1/2", "cs")) for s in all_season_series)
+            has_finals = any(any(k in s.round_name.lower() for k in ("final", "финал")) and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дивизион", "дифинал")) for s in all_season_series)
+
+            if has_r1:
+                avail.append("round1")
+            if has_semis:
+                avail.append("semis")
+            if has_cf:
+                avail.append("conf_finals")
+            if has_finals:
+                avail.append("finals")
+            available_rounds = avail if avail else ["semis", "conf_finals", "finals"]
+        else:
+            # Default pre-1983 regulations
+            if start_year < 1974:
+                available_rounds = ["semis", "conf_finals", "finals"]
+            else:
+                available_rounds = ["round1", "semis", "conf_finals", "finals"]
 
     avail_set = set(available_rounds)
     round_buttons: list[InlineKeyboardButton] = []
 
     if "round1" in avail_set:
-        r1_text = "🔹 1-й раунд" if round_filter == "round1" else "1-й раунд"
+        r1_text = "🔹 1-й раунд" if active_round == "round1" else "1-й раунд"
         round_buttons.append(
             InlineKeyboardButton(
                 text=r1_text,
@@ -817,7 +845,7 @@ def get_archive_playoffs_kb(
 
     if "semis" in avail_set:
         semis_lbl = "1/2 Дивизиона" if start_year < 1970 else "1/2 Конференций"
-        semis_text = f"🔹 {semis_lbl}" if round_filter == "semis" else semis_lbl
+        semis_text = f"🔹 {semis_lbl}" if active_round == "semis" else semis_lbl
         round_buttons.append(
             InlineKeyboardButton(
                 text=semis_text,
@@ -831,7 +859,7 @@ def get_archive_playoffs_kb(
 
     if "conf_finals" in avail_set:
         cf_lbl = "Финалы Дивизионов" if start_year < 1970 else "Финалы Конференций"
-        cf_text = f"🔹 {cf_lbl}" if round_filter == "conf_finals" else cf_lbl
+        cf_text = f"🔹 {cf_lbl}" if active_round == "conf_finals" else cf_lbl
         round_buttons.append(
             InlineKeyboardButton(
                 text=cf_text,
@@ -844,7 +872,7 @@ def get_archive_playoffs_kb(
         )
 
     if "finals" in avail_set:
-        fin_text = "🔹 🏆 Финал NBA" if round_filter == "finals" else "🏆 Финал NBA"
+        fin_text = "🔹 🏆 Финал NBA" if active_round == "finals" else "🏆 Финал NBA"
         round_buttons.append(
             InlineKeyboardButton(
                 text=fin_text,

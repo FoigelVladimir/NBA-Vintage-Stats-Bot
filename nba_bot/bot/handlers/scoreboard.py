@@ -1,4 +1,5 @@
 """Handlers for NBA daily scoreboard, game schedules, and live matches."""
+from datetime import datetime
 import logging
 from typing import Optional
 
@@ -65,32 +66,44 @@ async def safe_edit_content(
 @router.message(Command("games"))
 @router.message(F.text == "📅 Матчи дня")
 async def cmd_scoreboard(message: Message) -> None:
-    """Display the NBA games scoreboard for today or a specified date."""
+    """Display the NBA games scoreboard for today or a specified date with graceful degradation."""
     parts = message.text.strip().split() if message.text else []
     target_date = parts[1] if len(parts) > 1 and parts[1].count("-") == 2 else None
 
+    fallback_mode = False
+    scoreboard: Optional[ScoreboardDTO] = None
     try:
-        scoreboard: ScoreboardDTO = await stats_provider.get_scoreboard(target_date)
-    except StatsServiceUnavailableError as exc:
-        await message.answer(f"⚠️ {exc.user_friendly_message}")
-        return
+        scoreboard = await stats_provider.get_scoreboard(target_date)
     except Exception as exc:
-        logger.error(f"Error fetching scoreboard: {exc}", exc_info=True)
-        await message.answer("⚠️ Не удалось загрузить табло матчей. Попробуйте позже.")
-        return
+        logger.warning(f"Error fetching live scoreboard ({exc}), switching to offline fallback mode.")
+        fallback_mode = True
+        effective_date = target_date or datetime.now().strftime("%Y-%m-%d")
+        scoreboard = ScoreboardDTO(date_str=effective_date, games=[], total_games=0)
 
-    table_view = format_scoreboard_view(scoreboard)
-    has_live = any(
-        (getattr(g, "status", None) == GameStatus.LIVE or str(getattr(g, "status", "")).lower() == "live")
-        for g in (scoreboard.games if scoreboard else [])
-    )
-    live_header = ""
-    if has_live:
-        from bot.presentation.grid_formatter import format_live_scoreboard_header
-        hdr = format_live_scoreboard_header()
-        live_header = f"<code>{hdr}</code>\n"
+    if fallback_mode or not scoreboard:
+        effective_date = target_date or datetime.now().strftime("%Y-%m-%d")
+        if not scoreboard:
+            scoreboard = ScoreboardDTO(date_str=effective_date, games=[], total_games=0)
+        fallback_grid = (
+            "│ 📅 МАТЧИ НА СЕГОДНЯ (МСК) │\n"
+            "──────────────────────────\n"
+            "Матчи еще не начались либо расписание формируется ассоциацией."
+        )
+        text = f"<pre>{fallback_grid}</pre>"
+    else:
+        table_view = format_scoreboard_view(scoreboard)
+        has_live = any(
+            (getattr(g, "status", None) == GameStatus.LIVE or str(getattr(g, "status", "")).lower() == "live")
+            for g in (scoreboard.games if scoreboard else [])
+        )
+        live_header = ""
+        if has_live:
+            from bot.presentation.grid_formatter import format_live_scoreboard_header
+            hdr = format_live_scoreboard_header()
+            live_header = f"<code>{hdr}</code>\n"
 
-    text = f"{live_header}<pre>{table_view}</pre>"
+        text = f"{live_header}<pre>{table_view}</pre>"
+
     kb = get_scoreboard_kb(scoreboard)
     await message.answer(text, reply_markup=kb)
 
@@ -100,34 +113,54 @@ async def callback_scoreboard_nav(
     callback: CallbackQuery,
     callback_data: ScoreboardNavCallback,
 ) -> None:
-    """Handle date switching and refresh on scoreboard."""
+    """Handle date switching and refresh on scoreboard with graceful degradation."""
     target_date = callback_data.date_str
     is_refresh = callback_data.action == "refresh"
 
+    if is_refresh:
+        # Invalidate scoreboard cache on refresh
+        try:
+            if hasattr(stats_provider, "invalidate_scoreboard_cache"):
+                await stats_provider.invalidate_scoreboard_cache(target_date)
+            if hasattr(stats_provider, "cache") and stats_provider.cache:
+                await stats_provider.cache.delete(f"stats:scoreboard:{target_date}")
+        except Exception as inv_err:
+            logger.debug(f"Error invalidating cache on refresh: {inv_err}")
+
+    fallback_mode = False
+    scoreboard: Optional[ScoreboardDTO] = None
     try:
-        scoreboard: ScoreboardDTO = await stats_provider.get_scoreboard(target_date)
-    except StatsServiceUnavailableError as exc:
-        await callback.answer()
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
-        return
+        scoreboard = await stats_provider.get_scoreboard(target_date)
     except Exception as exc:
-        await callback.answer()
-        logger.error(f"Error loading scoreboard for {target_date}: {exc}", exc_info=True)
-        await callback.message.answer("⚠️ Не удалось загрузить табло матчей.")
-        return
+        logger.warning(f"Error loading scoreboard for {target_date} ({exc}), switching to offline fallback mode.")
+        fallback_mode = True
+        effective_date = target_date or datetime.now().strftime("%Y-%m-%d")
+        scoreboard = ScoreboardDTO(date_str=effective_date, games=[], total_games=0)
 
-    table_view = format_scoreboard_view(scoreboard)
-    has_live = any(
-        (getattr(g, "status", None) == GameStatus.LIVE or str(getattr(g, "status", "")).lower() == "live")
-        for g in (scoreboard.games if scoreboard else [])
-    )
-    live_header = ""
-    if has_live:
-        from bot.presentation.grid_formatter import format_live_scoreboard_header
-        hdr = format_live_scoreboard_header()
-        live_header = f"<code>{hdr}</code>\n"
+    if fallback_mode or not scoreboard:
+        effective_date = target_date or datetime.now().strftime("%Y-%m-%d")
+        if not scoreboard:
+            scoreboard = ScoreboardDTO(date_str=effective_date, games=[], total_games=0)
+        fallback_grid = (
+            "│ 📅 МАТЧИ НА СЕГОДНЯ (МСК) │\n"
+            "──────────────────────────\n"
+            "Матчи еще не начались либо расписание формируется ассоциацией."
+        )
+        text = f"<pre>{fallback_grid}</pre>"
+    else:
+        table_view = format_scoreboard_view(scoreboard)
+        has_live = any(
+            (getattr(g, "status", None) == GameStatus.LIVE or str(getattr(g, "status", "")).lower() == "live")
+            for g in (scoreboard.games if scoreboard else [])
+        )
+        live_header = ""
+        if has_live:
+            from bot.presentation.grid_formatter import format_live_scoreboard_header
+            hdr = format_live_scoreboard_header()
+            live_header = f"<code>{hdr}</code>\n"
 
-    text = f"{live_header}<pre>{table_view}</pre>"
+        text = f"{live_header}<pre>{table_view}</pre>"
+
     kb = get_scoreboard_kb(scoreboard)
 
     try:
@@ -136,11 +169,14 @@ async def callback_scoreboard_nav(
                 await callback.message.edit_caption(caption=text, reply_markup=kb)
             else:
                 await callback.message.edit_text(text=text, reply_markup=kb)
-        await callback.answer()
+        if is_refresh:
+            await callback.answer("⚡️ Счет обновлен", show_alert=False)
+        else:
+            await callback.answer()
     except TelegramBadRequest as e:
         if "message is not modified" in str(e).lower():
             if is_refresh:
-                await callback.answer("⚡️ Счет актуален (изменений нет)", show_alert=False)
+                await callback.answer("⚡️ Счет обновлен", show_alert=False)
             else:
                 await callback.answer()
         else:
@@ -173,6 +209,36 @@ async def callback_scoreboard_game_detail(
         return
 
     game = next((g for g in scoreboard.games if g.game_id == game_id), None)
+    if not game:
+        # Fallback 1: check today's scoreboard if target_date was different
+        try:
+            today_sb = await stats_provider.get_scoreboard()
+            game = next((g for g in today_sb.games if g.game_id == game_id), None)
+        except Exception:
+            pass
+
+    if not game:
+        # Fallback 2: Direct box score synthesis
+        try:
+            box = await stats_provider.get_game_box_score(game_id)
+            if box:
+                b_st = getattr(box, "status", "scheduled")
+                game_status = GameStatus.FINAL if b_st == "final" else (GameStatus.LIVE if b_st == "live" else GameStatus.SCHEDULED)
+                game = GameScoreEntryDTO(
+                    game_id=game_id,
+                    home_team_id=box.home_team.team_id,
+                    home_team_name=box.home_team.team_name,
+                    home_team_tri=box.home_team.team_tri,
+                    home_score=box.home_team.total_score,
+                    away_team_id=box.away_team.team_id,
+                    away_team_name=box.away_team.team_name,
+                    away_team_tri=box.away_team.team_tri,
+                    away_score=box.away_team.total_score,
+                    status=game_status,
+                )
+        except Exception as b_err:
+            logger.debug(f"Direct box score fallback error for {game_id}: {b_err}")
+
     if not game:
         await callback.message.answer("⚠️ Матч не найден на табло.")
         return
@@ -287,10 +353,42 @@ async def callback_scoreboard_box_score(
         await callback.answer("⚠️ Не удалось загрузить протокол матча.", show_alert=True)
         return
 
-    # For scheduled games, display informative pop-up alert
-    if str(box_score.status).lower() == "scheduled":
+    # Determine whether match is live or has active in-game metrics
+    total_pts = (box_score.home_team.total_score or 0) + (box_score.away_team.total_score or 0)
+    has_minutes = any(
+        getattr(p, "minutes", "") not in ("0:00", "0", "DNP", "", None)
+        for p in (box_score.home_team.all_players + box_score.away_team.all_players)
+    )
+    has_player_pts = any(
+        getattr(p, "pts", 0) > 0
+        for p in (box_score.home_team.all_players + box_score.away_team.all_players)
+    )
+    has_live_stats = total_pts > 0 or has_minutes or has_player_pts
+    is_live_status = str(box_score.status).lower() in ("live", "final")
+
+    # If scheduled in cached box_score but game is live / has stats: invalidate cache and retry
+    if str(box_score.status).lower() == "scheduled" and (is_live_status or has_live_stats):
+        try:
+            if hasattr(stats_provider, "cache") and stats_provider.cache:
+                await stats_provider.cache.delete(f"stats:game:{game_id}:boxscore")
+            box_score = await stats_provider.get_game_box_score(game_id)
+            total_pts = (box_score.home_team.total_score or 0) + (box_score.away_team.total_score or 0)
+            has_live_stats = total_pts > 0 or any(
+                getattr(p, "pts", 0) > 0 or getattr(p, "minutes", "") not in ("0:00", "0", "DNP", "", None)
+                for p in (box_score.home_team.all_players + box_score.away_team.all_players)
+            )
+            is_live_status = str(box_score.status).lower() in ("live", "final")
+        except Exception:
+            pass
+
+    # For scheduled games that have truly not started yet:
+    if str(box_score.status).lower() == "scheduled" and not (is_live_status or has_live_stats):
         await callback.answer("⏳ Протокол матча будет доступен после начала игры.", show_alert=True)
         return
+
+    # If game has live stats or is live, ensure status is not stuck at scheduled
+    if str(box_score.status).lower() == "scheduled":
+        box_score = box_score.model_copy(update={"status": "live"})
 
     await callback.answer()
 

@@ -601,8 +601,10 @@ class MockStatsProvider(BaseStatsProvider):
         finals_score = s_info.get("finals_score", "4-2")
         return build_playoffs_summary(season, champion, runner_up, finals_score)
 
-    async def get_team_stats(self, team_id: int) -> TeamAdvancedStatsDTO:
+    async def get_team_stats(self, team_id: int, season: Optional[str] = None) -> TeamAdvancedStatsDTO:
         team_name = "Boston Celtics" if team_id == 1610612738 else "Los Angeles Lakers"
+        eff_season = season or "2026-27"
+        is_empty = eff_season == "2026-27"
         return TeamAdvancedStatsDTO(
             team_id=team_id,
             team_name=team_name,

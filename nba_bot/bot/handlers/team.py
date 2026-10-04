@@ -119,15 +119,27 @@ def format_team_card_text(
     return "\n".join(lines)
 
 
-def format_team_stats_text(team_name: str, stats: TeamAdvancedStatsDTO) -> str:
-    """Format team advanced and baseline performance metrics."""
-    net_prefix = "+" if stats.net_rating > 0 else ""
+def format_team_stats_text(team_name: str, stats: Optional[TeamAdvancedStatsDTO], season: str = "2026-27") -> str:
+    """Format team advanced and baseline performance metrics with preseason guard."""
+    if stats is None or getattr(stats, "is_preseason_empty", False):
+        from bot.presentation.grid_formatter import format_team_preseason_metrics_stub
+        grid_block = format_team_preseason_metrics_stub(width=28)
+        return (
+            f"📊 <b>Статистика команды: {team_name}</b>\n"
+            f"🏀 <i>Сезон NBA {season} (Предсезонка)</i>\n\n"
+            f"<pre>\n{grid_block}\n</pre>\n\n"
+            f"⏳ <i>Официальные расширенные рейтинги эффективности лиги "
+            f"будут рассчитаны после старта регулярного чемпионата.</i>"
+        )
+
+    effective_season = getattr(stats, "season", None) or season
+    net_prefix = "+" if (stats.net_rating or 0.0) > 0 else ""
     pace_rank = f" (#{stats.pace_rank})" if stats.pace_rank else ""
     ortg_rank = f" (#{stats.ortg_rank})" if stats.ortg_rank else ""
     drtg_rank = f" (#{stats.drtg_rank})" if stats.drtg_rank else ""
 
     lines = [
-        f"📊 <b>Статистика команды: {team_name}</b>",
+        f"📊 <b>Статистика команды: {team_name}</b> (Срез: Сезон {effective_season})",
         "",
         f"⚡️ <b>Темп игры (Pace):</b> <b>{stats.pace}</b> влад/48мин{pace_rank}",
         f"🎯 <b>Offensive Rating (ORTG):</b> <b>{stats.ortg}</b>{ortg_rank}",

@@ -76,7 +76,7 @@ def test_playoffs_summary_all_seasons_1946_to_1983_have_series():
         assert len(summary.series) >= 5, f"Season {season} had insufficient series count ({len(summary.series)})"
 
     # Unrecorded season follows Honest Archive: strictly empty series and neutral banner
-    empty_summary = build_playoffs_summary("1949-50", "Minneapolis Lakers", "Syracuse Nationals", "4-2")
+    empty_summary = build_playoffs_summary("1900-01", "Champion", "Runner-Up", "4-0")
     assert len(empty_summary.series) == 0
     view = format_playoffs_summary_view(empty_summary)
     assert "находятся в архиве лиги" in view

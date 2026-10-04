@@ -356,7 +356,33 @@ def build_playoffs_summary(season: str, champion: str, runner_up: str, finals_sc
     except Exception as exc:
         logger.debug("SQLite playoffs lookup failed: %s", exc)
 
-    # 2. Check dynamic JSON registry
+    # 2. Check full historical JSON registry (all 80 seasons)
+    all_json_path = DATA_DIR / "all_playoffs_series.json"
+    if all_json_path.exists():
+        try:
+            with open(all_json_path, "r", encoding="utf-8") as f:
+                all_data = json.load(f)
+            if clean in all_data and all_data[clean]:
+                series = [
+                    PlayoffsSeriesEntryDTO(
+                        round_name=str(s["round_name"]),
+                        team_1=str(s["team_home_tri"]),
+                        team_2=str(s["team_away_tri"]),
+                        score=str(s["score"]),
+                        winner=str(s["winner_tri"]),
+                    )
+                    for s in all_data[clean]
+                ]
+                return SeasonPlayoffsSummaryDTO(
+                    season=clean,
+                    champion=champion,
+                    finals_score=finals_score,
+                    series=series,
+                )
+        except Exception as e:
+            logger.warning("Error loading all_playoffs_series.json for %s: %s", clean, e)
+
+    # 3. Check legacy playoffs_registry.json
     json_path = DATA_DIR / "playoffs_registry.json"
     if json_path.exists():
         try:

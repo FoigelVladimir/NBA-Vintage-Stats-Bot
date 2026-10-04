@@ -272,44 +272,46 @@ def resolve_playoff_round_slug(round_name: str) -> tuple[str, int]:
 
 
 async def seed_playoffs(playoffs_repo: PlayoffsRepository) -> int:
-    """Seed all curated historical NBA playoff series."""
+    """Seed all curated and historical NBA playoff series (1947–2026)."""
     print("⏳ Заполнение таблицы historical_playoffs_series...")
     series_data = []
-    for season, series_list in CURATED_PLAYOFFS_SERIES.items():
-        for s in series_list:
-            slug, order = resolve_playoff_round_slug(s.round_name)
-            series_data.append({
-                "season": season,
-                "round_slug": slug,
-                "round_name": s.round_name,
-                "round_order": order,
-                "team_home_tri": s.team_1,
-                "team_away_tri": s.team_2,
-                "score": s.score,
-                "winner_tri": s.winner,
-            })
 
-    json_path = PROJECT_ROOT / "bot" / "analytics" / "rules" / "data" / "playoffs_registry.json"
-    if json_path.exists():
+    # 1. Full 80 seasons from all_playoffs_series.json
+    all_json_path = PROJECT_ROOT / "bot" / "analytics" / "rules" / "data" / "all_playoffs_series.json"
+    if all_json_path.exists():
         try:
-            with open(json_path, "r", encoding="utf-8") as f:
-                extra_data = json.load(f)
-            for s_id, s_summary in extra_data.items():
-                if s_id not in CURATED_PLAYOFFS_SERIES and s_summary and "series" in s_summary:
-                    for s in s_summary["series"]:
-                        slug, order = resolve_playoff_round_slug(s.get("round_name", ""))
-                        series_data.append({
-                            "season": s_id,
-                            "round_slug": slug,
-                            "round_name": s.get("round_name", ""),
-                            "round_order": order,
-                            "team_home_tri": s.get("team_1", "NBA"),
-                            "team_away_tri": s.get("team_2", "NBA"),
-                            "score": s.get("score", "0-0"),
-                            "winner_tri": s.get("winner", "NBA"),
-                        })
+            with open(all_json_path, "r", encoding="utf-8") as f:
+                all_data = json.load(f)
+            for season_str, series_list in all_data.items():
+                for s in series_list:
+                    series_data.append({
+                        "season": season_str,
+                        "round_slug": s["round_slug"],
+                        "round_name": s["round_name"],
+                        "round_order": s["round_order"],
+                        "team_home_tri": s["team_home_tri"],
+                        "team_away_tri": s["team_away_tri"],
+                        "score": s["score"],
+                        "winner_tri": s["winner_tri"],
+                    })
         except Exception as exc:
-            print(f"⚠️ Ошибка чтения playoffs_registry.json: {exc}")
+            print(f"⚠️ Ошибка чтения all_playoffs_series.json: {exc}")
+
+    # 2. Curated landmark series fallback / override
+    if not series_data:
+        for season, series_list in CURATED_PLAYOFFS_SERIES.items():
+            for s in series_list:
+                slug, order = resolve_playoff_round_slug(s.round_name)
+                series_data.append({
+                    "season": season,
+                    "round_slug": slug,
+                    "round_name": s.round_name,
+                    "round_order": order,
+                    "team_home_tri": s.team_1,
+                    "team_away_tri": s.team_2,
+                    "score": s.score,
+                    "winner_tri": s.winner,
+                })
 
     count = await playoffs_repo.bulk_upsert(series_data)
     print(f"✅ Таблица historical_playoffs_series успешно заполнена: {count} записей.")

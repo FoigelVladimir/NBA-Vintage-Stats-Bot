@@ -736,6 +736,43 @@ def format_box_score_page(team_box: Any, page: int = 1, per_page: int = 5, width
     return "\n".join(table_lines)
 
 
+def format_team_preseason_metrics_stub(width: int = 28) -> str:
+    """Format strict monospace preseason metrics stub.
+
+    All rows strictly adhere to exact `width` characters (default 28).
+    """
+    top_border = "┌" + "─" * (width - 2) + "┐"
+    mid_border = "├" + "─" * (width - 2) + "┤"
+    bot_border = "└" + "─" * (width - 2) + "┘"
+
+    inner_width = width - 2
+    hdr_inner = pad_cell("МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ", inner_width, align="center")
+    hdr_line = f"│{hdr_inner}│"
+
+    metrics = [
+        "Pace (Темп)",
+        "Off. Rating (ORTG)",
+        "Def. Rating (DRTG)",
+        "Net Rating",
+        "Очки (PPG / OPP)",
+    ]
+
+    lines = [top_border, hdr_line, mid_border]
+    for m in metrics:
+        avail_text_width = width - 4  # inside '│ ' and ' │'
+        lbl_w = avail_text_width - 3  # 3 chars for '  —'
+        label_part = pad_cell(m, lbl_w, align="left")
+        val_part = pad_cell("—", 3, align="right")
+        row = f"│ {label_part}{val_part} │"
+        if len(row) > width:
+            row = row[:width]
+        elif len(row) < width:
+            row = row[:-1] + " " * (width - len(row)) + "│"
+        lines.append(row)
+
+    lines.append(bot_border)
+    return "\n".join(lines)
+
 
 def format_playoffs_summary_view(
     playoffs_summary: SeasonPlayoffsSummaryDTO,
@@ -803,19 +840,19 @@ def format_playoffs_summary_view(
     if round_filter == "finals":
         filtered_series = [
             s for s in playoffs_summary.series
-            if "final" in s.round_name.lower()
-            and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дифинал"))
+            if any(k in s.round_name.lower() for k in ("final", "финал"))
+            and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дивизион", "дифинал"))
         ]
     elif round_filter == "conf_finals":
         filtered_series = [
             s for s in playoffs_summary.series
-            if any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf f", "финал конф", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал"))
+            if any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf f", "финал конф", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал", "финалы конф", "финалы дивизион"))
             and not any(k in s.round_name.lower() for k in ("semi", "1/2", "cs"))
         ]
     elif round_filter == "semis":
         filtered_series = [
             s for s in playoffs_summary.series
-            if any(k in s.round_name.lower() for k in ("semi", "1/2", "cs", "sem", "2nd"))
+            if any(k in s.round_name.lower() for k in ("semi", "1/2", "cs", "sem", "2nd", "полуфинал", "раунды дивизион"))
         ]
     elif round_filter == "round1":
         filtered_series = [
@@ -831,14 +868,14 @@ def format_playoffs_summary_view(
     else:
         for entry in filtered_series:
             nl = entry.round_name.strip().lower()
-            if "final" in nl and not any(k in nl for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дифинал")):
+            if any(k in nl for k in ("final", "финал")) and not any(k in nl for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дивизион", "дифинал")):
                 round_col = "Finals"
-            elif any(k in nl for k in ("conf f", "ecf", "wcf", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал")):
+            elif any(k in nl for k in ("conf f", "ecf", "wcf", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал", "финалы конф", "финалы дивизион")):
                 if nl in ("ecf", "wcf", "edf", "wdf"):
                     round_col = entry.round_name.strip().upper()[:6].ljust(6)
                 else:
                     round_col = "Conf F"
-            elif any(k in nl for k in ("sem", "semi", "1/2", "cs", "2nd")):
+            elif any(k in nl for k in ("sem", "semi", "1/2", "cs", "2nd", "полуфинал", "раунды дивизион")):
                 if nl in ("e-sem", "w-sem"):
                     round_col = entry.round_name.strip()[:6].ljust(6)
                 else:
@@ -849,7 +886,7 @@ def format_playoffs_summary_view(
                 else:
                     round_col = "1st Rd"
             else:
-                round_col = entry.round_name[:6].ljust(6)
+                round_col = "Playoff"
 
             t1 = _resolve_tri(entry.team_1)
             t2 = _resolve_tri(entry.team_2)

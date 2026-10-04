@@ -91,3 +91,5 @@ class TeamAdvancedStatsDTO(BaseModel):
     drtg_rank: Optional[int] = Field(default=15, description="League rank in Defensive Rating (1-30)")
     pts_per_game: Optional[float] = Field(default=0.0, description="Points scored per game")
     opp_pts_per_game: Optional[float] = Field(default=0.0, description="Points conceded per game")
+    is_preseason_empty: bool = Field(default=False, description="True if season has 0 regular season games played (preseason)")
+    season: str = Field(default="2026-27", description="Season identifier")

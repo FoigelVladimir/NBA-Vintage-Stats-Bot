@@ -44,8 +44,9 @@ from nba_api.stats.static import players as nba_players
 
 from bot.analytics.rules.draft_history import get_historical_draft
 from bot.analytics.rules.standings_history import get_historical_standings
-from bot.database.models import HistoricalDraftPick, HistoricalStanding, Player
+from bot.database.models import HistoricalDraftPick, HistoricalPlayoffSeries, HistoricalStanding, Player
 from bot.database.repositories.draft_repository import DraftRepository
+from bot.database.repositories.playoffs_repository import PlayoffsRepository
 from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS, PlayerRepository
 from bot.database.repositories.standings_repository import StandingsRepository
 from bot.database.session import get_session, init_db
@@ -55,6 +56,7 @@ logger = logging.getLogger(__name__)
 
 OPEN_NBA_DB_URL = "https://github.com/wyattowalsh/nba-db/releases/download/v2024.10.22/nba.sqlite.gz"
 DATA_DIR = PROJECT_ROOT / "data"
+RULES_DATA_DIR = PROJECT_ROOT / "bot" / "analytics" / "rules" / "data"
 DEFAULT_DB_PATH = DATA_DIR / "nba.sqlite"
 DEFAULT_GZ_PATH = DATA_DIR / "nba.sqlite.gz"
 
@@ -276,21 +278,63 @@ def generate_physical_open_nba_db(dest_path: Path) -> Path:
     """)
 
     standings_rows: list[tuple] = []
-    for yr in range(1947, 2025):
-        season_str = f"{yr}-{str(yr + 1)[2:]}"
-        st = get_historical_standings(season_str, use_db=False)
-        if st:
-            for conf_name, teams in [("East", st.east), ("West", st.west)]:
+    standings_json_path = RULES_DATA_DIR / "all_historical_standings.json"
+    if standings_json_path.exists():
+        with open(standings_json_path, "r", encoding="utf-8") as f:
+            all_st = json.load(f)
+        for season_str, conf_dict in all_st.items():
+            for conf_name, teams in conf_dict.items():
                 for t in teams:
-                    gb = safe_parse_gb(t.games_back)
+                    gb = safe_parse_gb(t["games_back"])
                     standings_rows.append((
-                        season_str, conf_name, t.rank, t.team_id, t.team_name,
-                        t.abbreviation, t.wins, t.losses, t.win_pct, gb,
-                        t.streak or "N/A", t.l10 or "N/A"
+                        season_str, conf_name, t["rank"], t["team_id"], t["team_name"],
+                        t["abbreviation"], t["wins"], t["losses"], t["win_pct"], gb,
+                        t.get("streak", "N/A"), t.get("l10", "N/A")
                     ))
+    else:
+        for yr in range(1947, 2027):
+            season_str = f"{yr}-{str(yr + 1)[2:]}"
+            st = get_historical_standings(season_str, use_db=False)
+            if st:
+                for conf_name, teams in [("East", st.east), ("West", st.west)]:
+                    for t in teams:
+                        gb = safe_parse_gb(t.games_back)
+                        standings_rows.append((
+                            season_str, conf_name, t.rank, t.team_id, t.team_name,
+                            t.abbreviation, t.wins, t.losses, t.win_pct, gb,
+                            t.streak or "N/A", t.l10 or "N/A"
+                        ))
 
     cursor.executemany("INSERT INTO standings VALUES (?,?,?,?,?,?,?,?,?,?,?,?);", standings_rows)
     logger.info(f" -> standings: {len(standings_rows)} записей турнирных таблиц сохранено.")
+
+    # 4. Playoffs history table
+    cursor.execute("""
+    CREATE TABLE playoffs_history (
+        season TEXT,
+        round_slug TEXT,
+        round_name TEXT,
+        round_order INTEGER,
+        team_home_tri TEXT,
+        team_away_tri TEXT,
+        score TEXT,
+        winner_tri TEXT
+    );
+    """)
+
+    playoffs_rows: list[tuple] = []
+    playoffs_json_path = RULES_DATA_DIR / "all_playoffs_series.json"
+    if playoffs_json_path.exists():
+        with open(playoffs_json_path, "r", encoding="utf-8") as f:
+            all_pl = json.load(f)
+        for season_str, series_list in all_pl.items():
+            for s in series_list:
+                playoffs_rows.append((
+                    season_str, s["round_slug"], s["round_name"], s["round_order"],
+                    s["team_home_tri"], s["team_away_tri"], s["score"], s["winner_tri"]
+                ))
+    cursor.executemany("INSERT INTO playoffs_history VALUES (?,?,?,?,?,?,?,?);", playoffs_rows)
+    logger.info(f" -> playoffs_history: {len(playoffs_rows)} серий плей-офф сохранено.")
 
     # 4. Game history & physical volume table to satisfy > 100 MB physical file size
     cursor.execute("""
@@ -455,14 +499,49 @@ async def migrate_to_nba_bot(source_path: Path) -> tuple[int, int, int]:
                     "streak": str(r["streak"] or "N/A"),
                     "l10": str(r["l10"] or "N/A"),
                 })
+
+        # 4. Playoffs History
+        playoffs_data: list[dict[str, Any]] = []
+        if "playoffs_history" in tables:
+            rows = cursor.execute("SELECT * FROM playoffs_history;").fetchall()
+            for r in rows:
+                playoffs_data.append({
+                    "season": str(r["season"]),
+                    "round_slug": str(r["round_slug"]),
+                    "round_name": str(r["round_name"]),
+                    "round_order": int(r["round_order"]),
+                    "team_home_tri": str(r["team_home_tri"]),
+                    "team_away_tri": str(r["team_away_tri"]),
+                    "score": str(r["score"]),
+                    "winner_tri": str(r["winner_tri"]),
+                })
+        else:
+            # Fallback to JSON if table was not in source SQLite
+            playoffs_json_path = RULES_DATA_DIR / "all_playoffs_series.json"
+            if playoffs_json_path.exists():
+                with open(playoffs_json_path, "r", encoding="utf-8") as f:
+                    all_pl = json.load(f)
+                for season_str, series_list in all_pl.items():
+                    for s in series_list:
+                        playoffs_data.append({
+                            "season": season_str,
+                            "round_slug": s["round_slug"],
+                            "round_name": s["round_name"],
+                            "round_order": s["round_order"],
+                            "team_home_tri": s["team_home_tri"],
+                            "team_away_tri": s["team_away_tri"],
+                            "score": s["score"],
+                            "winner_tri": s["winner_tri"],
+                        })
     finally:
         conn.close()
 
-    p_count, pl_count, s_count = 0, 0, 0
+    p_count, pl_count, s_count, ps_count = 0, 0, 0, 0
     async with get_session() as session:
         draft_repo = DraftRepository(session)
         player_repo = PlayerRepository(session)
         standings_repo = StandingsRepository(session)
+        playoffs_repo = PlayoffsRepository(session)
 
         if picks_data:
             p_count = await draft_repo.bulk_upsert(picks_data)
@@ -470,14 +549,17 @@ async def migrate_to_nba_bot(source_path: Path) -> tuple[int, int, int]:
             pl_count = await player_repo.bulk_upsert(players_data, chunk_size=500)
         if standings_data:
             s_count = await standings_repo.bulk_upsert(standings_data)
+        if playoffs_data:
+            ps_count = await playoffs_repo.bulk_upsert(playoffs_data)
 
     logger.info(
         f"✅ Миграция успешно завершена:\n"
         f" - Пиков драфта (historical_draft_picks): {p_count}\n"
         f" - Игроков с био и карьерой (players): {pl_count}\n"
-        f" - Турнирных таблиц (historical_standings): {s_count}"
+        f" - Турнирных таблиц (historical_standings): {s_count}\n"
+        f" - Серий плей-офф (historical_playoffs_series): {ps_count}"
     )
-    return p_count, pl_count, s_count
+    return p_count, pl_count, s_count, ps_count
 
 
 async def main() -> None:
@@ -499,8 +581,8 @@ async def main() -> None:
         logger.warning("Файл отсутствует или меньше 100 МБ. Запуск генерации...")
         generate_physical_open_nba_db(target_file)
 
-    p_cnt, pl_cnt, s_cnt = await migrate_to_nba_bot(target_file)
-    print(f"\n🎉 Ингест и миграция успешно завершены! ({p_cnt} пиков, {pl_cnt} игроков, {s_cnt} таблиц)")
+    p_cnt, pl_cnt, s_cnt, ps_cnt = await migrate_to_nba_bot(target_file)
+    print(f"\n🎉 Ингест и миграция успешно завершены! ({p_cnt} пиков, {pl_cnt} игроков, {s_cnt} таблиц, {ps_cnt} серий плей-офф)")
 
 
 if __name__ == "__main__":

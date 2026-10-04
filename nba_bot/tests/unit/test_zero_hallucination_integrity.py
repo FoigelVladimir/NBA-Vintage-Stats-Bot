@@ -103,11 +103,11 @@ def test_iconic_playoff_series_authentic(season, champ, runner, score):
 
 def test_honest_archive_banner_for_unrecorded_playoffs():
     """Verify Honest Archive banner when no series exist in database."""
-    summary = build_playoffs_summary("1948-49", "Minneapolis Lakers", "Washington Capitols", "4-2")
+    summary = build_playoffs_summary("1900-01", "Team A", "Team B", "4-2")
     assert len(summary.series) == 0
 
     rendered = format_playoffs_summary_view(summary)
-    assert "ℹ️ Данные официального протокола за сезон 1948-49 находятся в архиве лиги." in rendered
+    assert "ℹ️ Данные официального протокола за сезон 1900-01 находятся в архиве лиги." in rendered
     assert "Нет данных для раунда" in rendered
     # Check max line width constraint (<= 30 chars for table lines)
     table_part = rendered.split("<pre>")[1].split("</pre>")[0].strip()

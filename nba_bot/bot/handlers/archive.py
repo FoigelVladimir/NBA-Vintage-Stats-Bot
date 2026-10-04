@@ -711,24 +711,13 @@ async def callback_archive_playoffs(
         await callback.message.answer("⚠️ Ошибка при загрузке сетки плей-офф.")
         return
 
-    avail_rounds = None
-    if summary and summary.series:
-        avail_rounds = []
-        has_r1 = any(any(k in s.round_name.lower() for k in ("r1", "round 1", "round1", "1-й раунд", "1st")) for s in summary.series)
-        has_semis = any(any(k in s.round_name.lower() for k in ("sem", "semi", "1/2", "cs", "2nd")) for s in summary.series)
-        has_cf = any(any(k in s.round_name.lower() for k in ("conf f", "ecf", "wcf", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал")) and not any(k in s.round_name.lower() for k in ("semi", "1/2", "cs")) for s in summary.series)
-        has_finals = any("final" in s.round_name.lower() and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дифинал")) for s in summary.series)
-        if has_r1:
-            avail_rounds.append("round1")
-        if has_semis:
-            avail_rounds.append("semis")
-        if has_cf:
-            avail_rounds.append("conf_finals")
-        if has_finals:
-            avail_rounds.append("finals")
-
     text = format_playoffs_summary_view(summary, round_filter=round_filter)
-    kb = get_archive_playoffs_kb(season_id=season_id, round_filter=round_filter, decade=decade, available_rounds=avail_rounds)
+    kb = get_archive_playoffs_kb(
+        season_id=season_id,
+        current_round=round_filter,
+        decade=decade,
+        all_season_series=summary.series if summary else None,
+    )
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 

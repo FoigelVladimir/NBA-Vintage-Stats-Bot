@@ -189,3 +189,73 @@ def test_standings_early_era_authentic_clubs_no_modern_anachronisms():
     all_1959_tris = east_tris | west_tris
     for modern_tri in modern_anachronisms:
         assert modern_tri not in all_1959_tris, f"Anachronistic modern club {modern_tri} found in 1959-60 standings!"
+
+
+@pytest.mark.parametrize(
+    "season_id",
+    [
+        "1951-52", "1961-62", "1970-71", "1973-74", "1976-77",
+        "1983-84", "1987-88", "1995-96", "2001-02", "2007-08",
+        "2012-13", "2015-16", "2016-17", "2020-21", "2023-24",
+    ]
+)
+def test_standings_ground_truth_all_eras(season_id: str):
+    """Parametric test verifying authentic ground-truth diversity and absence of cloned records (56-26)."""
+    st = get_historical_standings(season_id)
+    assert st is not None, f"Standings for {season_id} must not be None"
+    assert st.season == season_id
+
+    east = st.east
+    west = st.west
+    assert len(east) > 0 and len(west) > 0
+
+    # 1. Games Back: leader has strictly "-", all others non-negative
+    for conf_teams in [east, west]:
+        assert conf_teams[0].games_back == "-"
+        assert conf_teams[0].rank == 1
+        for t in conf_teams[1:]:
+            gb_str = str(t.games_back)
+            assert not gb_str.startswith("-0")
+            if gb_str != "-":
+                assert float(gb_str) >= 0.0
+
+    # 2. Sequential rank checking
+    for conf_teams in [east, west]:
+        ranks = [t.rank for t in conf_teams]
+        assert ranks == list(range(1, len(conf_teams) + 1))
+
+    # 3. Check that template 56-26 is completely absent in 2016-17 (where GSW 67-15, LAL 26-56)
+    if season_id == "2016-17":
+        gsw = next((t for t in west if t.abbreviation == "GSW"), None)
+        assert gsw is not None
+        assert gsw.wins == 67 and gsw.losses == 15, f"GSW record mismatch: {gsw.wins}-{gsw.losses}"
+        lal = next((t for t in west if t.abbreviation == "LAL"), None)
+        assert lal is not None
+        assert lal.wins == 26 and lal.losses == 56, f"LAL record mismatch: {lal.wins}-{lal.losses}"
+
+    # 4. Check 1995-96 (CHI 72-10, SEA 64-18)
+    if season_id == "1995-96":
+        chi = next((t for t in east if t.abbreviation == "CHI"), None)
+        assert chi is not None
+        assert chi.wins == 72 and chi.losses == 10
+        sea = next((t for t in west if t.abbreviation == "SEA"), None)
+        assert sea is not None
+        assert sea.wins == 64 and sea.losses == 18
+
+    # 5. Check early era authentic composition (no expansion clubs before inception)
+    start_yr = int(season_id.split("-")[0])
+    all_tris = {t.abbreviation for t in east} | {t.abbreviation for t in west}
+
+    if start_yr < 1980:
+        assert "DAL" not in all_tris, f"DAL should not exist in {season_id}"
+    if start_yr < 1988:
+        assert "MIA" not in all_tris, f"MIA should not exist in {season_id}"
+        assert "CHA" not in all_tris, f"CHA should not exist in {season_id}"
+    if start_yr < 1989:
+        assert "ORL" not in all_tris, f"ORL should not exist in {season_id}"
+        assert "MIN" not in all_tris, f"MIN should not exist in {season_id}"
+    if start_yr < 1995:
+        assert "TOR" not in all_tris, f"TOR should not exist in {season_id}"
+        assert "VAN" not in all_tris, f"VAN should not exist in {season_id}"
+    if start_yr < 2002:
+        assert "NOP" not in all_tris, f"NOP should not exist in {season_id}"
