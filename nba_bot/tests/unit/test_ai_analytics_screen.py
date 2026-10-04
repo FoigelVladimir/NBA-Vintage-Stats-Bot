@@ -196,27 +196,75 @@ def test_player_card_keyboard_has_no_ovr_button_and_retains_ai_insight():
 
 
 def test_ai_insight_keyboard_navigation():
-    """Test that get_player_ai_insight_kb provides change season, back and home navigation preserving back_to."""
-    kb = get_player_ai_insight_kb(player_id=2544, back_to="roster")
-    buttons = [btn for row in kb.inline_keyboard for btn in row]
+    """Test that get_player_ai_insight_kb provides change season, glossary, back and home navigation preserving back_to."""
+    kb = get_player_ai_insight_kb(player_id=2544, back_to="roster", season="2024-25")
+    assert len(kb.inline_keyboard) == 3, "Expected 3 rows in AI insight keyboard"
 
-    change_season_btn = next((b for b in buttons if "Сменить сезон" in b.text), None)
-    back_btn = next((b for b in buttons if "В карточку игрока" in b.text), None)
-    home_btn = next((b for b in buttons if "Главное меню" in b.text), None)
-
-    assert change_season_btn is not None
-    assert back_btn is not None
-    assert home_btn is not None
-
-    cs_cb = PlayerNavCallback.unpack(change_season_btn.callback_data)
+    # Row 1: Change season
+    row1 = kb.inline_keyboard[0]
+    assert len(row1) == 1
+    assert "🗓 Сменить сезон" in row1[0].text
+    cs_cb = PlayerNavCallback.unpack(row1[0].callback_data)
     assert cs_cb.action in ("ai_seasons", "ai_insight")
     assert cs_cb.player_id == 2544
     assert cs_cb.back_to == "roster"
 
-    back_cb = PlayerNavCallback.unpack(back_btn.callback_data)
+    # Row 2: Glossary hub link
+    row2 = kb.inline_keyboard[1]
+    assert len(row2) == 1
+    assert "💡 Справка по статам" in row2[0].text
+    assert row2[0].callback_data == "glossary:hub:ai_season_2544_2024-25"
+
+    # Row 3: Back to card and Home
+    row3 = kb.inline_keyboard[2]
+    assert len(row3) == 2
+    assert "⬅️ В карточку игрока" in row3[0].text
+    assert "🏠 Главное меню" in row3[1].text
+
+    back_cb = PlayerNavCallback.unpack(row3[0].callback_data)
     assert back_cb.action == "card"
     assert back_cb.player_id == 2544
     assert back_cb.back_to == "roster"
+
+    home_cb = PlayerNavCallback.unpack(row3[1].callback_data)
+    assert home_cb.action == "menu"
+
+
+def test_rating_metrics_tooltips_block_and_html_validity(sample_payloads):
+    """Test unit requirements: tooltips block content, valid HTML tags, and pre block monospace width <= 30."""
+    from bot.presentation.grid_formatter import RATING_METRICS_TOOLTIPS
+
+    # 1. Content check for all 5 sub-metrics
+    assert "📖 <b>Компоненты рейтинга:</b>" in RATING_METRICS_TOOLTIPS
+    assert "• <b>SCO (Скоринг):</b> Набор очков (PTS) и эффективность бросков (TS% / FG%)" in RATING_METRICS_TOOLTIPS
+    assert "• <b>PLM (Плеймейкинг):</b> Передачи (AST), чистота контроля мяча (AST/TOV)" in RATING_METRICS_TOOLTIPS
+    assert "• <b>DEF (Защита):</b> Перехваты и блоки (Stocks), персональные фолы (PF)" in RATING_METRICS_TOOLTIPS
+    assert "• <b>REB (Подборы):</b> Работа на щитах в атаке (OREB) и защите (DREB)" in RATING_METRICS_TOOLTIPS
+    assert "• <b>IMP (Импакт):</b> Продуктивность матча Hollinger GmSc и влияние на результат" in RATING_METRICS_TOOLTIPS
+
+    # 2. HTML tag pairing and validity check
+    open_b = RATING_METRICS_TOOLTIPS.count("<b>")
+    close_b = RATING_METRICS_TOOLTIPS.count("</b>")
+    assert open_b == close_b and open_b == 6, f"Expected 6 pairs of <b></b> tags, got {open_b} open and {close_b} close"
+    assert "<pre>" not in RATING_METRICS_TOOLTIPS, "Tooltips block must be outside <pre>"
+
+    # 3. Presence in final screen across payloads and monospace width <= 30 inside <pre>
+    for payload, name in sample_payloads:
+        screen = format_ai_analytics_screen(payload, player_name=name)
+        assert RATING_METRICS_TOOLTIPS in screen, f"RATING_METRICS_TOOLTIPS missing from screen for {name}"
+
+        # Verify tooltips is placed AFTER </pre> and BEFORE AI Scouting Report
+        pre_end_idx = screen.find("</pre>")
+        tooltips_idx = screen.find(RATING_METRICS_TOOLTIPS)
+        scout_idx = screen.find("🤖 <b>AI Scouting Report:</b>")
+
+        assert pre_end_idx != -1 and tooltips_idx != -1 and scout_idx != -1
+        assert pre_end_idx < tooltips_idx < scout_idx, "Layout order must be <pre>...</pre> -> RATING_METRICS_TOOLTIPS -> Scouting Report"
+
+        # Check monospace constraint on every line inside <pre>
+        pre_content = screen[screen.find("<pre>") + len("<pre>"):pre_end_idx].strip()
+        for line in pre_content.split("\n"):
+            assert len(line) <= 30, f"Line '{line}' exceeds 30 chars limit ({len(line)} chars)"
 
 
 def test_ai_seasons_paginator_keyboard_structure_and_pagination():

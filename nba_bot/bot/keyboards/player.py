@@ -370,8 +370,13 @@ def get_advanced_stats_kb(player_id: int, back_to: str = "") -> InlineKeyboardMa
     )
 
 
-def get_player_ai_insight_kb(player_id: int, back_to: str = "") -> InlineKeyboardMarkup:
-    """Build navigation keyboard for AI Analytics view with change season, back and home buttons."""
+def get_player_ai_insight_kb(
+    player_id: int,
+    back_to: str = "",
+    season: str = "",
+) -> InlineKeyboardMarkup:
+    """Build navigation keyboard for AI Analytics view with change season, glossary, back and home buttons."""
+    glossary_back_to = f"ai_season_{player_id}_{season}" if season else (back_to or f"ai_season_{player_id}")
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -382,6 +387,12 @@ def get_player_ai_insight_kb(player_id: int, back_to: str = "") -> InlineKeyboar
                         action="ai_seasons",
                         back_to=back_to,
                     ).pack(),
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="💡 Справка по статам",
+                    callback_data=f"glossary:hub:{glossary_back_to}",
                 ),
             ],
             [

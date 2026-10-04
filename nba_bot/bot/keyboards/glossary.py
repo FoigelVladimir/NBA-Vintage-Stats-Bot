@@ -19,6 +19,14 @@ def get_glossary_overview_kb(
     back_to: str = ""
 ) -> InlineKeyboardMarkup:
     """Build grid of available metrics for interactive glossary overview."""
+    if back_player_id == 0 and back_to.startswith("ai_season_"):
+        try:
+            parts = back_to.split("_")
+            if len(parts) >= 3 and parts[2].isdigit():
+                back_player_id = int(parts[2])
+        except (IndexError, ValueError):
+            pass
+
     explanations = get_all_explanations()
     buttons: list[list[InlineKeyboardButton]] = []
 
@@ -43,16 +51,31 @@ def get_glossary_overview_kb(
     bottom_row: list[InlineKeyboardButton] = []
     if back_player_id > 0:
         from bot.keyboards.player import PlayerNavCallback
-        bottom_row.append(
-            InlineKeyboardButton(
-                text="⬅️ К статистике игрока",
-                callback_data=PlayerNavCallback(
-                    player_id=back_player_id,
-                    action="advanced",
-                    back_to=back_to,
-                ).pack(),
+        if back_to.startswith("ai_season_"):
+            parts = back_to.split("_")
+            target_season = parts[3] if len(parts) >= 4 else ""
+            bottom_row.append(
+                InlineKeyboardButton(
+                    text="⬅️ В AI-аналитику",
+                    callback_data=PlayerNavCallback(
+                        player_id=back_player_id,
+                        action="ai_season_select",
+                        season=target_season,
+                        back_to=back_to,
+                    ).pack(),
+                )
             )
-        )
+        else:
+            bottom_row.append(
+                InlineKeyboardButton(
+                    text="⬅️ К статистике игрока",
+                    callback_data=PlayerNavCallback(
+                        player_id=back_player_id,
+                        action="advanced",
+                        back_to=back_to,
+                    ).pack(),
+                )
+            )
     bottom_row.append(
         InlineKeyboardButton(
             text="🏠 Главное меню",
@@ -70,6 +93,14 @@ def get_metric_detail_kb(
     back_to: str = ""
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for single metric detail explanation."""
+    if back_player_id == 0 and back_to.startswith("ai_season_"):
+        try:
+            parts = back_to.split("_")
+            if len(parts) >= 3 and parts[2].isdigit():
+                back_player_id = int(parts[2])
+        except (IndexError, ValueError):
+            pass
+
     buttons: list[list[InlineKeyboardButton]] = [
         [
             InlineKeyboardButton(
@@ -86,16 +117,31 @@ def get_metric_detail_kb(
     bottom_row: list[InlineKeyboardButton] = []
     if back_player_id > 0:
         from bot.keyboards.player import PlayerNavCallback
-        bottom_row.append(
-            InlineKeyboardButton(
-                text="⬅️ К статистике игрока",
-                callback_data=PlayerNavCallback(
-                    player_id=back_player_id,
-                    action="advanced",
-                    back_to=back_to,
-                ).pack(),
+        if back_to.startswith("ai_season_"):
+            parts = back_to.split("_")
+            target_season = parts[3] if len(parts) >= 4 else ""
+            bottom_row.append(
+                InlineKeyboardButton(
+                    text="⬅️ В AI-аналитику",
+                    callback_data=PlayerNavCallback(
+                        player_id=back_player_id,
+                        action="ai_season_select",
+                        season=target_season,
+                        back_to=back_to,
+                    ).pack(),
+                )
             )
-        )
+        else:
+            bottom_row.append(
+                InlineKeyboardButton(
+                    text="⬅️ К статистике игрока",
+                    callback_data=PlayerNavCallback(
+                        player_id=back_player_id,
+                        action="advanced",
+                        back_to=back_to,
+                    ).pack(),
+                )
+            )
     bottom_row.append(
         InlineKeyboardButton(
             text="🏠 Главное меню",

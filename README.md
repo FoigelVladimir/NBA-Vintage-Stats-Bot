@@ -2,7 +2,7 @@
 `
 Асинхронный высокопроизводительный Telegram-бот на базе **Python 3.13** и **aiogram 3.x**, предоставляющий мгновенный доступ к актуальной и исторической статистике Национальной Баскетбольной Ассоциации (NBA).
 `
-Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (753 теста: Unit: 588, Integration: 53, E2E: 112, 100% pass).
+Архитектура спроектирована по стандартам **Clean Architecture**, **SOLID**, **DRY**, **KISS** и **PEP 8** с максимальной степенью типизации (Pydantic v2 frozen DTO, строгие аннотации типов без `Any`, Google Style Docstrings) и 100% тестовым покрытием (831 тест: Unit: 663, Integration: 53, E2E: 115, 100% pass).
 `
 ---
 `
@@ -16,7 +16,7 @@
 * **Поисковый движок:** `rapidfuzz` (WRatio, токенизация, нормализация европейской диакритики)
 * **Аналитический контур:** `bot/analytics/` (домен правил эр `rules/` на 81 сезон 1946–2027, реестры `franchise_lineage.py`, `all_nba_history.py`, `all_star_history.py`, `awards_history.py`, `all_rookie_history.py`, `all_defensive_history.py`, `playoffs_history.py`, `championships_history.py`, `draft_history.py`, `standings_history.py`, глоссарий `glossary.py`, `feature_extractor.py`, Feature Store) и `bot/services/` (`OfficialAnalyticsService`, `LiveDaemon`)
 * **Сетевая защита и масштабирование:** Паттерн `CircuitBreaker` в `NBAApiAdapter`, `ThrottlingMiddleware` (in-memory rate limiting 3 клика / 1.0с), Zero-Network I/O для исторического архива
-* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (753 теста: Unit: 588, Integration: 53, E2E: 112, 100% pass)
+* **Тестирование:** `pytest >= 8.0`, `pytest-asyncio >= 0.23` (831 тест: Unit: 663, Integration: 53, E2E: 115, 100% pass)
 `
 ---
 `
@@ -1073,6 +1073,13 @@ nba_bot/
   - **Power Mean / $L_p$-norm ($p = 2.5$) для OVR:** $OVR = \left( \sum_{i=1}^5 w_i \cdot S_i^{2.5} \right)^{1/2.5}$. Полный отказ от частных if-else бустеров: математика естественным образом придает вес пиковым навыкам, устраняя «штраф специалиста».
   - **Бенчмарки:** Stephen Curry '16 (98 OVR $\ge 97$), LeBron James '13 (99 OVR $\ge 98$), Michael Jordan '96 (99 OVR $\ge 98$), Shaquille O'Neal '00 (98 OVR $\ge 98$), Tim Duncan '03 (96 OVR $\ge 96$), Steve Nash '06 (96 OVR $\ge 93$), ролевой игрок (74 OVR в 72–76).
   - **Тестовая пирамида:** 829 тестов со 100% успехом (Unit: 662, Integration: 53, E2E: 114).
+
+* **Компактная расшифровка 5 саб-метрик и сквозная интеграция с глоссарием в AI-аналитике — Спринт 9.4 (`test_ai_analytics_screen.py`, `test_ai_analytics_glossary_roundtrip.py`; всего 831 тест):**
+  - **Компактный блок расшифровки саб-метрик (RATING_METRICS_TOOLTIPS):** Под моноширинной карточкой рейтинга внедрен текстовый блок с объяснением базовых показателей, формирующих каждый балл (SCO: PTS, TS%, FG%; PLM: AST, AST/TOV; DEF: Stocks, PF; REB: OREB, DREB; IMP: Hollinger GmSc).
+  - **Дизайн-система и верстка:** Текстовая справка выведена строго вне моноширинного тега `<pre>`, сохраняя жесткий лимит ширины строк внутри `<pre>` <= 28–30 символов без искажений на мобильных устройствах.
+  - **3-уровневая инлайн-клавиатура:** В экране AI-аналитики внедрена раскладка: Ряд 1: `[ 🗓 Сменить сезон ]`, Ряд 2: `[ 💡 Справка по статам ]` (`glossary:hub:ai_season_{player_id}_{season}`), Ряд 3: `[ ⬅️ В карточку игрока ]` | `[ 🏠 Главное меню ]`.
+  - **Контекстная сквозная навигация:** Кнопка «Назад» в глоссарии динамически адаптируется под контекст вызова: из карточки игрока — `[ ⬅️ К статистике игрока ]`, из AI-аналитики — `[ ⬅️ В AI-аналитику ]`, гарантируя возврат ровно в выбранный сезон без потери сессии пользователя.
+  - **Тестовая пирамида:** 831 тест со 100% успехом (Unit: 663, Integration: 53, E2E: 115).
 
 ---
 

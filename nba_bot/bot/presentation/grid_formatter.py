@@ -1324,6 +1324,16 @@ def format_player_rating_card(dto: PlayerRatingDTO) -> str:
     return f"👤 <b>{dto.player_name}</b>\n\n<pre>\n{pre_content}\n</pre>"
 
 
+RATING_METRICS_TOOLTIPS = (
+    "📖 <b>Компоненты рейтинга:</b>\n"
+    "• <b>SCO (Скоринг):</b> Набор очков (PTS) и эффективность бросков (TS% / FG%)\n"
+    "• <b>PLM (Плеймейкинг):</b> Передачи (AST), чистота контроля мяча (AST/TOV)\n"
+    "• <b>DEF (Защита):</b> Перехваты и блоки (Stocks), персональные фолы (PF)\n"
+    "• <b>REB (Подборы):</b> Работа на щитах в атаке (OREB) и защите (DREB)\n"
+    "• <b>IMP (Импакт):</b> Продуктивность матча Hollinger GmSc и влияние на результат"
+)
+
+
 def format_ai_analytics_screen(
     payload: AIAnalyticsPayloadDTO,
     player_name: Optional[str] = None,
@@ -1346,6 +1356,13 @@ def format_ai_analytics_screen(
         ────────────────────────────
         Матчей в базе: {games_played}
         </pre>
+
+        📖 <b>Компоненты рейтинга:</b>
+        • <b>SCO (Скоринг):</b> Набор очков (PTS) и эффективность бросков (TS% / FG%)
+        • <b>PLM (Плеймейкинг):</b> Передачи (AST), чистота контроля мяча (AST/TOV)
+        • <b>DEF (Защита):</b> Перехваты и блоки (Stocks), персональные фолы (PF)
+        • <b>REB (Подборы):</b> Работа на щитах в атаке (OREB) и защите (DREB)
+        • <b>IMP (Импакт):</b> Продуктивность матча Hollinger GmSc и влияние на результат
 
         🤖 <b>AI Scouting Report:</b>
         <i>{ai_tactical_summary}</i>
@@ -1385,7 +1402,7 @@ def format_ai_analytics_screen(
         f"Игрок: <b>{pname}</b> (Сезон {payload.season})",
     ]
     if pre_block:
-        parts.extend(["", pre_block])
+        parts.extend(["", pre_block, "", RATING_METRICS_TOOLTIPS])
     parts.extend([
         "",
         "🤖 <b>AI Scouting Report:</b>",

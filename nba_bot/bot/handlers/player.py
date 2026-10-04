@@ -25,6 +25,7 @@ from bot.keyboards import (
     get_seasons_paginator_kb,
 )
 from bot.presentation.grid_formatter import (
+    RATING_METRICS_TOOLTIPS,
     format_ai_analytics_screen,
     format_game_log_header,
     format_pct_val,
@@ -801,7 +802,7 @@ async def handle_player_nav_callback(
             season_id = callback_data.season or callback_data.sub_key or "2024-25"
             payload = await ai_analytics_service.get_ai_insight(player_id, season=season_id)
             text = format_ai_analytics_screen(payload, player_name=bio.name)
-            kb = get_player_ai_insight_kb(player_id, back_to=back_to)
+            kb = get_player_ai_insight_kb(player_id, back_to=back_to, season=season_id)
             await safe_edit_content(callback, text, kb)
 
         elif action == "back_search":
@@ -827,4 +828,9 @@ async def handle_player_nav_callback(
     except Exception as exc:
         logger.error(f"Unexpected error in player callback {callback_data}: {exc}", exc_info=True)
         await callback.message.answer("⚠️ Произошла ошибка при получении данных. Попробуйте позже.")
+
+
+# Alias for backward compatibility
+handle_player_callback = handle_player_nav_callback
+
 
