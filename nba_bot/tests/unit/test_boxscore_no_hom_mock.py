@@ -21,12 +21,8 @@ from bot.services.nba_api_adapter import NBAApiAdapter
 
 
 @pytest.mark.asyncio
-async def test_boxscore_adapter_resolves_real_teams_and_roster_when_empty_player_stats():
-    """Verify that when BoxScoreTraditionalV2 returns empty PlayerStats,
-
-    adapter resolves authentic team identities and loads team roster with DNP marks,
-    avoiding HOM/AWY tricode mocks and 'Состав пуст'.
-    """
+async def test_boxscore_adapter_resolves_real_teams_without_inventing_dnp():
+    """An empty match protocol cannot establish that roster players did not play."""
     adapter = NBAApiAdapter()
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
@@ -96,24 +92,17 @@ async def test_boxscore_adapter_resolves_real_teams_and_roster_when_empty_player
     assert box_score.home_team.total_score == 48
     assert box_score.away_team.total_score == 42
 
-    # Verify roster players were loaded and marked as DNP
-    assert len(box_score.home_team.all_players) == 5
-    assert box_score.home_team.all_players[0].player_name == "Tyler Herro"
-    assert box_score.home_team.all_players[0].is_dnp is True
-    assert box_score.home_team.all_players[0].minutes == "DNP"
-    assert box_score.home_team.all_players[0].pts == 0
-
-    assert len(box_score.away_team.all_players) == 2
-    assert box_score.away_team.all_players[0].player_name == "Scottie Barnes"
+    assert box_score.home_team.all_players == []
+    assert box_score.away_team.all_players == []
 
     # Verify rendered view does NOT say "Состав пуст" or "(HOM) — 0"
     view_text = format_box_score_page(box_score.home_team, page=1, per_page=5, width=28)
-    assert "Состав пуст" not in view_text
+    assert "Состав пуст" in view_text
     assert "HOM" not in view_text
     assert "AWY" not in view_text
     assert "MIA" in view_text
-    assert "T.Herro" in view_text
-    assert "DNP" in view_text
+    assert "T.Herro" not in view_text
+    assert "DNP" not in view_text
 
 
 @pytest.mark.asyncio

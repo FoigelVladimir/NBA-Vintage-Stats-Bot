@@ -37,12 +37,14 @@ from bot.keyboards import (
 )
 from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.services.local_stats_provider import LocalStatsProvider
+
+from bot.handlers.screen_request import screen_request, is_current, show_error, navigation, edit as edit_screen
 
 logger = logging.getLogger(__name__)
 
 router = Router(name="team_router")
-stats_provider: BaseStatsProvider = NBAApiAdapter()
+stats_provider: BaseStatsProvider = LocalStatsProvider()
 
 
 def set_team_stats_provider(provider: BaseStatsProvider) -> None:
@@ -58,30 +60,7 @@ async def safe_edit_content(
     link_preview_options: Optional[LinkPreviewOptions] = None,
 ) -> None:
     """Safely edit message caption or text without throwing if unmodified."""
-    if not callback.message:
-        return
-    try:
-        if callback.message.photo:
-            await callback.message.edit_caption(
-                caption=text,
-                reply_markup=reply_markup,
-            )
-        else:
-            await callback.message.edit_text(
-                text=text,
-                reply_markup=reply_markup,
-                link_preview_options=link_preview_options,
-            )
-    except TelegramBadRequest as e:
-        if "message is not modified" in str(e).lower():
-            pass
-        else:
-            logger.warning(f"Error editing message content: {e}")
-            await callback.message.answer(
-                text=text,
-                reply_markup=reply_markup,
-                link_preview_options=link_preview_options,
-            )
+    await edit_screen(callback, text, reply_markup, link_preview_options)
 
 
 def format_team_card_text(
@@ -172,8 +151,7 @@ def format_standings_text(conference: str, standings: LeagueStandingsDTO) -> str
     if not teams_list:
         return (
             f"🏆 <b>Турнирная таблица NBA ({conf_ru} конференция)</b>\n\n"
-            "🏀 Регулярный чемпионат NBA 2025-26 еще не стартовал.\n"
-            "Таблица начнет обновляться с первого игрового дня лиги."
+            f"Турнирная таблица за сезон {standings.season} пока недоступна."
         )
 
     from bot.presentation.grid_formatter import format_standings_table
@@ -215,9 +193,9 @@ async def cmd_teams_hub(message: Message) -> None:
 
 
 @router.callback_query(TeamNavCallback.filter(F.action == "hub"))
+@screen_request
 async def callback_teams_hub(callback: CallbackQuery) -> None:
     """Return to the primary Teams Hub screen."""
-    await callback.answer()
     text = (
         "🏀 <b>Хаб команд NBA</b>\n\n"
         "Выберите интересующую вас конференцию или перейдите к турнирной таблице регулярного сезона:"
@@ -227,13 +205,13 @@ async def callback_teams_hub(callback: CallbackQuery) -> None:
 
 # 2. Conference Selection
 @router.callback_query(TeamNavCallback.filter(F.action == "conf"))
+@screen_request
 async def callback_conference_teams(
     callback: CallbackQuery,
     callback_data: TeamNavCallback,
     team_repo: TeamRepository,
 ) -> None:
     """Display 3-per-row grid of 15 teams for selected conference."""
-    await callback.answer()
     conf = callback_data.conference or "East"
     conf_ru = "Восточная" if conf.lower() == "east" else "Западная"
 
@@ -255,6 +233,7 @@ async def callback_conference_teams(
 
 # 3. Team Card
 @router.callback_query(TeamNavCallback.filter(F.action == "card"))
+@screen_request
 async def callback_team_card(
     callback: CallbackQuery,
     callback_data: TeamNavCallback,
@@ -262,7 +241,6 @@ async def callback_team_card(
     user_pref_repo: Optional[UserPreferenceRepository] = None,
 ) -> None:
     """Display primary team card with standing summary and actions."""
-    await callback.answer()
     team_id = callback_data.team_id
 
     team = await team_repo.get_by_id(team_id)
@@ -352,13 +330,13 @@ async def callback_toggle_favorite(
 
 # 4. Team Roster
 @router.callback_query(TeamNavCallback.filter(F.action == "roster"))
+@screen_request
 async def callback_team_roster(
     callback: CallbackQuery,
     callback_data: TeamNavCallback,
     team_repo: TeamRepository,
 ) -> None:
     """Display active roster with buttons linking to player cards."""
-    await callback.answer()
     team_id = callback_data.team_id
 
     team = await team_repo.get_by_id(team_id)
@@ -369,14 +347,18 @@ async def callback_team_roster(
         roster = await stats_provider.get_team_roster(team_id)
         players = roster.players
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await show_error(callback, callback_data)
         return
     except Exception as exc:
         logger.error(f"Failed to fetch team roster: {exc}", exc_info=True)
-        await callback.message.answer("⚠️ Ошибка при загрузке состава команды.")
+        await show_error(callback, callback_data)
         return
 
-    season_label = roster.season if hasattr(roster, "season") else "2024-25"
+    season_label = roster.season
+    if not roster.data_available:
+        await safe_edit_content(callback, text=f"👥 <b>Текущий состав: {team_name} ({season_label})</b>\nСостав пока недоступен.",
+                                reply_markup=navigation(callback_data, retry=True))
+        return
     page_size = 6
     total_players = len(players)
     total_pages = max(1, (total_players + page_size - 1) // page_size)
@@ -399,10 +381,13 @@ async def callback_team_roster(
     players_block = "\n".join(player_items) if player_items else "<i>Нет данных</i>"
 
     text = (
-        f"👥 <b>Состав команды: {team_name} ({season_label})</b>\n"
+        f"👥 <b>Текущий состав: {team_name} ({season_label})</b>\n"
+        + ("⚠️ Резервный снимок: свежие данные недоступны.\n" if roster.is_stale else "")
+        +
         f"Всего игроков в заявке: <b>{total_players}</b> (Стр. {curr_page}/{total_pages})\n\n"
         f"{players_block}\n\n"
-        f"<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>"
+        + (f"Источник: NBA API · получено {roster.fetched_at:%d.%m.%Y %H:%M} UTC\n" if roster.fetched_at else "")
+        + f"<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>"
     )
     kb = get_team_roster_kb(
         team_id=team_id,
@@ -413,15 +398,71 @@ async def callback_team_roster(
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 
+@router.callback_query(TeamNavCallback.filter(F.action == "season_players"))
+@screen_request
+async def callback_team_season_players(
+    callback: CallbackQuery,
+    callback_data: TeamNavCallback,
+    team_repo: TeamRepository,
+) -> None:
+    """Display confirmed regular-season appearances, independent of the roster snapshot."""
+    from bot.database.repositories.season_roster import SeasonRosterRepository
+    from bot.database.session import get_session
+    from bot.schemas.team import RosterPlayerDTO
+
+    team_id = callback_data.team_id
+    season = "2026-27"
+    team = await team_repo.get_by_id(team_id)
+    name = team.full_name if team else "Команда"
+    conference = team.conference if team else callback_data.conference
+    try:
+        async with get_session() as session:
+            repo = SeasonRosterRepository(session)
+            appearances = await repo.get_appearances(team_id, season)
+            positions = await repo.get_positions([row.player_id for row in appearances], team_id, season)
+            excluded = await repo.has_excluded_appearances(team_id, season)
+            multi_team = await repo.get_multi_team_player_ids(
+                [row.player_id for row in appearances], season
+            )
+    except Exception as exc:
+        logger.error("Failed to load season players %s/%s: %s", team_id, season, exc, exc_info=True)
+        await show_error(callback, callback_data)
+        return
+
+    pages = max(1, (len(appearances) + 5) // 6)
+    page = max(1, min(callback_data.page, pages))
+    selected = appearances[(page - 1) * 6:page * 6]
+    lines = [f"🏀 <b>Игроки сезона: {name} ({season})</b>",
+             "Игроки, выходившие на площадку · регулярный сезон"]
+    if not appearances:
+        lines.append("Данные об участниках регулярного сезона пока недоступны.")
+    else:
+        if excluded or any(row.coverage_status != "complete" for row in appearances):
+            lines.append("⚠️ Список может быть неполным.")
+        lines.append("")
+        for row in selected:
+            mark = " ↔" if row.player_id in multi_team else ""
+            lines.append(f"• <b>{row.player_name}</b>{mark} · {positions.get(row.player_id, '—')} · {row.games_played} игр")
+        lines.append("\n↔ — несколько клубов, не обязательно обмен. Общ. — общая позиция.")
+    players = [RosterPlayerDTO(player_id=row.player_id, full_name=row.player_name,
+                position=positions.get(row.player_id, "—"))
+               for row in appearances]
+    kb = get_team_roster_kb(
+        team_id=team_id, players=players, page=page,
+        conference=conference, action="season_players",
+    )
+    await safe_edit_content(callback, text="\n".join(lines), reply_markup=kb)
+
+
 # 5. Team Advanced Stats
 @router.callback_query(TeamNavCallback.filter(F.action == "stats"))
+@screen_request
 async def callback_team_stats(
     callback: CallbackQuery,
     callback_data: TeamNavCallback,
     team_repo: TeamRepository,
 ) -> None:
     """Display team advanced and baseline performance metrics."""
-    await callback.answer()
     team_id = callback_data.team_id
 
     team = await team_repo.get_by_id(team_id)
@@ -431,11 +472,11 @@ async def callback_team_stats(
     try:
         stats = await stats_provider.get_team_stats(team_id)
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await show_error(callback, callback_data)
         return
     except Exception as exc:
         logger.error(f"Failed to fetch team stats: {exc}", exc_info=True)
-        await callback.message.answer("⚠️ Ошибка при загрузке статистики команды.")
+        await show_error(callback, callback_data)
         return
 
     text = format_team_stats_text(team_name=team_name, stats=stats)
@@ -445,22 +486,22 @@ async def callback_team_stats(
 
 # 6. League Standings
 @router.callback_query(TeamNavCallback.filter(F.action == "standings"))
+@screen_request
 async def callback_standings(
     callback: CallbackQuery,
     callback_data: TeamNavCallback,
 ) -> None:
     """Display conference standings table."""
-    await callback.answer()
     conf = callback_data.conference or "East"
 
     try:
         standings = await stats_provider.get_standings()
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await show_error(callback, callback_data)
         return
     except Exception as exc:
         logger.error(f"Failed to fetch standings: {exc}", exc_info=True)
-        await callback.message.answer("⚠️ Ошибка при загрузке турнирной таблицы.")
+        await show_error(callback, callback_data)
         return
 
     text = format_standings_text(conference=conf, standings=standings)
@@ -470,12 +511,12 @@ async def callback_standings(
 
 # 6.1. League Team Ratings Leaderboard
 @router.callback_query(TeamRatingsCallback.filter())
+@screen_request
 async def callback_team_ratings(
     callback: CallbackQuery,
     callback_data: TeamRatingsCallback,
 ) -> None:
     """Display offensive and defensive ratings leaderboards for NBA teams."""
-    await callback.answer()
     metric = callback_data.metric or "ortg"
     page = max(1, callback_data.page)
     season = callback_data.season
@@ -517,6 +558,7 @@ async def callback_team_ratings(
 
 # 7. Main Menu Shortcut
 @router.callback_query(TeamNavCallback.filter(F.action == "menu"))
+@screen_request
 async def callback_main_menu(
     callback: CallbackQuery,
     user_pref_repo: Optional[UserPreferenceRepository] = None,
@@ -525,7 +567,6 @@ async def callback_main_menu(
     state: Optional[FSMContext] = None,
 ) -> None:
     """Return to the global bot menu with favorite team button if configured."""
-    await callback.answer()
     if state:
         await state.clear()
     user_id = callback.from_user.id if callback.from_user else None

@@ -104,3 +104,21 @@ async def test_execute_with_resilience_fast_fail_when_circuit_open():
 
     # Underlying function was not even called, protecting threads
     mock_func.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_execute_with_resilience_does_not_retry_non_transient_parse_error():
+    """A malformed endpoint response fails over immediately instead of repeating three times."""
+    adapter = NBAApiAdapter()
+    adapter._min_request_interval = 0
+    attempts = 0
+
+    def malformed_response():
+        nonlocal attempts
+        attempts += 1
+        raise AttributeError("'NoneType' object has no attribute 'get'")
+
+    with pytest.raises(StatsServiceUnavailableError, match="ответ, который не удалось обработать"):
+        await adapter._execute_with_resilience(malformed_response)
+
+    assert attempts == 1

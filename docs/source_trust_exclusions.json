@@ -1,0 +1,169 @@
+{
+  "generated_at": "2026-10-06",
+  "source_exclusions": [
+    {
+      "source": "nba_bot/data/nba.sqlite:game_history",
+      "source_sha256": "ecaf93e33ca207da0863ac8d9cf53dbe4781c8e6d3876c97408b6603b2cf500f",
+      "status": "rejected",
+      "reason": "known fabricated metadata marker, one season for 28000 games, invalid dates",
+      "physical_rows_preserved": true
+    }
+  ],
+  "participation_exclusions": [
+    {
+      "season": "1982-83",
+      "season_type": "Regular Season",
+      "player_id": 77623,
+      "game_ids": [
+        "0028200175"
+      ],
+      "status": "disputed_original_preserved",
+      "scope": "period aggregates pending verified repair; physical rows preserved",
+      "source": "kaggle:eoinamoore/PlayerStatistics.csv",
+      "source_version": "515",
+      "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652"
+    },
+    {
+      "season": "1979-80",
+      "season_type": "Regular Season",
+      "player_id": 77182,
+      "game_ids": [
+        "0027900365"
+      ],
+      "status": "disputed_original_preserved",
+      "scope": "period aggregates pending verified repair; physical rows preserved",
+      "source": "kaggle:eoinamoore/PlayerStatistics.csv",
+      "source_version": "515",
+      "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652"
+    },
+    {
+      "season": "1977-78",
+      "season_type": "Regular Season",
+      "player_id": 76564,
+      "game_ids": [
+        "0027700694"
+      ],
+      "status": "disputed_original_preserved",
+      "scope": "period aggregates pending verified repair; physical rows preserved",
+      "source": "kaggle:eoinamoore/PlayerStatistics.csv",
+      "source_version": "515",
+      "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652"
+    },
+    {
+      "season": "1977-78",
+      "season_type": "Regular Season",
+      "player_id": 78143,
+      "game_ids": [
+        "0027700367"
+      ],
+      "status": "disputed_original_preserved",
+      "scope": "period aggregates pending verified repair; physical rows preserved",
+      "source": "kaggle:eoinamoore/PlayerStatistics.csv",
+      "source_version": "515",
+      "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652"
+    },
+    {
+      "season": "1974-75",
+      "season_type": "Regular Season",
+      "player_id": 77101,
+      "game_ids": [
+        "0027400624"
+      ],
+      "status": "disputed_original_preserved",
+      "scope": "period aggregates pending verified repair; physical rows preserved",
+      "source": "kaggle:eoinamoore/PlayerStatistics.csv",
+      "source_version": "515",
+      "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652"
+    },
+    {
+      "season": "1962-63",
+      "season_type": "Regular Season",
+      "player_id": 77693,
+      "game_ids": [
+        "0026200028"
+      ],
+      "status": "disputed_original_preserved",
+      "scope": "period aggregates pending verified repair; physical rows preserved",
+      "source": "kaggle:eoinamoore/PlayerStatistics.csv",
+      "source_version": "515",
+      "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652"
+    },
+    {
+      "season": "1959-60",
+      "season_type": "Regular Season",
+      "player_id": 76783,
+      "game_ids": [
+        "0025900253"
+      ],
+      "status": "disputed_original_preserved",
+      "scope": "period aggregates pending verified repair; physical rows preserved",
+      "source": "kaggle:eoinamoore/PlayerStatistics.csv",
+      "source_version": "515",
+      "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652"
+    },
+    {
+      "season": "1950-51",
+      "season_type": "Regular Season",
+      "player_id": 600012,
+      "game_ids": [
+        "0025000053",
+        "0025000046"
+      ],
+      "status": "disputed_original_preserved",
+      "scope": "period aggregates pending verified repair; physical rows preserved",
+      "source": "kaggle:eoinamoore/PlayerStatistics.csv",
+      "source_version": "515",
+      "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652"
+    }
+  ],
+  "independent_checks_pending": [
+    {
+      "player_id": 77590,
+      "name": "Ed Mikan",
+      "season": "1950-51",
+      "Rochester_games": 8,
+      "blocked": false,
+      "reason": "verify independently; duplicate George values do not establish an Ed error"
+    }
+  ],
+  "open_classes": [
+    "all 9 observed team ID/name conflicts",
+    "duplicate player identities within one game",
+    "legacy tables/JSON derived from untrusted SQLite"
+  ],
+  "prior_participation_exclusions": [
+    {
+      "source": "kaggle:eoinamoore/PlayerStatistics.csv",
+      "source_version": "515",
+      "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652",
+      "season": "1950-51",
+      "season_type": "Regular Season",
+      "player_id": 600012,
+      "status": "disputed",
+      "scope": "all source aggregates of George in this period pending game-level repair",
+      "evidence": [
+        {
+          "game_id": "0025000046",
+          "playerteamId": 1610612758,
+          "playerteamCity": "Minneapolis",
+          "playerteamName": "Lakers",
+          "points": 47
+        },
+        {
+          "game_id": "0025000067",
+          "source_team": "Rochester",
+          "George_points": 3,
+          "Ed_points": 3,
+          "catalog_opponent": "Boston"
+        }
+      ],
+      "physical_rows_preserved": true
+    }
+  ],
+  "targeted_repair_status": "George MNL and Ed ROC separately reviewed, copy-tested, applied to production after WAL-aware backups; original evidence preserved in SourceIssue",
+  "reference_reports": [
+    "historical_sample_audit.json",
+    "archive_structure_audit.json"
+  ],
+  "runtime_verification": "local_sync_runtime_verification.json"
+}

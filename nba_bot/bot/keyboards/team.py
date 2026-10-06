@@ -120,7 +120,7 @@ def get_team_card_kb(team_id: int, conference: str = "East", is_favorite: bool =
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="👥 Состав команды",
+                    text="👥 Текущий состав",
                     callback_data=TeamNavCallback(
                         action="roster",
                         team_id=team_id,
@@ -134,6 +134,15 @@ def get_team_card_kb(team_id: int, conference: str = "East", is_favorite: bool =
                         action="stats",
                         team_id=team_id,
                         conference=conference,
+                    ).pack(),
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🏀 Игроки сезона",
+                    callback_data=TeamNavCallback(
+                        action="season_players", team_id=team_id,
+                        conference=conference, page=1,
                     ).pack(),
                 ),
             ],
@@ -167,6 +176,7 @@ def get_team_roster_kb(
     page: int = 1,
     page_size: int = 6,
     conference: str = "East",
+    action: str = "roster",
 ) -> InlineKeyboardMarkup:
     """Build roster keyboard with player buttons leading to PlayerNavCallback with back_to context."""
     from bot.keyboards.player import PlayerNavCallback
@@ -184,7 +194,8 @@ def get_team_roster_kb(
     # Player buttons (2 per row or 1 per row for readability)
     for p in page_players:
         jersey_prefix = f"#{p.jersey_number} " if p.jersey_number and p.jersey_number != "N/A" else ""
-        btn_text = f"{jersey_prefix}{p.full_name} ({p.position})"
+        position = p.position if p.position and p.position != "N/A" else "—"
+        btn_text = f"{jersey_prefix}{p.full_name} · {position}"
         buttons.append([
             InlineKeyboardButton(
                 text=btn_text,
@@ -204,7 +215,7 @@ def get_team_roster_kb(
                 InlineKeyboardButton(
                     text="◀️ Пред.",
                     callback_data=TeamNavCallback(
-                        action="roster",
+                        action=action,
                         team_id=team_id,
                         conference=conference,
                         page=current_page - 1,
@@ -222,7 +233,7 @@ def get_team_roster_kb(
                 InlineKeyboardButton(
                     text="След. ▶️",
                     callback_data=TeamNavCallback(
-                        action="roster",
+                        action=action,
                         team_id=team_id,
                         conference=conference,
                         page=current_page + 1,

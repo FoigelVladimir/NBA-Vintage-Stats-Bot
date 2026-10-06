@@ -70,7 +70,7 @@ def test_playoffs_keyboard_rounds_never_shrink_on_any_stage(season_id: str):
     # 3. Finals and Semifinals must never be absent in any era
     initial_texts = [r[1] for r in initial_rounds]
     assert any("Финал" in t for t in initial_texts), f"Finals missing in initial kb for {season_id}"
-    assert any("1/2" in t for t in initial_texts), f"Semifinals missing in initial kb for {season_id}"
+    assert any("Полуфиналы" in t for t in initial_texts), f"Semifinals missing in initial kb for {season_id}"
 
     # 4. Iterate over every available round button and switch to it
     for target_round, _ in initial_rounds:

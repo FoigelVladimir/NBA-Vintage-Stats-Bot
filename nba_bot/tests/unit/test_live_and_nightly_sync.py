@@ -108,7 +108,7 @@ async def test_poll_once_interest_driven_box_score_fetch():
         date_str="2025-10-22",
         games=[game_watched, game_unwatched],
     )
-    provider.get_box_score = AsyncMock()
+    provider.get_game_box_score = AsyncMock()
 
     daemon = LiveDaemon(stats_provider=provider)
     daemon.mark_game_watched("00224001")
@@ -117,7 +117,7 @@ async def test_poll_once_interest_driven_box_score_fetch():
     assert sb is not None
     assert daemon.state == LiveFSMState.LIVE_ACTION
 
-    provider.get_box_score.assert_called_once_with("00224001")
+    provider.get_game_box_score.assert_called_once_with("00224001")
 
 
 @pytest.mark.asyncio
@@ -172,14 +172,14 @@ async def test_post_game_sync_filters_dnp_and_updates_players():
         bench=[dnp_p2],
     )
 
-    provider.get_box_score.return_value = GameBoxScoreDTO(
+    provider.get_game_box_score.return_value = GameBoxScoreDTO(
         game_id="00224001",
         game_date="2025-10-22",
         status="final",
         home_team=home_box,
         away_team=away_box,
     )
-    provider.get_player_career = AsyncMock()
+    provider.get_career_stats = AsyncMock()
 
     daemon = LiveDaemon(stats_provider=provider)
 
@@ -187,7 +187,7 @@ async def test_post_game_sync_filters_dnp_and_updates_players():
         synced_count = await daemon.post_game_sync("00224001")
 
     assert synced_count == 2
-    called_ids = [call.args[0] for call in provider.get_player_career.call_args_list]
+    called_ids = [call.args[0] for call in provider.get_career_stats.call_args_list]
     assert 2544 in called_ids
     assert 1628369 in called_ids
     assert 999999 not in called_ids
@@ -198,7 +198,7 @@ async def test_nightly_audit_triggers_standings_and_prewarming():
     """Nightly audit triggers standings update and pre-warms top 50 stars."""
     provider = AsyncMock()
     provider.get_standings = AsyncMock()
-    provider.get_player_career = AsyncMock()
+    provider.get_career_stats = AsyncMock()
 
     daemon = LiveDaemon(stats_provider=provider)
 
@@ -206,7 +206,7 @@ async def test_nightly_audit_triggers_standings_and_prewarming():
         await daemon.nightly_audit()
 
     provider.get_standings.assert_called_once()
-    assert provider.get_player_career.call_count == len(TOP_50_STARS)
+    assert provider.get_career_stats.call_count == len(TOP_50_STARS)
 
 
 def test_format_live_scoreboard_header_formatting():
@@ -244,21 +244,15 @@ async def test_scoreboard_refresh_toast_when_message_not_modified():
     callback.answer.assert_called_with("⚡️ Счет обновлен", show_alert=False)
 
 
-def test_live_daemon_lifecycle_start_stop():
-    """Daemon start and stop control background task state cleanly."""
+@pytest.mark.asyncio
+async def test_live_daemon_lifecycle_start_stop():
+    """Both background loops are cancelled and awaited during shutdown."""
     daemon = LiveDaemon()
     assert daemon.is_running is False
-
-    with patch("bot.services.live_daemon.LiveDaemon._run_loop") as mock_run_loop:
-        mock_run_loop.return_value = None
-        with patch("asyncio.create_task") as mock_create_task:
-            mock_task = MagicMock()
-            mock_task.done.return_value = False
-            mock_create_task.return_value = mock_task
-
-            daemon.start()
-            assert daemon.is_running is True
-
-            daemon.stop()
-            assert daemon.is_running is False
-            mock_task.cancel.assert_called_once()
+    daemon.start()
+    await asyncio.sleep(0)
+    assert daemon.is_running is True
+    await daemon.shutdown()
+    assert daemon.is_running is False
+    assert daemon._task.done()
+    assert daemon._nightly_task.done()

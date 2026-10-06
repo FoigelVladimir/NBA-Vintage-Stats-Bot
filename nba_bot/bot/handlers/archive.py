@@ -54,12 +54,12 @@ from bot.schemas.archive import (
     SeasonAwardsDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.services.local_stats_provider import LocalStatsProvider
 
 logger = logging.getLogger(__name__)
 
 router = Router(name="archive_router")
-stats_provider: BaseStatsProvider = NBAApiAdapter()
+stats_provider: BaseStatsProvider = LocalStatsProvider()
 
 
 def set_archive_stats_provider(provider: BaseStatsProvider) -> None:
@@ -265,41 +265,52 @@ async def callback_archive_roster(
     identity = FranchiseLineageRegistry.get_team_identity(team_id, season_id)
 
     try:
-        roster = await stats_provider.get_team_roster(team_id=team_id, season=season_id)
-    except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
-        return
+        from bot.database.session import get_session
+        from bot.database.repositories.season_roster import SeasonRosterRepository
+        from bot.schemas.team import RosterPlayerDTO
+
+        async with get_session() as session:
+            repo = SeasonRosterRepository(session)
+            appearances = await repo.get_appearances(team_id, season_id)
+            positions = await repo.get_positions([row.player_id for row in appearances], team_id, season_id)
+            excluded = await repo.has_excluded_appearances(team_id, season_id)
+            multi_team = await repo.get_multi_team_player_ids(
+                [item.player_id for item in appearances], season_id
+            )
     except Exception as exc:
-        logger.error(f"Failed to load historical roster for {team_id} ({season_id}): {exc}", exc_info=True)
-        await callback.message.answer("⚠️ Ошибка при загрузке исторического состава команды.")
+        logger.error(f"Failed to load season players for {team_id} ({season_id}): {exc}", exc_info=True)
+        await callback.message.answer("⚠️ Ошибка при загрузке игроков сезона.")
         return
 
     team_badge = "🟢" if identity.abbreviation == "SEA" else ("🔴" if identity.abbreviation == "CHI" else "🏀")
 
     lines = [
         f"{team_badge} <b>{identity.team_name} ({identity.abbreviation})</b>",
-        f"📅 <b>Исторический состав — Сезон {season_id}</b>",
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"👥 Всего игроков в ростере: <b>{len(roster.players)}</b>\n",
+        f"📅 <b>Игроки сезона {season_id}</b>",
+        "Игроки, выходившие на площадку · регулярный сезон",
+        "",
     ]
+    if not appearances:
+        lines.append("Данные об игроках этого сезона пока недоступны.")
+    else:
+        current_page = max(1, min(page, (len(appearances) + 7) // 8))
+        selected = appearances[(current_page - 1) * 8:current_page * 8]
+        lines.append(f"👥 Подтверждено игроков: <b>{len(appearances)}</b> · стр. {current_page}")
+        if excluded or any(row.coverage_status != "complete" for row in appearances):
+            lines.append("⚠️ Список может быть неполным.")
+        lines.append("")
+        for row in selected:
+            mark = " ↔" if row.player_id in multi_team else ""
+            lines.append(f"• <b>{row.player_name}</b>{mark} · {positions.get(row.player_id, '—')} · {row.games_played} игр")
+        lines.append("\n↔ — несколько клубов, не обязательно обмен. Общ. — общая позиция.")
 
-    for p in roster.players:
-        num_str = f"#{p.jersey} " if p.jersey else ""
-        pos_str = f"({p.position})" if p.position else ""
-        hw_parts = []
-        if p.height and p.height != "N/A":
-            hw_parts.append(p.height)
-        if p.weight and p.weight != "N/A":
-            hw_parts.append(format_weight(p.weight))
-        hw_str = f" │ {' │ '.join(hw_parts)}" if hw_parts else ""
-        lines.append(f"• {num_str}<b>{p.full_name}</b> {pos_str}{hw_str}".rstrip())
-
-    lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
     text = "\n".join(lines)
+    player_links = [RosterPlayerDTO(player_id=row.player_id, full_name=row.player_name,
+        position=positions.get(row.player_id, "—")) for row in appearances]
     kb = get_archive_roster_kb(
         team_id=team_id,
         season_id=season_id,
-        players=roster.players,
+        players=player_links,
         decade=decade,
         page=page,
     )

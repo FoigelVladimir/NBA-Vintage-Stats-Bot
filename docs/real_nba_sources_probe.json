@@ -1,0 +1,24 @@
+{
+  "observed_at": "2026-10-06T11:01:34.557085+00:00",
+  "mode": "no_polling_no_db_writes",
+  "scoreboard": {
+    "expected_et_date": "2026-10-06",
+    "source_date": null,
+    "available": false,
+    "date_matches": false,
+    "games": 0,
+    "phases": {}
+  },
+  "stats_roster": {
+    "status": "ok",
+    "rows": 34
+  },
+  "response_evidence": [
+    {
+      "source": "nba_stats",
+      "sha256": "62e1bfe310de06ac803f96943852ddc89eee0ceb33038e4bf8dadf4a0c0f3c01",
+      "fetched_at": "2026-10-06T11:01:37.154097+00:00"
+    }
+  ],
+  "live_to_final_observed": false
+}

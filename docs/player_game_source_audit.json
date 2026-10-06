@@ -1,0 +1,3365 @@
+{
+  "source": "https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores",
+  "version": 515,
+  "sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652",
+  "rows": 1669922,
+  "game_types": {
+    "Playoffs": 102249,
+    "Play-in Tournament": 998,
+    "Regular Season": 1502661,
+    "All-Star Game": 1511,
+    "": 50,
+    "Emirates NBA Cup": 30,
+    "in-season-knockout": 5,
+    "Preseason": 57118,
+    "NBA Cup": 28,
+    "NBA Emirates Cup": 1759,
+    "Pre Season": 3513
+  },
+  "missing": {
+    "numMinutes": 168636,
+    "playerteamId": 109299,
+    "gameDate": 3513,
+    "personId": 45
+  },
+  "duplicate_game_player_team_rows": 0,
+  "bad_game_ids": [
+    [
+      "11800004",
+      40
+    ],
+    [
+      "12200002",
+      39
+    ],
+    [
+      "12200027",
+      39
+    ],
+    [
+      "12400002",
+      39
+    ],
+    [
+      "12400011",
+      39
+    ],
+    [
+      "11600008",
+      38
+    ],
+    [
+      "11700039",
+      38
+    ],
+    [
+      "11900001",
+      38
+    ],
+    [
+      "11900011",
+      38
+    ],
+    [
+      "12300045",
+      38
+    ],
+    [
+      "11600020",
+      37
+    ],
+    [
+      "12300013",
+      37
+    ],
+    [
+      "11800006",
+      36
+    ],
+    [
+      "11700026",
+      35
+    ],
+    [
+      "11800036",
+      35
+    ],
+    [
+      "11800053",
+      35
+    ],
+    [
+      "11800067",
+      35
+    ],
+    [
+      "11900025",
+      35
+    ],
+    [
+      "12300029",
+      35
+    ],
+    [
+      "12300048",
+      35
+    ],
+    [
+      "11500034",
+      34
+    ],
+    [
+      "11600003",
+      34
+    ],
+    [
+      "11600010",
+      34
+    ],
+    [
+      "11700021",
+      34
+    ],
+    [
+      "11700055",
+      34
+    ]
+  ],
+  "comments_top": [
+    [
+      "DNP - Coach's Decision",
+      120262
+    ],
+    [
+      "DND - Injury/Illness",
+      4397
+    ],
+    [
+      "DNP - Injury/Illness",
+      1747
+    ],
+    [
+      "DND - Sprained Left Ankle",
+      414
+    ],
+    [
+      "DND - Sprained Right Ankle",
+      339
+    ],
+    [
+      "NWT - Injury/Illness",
+      300
+    ],
+    [
+      "DND - Rest",
+      267
+    ],
+    [
+      "NWT - Personal Reasons",
+      266
+    ],
+    [
+      "DND - Left Ankle Sprain",
+      218
+    ],
+    [
+      "DND - Back Spasms",
+      212
+    ],
+    [
+      "NWT - Personal",
+      206
+    ],
+    [
+      "DND - Sore Left Knee",
+      195
+    ],
+    [
+      "NWT - Not With Team",
+      191
+    ],
+    [
+      "NWT - NBA Suspension",
+      191
+    ],
+    [
+      "DND - Sore Right Knee",
+      165
+    ],
+    [
+      "NWT - League Suspension",
+      156
+    ],
+    [
+      "DND - Sore Lower Back",
+      146
+    ],
+    [
+      "NWT - Flu",
+      135
+    ],
+    [
+      "DND - Right Ankle Sprain",
+      132
+    ],
+    [
+      "DND - Flu",
+      130
+    ],
+    [
+      "NWT - Illness",
+      116
+    ],
+    [
+      "DND - Coach's Decision",
+      115
+    ],
+    [
+      "NWT - Suspended",
+      115
+    ],
+    [
+      "DND - Strained Right Hamstring",
+      100
+    ],
+    [
+      "DND - Sprained left ankle",
+      98
+    ]
+  ],
+  "possible_dnp_without_comment": 17979,
+  "team_ids_recovered_by_exact_game_identity": 105763,
+  "seasons": {
+    "1946-47": {
+      "game_counts": {
+        "Playoffs": 2,
+        "Regular Season": 18
+      },
+      "team_counts": {
+        "Playoffs": 2,
+        "Regular Season": 3
+      },
+      "player_counts": {
+        "Playoffs": 21,
+        "Regular Season": 47
+      },
+      "example": {
+        "game_id": "44600212",
+        "date": "1947-04-14"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 2,
+        "Regular Season": 18
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 2
+      }
+    },
+    "1947-48": {
+      "game_counts": {
+        "Regular Season": 24
+      },
+      "team_counts": {
+        "Regular Season": 3
+      },
+      "player_counts": {
+        "Regular Season": 41
+      },
+      "example": {
+        "game_id": "24700167",
+        "date": "1948-03-04"
+      },
+      "catalog_game_counts": {
+        "Regular Season": 24
+      },
+      "catalog_games_without_player_rows": {
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Regular Season": 0
+      }
+    },
+    "1948-49": {
+      "game_counts": {
+        "Playoffs": 2,
+        "Regular Season": 81
+      },
+      "team_counts": {
+        "Playoffs": 2,
+        "Regular Season": 6
+      },
+      "player_counts": {
+        "Playoffs": 20,
+        "Regular Season": 93
+      },
+      "example": {
+        "game_id": "44800312",
+        "date": "1949-03-29"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 2,
+        "Regular Season": 81
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 1
+      }
+    },
+    "1949-50": {
+      "game_counts": {
+        "Playoffs": 15,
+        "Regular Season": 122
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8
+      },
+      "player_counts": {
+        "Playoffs": 64,
+        "Regular Season": 112
+      },
+      "example": {
+        "game_id": "44900416",
+        "date": "1950-04-23"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 15,
+        "Regular Season": 122
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 3
+      }
+    },
+    "1950-51": {
+      "game_counts": {
+        "Playoffs": 23,
+        "Regular Season": 198
+      },
+      "team_counts": {
+        "Playoffs": 7,
+        "Regular Season": 8
+      },
+      "player_counts": {
+        "Playoffs": 71,
+        "Regular Season": 103
+      },
+      "example": {
+        "game_id": "45000417",
+        "date": "1951-04-21"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 23,
+        "Regular Season": 198
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 12
+      }
+    },
+    "1951-52": {
+      "game_counts": {
+        "Playoffs": 23,
+        "Regular Season": 204,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 7,
+        "Regular Season": 8,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 67,
+        "Regular Season": 97,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "45100417",
+        "date": "1952-04-25"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 23,
+        "Regular Season": 204
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 4
+      }
+    },
+    "1952-53": {
+      "game_counts": {
+        "Playoffs": 19,
+        "Regular Season": 216,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 61,
+        "Regular Season": 105,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "45200415",
+        "date": "1953-04-10"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 19,
+        "Regular Season": 216
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 9
+      }
+    },
+    "1953-54": {
+      "game_counts": {
+        "Playoffs": 23,
+        "Regular Season": 252
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8
+      },
+      "player_counts": {
+        "Playoffs": 58,
+        "Regular Season": 97
+      },
+      "example": {
+        "game_id": "45300417",
+        "date": "1954-04-12"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 23,
+        "Regular Season": 252
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 2
+      }
+    },
+    "1954-55": {
+      "game_counts": {
+        "Playoffs": 21,
+        "Regular Season": 288,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 60,
+        "Regular Season": 101,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "45400417",
+        "date": "1955-04-10"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 21,
+        "Regular Season": 288
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 3
+      }
+    },
+    "1955-56": {
+      "game_counts": {
+        "Playoffs": 21,
+        "Regular Season": 290,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 60,
+        "Regular Season": 92,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "45500415",
+        "date": "1956-04-07"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 21,
+        "Regular Season": 290
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 3
+      }
+    },
+    "1956-57": {
+      "game_counts": {
+        "Playoffs": 17,
+        "Regular Season": 290,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 59,
+        "Regular Season": 99,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "45600417",
+        "date": "1957-04-13"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 17,
+        "Regular Season": 290
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 1
+      }
+    },
+    "1957-58": {
+      "game_counts": {
+        "Playoffs": 21,
+        "Regular Season": 288,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 60,
+        "Regular Season": 99,
+        "All-Star Game": 19
+      },
+      "example": {
+        "game_id": "45700416",
+        "date": "1958-04-12"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 21,
+        "Regular Season": 288
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 2,
+        "Regular Season": 1
+      }
+    },
+    "1958-59": {
+      "game_counts": {
+        "Playoffs": 22,
+        "Regular Season": 288,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 60,
+        "Regular Season": 92,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "45800414",
+        "date": "1959-04-09"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 22,
+        "Regular Season": 288
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 17
+      }
+    },
+    "1959-60": {
+      "game_counts": {
+        "Playoffs": 25,
+        "Regular Season": 300,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 60,
+        "Regular Season": 99,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "45900417",
+        "date": "1960-04-09"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 25,
+        "Regular Season": 300
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 8
+      }
+    },
+    "1960-61": {
+      "game_counts": {
+        "Playoffs": 25,
+        "Regular Season": 316,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 8,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 59,
+        "Regular Season": 94,
+        "All-Star Game": 22
+      },
+      "example": {
+        "game_id": "46000415",
+        "date": "1961-04-11"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 25,
+        "Regular Season": 316
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 16
+      }
+    },
+    "1961-62": {
+      "game_counts": {
+        "Playoffs": 29,
+        "Regular Season": 360
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 9
+      },
+      "player_counts": {
+        "Playoffs": 64,
+        "Regular Season": 113
+      },
+      "example": {
+        "game_id": "46100407",
+        "date": "1962-04-18"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 29,
+        "Regular Season": 360
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 6
+      }
+    },
+    "1962-63": {
+      "game_counts": {
+        "Playoffs": 29,
+        "Regular Season": 360,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 9,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 63,
+        "Regular Season": 117,
+        "All-Star Game": 23
+      },
+      "example": {
+        "game_id": "46200029",
+        "date": "1963-04-24"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 29,
+        "Regular Season": 360
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 3,
+        "Regular Season": 21
+      }
+    },
+    "1963-64": {
+      "game_counts": {
+        "Playoffs": 27,
+        "Regular Season": 360,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 9,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 65,
+        "Regular Season": 111,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "46300415",
+        "date": "1964-04-26"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 27,
+        "Regular Season": 360
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 19
+      }
+    },
+    "1964-65": {
+      "game_counts": {
+        "Playoffs": 26,
+        "Regular Season": 360,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 9,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 65,
+        "Regular Season": 114,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "46400415",
+        "date": "1965-04-25"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 26,
+        "Regular Season": 360
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 7
+      }
+    },
+    "1965-66": {
+      "game_counts": {
+        "Playoffs": 27,
+        "Regular Season": 360,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 6,
+        "Regular Season": 9,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 64,
+        "Regular Season": 111,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "46500417",
+        "date": "1966-04-28"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 27,
+        "Regular Season": 360
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 3
+      }
+    },
+    "1966-67": {
+      "game_counts": {
+        "Playoffs": 31,
+        "Regular Season": 405,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 8,
+        "Regular Season": 10,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 91,
+        "Regular Season": 123,
+        "All-Star Game": 20
+      },
+      "example": {
+        "game_id": "46600416",
+        "date": "1967-04-24"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 31,
+        "Regular Season": 405
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      }
+    },
+    "1967-68": {
+      "game_counts": {
+        "Playoffs": 40,
+        "Regular Season": 492,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 8,
+        "Regular Season": 12,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 88,
+        "Regular Season": 151,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "46700416",
+        "date": "1968-05-02"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 40,
+        "Regular Season": 492
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 2,
+        "Regular Season": 5
+      }
+    },
+    "1968-69": {
+      "game_counts": {
+        "Playoffs": 39,
+        "Regular Season": 574,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 8,
+        "Regular Season": 14,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 85,
+        "Regular Season": 168,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "46800100",
+        "date": "1969-05-05"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 39,
+        "Regular Season": 574
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 1
+      }
+    },
+    "1969-70": {
+      "game_counts": {
+        "Playoffs": 40,
+        "Regular Season": 574,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 8,
+        "Regular Season": 14,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 89,
+        "Regular Season": 171,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "46900417",
+        "date": "1970-05-08"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 40,
+        "Regular Season": 574
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 2
+      }
+    },
+    "1970-71": {
+      "game_counts": {
+        "Playoffs": 40,
+        "Regular Season": 697,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 8,
+        "Regular Season": 17,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 85,
+        "Regular Season": 217,
+        "All-Star Game": 28
+      },
+      "example": {
+        "game_id": "47000414",
+        "date": "1971-04-30"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 40,
+        "Regular Season": 697
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 4
+      }
+    },
+    "1971-72": {
+      "game_counts": {
+        "Playoffs": 37,
+        "Regular Season": 697
+      },
+      "team_counts": {
+        "Playoffs": 8,
+        "Regular Season": 17
+      },
+      "player_counts": {
+        "Playoffs": 88,
+        "Regular Season": 216
+      },
+      "example": {
+        "game_id": "47100405",
+        "date": "1972-05-07"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 37,
+        "Regular Season": 697
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 4
+      }
+    },
+    "1972-73": {
+      "game_counts": {
+        "Playoffs": 41,
+        "Regular Season": 697,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 8,
+        "Regular Season": 17,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 91,
+        "Regular Season": 215,
+        "All-Star Game": 28
+      },
+      "example": {
+        "game_id": "47200415",
+        "date": "1973-05-10"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 41,
+        "Regular Season": 697
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 8
+      }
+    },
+    "1973-74": {
+      "game_counts": {
+        "Playoffs": 41,
+        "Regular Season": 697,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 8,
+        "Regular Season": 17,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 89,
+        "Regular Season": 222,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "47300407",
+        "date": "1974-05-12"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 41,
+        "Regular Season": 697
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 82
+      }
+    },
+    "1974-75": {
+      "game_counts": {
+        "Playoffs": 47,
+        "Regular Season": 738
+      },
+      "team_counts": {
+        "Playoffs": 10,
+        "Regular Season": 18
+      },
+      "player_counts": {
+        "Playoffs": 113,
+        "Regular Season": 235
+      },
+      "example": {
+        "game_id": "47409404",
+        "date": "1975-05-25"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 47,
+        "Regular Season": 738
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 9
+      }
+    },
+    "1975-76": {
+      "game_counts": {
+        "Playoffs": 50,
+        "Regular Season": 738,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 10,
+        "Regular Season": 18,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 116,
+        "Regular Season": 238,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "47500406",
+        "date": "1976-06-06"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 50,
+        "Regular Season": 738
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 14
+      }
+    },
+    "1976-77": {
+      "game_counts": {
+        "Playoffs": 53,
+        "Regular Season": 902
+      },
+      "team_counts": {
+        "Playoffs": 12,
+        "Regular Season": 22
+      },
+      "player_counts": {
+        "Playoffs": 134,
+        "Regular Season": 295
+      },
+      "example": {
+        "game_id": "47600100",
+        "date": "1977-06-05"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 53,
+        "Regular Season": 902
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 10
+      }
+    },
+    "1977-78": {
+      "game_counts": {
+        "Playoffs": 51,
+        "Regular Season": 902,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 12,
+        "Regular Season": 22,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 128,
+        "Regular Season": 285,
+        "All-Star Game": 22
+      },
+      "example": {
+        "game_id": "47700051",
+        "date": "1978-06-07"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 51,
+        "Regular Season": 902
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 29
+      }
+    },
+    "1978-79": {
+      "game_counts": {
+        "Playoffs": 53,
+        "Regular Season": 902
+      },
+      "team_counts": {
+        "Playoffs": 12,
+        "Regular Season": 22
+      },
+      "player_counts": {
+        "Playoffs": 127,
+        "Regular Season": 280
+      },
+      "example": {
+        "game_id": "47800053",
+        "date": "1979-06-01"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 53,
+        "Regular Season": 902
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 27
+      }
+    },
+    "1979-80": {
+      "game_counts": {
+        "Playoffs": 48,
+        "Regular Season": 902,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 12,
+        "Regular Season": 22,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 129,
+        "Regular Season": 287,
+        "All-Star Game": 22
+      },
+      "example": {
+        "game_id": "47900048",
+        "date": "1980-05-16"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 48,
+        "Regular Season": 902
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 81
+      }
+    },
+    "1980-81": {
+      "game_counts": {
+        "Playoffs": 53,
+        "Regular Season": 943,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 12,
+        "Regular Season": 23,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 130,
+        "Regular Season": 304,
+        "All-Star Game": 22
+      },
+      "example": {
+        "game_id": "48000053",
+        "date": "1981-05-14"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 53,
+        "Regular Season": 943
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 6,
+        "Regular Season": 42
+      }
+    },
+    "1981-82": {
+      "game_counts": {
+        "Playoffs": 47,
+        "Regular Season": 943
+      },
+      "team_counts": {
+        "Playoffs": 12,
+        "Regular Season": 23
+      },
+      "player_counts": {
+        "Playoffs": 138,
+        "Regular Season": 316
+      },
+      "example": {
+        "game_id": "48100045",
+        "date": "1982-06-08"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 47,
+        "Regular Season": 943
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 30
+      }
+    },
+    "1982-83": {
+      "game_counts": {
+        "Playoffs": 43,
+        "Regular Season": 943,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 12,
+        "Regular Season": 23,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 144,
+        "Regular Season": 316,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "48200043",
+        "date": "1983-05-31"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 43,
+        "Regular Season": 943
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 76
+      }
+    },
+    "1983-84": {
+      "game_counts": {
+        "Playoffs": 79,
+        "Regular Season": 943
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 23
+      },
+      "player_counts": {
+        "Playoffs": 183,
+        "Regular Season": 310
+      },
+      "example": {
+        "game_id": "48300079",
+        "date": "1984-06-12"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 79,
+        "Regular Season": 943
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 5,
+        "Regular Season": 8
+      }
+    },
+    "1984-85": {
+      "game_counts": {
+        "Playoffs": 68,
+        "Regular Season": 943
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 23
+      },
+      "player_counts": {
+        "Playoffs": 185,
+        "Regular Season": 320
+      },
+      "example": {
+        "game_id": "48400406",
+        "date": "1985-06-09"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 68,
+        "Regular Season": 943
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 27
+      }
+    },
+    "1985-86": {
+      "game_counts": {
+        "Playoffs": 68,
+        "Regular Season": 943,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 23,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 184,
+        "Regular Season": 325,
+        "All-Star Game": 23
+      },
+      "example": {
+        "game_id": "48500406",
+        "date": "1986-06-08"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 68,
+        "Regular Season": 943
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 13
+      }
+    },
+    "1986-87": {
+      "game_counts": {
+        "Playoffs": 71,
+        "Regular Season": 943,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 23,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 184,
+        "Regular Season": 335,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "48600071",
+        "date": "1987-06-14"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 71,
+        "Regular Season": 943
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 1
+      }
+    },
+    "1987-88": {
+      "game_counts": {
+        "Playoffs": 80,
+        "Regular Season": 943,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 23,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 188,
+        "Regular Season": 332,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "48700080",
+        "date": "1988-06-21"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 80,
+        "Regular Season": 943
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 1
+      }
+    },
+    "1988-89": {
+      "game_counts": {
+        "Playoffs": 62,
+        "Regular Season": 1025
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 25
+      },
+      "player_counts": {
+        "Playoffs": 183,
+        "Regular Season": 353
+      },
+      "example": {
+        "game_id": "48800062",
+        "date": "1989-06-13"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 62,
+        "Regular Season": 1025
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 4
+      }
+    },
+    "1989-90": {
+      "game_counts": {
+        "Playoffs": 72,
+        "Regular Season": 1107
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 27
+      },
+      "player_counts": {
+        "Playoffs": 186,
+        "Regular Season": 381
+      },
+      "example": {
+        "game_id": "48900072",
+        "date": "1990-06-14"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 72,
+        "Regular Season": 1107
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 13
+      }
+    },
+    "1990-91": {
+      "game_counts": {
+        "Playoffs": 68,
+        "Regular Season": 1107
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 27
+      },
+      "player_counts": {
+        "Playoffs": 188,
+        "Regular Season": 388
+      },
+      "example": {
+        "game_id": "49000068",
+        "date": "1991-06-12"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 68,
+        "Regular Season": 1107
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 1
+      }
+    },
+    "1991-92": {
+      "game_counts": {
+        "Playoffs": 73,
+        "Regular Season": 1107
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 27
+      },
+      "player_counts": {
+        "Playoffs": 185,
+        "Regular Season": 385
+      },
+      "example": {
+        "game_id": "49100073",
+        "date": "1992-06-14"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 73,
+        "Regular Season": 1107
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 19
+      }
+    },
+    "1992-93": {
+      "game_counts": {
+        "Playoffs": 76,
+        "Regular Season": 1107
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 27
+      },
+      "player_counts": {
+        "Playoffs": 186,
+        "Regular Season": 389
+      },
+      "example": {
+        "game_id": "49200076",
+        "date": "1993-06-20"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 76,
+        "Regular Season": 1107
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 31
+      }
+    },
+    "1993-94": {
+      "game_counts": {
+        "Playoffs": 77,
+        "Regular Season": 1107
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 27
+      },
+      "player_counts": {
+        "Playoffs": 185,
+        "Regular Season": 402
+      },
+      "example": {
+        "game_id": "49300077",
+        "date": "1994-06-22"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 77,
+        "Regular Season": 1107
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 14
+      }
+    },
+    "1994-95": {
+      "game_counts": {
+        "Playoffs": 73,
+        "Regular Season": 1107,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 27,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 185,
+        "Regular Season": 407,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "49400073",
+        "date": "1995-06-14"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 73,
+        "Regular Season": 1107
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      }
+    },
+    "1995-96": {
+      "game_counts": {
+        "Playoffs": 68,
+        "Regular Season": 1189,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 29,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 188,
+        "Regular Season": 429,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "49500068",
+        "date": "1996-06-16"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 68,
+        "Regular Season": 1189
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 1,
+        "Regular Season": 0
+      }
+    },
+    "1996-97": {
+      "game_counts": {
+        "Playoffs": 72,
+        "Regular Season": 1189,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 29,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 192,
+        "Regular Season": 454,
+        "All-Star Game": 25
+      },
+      "example": {
+        "game_id": "49600088",
+        "date": "1997-06-13"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 72,
+        "Regular Season": 1189
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 5
+      }
+    },
+    "1997-98": {
+      "game_counts": {
+        "Playoffs": 71,
+        "Regular Season": 1189,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 29,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 192,
+        "Regular Season": 442,
+        "All-Star Game": 34
+      },
+      "example": {
+        "game_id": "49700088",
+        "date": "1998-06-14"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 71,
+        "Regular Season": 1189
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      }
+    },
+    "1998-99": {
+      "game_counts": {
+        "Playoffs": 66,
+        "Regular Season": 725
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 29
+      },
+      "player_counts": {
+        "Playoffs": 192,
+        "Regular Season": 445
+      },
+      "example": {
+        "game_id": "49800087",
+        "date": "1999-06-25"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 66,
+        "Regular Season": 725
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 4
+      }
+    },
+    "1999-00": {
+      "game_counts": {
+        "Playoffs": 75,
+        "Regular Season": 1189,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 29,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 192,
+        "Regular Season": 447,
+        "All-Star Game": 26
+      },
+      "example": {
+        "game_id": "49900088",
+        "date": "2000-06-19"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 75,
+        "Regular Season": 1189
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      }
+    },
+    "2000-01": {
+      "game_counts": {
+        "Playoffs": 71,
+        "Regular Season": 1189,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 29,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 192,
+        "Regular Season": 444,
+        "All-Star Game": 29
+      },
+      "example": {
+        "game_id": "40000087",
+        "date": "2001-06-15"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 71,
+        "Regular Season": 1189
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      }
+    },
+    "2001-02": {
+      "game_counts": {
+        "Playoffs": 71,
+        "Regular Season": 1189,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 29,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 192,
+        "Regular Season": 444,
+        "All-Star Game": 23
+      },
+      "example": {
+        "game_id": "40100404",
+        "date": "2002-06-12"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 71,
+        "Regular Season": 1189
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      }
+    },
+    "2002-03": {
+      "game_counts": {
+        "Playoffs": 88,
+        "Regular Season": 1189,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 29,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 198,
+        "Regular Season": 429,
+        "All-Star Game": 24
+      },
+      "example": {
+        "game_id": "40200406",
+        "date": "2003-06-15"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 88,
+        "Regular Season": 1189
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 2
+      }
+    },
+    "2003-04": {
+      "game_counts": {
+        "Playoffs": 82,
+        "Regular Season": 1189,
+        "All-Star Game": 1,
+        "Preseason": 15
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 29,
+        "All-Star Game": 2,
+        "Preseason": 24
+      },
+      "player_counts": {
+        "Playoffs": 192,
+        "Regular Season": 447,
+        "All-Star Game": 26,
+        "Preseason": 308
+      },
+      "example": {
+        "game_id": "40300405",
+        "date": "2004-06-15"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 82,
+        "Regular Season": 1189,
+        "Preseason": 15
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 2,
+        "Regular Season": 1,
+        "Preseason": 12
+      }
+    },
+    "2004-05": {
+      "game_counts": {
+        "Playoffs": 84,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 48
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 192,
+        "Regular Season": 469,
+        "All-Star Game": 24,
+        "Preseason": 453
+      },
+      "example": {
+        "game_id": "40400407",
+        "date": "2005-06-23"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 84,
+        "Regular Season": 1230,
+        "Preseason": 48
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 12,
+        "Preseason": 10
+      }
+    },
+    "2005-06": {
+      "game_counts": {
+        "Playoffs": 89,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 113
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 206,
+        "Regular Season": 465,
+        "All-Star Game": 24,
+        "Preseason": 525
+      },
+      "example": {
+        "game_id": "40500406",
+        "date": "2006-06-20"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 89,
+        "Regular Season": 1230,
+        "Preseason": 113
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2006-07": {
+      "game_counts": {
+        "Playoffs": 79,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 110
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 203,
+        "Regular Season": 461,
+        "All-Star Game": 24,
+        "Preseason": 500
+      },
+      "example": {
+        "game_id": "40600404",
+        "date": "2007-06-14"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 79,
+        "Regular Season": 1230,
+        "Preseason": 110
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 1
+      }
+    },
+    "2007-08": {
+      "game_counts": {
+        "Playoffs": 86,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 94
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 209,
+        "Regular Season": 458,
+        "All-Star Game": 24,
+        "Preseason": 491
+      },
+      "example": {
+        "game_id": "40700406",
+        "date": "2008-06-17"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 86,
+        "Regular Season": 1230,
+        "Preseason": 94
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2008-09": {
+      "game_counts": {
+        "Playoffs": 85,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 105
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 205,
+        "Regular Season": 449,
+        "All-Star Game": 24,
+        "Preseason": 487
+      },
+      "example": {
+        "game_id": "40800405",
+        "date": "2009-06-14"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 85,
+        "Regular Season": 1230,
+        "Preseason": 105
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 1
+      }
+    },
+    "2009-10": {
+      "game_counts": {
+        "Playoffs": 82,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 112
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 204,
+        "Regular Season": 449,
+        "All-Star Game": 28,
+        "Preseason": 477
+      },
+      "example": {
+        "game_id": "40900407",
+        "date": "2010-06-17"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 82,
+        "Regular Season": 1230,
+        "Preseason": 112
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 1,
+        "Preseason": 0
+      }
+    },
+    "2010-11": {
+      "game_counts": {
+        "Playoffs": 81,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 111
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 204,
+        "Regular Season": 456,
+        "All-Star Game": 24,
+        "Preseason": 482
+      },
+      "example": {
+        "game_id": "41000406",
+        "date": "2011-06-12"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 81,
+        "Regular Season": 1230,
+        "Preseason": 111
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 1,
+        "Preseason": 0
+      }
+    },
+    "2011-12": {
+      "game_counts": {
+        "Playoffs": 84,
+        "Regular Season": 990,
+        "All-Star Game": 1,
+        "Preseason": 30
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 220,
+        "Regular Season": 480,
+        "All-Star Game": 24,
+        "Preseason": 445
+      },
+      "example": {
+        "game_id": "41100405",
+        "date": "2012-06-21"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 84,
+        "Regular Season": 990,
+        "Preseason": 30
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 1,
+        "Preseason": 0
+      }
+    },
+    "2012-13": {
+      "game_counts": {
+        "Playoffs": 85,
+        "Regular Season": 1229,
+        "All-Star Game": 1,
+        "Preseason": 106
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 221,
+        "Regular Season": 474,
+        "All-Star Game": 24,
+        "Preseason": 512
+      },
+      "example": {
+        "game_id": "41200407",
+        "date": "2013-06-20"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 85,
+        "Regular Season": 1229,
+        "Preseason": 106
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2013-14": {
+      "game_counts": {
+        "Playoffs": 89,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 108
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 215,
+        "Regular Season": 487,
+        "All-Star Game": 25,
+        "Preseason": 504
+      },
+      "example": {
+        "game_id": "41300405",
+        "date": "2014-06-15"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 89,
+        "Regular Season": 1230,
+        "Preseason": 108
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2014-15": {
+      "game_counts": {
+        "Playoffs": 81,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 107
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 220,
+        "Regular Season": 499,
+        "All-Star Game": 24,
+        "Preseason": 562
+      },
+      "example": {
+        "game_id": "41400406",
+        "date": "2015-06-16"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 81,
+        "Regular Season": 1230,
+        "Preseason": 107
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 2
+      }
+    },
+    "2015-16": {
+      "game_counts": {
+        "Playoffs": 86,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 100
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 222,
+        "Regular Season": 478,
+        "All-Star Game": 24,
+        "Preseason": 576
+      },
+      "example": {
+        "game_id": "41500407",
+        "date": "2016-06-19"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 86,
+        "Regular Season": 1230,
+        "Preseason": 100
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2016-17": {
+      "game_counts": {
+        "Playoffs": 79,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 96
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 224,
+        "Regular Season": 487,
+        "All-Star Game": 25,
+        "Preseason": 580
+      },
+      "example": {
+        "game_id": "41600405",
+        "date": "2017-06-12"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 79,
+        "Regular Season": 1230,
+        "Preseason": 96
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2017-18": {
+      "game_counts": {
+        "Playoffs": 82,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 70
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 222,
+        "Regular Season": 546,
+        "All-Star Game": 24,
+        "Preseason": 603
+      },
+      "example": {
+        "game_id": "41700404",
+        "date": "2018-06-08"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 82,
+        "Regular Season": 1230,
+        "Preseason": 70
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 1,
+        "Preseason": 7
+      }
+    },
+    "2018-19": {
+      "game_counts": {
+        "Playoffs": 82,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 66
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 219,
+        "Regular Season": 537,
+        "All-Star Game": 27,
+        "Preseason": 598
+      },
+      "example": {
+        "game_id": "41800406",
+        "date": "2019-06-13"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 82,
+        "Regular Season": 1230,
+        "Preseason": 66
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Regular Season": 0,
+        "Preseason": 66
+      }
+    },
+    "2019-20": {
+      "game_counts": {
+        "Playoffs": 83,
+        "Play-in Tournament": 1,
+        "Regular Season": 1059,
+        "Preseason": 98,
+        "All-Star Game": 1
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Play-in Tournament": 2,
+        "Regular Season": 30,
+        "Preseason": 30,
+        "All-Star Game": 2
+      },
+      "player_counts": {
+        "Playoffs": 229,
+        "Play-in Tournament": 25,
+        "Regular Season": 536,
+        "Preseason": 629,
+        "All-Star Game": 25
+      },
+      "example": {
+        "game_id": "41900406",
+        "date": "2020-10-11"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 83,
+        "Play-in Tournament": 1,
+        "Regular Season": 1059,
+        "Preseason": 98
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2020-21": {
+      "game_counts": {
+        "Playoffs": 85,
+        "Play-in Tournament": 6,
+        "Regular Season": 1080,
+        "All-Star Game": 1,
+        "Preseason": 49
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Play-in Tournament": 8,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 251,
+        "Play-in Tournament": 114,
+        "Regular Season": 544,
+        "All-Star Game": 22,
+        "Preseason": 575
+      },
+      "example": {
+        "game_id": "42000406",
+        "date": "2021-07-20"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 85,
+        "Play-in Tournament": 6,
+        "Regular Season": 1080,
+        "Preseason": 49
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 1
+      }
+    },
+    "2021-22": {
+      "game_counts": {
+        "Playoffs": 87,
+        "Play-in Tournament": 6,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 66
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Play-in Tournament": 8,
+        "Regular Season": 30,
+        "All-Star Game": 0,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 226,
+        "Play-in Tournament": 106,
+        "Regular Season": 619,
+        "All-Star Game": 23,
+        "Preseason": 606
+      },
+      "example": {
+        "game_id": "42100406",
+        "date": "2022-06-16"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 87,
+        "Play-in Tournament": 6,
+        "Regular Season": 1230,
+        "Preseason": 66
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2022-23": {
+      "game_counts": {
+        "Playoffs": 84,
+        "Play-in Tournament": 6,
+        "Regular Season": 1230,
+        "All-Star Game": 1,
+        "Preseason": 65
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Play-in Tournament": 8,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 228,
+        "Play-in Tournament": 109,
+        "Regular Season": 547,
+        "All-Star Game": 24,
+        "Preseason": 620
+      },
+      "example": {
+        "game_id": "42200405",
+        "date": "2023-06-12"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 84,
+        "Play-in Tournament": 6,
+        "Regular Season": 1230,
+        "Preseason": 65
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2023-24": {
+      "game_counts": {
+        "Playoffs": 82,
+        "Play-in Tournament": 6,
+        "Regular Season": 1164,
+        "All-Star Game": 1,
+        "NBA Cup": 1,
+        "NBA Emirates Cup": 66,
+        "Preseason": 64
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Play-in Tournament": 8,
+        "Regular Season": 30,
+        "All-Star Game": 2,
+        "NBA Cup": 2,
+        "NBA Emirates Cup": 30,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 229,
+        "Play-in Tournament": 106,
+        "Regular Season": 584,
+        "All-Star Game": 24,
+        "NBA Cup": 28,
+        "NBA Emirates Cup": 466,
+        "Preseason": 632
+      },
+      "example": {
+        "game_id": "42300405",
+        "date": "2024-06-17"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 82,
+        "Play-in Tournament": 6,
+        "Regular Season": 1164,
+        "NBA Cup": 1,
+        "NBA Emirates Cup": 66,
+        "Preseason": 64
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "NBA Cup": 0,
+        "NBA Emirates Cup": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "NBA Cup": 0,
+        "NBA Emirates Cup": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "NBA Cup": 0,
+        "NBA Emirates Cup": 0,
+        "Preseason": 0
+      }
+    },
+    "2024-25": {
+      "game_counts": {
+        "Playoffs": 84,
+        "Play-in Tournament": 6,
+        "Regular Season": 1224,
+        "All-Star Game": 3,
+        "Preseason": 69
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Play-in Tournament": 8,
+        "Regular Season": 30,
+        "All-Star Game": 4,
+        "Preseason": 30
+      },
+      "player_counts": {
+        "Playoffs": 232,
+        "Play-in Tournament": 106,
+        "Regular Season": 579,
+        "All-Star Game": 34,
+        "Preseason": 634
+      },
+      "example": {
+        "game_id": "42400407",
+        "date": "2025-06-22"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 84,
+        "Play-in Tournament": 6,
+        "Regular Season": 1226,
+        "Preseason": 69
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 2,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 4,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "Preseason": 0
+      }
+    },
+    "2025-26": {
+      "game_counts": {
+        "Playoffs": 85,
+        "Play-in Tournament": 6,
+        "Regular Season": 1230,
+        "All-Star Game": 7,
+        "": 6,
+        "Emirates NBA Cup": 1,
+        "in-season-knockout": 1,
+        "Preseason": 71
+      },
+      "team_counts": {
+        "Playoffs": 16,
+        "Play-in Tournament": 8,
+        "Regular Season": 30,
+        "All-Star Game": 7,
+        "": 11,
+        "Emirates NBA Cup": 2,
+        "in-season-knockout": 2,
+        "Preseason": 34
+      },
+      "player_counts": {
+        "Playoffs": 231,
+        "Play-in Tournament": 115,
+        "Regular Season": 595,
+        "All-Star Game": 57,
+        "": 50,
+        "Emirates NBA Cup": 30,
+        "in-season-knockout": 5,
+        "Preseason": 673
+      },
+      "example": {
+        "game_id": "42500405",
+        "date": "2026-06-13"
+      },
+      "catalog_game_counts": {
+        "Playoffs": 85,
+        "Play-in Tournament": 6,
+        "Regular Season": 1230,
+        "All-Star Game": 7,
+        "Emirates NBA Cup": 1,
+        "Preseason": 71
+      },
+      "catalog_games_without_player_rows": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "All-Star Game": 0,
+        "Emirates NBA Cup": 0,
+        "Preseason": 0
+      },
+      "catalog_team_games_without_played_players": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "All-Star Game": 0,
+        "Emirates NBA Cup": 0,
+        "Preseason": 0
+      },
+      "team_score_conflicts": {
+        "Playoffs": 0,
+        "Play-in Tournament": 0,
+        "Regular Season": 0,
+        "All-Star Game": 0,
+        "Emirates NBA Cup": 0,
+        "Preseason": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,2830 @@
+{
+  "generated_at": "2026-10-06T10:01:21.581704+00:00",
+  "mode": "read_only",
+  "verification": "integrity_and_anomalies_only; not independently verified archive",
+  "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652",
+  "games_sha256": "8b21e7e0ebfe25f1de48c18ec701e08a47974d32be006be044b85b2661dfff29",
+  "source_rows": 1669922,
+  "anomalies": {
+    "missing_game_catalog": 4906,
+    "percentage_mismatch": 208185,
+    "impossible_shooting_counts": 49362,
+    "invalid_date": 2,
+    "team_not_in_game": 2
+  },
+  "anomaly_examples": {
+    "shooting": [
+      {
+        "personId": "78549",
+        "gameId": "28500356",
+        "playerteamId": "1610612764",
+        "playerteamCity": "Washington",
+        "playerteamName": "Bullets",
+        "gameDate": "1985-12-30 20:00:00",
+        "points": "13.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "78549",
+        "gameId": "28500348",
+        "playerteamId": "1610612764",
+        "playerteamCity": "Washington",
+        "playerteamName": "Bullets",
+        "gameDate": "1985-12-28 20:00:00",
+        "points": "17.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "78139",
+        "gameId": "28400895",
+        "playerteamId": "1610612744",
+        "playerteamCity": "Golden State",
+        "playerteamName": "Warriors",
+        "gameDate": "1985-04-06 20:00:00",
+        "points": "42.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "77168",
+        "gameId": "28400895",
+        "playerteamId": "1610612744",
+        "playerteamCity": "Golden State",
+        "playerteamName": "Warriors",
+        "gameDate": "1985-04-06 20:00:00",
+        "points": "9.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "698",
+        "gameId": "28400876",
+        "playerteamId": "1610612758",
+        "playerteamCity": "Kansas City",
+        "playerteamName": "Kings",
+        "gameDate": "1985-04-03 20:00:00",
+        "points": "18.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "698",
+        "gameId": "28400732",
+        "playerteamId": "1610612758",
+        "playerteamCity": "Kansas City",
+        "playerteamName": "Kings",
+        "gameDate": "1985-03-10 20:00:00",
+        "points": "29.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "698",
+        "gameId": "28400690",
+        "playerteamId": "1610612758",
+        "playerteamCity": "Kansas City",
+        "playerteamName": "Kings",
+        "gameDate": "1985-03-03 20:00:00",
+        "points": "40.0",
+        "field": "threePointersMade",
+        "made": 2.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "698",
+        "gameId": "28400538",
+        "playerteamId": "1610612758",
+        "playerteamCity": "Kansas City",
+        "playerteamName": "Kings",
+        "gameDate": "1985-02-02 20:00:00",
+        "points": "23.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "698",
+        "gameId": "28400489",
+        "playerteamId": "1610612758",
+        "playerteamCity": "Kansas City",
+        "playerteamName": "Kings",
+        "gameDate": "1985-01-24 20:00:00",
+        "points": "18.0",
+        "field": "threePointersMade",
+        "made": 2.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "698",
+        "gameId": "28400479",
+        "playerteamId": "1610612758",
+        "playerteamCity": "Kansas City",
+        "playerteamName": "Kings",
+        "gameDate": "1985-01-22 20:00:00",
+        "points": "20.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "698",
+        "gameId": "28400334",
+        "playerteamId": "1610612758",
+        "playerteamCity": "Kansas City",
+        "playerteamName": "Kings",
+        "gameDate": "1984-12-26 20:00:00",
+        "points": "27.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      },
+      {
+        "personId": "77149",
+        "gameId": "28400127",
+        "playerteamId": "1610612751",
+        "playerteamCity": "New Jersey",
+        "playerteamName": "Nets",
+        "gameDate": "1984-11-18 20:00:00",
+        "points": "3.0",
+        "field": "threePointersMade",
+        "made": 1.0,
+        "attempts": 0.0
+      }
+    ]
+  },
+  "team_id_name_conflicts": [
+    {
+      "personId": "77623",
+      "gameId": "28200175",
+      "playerteamId": "1610612749",
+      "playerteamCity": "Cleveland",
+      "playerteamName": "Cavaliers",
+      "gameDate": "1982-11-30 20:00:00",
+      "points": "2.0",
+      "season": "1982-83",
+      "season_type": "Regular Season",
+      "expected_team_id": "1610612739",
+      "player_name": "Paul Mokeski"
+    },
+    {
+      "personId": "77182",
+      "gameId": "27900365",
+      "playerteamId": "1610612745",
+      "playerteamCity": "Chicago",
+      "playerteamName": "Bulls",
+      "gameDate": "1979-12-19 20:00:00",
+      "points": "17.0",
+      "season": "1979-80",
+      "season_type": "Regular Season",
+      "expected_team_id": "1610612741",
+      "player_name": "Dwight Jones"
+    },
+    {
+      "personId": "76564",
+      "gameId": "27700694",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Chicago",
+      "playerteamName": "Bulls",
+      "gameDate": "1978-03-05 20:00:00",
+      "points": "2.0",
+      "season": "1977-78",
+      "season_type": "Regular Season",
+      "expected_team_id": "1610612741",
+      "player_name": "Derrek Dickey"
+    },
+    {
+      "personId": "78143",
+      "gameId": "27700367",
+      "playerteamId": "1610612746",
+      "playerteamCity": "Detroit",
+      "playerteamName": "Pistons",
+      "gameDate": "1977-12-30 20:00:00",
+      "points": "16.0",
+      "season": "1977-78",
+      "season_type": "Regular Season",
+      "expected_team_id": "1610612765",
+      "player_name": "John Shumate"
+    },
+    {
+      "personId": "77101",
+      "gameId": "27400624",
+      "playerteamId": "1610612756",
+      "playerteamCity": "New York",
+      "playerteamName": "Knicks",
+      "gameDate": "1975-03-19 19:00:00",
+      "points": "8.0",
+      "season": "1974-75",
+      "season_type": "Regular Season",
+      "expected_team_id": "1610612752",
+      "player_name": "Greg Jackson"
+    },
+    {
+      "personId": "77693",
+      "gameId": "26200028",
+      "playerteamId": "1610612744",
+      "playerteamCity": "New York",
+      "playerteamName": "Knicks",
+      "gameDate": "1962-11-02 19:00:00",
+      "points": "21.0",
+      "season": "1962-63",
+      "season_type": "Regular Season",
+      "expected_team_id": "1610612752",
+      "player_name": "Willie Naulls"
+    },
+    {
+      "personId": "76783",
+      "gameId": "25900253",
+      "playerteamId": "1610612755",
+      "playerteamCity": "New York",
+      "playerteamName": "Knicks",
+      "gameDate": "1960-02-20 19:00:00",
+      "points": "6.0",
+      "season": "1959-60",
+      "season_type": "Regular Season",
+      "expected_team_id": "1610612752",
+      "player_name": "Dick Garmaker"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000053",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-19 19:00:00",
+      "points": "6.0",
+      "season": "1950-51",
+      "season_type": "Regular Season",
+      "expected_team_id": "1610612758",
+      "player_name": "George Mikan"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000046",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-18 19:00:00",
+      "points": "47.0",
+      "season": "1950-51",
+      "season_type": "Regular Season",
+      "expected_team_id": "1610612747",
+      "player_name": "George Mikan"
+    }
+  ],
+  "mikan_records": [
+    {
+      "personId": "600012",
+      "gameId": "45000314",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-04-03 19:00:00",
+      "points": "32.0",
+      "name": "George Mikan",
+      "game_type": "Playoffs",
+      "catalog_home": "Rochester",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "45000313",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-04-01 19:00:00",
+      "points": "23.0",
+      "name": "George Mikan",
+      "game_type": "Playoffs",
+      "catalog_home": "Rochester",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "45000312",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-31 19:00:00",
+      "points": "18.0",
+      "name": "George Mikan",
+      "game_type": "Playoffs",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "45000311",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-29 19:00:00",
+      "points": "22.0",
+      "name": "George Mikan",
+      "game_type": "Playoffs",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "77590",
+      "gameId": "45000222",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-03-22 19:00:00",
+      "points": "10.0",
+      "name": "Ed Mikan",
+      "game_type": "Playoffs",
+      "catalog_home": "Syracuse",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "77590",
+      "gameId": "45000221",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-03-20 19:00:00",
+      "points": "12.0",
+      "name": "Ed Mikan",
+      "game_type": "Playoffs",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Syracuse"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000356",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-18 19:00:00",
+      "points": "14.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "New York"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000349",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-17 19:00:00",
+      "points": "38.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Tri-Cities",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000352",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-03-17 19:00:00",
+      "points": "6.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Syracuse"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000346",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-03-15 19:00:00",
+      "points": "16.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Ft. Wayne Zollner"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000344",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-14 19:00:00",
+      "points": "40.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Syracuse"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000335",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-11 19:00:00",
+      "points": "40.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Boston"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000336",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-03-11 19:00:00",
+      "points": "17.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Syracuse",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000332",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-08 19:00:00",
+      "points": "40.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "New York",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000325",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-06 19:00:00",
+      "points": "18.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000326",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-03-06 19:00:00",
+      "points": "16.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "New York"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000321",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-04 19:00:00",
+      "points": "44.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Boston",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000322",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-03-04 19:00:00",
+      "points": "17.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Syracuse",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000316",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-03 19:00:00",
+      "points": "46.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Tri-Cities",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000315",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-03-01 19:00:00",
+      "points": "22.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000315",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-03-01 19:00:00",
+      "points": "9.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000312",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-02-28 19:00:00",
+      "points": "39.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Ft. Wayne Zollner",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000308",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-02-27 19:00:00",
+      "points": "33.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000310",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-27 19:00:00",
+      "points": "10.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Syracuse"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000304",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-25 19:00:00",
+      "points": "16.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Boston",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000299",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-02-24 19:00:00",
+      "points": "32.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Ft. Wayne Zollner"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000301",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-24 19:00:00",
+      "points": "10.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "New York",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000296",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-22 19:00:00",
+      "points": "18.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000294",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-02-21 19:00:00",
+      "points": "36.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Syracuse"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000291",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-20 19:00:00",
+      "points": "7.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000286",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-02-18 19:00:00",
+      "points": "25.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Syracuse",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000288",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-18 19:00:00",
+      "points": "7.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Ft. Wayne Zollner",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000001",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-02-17 19:00:00",
+      "points": "30.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000280",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-16 19:00:00",
+      "points": "13.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Boston",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000277",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-15 19:00:00",
+      "points": "16.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "New York"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000271",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-13 19:00:00",
+      "points": "6.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Boston"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000269",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-11 19:00:00",
+      "points": "8.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Tri-Cities",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000261",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-02-08 19:00:00",
+      "points": "37.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000256",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-02-07 19:00:00",
+      "points": "20.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Ft. Wayne Zollner",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000254",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-06 19:00:00",
+      "points": "12.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000248",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-02-04 19:00:00",
+      "points": "29.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Boston"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000251",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-04 19:00:00",
+      "points": "2.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Syracuse",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000246",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-03 19:00:00",
+      "points": "4.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000242",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-02-01 19:00:00",
+      "points": "8.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Boston"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000236",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-01-31 19:00:00",
+      "points": "5.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Ft. Wayne Zollner",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000237",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-31 19:00:00",
+      "points": "35.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000227",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-01-27 19:00:00",
+      "points": "8.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Tri-Cities",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000224",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-25 19:00:00",
+      "points": "24.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000224",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-01-25 19:00:00",
+      "points": "13.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000219",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-01-23 19:00:00",
+      "points": "6.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000213",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-01-21 19:00:00",
+      "points": "8.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Syracuse",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000215",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-21 19:00:00",
+      "points": "31.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000208",
+      "playerteamId": "1610612744",
+      "playerteamCity": "Philadelphia",
+      "playerteamName": "Warriors",
+      "gameDate": "1951-01-20 19:00:00",
+      "points": "3.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000210",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-20 19:00:00",
+      "points": "27.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Ft. Wayne Zollner"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000207",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-18 19:00:00",
+      "points": "27.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "New York",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000189",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-11 19:00:00",
+      "points": "34.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Tri-Cities",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000188",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-10 19:00:00",
+      "points": "21.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "New York"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000182",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-07 19:00:00",
+      "points": "17.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000173",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-05 19:00:00",
+      "points": "15.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Boston"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000171",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-04 19:00:00",
+      "points": "27.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Syracuse",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000169",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-03 19:00:00",
+      "points": "17.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Ft. Wayne Zollner"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000165",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1951-01-01 19:00:00",
+      "points": "13.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Ft. Wayne Zollner",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000160",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-31 19:00:00",
+      "points": "24.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000153",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-28 19:00:00",
+      "points": "41.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000137",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-23 19:00:00",
+      "points": "31.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Boston",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000132",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-19 19:00:00",
+      "points": "25.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000125",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-16 19:00:00",
+      "points": "21.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Tri-Cities",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000116",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-13 19:00:00",
+      "points": "43.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000106",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-10 19:00:00",
+      "points": "29.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000104",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-09 19:00:00",
+      "points": "37.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Tri-Cities",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000098",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-06 19:00:00",
+      "points": "17.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "New York"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000091",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-12-03 19:00:00",
+      "points": "38.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000081",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-29 19:00:00",
+      "points": "15.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000067",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-25 19:00:00",
+      "points": "3.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Boston"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000067",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-25 19:00:00",
+      "points": "3.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Boston"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000065",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-23 19:00:00",
+      "points": "2.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000065",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-23 19:00:00",
+      "points": "2.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Philadelphia",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000066",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-23 19:00:00",
+      "points": "32.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Ft. Wayne Zollner",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000061",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-22 19:00:00",
+      "points": "15.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Ft. Wayne Zollner"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000053",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-19 19:00:00",
+      "points": "6.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000053",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-19 19:00:00",
+      "points": "6.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000046",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-18 19:00:00",
+      "points": "47.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000046",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-18 19:00:00",
+      "points": "4.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000043",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-16 19:00:00",
+      "points": "27.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "New York",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000037",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-15 19:00:00",
+      "points": "1.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Ft. Wayne Zollner",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000037",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-15 19:00:00",
+      "points": "1.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Ft. Wayne Zollner",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000040",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-15 19:00:00",
+      "points": "28.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Syracuse"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000029",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-12 19:00:00",
+      "points": "10.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Tri-Cities",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000029",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-12 19:00:00",
+      "points": "10.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Tri-Cities",
+      "catalog_away": "Rochester"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000032",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-12 19:00:00",
+      "points": "25.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Minneapolis",
+      "catalog_away": "Philadelphia"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000027",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-11 19:00:00",
+      "points": "0.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000027",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-11 19:00:00",
+      "points": "0.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Tri-Cities"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000023",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-09 19:00:00",
+      "points": "24.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Boston",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000015",
+      "playerteamId": "1610612747",
+      "playerteamCity": "Minneapolis",
+      "playerteamName": "Lakers",
+      "gameDate": "1950-11-05 19:00:00",
+      "points": "29.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Syracuse",
+      "catalog_away": "Minneapolis"
+    },
+    {
+      "personId": "77590",
+      "gameId": "25000012",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-04 19:00:00",
+      "points": "11.0",
+      "name": "Ed Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Ft. Wayne Zollner"
+    },
+    {
+      "personId": "600012",
+      "gameId": "25000012",
+      "playerteamId": "1610612758",
+      "playerteamCity": "Rochester",
+      "playerteamName": "Royals",
+      "gameDate": "1950-11-04 19:00:00",
+      "points": "11.0",
+      "name": "George Mikan",
+      "game_type": "Regular Season",
+      "catalog_home": "Rochester",
+      "catalog_away": "Ft. Wayne Zollner"
+    }
+  ],
+  "duplicate_values_policy": "repeated values alone are not evidence of error",
+  "production_integrity": "ok",
+  "production_checks": {
+    "appearances_invalid_counts": 0,
+    "appearances_tot_clubs": 0,
+    "duplicate_appearances": 0,
+    "career_template": 0,
+    "career_invalid_percentages": 0
+  },
+  "season_team_counts": [
+    {
+      "season": "1946-47",
+      "competition": "Playoffs",
+      "actual_local_teams": 2,
+      "player_team_rows": 21,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1946-47",
+      "competition": "Regular Season",
+      "actual_local_teams": 3,
+      "player_team_rows": 49,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1947-48",
+      "competition": "Regular Season",
+      "actual_local_teams": 3,
+      "player_team_rows": 41,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1948-49",
+      "competition": "Playoffs",
+      "actual_local_teams": 2,
+      "player_team_rows": 20,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1948-49",
+      "competition": "Regular Season",
+      "actual_local_teams": 6,
+      "player_team_rows": 96,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1949-50",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 64,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1949-50",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 119,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1950-51",
+      "competition": "Playoffs",
+      "actual_local_teams": 7,
+      "player_team_rows": 71,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1950-51",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 114,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1951-52",
+      "competition": "Playoffs",
+      "actual_local_teams": 7,
+      "player_team_rows": 67,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1951-52",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 101,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1952-53",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 61,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1952-53",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 111,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1953-54",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 58,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1953-54",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 104,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1954-55",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 60,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1954-55",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 108,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1955-56",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 60,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1955-56",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 99,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1956-57",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 59,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1956-57",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 108,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1957-58",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 60,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1957-58",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 105,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1958-59",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 60,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1958-59",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 101,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1959-60",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 60,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1959-60",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 112,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1960-61",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 59,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1960-61",
+      "competition": "Regular Season",
+      "actual_local_teams": 8,
+      "player_team_rows": 99,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1961-62",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 64,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1961-62",
+      "competition": "Regular Season",
+      "actual_local_teams": 9,
+      "player_team_rows": 125,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1962-63",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 63,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1962-63",
+      "competition": "Regular Season",
+      "actual_local_teams": 9,
+      "player_team_rows": 125,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1963-64",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 65,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1963-64",
+      "competition": "Regular Season",
+      "actual_local_teams": 9,
+      "player_team_rows": 124,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1964-65",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 65,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1964-65",
+      "competition": "Regular Season",
+      "actual_local_teams": 9,
+      "player_team_rows": 123,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1965-66",
+      "competition": "Playoffs",
+      "actual_local_teams": 6,
+      "player_team_rows": 64,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1965-66",
+      "competition": "Regular Season",
+      "actual_local_teams": 9,
+      "player_team_rows": 123,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1966-67",
+      "competition": "Playoffs",
+      "actual_local_teams": 8,
+      "player_team_rows": 91,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1966-67",
+      "competition": "Regular Season",
+      "actual_local_teams": 10,
+      "player_team_rows": 128,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1967-68",
+      "competition": "Playoffs",
+      "actual_local_teams": 8,
+      "player_team_rows": 88,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1967-68",
+      "competition": "Regular Season",
+      "actual_local_teams": 12,
+      "player_team_rows": 164,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1968-69",
+      "competition": "Playoffs",
+      "actual_local_teams": 8,
+      "player_team_rows": 85,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1968-69",
+      "competition": "Regular Season",
+      "actual_local_teams": 14,
+      "player_team_rows": 187,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1969-70",
+      "competition": "Playoffs",
+      "actual_local_teams": 8,
+      "player_team_rows": 89,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1969-70",
+      "competition": "Regular Season",
+      "actual_local_teams": 14,
+      "player_team_rows": 186,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1970-71",
+      "competition": "Playoffs",
+      "actual_local_teams": 8,
+      "player_team_rows": 85,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1970-71",
+      "competition": "Regular Season",
+      "actual_local_teams": 17,
+      "player_team_rows": 231,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1971-72",
+      "competition": "Playoffs",
+      "actual_local_teams": 8,
+      "player_team_rows": 88,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1971-72",
+      "competition": "Regular Season",
+      "actual_local_teams": 17,
+      "player_team_rows": 241,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1972-73",
+      "competition": "Playoffs",
+      "actual_local_teams": 8,
+      "player_team_rows": 91,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1972-73",
+      "competition": "Regular Season",
+      "actual_local_teams": 17,
+      "player_team_rows": 242,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1973-74",
+      "competition": "Playoffs",
+      "actual_local_teams": 8,
+      "player_team_rows": 89,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1973-74",
+      "competition": "Regular Season",
+      "actual_local_teams": 17,
+      "player_team_rows": 235,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1974-75",
+      "competition": "Playoffs",
+      "actual_local_teams": 10,
+      "player_team_rows": 113,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1974-75",
+      "competition": "Regular Season",
+      "actual_local_teams": 18,
+      "player_team_rows": 256,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1975-76",
+      "competition": "Playoffs",
+      "actual_local_teams": 10,
+      "player_team_rows": 116,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1975-76",
+      "competition": "Regular Season",
+      "actual_local_teams": 18,
+      "player_team_rows": 256,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1976-77",
+      "competition": "Playoffs",
+      "actual_local_teams": 12,
+      "player_team_rows": 134,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1976-77",
+      "competition": "Regular Season",
+      "actual_local_teams": 22,
+      "player_team_rows": 328,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1977-78",
+      "competition": "Playoffs",
+      "actual_local_teams": 12,
+      "player_team_rows": 128,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1977-78",
+      "competition": "Regular Season",
+      "actual_local_teams": 22,
+      "player_team_rows": 330,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1978-79",
+      "competition": "Playoffs",
+      "actual_local_teams": 12,
+      "player_team_rows": 127,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1978-79",
+      "competition": "Regular Season",
+      "actual_local_teams": 22,
+      "player_team_rows": 314,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1979-80",
+      "competition": "Playoffs",
+      "actual_local_teams": 12,
+      "player_team_rows": 129,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1979-80",
+      "competition": "Regular Season",
+      "actual_local_teams": 22,
+      "player_team_rows": 324,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1980-81",
+      "competition": "Playoffs",
+      "actual_local_teams": 12,
+      "player_team_rows": 130,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1980-81",
+      "competition": "Regular Season",
+      "actual_local_teams": 23,
+      "player_team_rows": 334,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1981-82",
+      "competition": "Playoffs",
+      "actual_local_teams": 12,
+      "player_team_rows": 138,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1981-82",
+      "competition": "Regular Season",
+      "actual_local_teams": 23,
+      "player_team_rows": 345,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1982-83",
+      "competition": "Playoffs",
+      "actual_local_teams": 12,
+      "player_team_rows": 144,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1982-83",
+      "competition": "Regular Season",
+      "actual_local_teams": 23,
+      "player_team_rows": 358,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1983-84",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 183,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1983-84",
+      "competition": "Regular Season",
+      "actual_local_teams": 23,
+      "player_team_rows": 328,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1984-85",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 185,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1984-85",
+      "competition": "Regular Season",
+      "actual_local_teams": 23,
+      "player_team_rows": 342,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1985-86",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 184,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1985-86",
+      "competition": "Regular Season",
+      "actual_local_teams": 23,
+      "player_team_rows": 354,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1986-87",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 184,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1986-87",
+      "competition": "Regular Season",
+      "actual_local_teams": 23,
+      "player_team_rows": 357,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1987-88",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 188,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1987-88",
+      "competition": "Regular Season",
+      "actual_local_teams": 23,
+      "player_team_rows": 380,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1988-89",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 183,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1988-89",
+      "competition": "Regular Season",
+      "actual_local_teams": 25,
+      "player_team_rows": 396,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1989-90",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 186,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1989-90",
+      "competition": "Regular Season",
+      "actual_local_teams": 27,
+      "player_team_rows": 421,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1990-91",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 188,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1990-91",
+      "competition": "Regular Season",
+      "actual_local_teams": 27,
+      "player_team_rows": 416,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1991-92",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 185,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1991-92",
+      "competition": "Regular Season",
+      "actual_local_teams": 27,
+      "player_team_rows": 424,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1992-93",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 186,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1992-93",
+      "competition": "Regular Season",
+      "actual_local_teams": 27,
+      "player_team_rows": 420,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1993-94",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 185,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1993-94",
+      "competition": "Regular Season",
+      "actual_local_teams": 27,
+      "player_team_rows": 443,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1994-95",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 185,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1994-95",
+      "competition": "Regular Season",
+      "actual_local_teams": 27,
+      "player_team_rows": 430,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1995-96",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 188,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1995-96",
+      "competition": "Regular Season",
+      "actual_local_teams": 29,
+      "player_team_rows": 489,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1996-97",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 189,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1996-97",
+      "competition": "Regular Season",
+      "actual_local_teams": 29,
+      "player_team_rows": 524,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1997-98",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 190,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1997-98",
+      "competition": "Regular Season",
+      "actual_local_teams": 29,
+      "player_team_rows": 494,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1998-99",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 189,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1998-99",
+      "competition": "Regular Season",
+      "actual_local_teams": 29,
+      "player_team_rows": 475,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1999-00",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 181,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "1999-00",
+      "competition": "Regular Season",
+      "actual_local_teams": 29,
+      "player_team_rows": 470,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2000-01",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 191,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2000-01",
+      "competition": "Regular Season",
+      "actual_local_teams": 29,
+      "player_team_rows": 490,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2001-02",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 186,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2001-02",
+      "competition": "Regular Season",
+      "actual_local_teams": 29,
+      "player_team_rows": 470,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2002-03",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 187,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2002-03",
+      "competition": "Regular Season",
+      "actual_local_teams": 29,
+      "player_team_rows": 456,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2003-04",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 189,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2003-04",
+      "competition": "Preseason",
+      "actual_local_teams": 24,
+      "player_team_rows": 308,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2003-04",
+      "competition": "Regular Season",
+      "actual_local_teams": 29,
+      "player_team_rows": 519,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2004-05",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 188,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2004-05",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 454,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2004-05",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 527,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2005-06",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 195,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2005-06",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 525,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2005-06",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 512,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2006-07",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 191,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2006-07",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 502,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2006-07",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 487,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2007-08",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 202,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2007-08",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 491,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2007-08",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 528,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2008-09",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 199,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2008-09",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 489,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2008-09",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 515,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2009-10",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 199,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2009-10",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 478,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2009-10",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 512,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2010-11",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 194,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2010-11",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 483,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2010-11",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 542,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2011-12",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 204,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2011-12",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 445,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2011-12",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 515,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2012-13",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 209,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2012-13",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 514,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2012-13",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 523,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2013-14",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 204,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2013-14",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 505,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2013-14",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 548,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2014-15",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 208,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2014-15",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 515,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2014-15",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 575,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2015-16",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 215,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2015-16",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 543,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2015-16",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 528,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2016-17",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 215,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2016-17",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 537,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2016-17",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 542,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2017-18",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 210,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2017-18",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 540,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2017-18",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 605,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2018-19",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 212,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2018-19",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 489,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2018-19",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 622,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2019-20",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 217,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2019-20",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 607,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2019-20",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 591,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2020-21",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 239,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2020-21",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 506,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2020-21",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 626,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2021-22",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 217,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2021-22",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 536,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2021-22",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 715,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2022-23",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 217,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2022-23",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 557,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2022-23",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 609,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2023-24",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 214,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2023-24",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 560,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2023-24",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 657,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2024-25",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 219,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2024-25",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 569,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2024-25",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 654,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2025-26",
+      "competition": "Playoffs",
+      "actual_local_teams": 16,
+      "player_team_rows": 230,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2025-26",
+      "competition": "Preseason",
+      "actual_local_teams": 30,
+      "player_team_rows": 563,
+      "status": "source_matched_not_independently_verified"
+    },
+    {
+      "season": "2025-26",
+      "competition": "Regular Season",
+      "actual_local_teams": 30,
+      "player_team_rows": 668,
+      "status": "source_matched_not_independently_verified"
+    }
+  ],
+  "wilt": {
+    "id": 76375,
+    "gp": 1045,
+    "fg_pct": 0.5396859173511512,
+    "ft_pct": 0.5106221547799696,
+    "fg3_pct": null
+  },
+  "legacy": {
+    "integrity": "ok",
+    "games": 28000,
+    "fabricated_marker": 28000,
+    "trust": "rejected; original preserved; import guard active"
+  }
+}

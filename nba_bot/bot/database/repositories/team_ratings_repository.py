@@ -83,32 +83,32 @@ class TeamRatingsRepository(BaseRepository[TeamRating]):
             return 0
 
         # Replace existing season ratings atomically within transaction
-        await self.session.execute(delete(TeamRating).where(TeamRating.season == actual_season))
-
         now_utc = datetime.now(timezone.utc)
-        entities = [
-            TeamRating(
+        records = [
+            dict(
                 season=actual_season,
                 team_id=r.team_id,
                 team_name=r.team_name,
                 team_abbreviation=r.team_abbreviation or r.abbreviation or "NBA",
-                pace=float(r.pace or 99.5),
-                ortg=float(r.ortg or 114.0),
-                drtg=float(r.drtg or 112.0),
-                net_rating=float(r.net_rating or 2.0),
-                pace_rank=int(r.pace_rank or 15),
-                ortg_rank=int(r.ortg_rank or 15),
-                drtg_rank=int(r.drtg_rank or 15),
-                pts_per_game=float(r.pts_per_game or 112.5),
-                opp_pts_per_game=float(r.opp_pts_per_game or 110.2),
+                pace=float(r.pace or 0.0),
+                ortg=float(r.ortg or 0.0),
+                drtg=float(r.drtg or 0.0),
+                net_rating=float(r.net_rating or 0.0),
+                pace_rank=int(r.pace_rank or 0),
+                ortg_rank=int(r.ortg_rank or 0),
+                drtg_rank=int(r.drtg_rank or 0),
+                pts_per_game=float(r.pts_per_game or 0.0),
+                opp_pts_per_game=float(r.opp_pts_per_game or 0.0),
                 is_preseason_empty=bool(r.is_preseason_empty),
                 updated_at=now_utc,
             )
             for r in actual_ratings
         ]
-        self.session.add_all(entities)
-        await self.session.commit()
-        return len(entities)
+        await self._execute_write([
+            delete(TeamRating).where(TeamRating.season == actual_season),
+            sqlite_insert(TeamRating).values(records),
+        ])
+        return len(records)
 
     async def bulk_upsert(self, ratings_data: list[dict[str, Any]]) -> int:
         """Insert or update team ratings records idempotently in bulk."""
@@ -123,21 +123,22 @@ class TeamRatingsRepository(BaseRepository[TeamRating]):
                 "team_id": int(r["team_id"]),
                 "team_name": str(r["team_name"]),
                 "team_abbreviation": str(r.get("team_abbreviation") or r.get("team_tri") or "NBA"),
-                "pace": float(r.get("pace") or 99.5),
-                "ortg": float(r.get("ortg") or 114.0),
-                "drtg": float(r.get("drtg") or 112.0),
-                "net_rating": float(r.get("net_rating") or 2.0),
-                "pace_rank": int(r.get("pace_rank") or 15),
-                "ortg_rank": int(r.get("ortg_rank") or 15),
-                "drtg_rank": int(r.get("drtg_rank") or 15),
-                "pts_per_game": float(r.get("pts_per_game") or 112.5),
-                "opp_pts_per_game": float(r.get("opp_pts_per_game") or 110.2),
+                "pace": float(r.get("pace") or 0.0),
+                "ortg": float(r.get("ortg") or 0.0),
+                "drtg": float(r.get("drtg") or 0.0),
+                "net_rating": float(r.get("net_rating") or 0.0),
+                "pace_rank": int(r.get("pace_rank") or 0),
+                "ortg_rank": int(r.get("ortg_rank") or 0),
+                "drtg_rank": int(r.get("drtg_rank") or 0),
+                "pts_per_game": float(r.get("pts_per_game") or 0.0),
+                "opp_pts_per_game": float(r.get("opp_pts_per_game") or 0.0),
                 "is_preseason_empty": bool(r.get("is_preseason_empty", False)),
                 "updated_at": now_utc,
             })
 
         # Process in chunks of 500 for SQLite parameter limits
         chunk_size = 500
+        statements = []
         for i in range(0, len(normalized), chunk_size):
             chunk = normalized[i : i + chunk_size]
             stmt = sqlite_insert(TeamRating).values(chunk)
@@ -159,7 +160,7 @@ class TeamRatingsRepository(BaseRepository[TeamRating]):
                     "updated_at": stmt.excluded.updated_at,
                 },
             )
-            await self.session.execute(stmt)
+            statements.append(stmt)
 
-        await self.session.commit()
+        await self._execute_write(statements)
         return len(normalized)

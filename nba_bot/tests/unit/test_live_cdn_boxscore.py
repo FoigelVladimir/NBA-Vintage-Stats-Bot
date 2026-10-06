@@ -199,7 +199,8 @@ async def test_live_cdn_priority_over_traditional():
     with patch.object(adapter, "_fetch_cdn_live_box_score", AsyncMock(return_value=mock_cdn_dto)):
         with patch.object(adapter, "_fetch_traditional_box_score", AsyncMock()) as mock_trad:
             res = await adapter.get_game_box_score("0012600009")
-            assert res == mock_cdn_dto
+            assert res.model_copy(update={"fetched_at": None}) == mock_cdn_dto
+            assert res.fetched_at is not None
             mock_trad.assert_not_called()
 
 
@@ -227,5 +228,6 @@ async def test_live_cdn_fallback_to_traditional_when_cdn_fails():
     with patch.object(adapter, "_fetch_cdn_live_box_score", AsyncMock(return_value=None)):
         with patch.object(adapter, "_fetch_traditional_box_score", AsyncMock(return_value=mock_trad_dto)) as mock_trad:
             res = await adapter.get_game_box_score("0012600009")
-            assert res == mock_trad_dto
+            assert res.model_copy(update={"fetched_at": None}) == mock_trad_dto
+            assert res.fetched_at is not None
             mock_trad.assert_called_once_with("0012600009")

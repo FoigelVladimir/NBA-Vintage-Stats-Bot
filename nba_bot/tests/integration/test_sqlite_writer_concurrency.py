@@ -15,6 +15,7 @@ Architecture under test
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 import pytest
@@ -83,6 +84,75 @@ def _upsert_pref(user_id: int, team_id: int) -> object:
             "updated_at": stmt.excluded.updated_at,
         },
     )
+
+
+@pytest.mark.asyncio
+async def test_cancelled_shutdown_stops_worker_and_resolves_waiters(writer):
+    started = asyncio.Event()
+    blocked = asyncio.Event()
+
+    async def callback(session):
+        started.set()
+        await blocked.wait()
+
+    waiter = asyncio.create_task(writer.submit(callback, wait=True))
+    await started.wait()
+    stopping = asyncio.create_task(writer.stop())
+    await asyncio.sleep(0)
+    stopping.cancel()
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await stopping
+        assert not writer.is_running
+        with pytest.raises(RuntimeError, match="cancelled"):
+            await asyncio.wait_for(waiter, timeout=1)
+        await asyncio.wait_for(writer._queue.join(), timeout=1)
+    finally:
+        blocked.set()
+        await writer.stop()
+        await asyncio.gather(waiter, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_writer_rejects_writes_after_shutdown(writer):
+    await writer.stop()
+    with pytest.raises(RuntimeError, match="not accepting"):
+        await writer.execute(_upsert_pref(1, 1), wait=True)
+
+
+@pytest.mark.asyncio
+async def test_writer_timeout_resolves_active_and_pending_waiters(writer):
+    started = asyncio.Event()
+    waiting = asyncio.Event()
+
+    async def blocked(session):
+        started.set()
+        await waiting.wait()
+
+    active = asyncio.create_task(writer.submit(blocked, wait=True))
+    await started.wait()
+    queued = asyncio.create_task(writer.execute(_upsert_pref(2, 1), wait=True))
+    await asyncio.sleep(0)
+    await writer.stop(timeout=0.01)
+    results = await asyncio.wait_for(asyncio.gather(active, queued, return_exceptions=True), 1)
+    assert all(isinstance(result, RuntimeError) for result in results)
+    await asyncio.wait_for(writer._queue.join(), 1)
+
+
+@pytest.mark.asyncio
+async def test_writer_connection_failure_does_not_strand_queue():
+    @asynccontextmanager
+    async def failed_session():
+        raise RuntimeError("Cannot open write session")
+        yield
+
+    writer = AsyncDatabaseWriter(failed_session)
+    writer.start()
+    with pytest.raises(RuntimeError):
+        await asyncio.wait_for(writer.execute(_upsert_pref(1, 1), wait=True), 1)
+    with pytest.raises(RuntimeError, match="Cannot open write session"):
+        await writer.stop()
+    await asyncio.wait_for(writer._queue.join(), 1)
 
 
 # ---------------------------------------------------------------------------

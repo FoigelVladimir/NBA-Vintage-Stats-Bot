@@ -201,8 +201,7 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
                 if col.name != "season"
             },
         )
-        await self.session.execute(stmt)
-        await self.session.commit()
+        await self._execute_write([stmt])
 
         if dto.season != "2025-26":
             self._cache[dto.season] = dto
@@ -252,8 +251,7 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
                 if col.name != "season"
             },
         )
-        await self.session.execute(stmt)
-        await self.session.commit()
+        await self._execute_write([stmt])
 
         for item in contexts_data:
             if isinstance(item, SeasonLeagueContextDTO) and item.season != "2025-26":

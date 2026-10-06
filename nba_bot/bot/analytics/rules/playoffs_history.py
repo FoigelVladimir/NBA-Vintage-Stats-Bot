@@ -314,6 +314,13 @@ def build_playoffs_summary(season: str, champion: str, runner_up: str, finals_sc
     Zero-Hallucination and Honest Archive: If no physical protocol records exist, returns empty series.
     """
     clean = str(season).strip()
+    repair_path = DATA_DIR / "verified_playoffs_repairs.json"
+    if repair_path.exists():
+        with repair_path.open(encoding="utf-8") as source:
+            repair = json.load(source).get(clean)
+        if repair:
+            return SeasonPlayoffsSummaryDTO(season=clean, champion=champion,
+                finals_score=finals_score, series=[PlayoffsSeriesEntryDTO(**r) for r in repair["series"]])
     if clean in CURATED_PLAYOFFS_SERIES:
         return SeasonPlayoffsSummaryDTO(
             season=clean,

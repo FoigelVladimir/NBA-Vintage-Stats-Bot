@@ -90,7 +90,7 @@ async def test_live_daemon_post_game_sync_skips_preseason_games():
 
     synced = await daemon.post_game_sync("0012600001")
     assert synced == 0
-    mock_provider.get_box_score.assert_not_called()
+    mock_provider.get_game_box_score.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -22,7 +22,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.models import UserPreference
-from bot.database.session import db_writer
+from bot.database.write_operations import write_transaction
 from bot.schemas.user_preference import UserPreferenceDTO
 
 
@@ -90,11 +90,7 @@ class UserPreferenceRepository:
 
     async def _execute_write(self, write_cb, *, wait: bool = True) -> None:
         """Route write through db_writer if active, otherwise commit directly via self.session."""
-        if db_writer.is_running:
-            await db_writer.submit(write_cb, wait=wait)
-        else:
-            await write_cb(self.session)
-            await self.session.commit()
+        await write_transaction(self.session, write_cb, wait=wait)
 
     async def set_favorite_team(
         self,
@@ -122,7 +118,7 @@ class UserPreferenceRepository:
         now = datetime.now(timezone.utc)
 
         # Optimistic cache update (visible to same-request reads immediately)
-        existing = self._cache.get(user_id)
+        existing = await self.get_user_preference(user_id)
         optimistic_dto = UserPreferenceDTO(
             user_id=user_id,
             favorite_team_id=team_id,
@@ -147,7 +143,12 @@ class UserPreferenceRepository:
             )
             await session.execute(stmt)
 
-        await self._execute_write(_write, wait=wait)
+        try:
+            await self._execute_write(_write, wait=wait)
+        except BaseException:
+            if self._cache.get(user_id) is optimistic_dto:
+                self._cache.pop(user_id, None)
+            raise
         return optimistic_dto
 
     async def remove_favorite_team(
@@ -195,7 +196,12 @@ class UserPreferenceRepository:
             )
             await session.execute(stmt)
 
-        await self._execute_write(_write, wait=wait)
+        try:
+            await self._execute_write(_write, wait=wait)
+        except BaseException:
+            if self._cache.get(user_id) is updated_dto:
+                self._cache.pop(user_id, None)
+            raise
         return updated_dto
 
     async def set_tz_offset(
@@ -207,7 +213,7 @@ class UserPreferenceRepository:
     ) -> UserPreferenceDTO:
         """Set custom timezone offset (hours relative to UTC)."""
         now = datetime.now(timezone.utc)
-        existing = self._cache.get(user_id)
+        existing = await self.get_user_preference(user_id)
         updated_dto = UserPreferenceDTO(
             user_id=user_id,
             favorite_team_id=existing.favorite_team_id if existing else None,
@@ -232,6 +238,11 @@ class UserPreferenceRepository:
             )
             await session.execute(stmt)
 
-        await self._execute_write(_write, wait=wait)
+        try:
+            await self._execute_write(_write, wait=wait)
+        except BaseException:
+            if self._cache.get(user_id) is updated_dto:
+                self._cache.pop(user_id, None)
+            raise
         return updated_dto
 

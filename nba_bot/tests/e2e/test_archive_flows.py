@@ -1,9 +1,13 @@
 """End-to-End (E2E) tests for the Historical Archive Hub, All-NBA teams, and ML Feature Store."""
 import pytest
 from unittest.mock import AsyncMock
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from bot.database.models import SeasonArchive
 from bot.database.repositories.archive import ArchiveRepository
+from bot.database.repositories.season_roster import SeasonRosterRepository
+from bot.schemas.team import TeamSeasonAppearanceDTO
 from bot.handlers.archive import (
     callback_all_nba,
     callback_all_star,
@@ -136,11 +140,36 @@ async def test_e2e_archive_season_card(test_session_maker):
 
 
 @pytest.mark.asyncio
-async def test_e2e_archive_historical_champion_roster_and_cross_link(test_session_maker):
+async def test_e2e_archive_historical_champion_roster_and_cross_link(test_session_maker, monkeypatch):
     """E2E Test: User clicks Champion Roster (Bulls '96), navigates to Pippen, and returns back seamlessly."""
     async with test_session_maker() as session:
         repo = ArchiveRepository(session)
         await repo.bulk_upsert(SAMPLE_SEASONS_DATA)
+
+        season_repo = SeasonRosterRepository(session)
+        await season_repo.save_appearances([
+            TeamSeasonAppearanceDTO(
+                season="1995-96", season_type="Regular Season", team_id=1610612741,
+                team_name="Chicago Bulls", team_tri="CHI", player_id=255,
+                player_name="Scottie Pippen", games_played=77, source="test_fixture",
+                source_version="1", fetched_at=datetime(2026, 10, 6, tzinfo=timezone.utc),
+                coverage_status="partial",
+            ),
+            TeamSeasonAppearanceDTO(
+                season="1995-96", season_type="Regular Season", team_id=1610612741,
+                team_name="Chicago Bulls", team_tri="CHI", player_id=893,
+                player_name="Michael Jordan", games_played=82, source="test_fixture",
+                source_version="1", fetched_at=datetime(2026, 10, 6, tzinfo=timezone.utc),
+                coverage_status="partial",
+            ),
+        ])
+
+        @asynccontextmanager
+        async def local_session():
+            async with test_session_maker() as read_session:
+                yield read_session
+
+        monkeypatch.setattr("bot.database.session.get_session", local_session)
 
         # 1. Open Bulls '96 roster
         roster_cb_data = ArchiveRosterCallback(team_id=1610612741, season_id="1995-96", decade="1990s")
@@ -191,8 +220,32 @@ async def test_e2e_archive_historical_champion_roster_and_cross_link(test_sessio
 
 
 @pytest.mark.asyncio
-async def test_e2e_archive_historical_runner_up_sonics_roster_lineage():
+async def test_e2e_archive_historical_runner_up_sonics_roster_lineage(test_session_maker, monkeypatch):
     """E2E Test: User clicks Runner-up Sonics '96 roster and verifies franchise lineage resolution (SEA vs OKC)."""
+    @asynccontextmanager
+    async def local_session():
+        async with test_session_maker() as read_session:
+            yield read_session
+
+    async with test_session_maker() as session:
+        await SeasonRosterRepository(session).save_appearances([
+            TeamSeasonAppearanceDTO(
+                season="1995-96", season_type="Regular Season", team_id=1610612760,
+                team_name="Seattle SuperSonics", team_tri="SEA", player_id=56,
+                player_name="Gary Payton", games_played=81, source="test_fixture",
+                source_version="1", fetched_at=datetime(2026, 10, 6, tzinfo=timezone.utc),
+                coverage_status="partial",
+            ),
+            TeamSeasonAppearanceDTO(
+                season="1995-96", season_type="Regular Season", team_id=1610612760,
+                team_name="Seattle SuperSonics", team_tri="SEA", player_id=431,
+                player_name="Shawn Kemp", games_played=79, source="test_fixture",
+                source_version="1", fetched_at=datetime(2026, 10, 6, tzinfo=timezone.utc),
+                coverage_status="partial",
+            ),
+        ])
+    monkeypatch.setattr("bot.database.session.get_session", local_session)
+
     roster_cb_data = ArchiveRosterCallback(team_id=1610612760, season_id="1995-96", decade="1990s")
     cb_roster = create_mock_callback(roster_cb_data.pack())
 
@@ -405,7 +458,7 @@ async def test_e2e_archive_playoffs_flow_and_return():
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
     assert "СЕТКА ПЛЕЙ-ОФФ: СЕЗОН 1995-96" in sent_text
     assert "Chicago Bulls" in sent_text
-    assert "Finals" in sent_text
+    assert "Финал NBA" in sent_text
 
     markup = edit_mock.call_args.kwargs.get("reply_markup")
     assert markup is not None

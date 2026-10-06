@@ -4,6 +4,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.base import Base
+from bot.database.write_operations import write_statements
+from sqlalchemy.sql import Executable
 
 ModelType = TypeVar("ModelType", bound=Base)
 
@@ -20,6 +22,10 @@ class BaseRepository(Generic[ModelType]):
         """
         self.model = model
         self.session = session
+
+    async def _execute_write(self, statements: Sequence[Executable]) -> None:
+        """Persist repository mutations through the shared production writer."""
+        await write_statements(self.session, statements)
 
     async def get_by_id(self, entity_id: Any) -> Optional[ModelType]:
         """Fetch a single entity by its primary key.

@@ -62,6 +62,5 @@ class TeamRepository(BaseRepository[Team]):
                 "division": stmt.excluded.division,
             }
         )
-        await self.session.execute(stmt)
-        await self.session.commit()
+        await self._execute_write([stmt])
         return len(teams_data)

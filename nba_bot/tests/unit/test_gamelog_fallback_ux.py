@@ -1,6 +1,6 @@
 """Unit tests for Game Log fallback logic and season display in headers."""
 import pytest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from bot.handlers.player import format_game_log
 from bot.schemas.stats import GameLogEntryDTO, PlayerBioDTO
@@ -87,6 +87,7 @@ async def test_nba_api_adapter_gamelog_fallback_when_current_empty():
     """Verify NBAApiAdapter falls back to player's most recent active season when current games are empty."""
     adapter = NBAApiAdapter()
     adapter.cache = AsyncMock()
+    adapter.cache.build_key = Mock(return_value="gamelog:2544:regular")
     adapter.cache.get.return_value = None
 
     # Career stats showing last active season is 2023-24 with GP=71

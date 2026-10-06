@@ -103,7 +103,9 @@ def test_playoffs_vintage_pre_1984_era_preserves_finals_and_notice_for_unrecorde
 
     r1_view = format_playoffs_summary_view(summary, round_filter="round1")
     assert "Нет данных для раунда" not in r1_view
-    assert "E-R1" in r1_view or "W-R1" in r1_view
+    assert "Первый раунд" in r1_view
+    assert "Восточный дивизион" in r1_view
+    assert "Западный дивизион" in r1_view
 
     # Verify that an artificially empty early round still displays notice
     empty_summary = SeasonPlayoffsSummaryDTO(

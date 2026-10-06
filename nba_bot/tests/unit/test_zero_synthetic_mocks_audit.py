@@ -5,7 +5,7 @@ Covers:
    gp=50 and pts=500.0. Authentic verification of Yi Jianlian (id=201146, 272 gp, height >= 2.10m)
    and Josh Jackson (id=1628367, 291 gp, 3276 pts).
 2. Jersey number formatting: 50 players without jersey numbers format without "#N/A" or "N/A".
-3. Team rosters: all 30 NBA teams have real players with player_id > 0, no "Player 1" or "Guard 1".
+3. Team rosters: an unavailable API and absent dated snapshot never become an invented roster.
 4. Drafts: all draft years from 1947 to 2025 contain zero "Pick #" placeholders.
 """
 import random
@@ -127,47 +127,19 @@ def test_player_jersey_no_na_formatting(db_conn):
 
 
 @pytest.mark.asyncio
-async def test_all_30_teams_rosters_real_players(db_conn):
-    """Test 3 (Teams): Rosters for all 30 NBA franchises contain real players.
+async def test_all_30_teams_without_snapshot_do_not_get_fabricated_rosters(monkeypatch):
+    """A failed roster source returns unavailable, never a team_id-based guess."""
+    from bot.database.repositories.season_roster import SeasonRosterRepository
 
-    Ensures player_id > 0, authentic names, and zero mock players ('Player 1', 'Guard 1').
-    """
     assert len(TEAM_ID_TO_ABBR) == 30, f"Expected 30 NBA teams, found {len(TEAM_ID_TO_ABBR)}"
-
-    cursor = db_conn.cursor()
     adapter = NBAApiAdapter()
-
-    # Mock resilient execution to force adapter to use authentic local DB roster
+    monkeypatch.setattr(SeasonRosterRepository, "get_latest_snapshot", AsyncMock(return_value=None))
     with patch.object(adapter, "_execute_with_resilience", new=AsyncMock(return_value={})):
-        for team_id, abbr in TEAM_ID_TO_ABBR.items():
-            # 1. Check direct database roster
-            cursor.execute(
-                "SELECT id, full_name FROM players WHERE team_id = ?",
-                (team_id,)
-            )
-            db_players = cursor.fetchall()
-            assert len(db_players) > 0, f"No players found in database for {abbr} ({team_id})"
-
-            for pid, name in db_players:
-                assert pid > 0, f"Invalid player_id {pid} for {abbr}"
-                assert name not in ("Player 1", "Guard 1", "Player", "Dummy Player"), (
-                    f"Found mock player name '{name}' in database for {abbr}"
-                )
-                assert not name.startswith("Dummy"), f"Found dummy player '{name}' in database for {abbr}"
-
-            # 2. Check adapter get_team_roster response
+        for team_id, _abbr in TEAM_ID_TO_ABBR.items():
             roster = await adapter.get_team_roster(team_id)
-            assert roster is not None, f"get_team_roster returned None for {abbr} ({team_id})"
-            assert len(roster.players) > 0, f"Roster is empty for {abbr} ({team_id})"
-
-            for player in roster.players:
-                assert player.player_id > 0, f"Invalid player_id {player.player_id} in roster for {abbr}"
-                assert player.full_name not in ("Player 1", "Guard 1", "Player", "Dummy Player"), (
-                    f"Found mock player name '{player.full_name}' in adapter roster for {abbr}"
-                )
-                assert not player.full_name.startswith("Dummy"), (
-                    f"Found dummy player '{player.full_name}' in adapter roster for {abbr}"
-                )
+            assert roster is not None, f"get_team_roster returned None for team {team_id}"
+            assert roster.data_available is False, f"Unverified roster reported for team {team_id}"
+            assert roster.players == [], f"Unverified roster entries returned for team {team_id}"
 
 
 def test_drafts_1947_to_2025_no_pick_number_placeholders(open_db_conn, db_conn):

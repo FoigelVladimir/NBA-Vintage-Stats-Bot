@@ -12,7 +12,6 @@ from bot.config import BASE_DIR
 from bot.handlers.player import format_player_card_text
 from bot.presentation.grid_formatter import format_pct_val
 from bot.schemas.stats import PlayerBioDTO, PlayerCareerStatsDTO
-from bot.services.nba_api_adapter import NBAApiAdapter
 
 
 def get_50_retired_players_sample() -> list[tuple[int, str]]:
@@ -45,54 +44,82 @@ def get_50_retired_players_sample() -> list[tuple[int, str]]:
         if len(sample) >= 50:
             break
 
-    assert len(sample) >= 50, f"Expected at least 50 retired players with career stats, found {len(sample)}"
     return sample[:50]
 
 
 RETIRED_PLAYERS_SAMPLE = get_50_retired_players_sample()
 
 
+@pytest.fixture(scope="module")
+def local_provider_for_sample():
+    from sqlalchemy import create_engine
+    from bot.database.base import Base
+    from bot.database.models import DataSnapshot, SyncJob, SourceIssue
+    from bot.services.local_stats_provider import LocalStatsProvider
+    database = create_engine("sqlite:///" + (BASE_DIR / "nba_bot.db").as_posix())
+    try:
+        for table in (DataSnapshot.__table__, SyncJob.__table__, SourceIssue.__table__):
+            table.create(database, checkfirst=True)
+    finally:
+        database.dispose()
+    return LocalStatsProvider()
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("player_id, full_name", RETIRED_PLAYERS_SAMPLE)
-async def test_retired_player_career_percentages_integrity(player_id: int, full_name: str) -> None:
-    """Validate that retired players do not exhibit broken zero shooting lines."""
-    adapter = NBAApiAdapter()
-    bio = await adapter.get_player_bio(player_id)
-    career = await adapter.get_career_stats(player_id)
+@pytest.mark.parametrize("player_id,name", RETIRED_PLAYERS_SAMPLE)
+async def test_local_provider_to_dto_to_card_for_retired_sample(local_provider_for_sample, player_id, name, monkeypatch):
+    from bot.services.nba_api_adapter import NBAApiAdapter
+    def no_transport(*args, **kwargs):
+        raise AssertionError("retired screen must use local data")
+    monkeypatch.setattr(NBAApiAdapter, "__init__", no_transport)
+    bio = await local_provider_for_sample.get_player_bio(player_id)
+    career = await local_provider_for_sample.get_career_stats(player_id)
+    assert not bio.is_active and career.gp_total > 0 and career.pts_total > 0
+    assert career.fg_pct is not None and career.fg_pct > .20
+    assert career.ft_pct is not None and career.ft_pct > .20
+    card = format_player_card_text(bio, career_stats=career)
+    assert f"FG <b>{format_pct_val(career.fg_pct).strip()}</b>" in card
+    assert "FG <b>0.0%</b>" not in card
 
-    assert career.gp_total > 0, f"{full_name} (id={player_id}) has 0 career games"
-    assert career.pts_total > 0, f"{full_name} (id={player_id}) has 0 career points"
 
-    # Core check: A scoring player cannot have all 3 shooting percentages simultaneously at 0.0%
-    is_all_zero = (career.fg_pct == 0.0 and career.fg3_pct == 0.0 and career.ft_pct == 0.0)
-    assert not is_all_zero, (
-        f"Critical bug: {full_name} (id={player_id}) has all shooting percentages at 0.0: "
-        f"FG={career.fg_pct}, 3PT={career.fg3_pct}, FT={career.ft_pct}"
+def test_retired_scoring_sample_has_fifty_available_records() -> None:
+    """Report incomplete data as a test failure, without aborting suite collection."""
+    assert len(RETIRED_PLAYERS_SAMPLE) >= 50, (
+        f"Expected at least 50 retired players with verified career stats, found {len(RETIRED_PLAYERS_SAMPLE)}"
     )
 
-    # Valid field goal percentage must be present for any scoring player
-    assert career.fg_pct is not None, f"{full_name} (id={player_id}) has NULL fg_pct"
-    assert career.fg_pct > 0.20, f"{full_name} (id={player_id}) has unrealistic fg_pct={career.fg_pct}"
 
-    # Free throw percentage must be present
-    assert career.ft_pct is not None, f"{full_name} (id={player_id}) has NULL ft_pct"
-    assert career.ft_pct > 0.20, f"{full_name} (id={player_id}) has unrealistic ft_pct={career.ft_pct}"
+def test_retired_player_career_percentages_integrity() -> None:
+    """Validate the local career shown during an API outage without using the network."""
+    problems = []
+    with sqlite3.connect(str(BASE_DIR / "nba_bot.db")) as conn:
+        conn.row_factory = sqlite3.Row
+        for player_id, full_name in RETIRED_PLAYERS_SAMPLE:
+            row = conn.execute(
+                "SELECT gp_career, pts_career, reb_career, ast_career, fg_pct, fg3_pct, ft_pct "
+                "FROM players WHERE id=? AND full_name=?", (player_id, full_name)
+            ).fetchone()
+            if row is None or row["fg_pct"] is None or row["ft_pct"] is None:
+                problems.append(f"{full_name} ({player_id}): missing local FG/FT")
+                continue
+            bio = PlayerBioDTO(player_id=player_id, name=full_name,
+                               photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png")
+            career = PlayerCareerStatsDTO(
+                gp_total=row["gp_career"] or 0, pts_total=row["pts_career"] or 0,
+                reb_total=row["reb_career"] or 0, ast_total=row["ast_career"] or 0,
+                fg_pct=row["fg_pct"], fg3_pct=row["fg3_pct"], ft_pct=row["ft_pct"],
+            )
+            assert career.gp_total > 0 and career.pts_total > 0
+            assert not (career.fg_pct == 0 and career.fg3_pct == 0 and career.ft_pct == 0)
+            assert career.fg_pct > 0.20 and career.ft_pct > 0.20
+            if player_id == 201146:
+                assert career.fg_pct >= 0.38 and career.ft_pct >= 0.70
+            card_text = format_player_card_text(bio, career_stats=career)
+            expected_fg_str = format_pct_val(career.fg_pct).strip()
+            assert f"FG <b>{expected_fg_str}</b>" in card_text
+            assert "FG <b>0.0%</b>" not in card_text
 
-    # Specific threshold checks for Yi Jianlian
-    if player_id == 201146:
-        assert career.fg_pct >= 0.38, f"Yi Jianlian fg_pct={career.fg_pct} expected >= 0.38"
-        assert career.ft_pct >= 0.70, f"Yi Jianlian ft_pct={career.ft_pct} expected >= 0.70"
-
-    # Presentation card formatting check
-    card_text = format_player_card_text(bio, career_stats=career)
-    assert "• Броски: FG" in card_text, f"Missing shooting line in card for {full_name}"
-
-    # Verify that FG is formatted properly (e.g. '40.4%', not '0.0%')
-    expected_fg_str = format_pct_val(career.fg_pct).strip()
-    assert f"FG <b>{expected_fg_str}</b>" in card_text, (
-        f"Card text does not contain expected FG percentage for {full_name}: {card_text}"
-    )
-    assert "FG <b>0.0%</b>" not in card_text, f"Card text contains broken FG 0.0% for {full_name}"
+    assert not problems, "Incomplete local careers: " + "; ".join(problems)
 
 
 def test_shooting_percentage_zero_and_attempt_semantics() -> None:

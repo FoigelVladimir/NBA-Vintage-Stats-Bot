@@ -2,6 +2,7 @@
 from typing import Any, Awaitable, Callable, Dict
 from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject
+from bot.services.screen_data_status import screen_reads
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bot.database.repositories.archive import ArchiveRepository
@@ -29,7 +30,7 @@ class DatabaseSessionMiddleware(BaseMiddleware):
         event: TelegramObject,
         data: Dict[str, Any],
     ) -> Any:
-        """Wrap event execution inside an active database session lifecycle."""
+        """Inject a read session; repositories own and serialize write transactions."""
         async with self.session_maker() as session:
             data["session"] = session
             data["player_repo"] = PlayerRepository(session)
@@ -40,8 +41,13 @@ class DatabaseSessionMiddleware(BaseMiddleware):
             data["user_pref_repo"] = user_pref_repo
             data["user_preference_repo"] = user_pref_repo
             try:
-                result = await handler(event, data)
-                await session.commit()
+                token = screen_reads.set(())
+                try:
+                    result = await handler(event, data)
+                finally:
+                    screen_reads.reset(token)
+                # A handler must not flush accidental ORM changes through the reader pool.
+                await session.rollback()
                 return result
             except Exception:
                 await session.rollback()

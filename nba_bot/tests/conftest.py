@@ -1,5 +1,6 @@
 """Pytest shared fixtures for unit, integration, and E2E tests."""
 import asyncio
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import AsyncGenerator, Optional
 from unittest.mock import AsyncMock, MagicMock
@@ -19,6 +20,7 @@ from bot.handlers.common import player_search_service, router as common_router
 from bot.middlewares.db import DatabaseSessionMiddleware
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.player_search import PlayerSearchService
+from bot.services.nba_api_adapter import NBAApiAdapter
 
 SAMPLE_PLAYERS_DATA = [
     {
@@ -214,6 +216,20 @@ async def seeded_session(test_session: AsyncSession) -> AsyncSession:
     return test_session
 
 
+@pytest_asyncio.fixture(autouse=True)
+async def isolate_adapter_persistence(test_session, monkeypatch):
+    """Keep mocked API payloads out of the archive used by later tests.
+
+    Persistence runs its real SQL against the per-test in-memory database;
+    direct historical reads still use the dataset snapshot supplied by the runner.
+    """
+    @asynccontextmanager
+    async def write_session():
+        yield test_session
+
+    monkeypatch.setattr(NBAApiAdapter, "_write_session", staticmethod(write_session))
+
+
 @pytest.fixture
 def standalone_search_service() -> PlayerSearchService:
     """Create independent PlayerSearchService instance populated with sample dataset."""
@@ -226,7 +242,7 @@ def standalone_search_service() -> PlayerSearchService:
 def mock_bot() -> Bot:
     """Create a mock Bot with recorded API calls."""
     bot = Bot(
-        token="123456789:AABBCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqR",
+        token="123456789:AA_PLACEHOLDER_TOKEN_SET_YOUR_KEY_IN_ENV",
         default=DefaultBotProperties(parse_mode=ParseMode.HTML)
     )
     bot.session = AsyncMock()
@@ -943,4 +959,14 @@ class MockStatsProvider(BaseStatsProvider):
         return await self.get_league_team_ratings(season=season, force_refresh=True)
 
 
+
+def pytest_collection_finish(session):
+    """Persist exact collected cases when the isolated runner requests a manifest."""
+    import os
+    import json
+    from pathlib import Path
+    target = os.environ.get("NBA_TEST_NODE_MANIFEST")
+    if target:
+        Path(target).write_text(json.dumps([item.nodeid for item in session.items],
+                                          ensure_ascii=False, indent=2), encoding="utf-8")
 

@@ -1,0 +1,97 @@
+{
+  "generated_at": "2026-10-06T10:47:49.252410+00:00",
+  "mode": "read_only",
+  "archive_certified": false,
+  "json_files": {
+    "all_defensive_registry.json": {
+      "sha256": "04118d309595a1b2e0630b75557c49c6099ece21a97491b5907a2dad60129d7e",
+      "bytes": 23,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "all_draft_picks.json": {
+      "sha256": "511ae218bc41af5458610698de8640699d1dea01c8e12eabb7eeb5c4bb4e1d06",
+      "bytes": 3627116,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "all_historical_champion_rosters.json": {
+      "sha256": "d449c7995291557b93307ad66e2f85f5a603322a6c23429be920f1566e0d65f3",
+      "bytes": 175966,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "all_historical_standings.json": {
+      "sha256": "d64a0097364242991794c14bae3251d5cc3685c76c2b24ebcffc4ba32c24aa37",
+      "bytes": 564846,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "all_historical_team_ratings.json": {
+      "sha256": "b79db32070df65515e0cfe0b5f42475804b9c6b6510032a27d3425966b937303",
+      "bytes": 705571,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "all_nba_registry.json": {
+      "sha256": "d93d61c345eaa484ba463af626c21579210772b82cfefa3bda2e019d407e4891",
+      "bytes": 21,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "all_playoffs_series.json": {
+      "sha256": "ea6b37d0c78686991da6bbeb9e0bdc12c7591d107b798ded43d9416c38025192",
+      "bytes": 238486,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "all_rookie_registry.json": {
+      "sha256": "04118d309595a1b2e0630b75557c49c6099ece21a97491b5907a2dad60129d7e",
+      "bytes": 23,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "awards_registry.json": {
+      "sha256": "04118d309595a1b2e0630b75557c49c6099ece21a97491b5907a2dad60129d7e",
+      "bytes": 23,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "participation_trust_exclusions.json": {
+      "sha256": "79df1cf4aa26dee8f2c0edef449de1fbf2ad02f49889f8bbe79f12c0ecf0af4a",
+      "bytes": 2438,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "playoffs_registry.json": {
+      "sha256": "ccb2f054fff9b250262b09ce2b9cb60c59746816046cf891e4c6ae2f2fcc3e20",
+      "bytes": 189,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "verified_career_repairs.json": {
+      "sha256": "b8276036aac86b241fe0b8691dd47171381a28ac0b88ba591d5a44aa13ab586c",
+      "bytes": 783,
+      "anomalies": {},
+      "verification": "structure_only"
+    },
+    "verified_playoffs_repairs.json": {
+      "sha256": "eecbf7e8ed7ea984ee673ac54f30f8a0e5d8ed39e229c7be082b7b800d3e219c",
+      "bytes": 1021,
+      "anomalies": {},
+      "verification": "structure_only"
+    }
+  },
+  "staged_context": {
+    "sha256": "934b1372a57bba38eae75647197d296a3a63e1e5b898bd91ec4d5edd2ea0854a",
+    "source_sha256": "8e5a33676661c3612bf87f185abb745254b09ab66cfee5aeccb5ae13d538c652",
+    "positions": 18213,
+    "last_games": 47446,
+    "anomalies": {}
+  },
+  "limits": [
+    "Repeated values alone are not classified as errors.",
+    "Legacy protocol provenance producer is not found in current scripts; originals remain quarantined.",
+    "CSV player/game conflicts and shooting anomalies are in local_archive_audit.json; the CSV scan is not repeated."
+  ]
+}

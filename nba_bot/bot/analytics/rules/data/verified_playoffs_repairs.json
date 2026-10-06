@@ -1,0 +1,16 @@
+{
+  "1956-57": {
+    "source": "https://www.nba.com/news/history-season-review-1956-57",
+    "checked_at": "2026-10-06",
+    "scope": "stage, participants, winners and published series scores; second tiebreaker score unavailable",
+    "series": [
+      {"round_name": "W- Tiebreaker", "team_1": "STL", "team_2": "FTW", "score": "1-0", "winner": "STL"},
+      {"round_name": "W- Tiebreaker", "team_1": "STL", "team_2": "MNL", "score": "—", "winner": "STL"},
+      {"round_name": "E- Division Semifinals", "team_1": "PHW", "team_2": "SYR", "score": "0-2", "winner": "SYR"},
+      {"round_name": "W- Division Semifinals", "team_1": "MNL", "team_2": "FTW", "score": "2-0", "winner": "MNL"},
+      {"round_name": "E- Division Finals", "team_1": "BOS", "team_2": "SYR", "score": "3-0", "winner": "BOS"},
+      {"round_name": "W- Division Finals", "team_1": "STL", "team_2": "MNL", "score": "3-0", "winner": "STL"},
+      {"round_name": "Finals", "team_1": "BOS", "team_2": "STL", "score": "4-3", "winner": "BOS"}
+    ]
+  }
+}

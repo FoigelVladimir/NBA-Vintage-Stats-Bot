@@ -22,7 +22,7 @@ from bot.presentation.grid_formatter import (
     format_head_to_head_screen,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.services.local_stats_provider import LocalStatsProvider
 from bot.services.official_analytics_service import OfficialAnalyticsService
 from bot.services.player_search import PlayerSearchService
 
@@ -37,7 +37,7 @@ class ComparisonState(StatesGroup):
 
 
 # Injected services (defaults instantiated, overridable in tests)
-_stats_provider: BaseStatsProvider = NBAApiAdapter()
+_stats_provider: BaseStatsProvider = LocalStatsProvider()
 _analytics_service: OfficialAnalyticsService = OfficialAnalyticsService(_stats_provider)
 _search_service: PlayerSearchService = PlayerSearchService()
 _player_repo: Optional[PlayerRepository] = None

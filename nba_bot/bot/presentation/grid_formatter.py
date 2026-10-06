@@ -799,13 +799,13 @@ def format_scoreboard_view(scoreboard: Any, date_label: Optional[str] = None) ->
 
         away_tri = getattr(game, "away_team_tri", None)
         if not away_tri or away_tri == "AWY":
-            from bot.services.franchise_registry import FranchiseLineageRegistry
+            from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
             from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
             away_tri = TEAM_ID_TO_ABBR.get(away_tid) or FranchiseLineageRegistry.get_team_identity(away_tid).abbreviation or "NBA"
 
         home_tri = getattr(game, "home_team_tri", None)
         if not home_tri or home_tri == "HOM":
-            from bot.services.franchise_registry import FranchiseLineageRegistry
+            from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
             from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
             home_tri = TEAM_ID_TO_ABBR.get(home_tid) or FranchiseLineageRegistry.get_team_identity(home_tid).abbreviation or "NBA"
 
@@ -927,13 +927,13 @@ def format_game_linescore_table(game: Any, width: int = 28) -> str:
 
     away_tri = getattr(game, "away_team_tri", None)
     if not away_tri or away_tri == "AWY":
-        from bot.services.franchise_registry import FranchiseLineageRegistry
+        from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
         from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
         away_tri = TEAM_ID_TO_ABBR.get(away_tid) or FranchiseLineageRegistry.get_team_identity(away_tid).abbreviation or "NBA"
 
     home_tri = getattr(game, "home_team_tri", None)
     if not home_tri or home_tri == "HOM":
-        from bot.services.franchise_registry import FranchiseLineageRegistry
+        from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
         from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
         home_tri = TEAM_ID_TO_ABBR.get(home_tid) or FranchiseLineageRegistry.get_team_identity(home_tid).abbreviation or "NBA"
 
@@ -969,14 +969,14 @@ def format_box_score_page(team_box: Any, page: int = 1, per_page: int = 5, width
     tid = getattr(team_box, "team_id", 0)
     team_tri = getattr(team_box, "team_tri", None)
     if not team_tri or team_tri in ("HOM", "AWY"):
-        from bot.services.franchise_registry import FranchiseLineageRegistry
+        from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
         from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
         team_tri = TEAM_ID_TO_ABBR.get(tid) or FranchiseLineageRegistry.get_team_identity(tid).abbreviation or "NBA"
     team_tri = str(team_tri)[:3].upper()
 
     team_name = getattr(team_box, "team_name", None)
     if not team_name or team_name in ("Home Team", "Away Team", "Team"):
-        from bot.services.franchise_registry import FranchiseLineageRegistry
+        from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
         team_name = FranchiseLineageRegistry.get_team_identity(tid).team_name or team_tri
     total_score = getattr(team_box, "total_score", 0)
     all_players = getattr(team_box, "all_players", []) or []
@@ -1112,53 +1112,22 @@ def format_playoffs_summary_view(
     playoffs_summary: SeasonPlayoffsSummaryDTO,
     round_filter: str = "finals",
 ) -> str:
-    """Format playoffs series bracket into an aesthetic monospace table (strictly <= 30 chars)."""
+    """Render playoff series under one stage heading, grouped by recorded historic side."""
     from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
+    from collections import OrderedDict
 
-    round_title_map = {
-        "finals": "🏆 Финал NBA",
-        "conf_finals": "Финалы Конференций",
-        "semis": "1/2 Конференций",
-        "round1": "1-й раунд плей-офф",
-        "all": "Все раунды",
-    }
-    round_label = round_title_map.get(round_filter, "🏆 Финал NBA")
-
-    # Honest Archive banner when no series exist for this season
-    if not playoffs_summary.series:
-        header_parts = [
-            f"🏆 <b>СЕТКА ПЛЕЙ-ОФФ: СЕЗОН {playoffs_summary.season}</b>",
-        ]
-        if playoffs_summary.champion and playoffs_summary.champion != "TBD":
-            champ_line = f"🥇 Чемпион: <b>{playoffs_summary.champion}</b>"
-            if playoffs_summary.finals_score and playoffs_summary.finals_score != "TBD":
-                champ_line += f" (Финал: {playoffs_summary.finals_score})"
-            header_parts.append(champ_line)
-        header_parts.append(f"📍 Раунд: <b>{round_label}</b>")
-        header_parts.append(f"\nℹ️ Данные официального протокола за сезон {playoffs_summary.season} находятся в архиве лиги.")
-
-        table_lines = [
-            "┌────────┬─────────────────┐",
-            "│ РАУНД  │  СЕРИЯ / СЧЕТ   │",
-            "├────────┼─────────────────┤",
-            f"│ {'Нет данных для раунда':^24} │",
-            "└────────┴─────────────────┘",
-        ]
-        return "\n".join(header_parts) + "\n\n<pre>\n" + "\n".join(table_lines) + "\n</pre>"
+    from bot.presentation.playoff_stage import describe_stage, stage_title
+    round_label = stage_title(round_filter, playoffs_summary.season)
 
     header_parts = [
         f"🏆 <b>СЕТКА ПЛЕЙ-ОФФ: СЕЗОН {playoffs_summary.season}</b>",
-        f"🥇 Чемпион: <b>{playoffs_summary.champion}</b>",
         f"📍 Раунд: <b>{round_label}</b>",
     ]
-    if playoffs_summary.finals_score and playoffs_summary.finals_score != "TBD":
-        header_parts[1] += f" (Финал: {playoffs_summary.finals_score})"
-
-    table_lines = [
-        "┌────────┬─────────────────┐",
-        "│ РАУНД  │  СЕРИЯ / СЧЕТ   │",
-        "├────────┼─────────────────┤",
-    ]
+    if playoffs_summary.champion and playoffs_summary.champion != "TBD":
+        champ = f"🥇 Чемпион: <b>{playoffs_summary.champion}</b>"
+        if playoffs_summary.finals_score and playoffs_summary.finals_score != "TBD":
+            champ += f" (Финал: {playoffs_summary.finals_score})"
+        header_parts.append(champ)
 
     def _resolve_tri(team_str: str) -> str:
         clean = team_str.strip()
@@ -1170,74 +1139,40 @@ def format_playoffs_summary_view(
             return ident.abbreviation
         return clean[:3].upper()
 
-    # Filter series by round_filter strictly without fallback to finals
-    if round_filter == "finals":
-        filtered_series = [
-            s for s in playoffs_summary.series
-            if any(k in s.round_name.lower() for k in ("final", "финал"))
-            and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дивизион", "дифинал"))
-        ]
-    elif round_filter == "conf_finals":
-        filtered_series = [
-            s for s in playoffs_summary.series
-            if any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf f", "финал конф", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал", "финалы конф", "финалы дивизион"))
-            and not any(k in s.round_name.lower() for k in ("semi", "1/2", "cs"))
-        ]
-    elif round_filter == "semis":
-        filtered_series = [
-            s for s in playoffs_summary.series
-            if any(k in s.round_name.lower() for k in ("semi", "1/2", "cs", "sem", "2nd", "полуфинал", "раунды дивизион"))
-        ]
-    elif round_filter == "round1":
-        filtered_series = [
-            s for s in playoffs_summary.series
-            if any(k in s.round_name.lower() for k in ("round 1", "round1", "1-й раунд", "1st", "r1"))
-        ]
-    else:
-        filtered_series = list(playoffs_summary.series)
+    filtered_series = [s for s in playoffs_summary.series
+        if round_filter == "all" or describe_stage(s.round_name, playoffs_summary.season).key == round_filter]
+
+    def classify(entry):
+        descriptor = describe_stage(entry.round_name, playoffs_summary.season)
+        return descriptor.title, descriptor.group, descriptor.order
 
     if not filtered_series:
-        # Information row when no series exist for the selected round (strictly 28 chars)
-        table_lines.append(f"│ {'Нет данных для раунда':^24} │")
-    else:
-        for entry in filtered_series:
-            nl = entry.round_name.strip().lower()
-            if any(k in nl for k in ("final", "финал")) and not any(k in nl for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дивизион", "дифинал")):
-                round_col = "Finals"
-            elif any(k in nl for k in ("conf f", "ecf", "wcf", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал", "финалы конф", "финалы дивизион")):
-                if nl in ("ecf", "wcf", "edf", "wdf"):
-                    round_col = entry.round_name.strip().upper()[:6].ljust(6)
-                else:
-                    round_col = "Conf F"
-            elif any(k in nl for k in ("sem", "semi", "1/2", "cs", "2nd", "полуфинал", "раунды дивизион")):
-                if nl in ("e-sem", "w-sem"):
-                    round_col = entry.round_name.strip()[:6].ljust(6)
-                else:
-                    round_col = "2nd Rd"
-            elif any(k in nl for k in ("r1", "round 1", "round1", "1-й раунд", "1st")):
-                if nl in ("e-r1", "w-r1"):
-                    round_col = entry.round_name.strip()[:6].ljust(6)
-                else:
-                    round_col = "1st Rd"
-            else:
-                round_col = "Playoff"
+        header_parts.append(f"\nℹ️ Данные официального протокола за сезон {playoffs_summary.season} находятся в архиве лиги.")
+        table = ["┌────────────────────────────┐", f"│ {'Нет данных для раунда':^26} │", "└────────────────────────────┘"]
+        return "\n".join(header_parts) + "\n\n<pre>\n" + "\n".join(table) + "\n</pre>"
 
-            t1 = _resolve_tri(entry.team_1)
-            t2 = _resolve_tri(entry.team_2)
-            score = entry.score.strip()
-            if t2 == "BYE" or score.lower() == "bye":
-                series_text = f"{t1} (Bye)"
-            else:
-                series_text = f"{t1}  {score}  {t2}"
-            matchup_col = f"{series_text:^15}"[:15]
-            row_line = f"│ {round_col} │ {matchup_col} │"
-            if len(row_line) > 30:
-                row_line = row_line[:30]
-            table_lines.append(row_line)
+    stage_groups = OrderedDict()
+    for original_index, entry in enumerate(filtered_series):
+        stage, group, rank = classify(entry)
+        stage_groups.setdefault((rank, stage), OrderedDict()).setdefault(group, []).append((original_index, entry))
 
-    table_lines.append("└────────┴─────────────────┘")
+    sections = []
+    for (rank, stage), groups in sorted(stage_groups.items(), key=lambda item: item[0][0]):
+        sections.append(f"<b>{stage}</b>")
+        for group, entries in groups.items():
+            if group:
+                sections.append(f"<i>{group}</i>")
+            table_lines = ["┌────────────────────────────┐"]
+            for _, entry in entries:
+                t1 = _resolve_tri(entry.team_1)
+                t2 = _resolve_tri(entry.team_2)
+                score = entry.score.strip()
+                series_text = f"{t1} (Bye)" if t2 == "BYE" or score.lower() == "bye" else f"{t1}  {score}  {t2}"
+                table_lines.append(f"│ {series_text:^26} │"[:30])
+            table_lines.append("└────────────────────────────┘")
+            sections.append("<pre>\n" + "\n".join(table_lines) + "\n</pre>")
 
-    return "\n".join(header_parts) + "\n\n<pre>\n" + "\n".join(table_lines) + "\n</pre>"
+    return "\n".join(header_parts) + "\n\n" + "\n".join(sections)
 
 
 _DRAFT_ORG_MAP: dict[str, str] = {

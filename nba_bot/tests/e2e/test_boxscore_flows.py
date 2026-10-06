@@ -14,6 +14,7 @@ from bot.keyboards.scoreboard import (
 )
 from bot.keyboards.player import PlayerNavCallback
 from tests.conftest import MockStatsProvider, create_mock_callback, create_mock_message
+from bot.schemas.scoreboard import GameBoxScoreDTO, TeamBoxScoreDTO
 
 
 @pytest.fixture(autouse=True)
@@ -121,11 +122,36 @@ async def test_e2e_boxscore_scheduled_game_alert():
     await callback_scoreboard_box_score(cb, cb_data)
 
     assert cb.answer.called
-    answer_call = cb.answer.call_args
-    assert "⏳ Протокол матча будет доступен после начала игры." in answer_call[0][0]
-    assert answer_call.kwargs.get("show_alert") is True
-    # Message must not be edited for scheduled games
-    assert not cb.message.edit_text.called
+    cb.answer.assert_awaited_once_with()
+    assert "⏳ Протокол матча будет доступен после начала игры." in cb.message.edit_text.call_args.kwargs["text"]
+    assert "Повторить" in str(cb.message.edit_text.call_args.kwargs["reply_markup"])
+
+
+@pytest.mark.asyncio
+async def test_empty_final_boxscore_does_not_claim_game_is_live():
+    """An empty final protocol must not be presented as an in-progress game."""
+    provider = MockStatsProvider()
+    empty_home = TeamBoxScoreDTO(
+        game_id="0012600004", team_id=1610612737, team_name="Atlanta Hawks",
+        team_tri="ATL", is_home=True, total_score=0, all_players=[],
+    )
+    empty_away = TeamBoxScoreDTO(
+        game_id="0012600004", team_id=1610612763, team_name="Memphis Grizzlies",
+        team_tri="MEM", is_home=False, total_score=0, all_players=[],
+    )
+    provider.get_game_box_score = AsyncMock(return_value=GameBoxScoreDTO(
+        game_id="0012600004", game_date="2026-10-05", status="final",
+        home_team=empty_home, away_team=empty_away,
+    ))
+    set_scoreboard_stats_provider(provider)
+
+    data = BoxScoreNavCallback(game_id="0012600004", team_side="home", page=1)
+    callback = create_mock_callback(data.pack())
+    await callback_scoreboard_box_score(callback, data)
+
+    text = callback.message.edit_text.call_args.kwargs["text"]
+    assert "Матч завершён" in text
+    assert "Матч идёт" not in text
 
 
 @pytest.mark.asyncio

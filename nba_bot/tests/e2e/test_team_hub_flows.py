@@ -113,7 +113,7 @@ async def test_e2e_team_roster_view(test_session_maker):
         assert cb.answer.called
         call_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
         sent_text = call_mock.call_args.kwargs.get("text") or call_mock.call_args.kwargs.get("caption") or ""
-        assert "Состав команды: Boston Celtics" in sent_text
+        assert "Текущий состав: Boston Celtics" in sent_text
         assert "Всего игроков в заявке" in sent_text
 
 
@@ -191,7 +191,7 @@ async def test_e2e_team_roster_pagination(test_session_maker):
         assert cb.answer.called
         call_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
         sent_text = call_mock.call_args.kwargs.get("text") or call_mock.call_args.kwargs.get("caption") or ""
-        assert "Состав команды: Boston Celtics" in sent_text
+        assert "Текущий состав: Boston Celtics" in sent_text
 
 
 @pytest.mark.asyncio
@@ -292,11 +292,13 @@ async def test_e2e_team_hub_graceful_degradation(test_session_maker):
         # Roster with failed service
         cb = create_mock_callback(TeamNavCallback(action="roster", team_id=1610612738).pack())
         await callback_team_roster(cb, TeamNavCallback(action="roster", team_id=1610612738), repo)
-        assert cb.message.answer.called
-        assert "Сервер статистики NBA временно перегружен" in cb.message.answer.call_args[0][0]
+        assert cb.message.edit_text.called
+        result = cb.message.edit_text.call_args.kwargs
+        assert "Не удалось загрузить данные" in result["text"]
+        assert result["reply_markup"].inline_keyboard[0][0].text == "🔄 Повторить"
 
         # Standings with failed service
         cb_st = create_mock_callback(TeamNavCallback(action="standings").pack())
         await callback_standings(cb_st, TeamNavCallback(action="standings"))
-        assert cb_st.message.answer.called
-        assert "Сервер статистики NBA временно перегружен" in cb_st.message.answer.call_args[0][0]
+        assert cb_st.message.edit_text.called
+        assert "Не удалось загрузить данные" in cb_st.message.edit_text.call_args.kwargs["text"]

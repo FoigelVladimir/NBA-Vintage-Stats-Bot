@@ -29,6 +29,7 @@ from bot.analytics.rules.draft_history import get_historical_draft
 from bot.analytics.rules.playoffs_history import CURATED_PLAYOFFS_SERIES
 from bot.analytics.rules.standings_history import get_historical_standings
 from bot.database.repositories.all_star_repository import AllStarRepository
+from bot.database.career_integrity import clean_career_record
 from bot.database.repositories.archive import ArchiveRepository
 from bot.database.repositories.champion_roster_repository import ChampionRosterRepository
 from bot.database.repositories.draft_repository import DraftRepository
@@ -151,43 +152,14 @@ async def seed_players(player_repo: PlayerRepository) -> int:
                 "weight": "N/A",
                 "draft_info": "Не выбран на драфте",
                 "college": "N/A",
-                "pts_career": 0.0,
-                "reb_career": 0.0,
-                "ast_career": 0.0,
-                "gp_career": 0,
+                "pts_career": None,
+                "reb_career": None,
+                "ast_career": None,
+                "gp_career": None,
             })
 
-    # Ensure registered 39 young prospects/rookies (990001–990020 and 2024/2025 rookies)
-    young_talents = [
-        {"id": 990000 + i, "full_name": f"Young Prospect {i}", "first_name": "Young", "last_name": f"Prospect {i}", "is_active": True, "team_id": 1610612737 + (i % 30), "position": "G", "jersey": f"{i}", "height": "6-5", "weight": "200", "draft_info": "2024 г., Раунд 1", "college": "G-League", "pts_career": 150.0, "reb_career": 40.0, "ast_career": 25.0, "gp_career": 15}
-        for i in range(1, 21)
-    ]
-    rookie_stars = [
-        {"id": 1642258, "full_name": "Zaccharie Risacher", "first_name": "Zaccharie", "last_name": "Risacher", "is_active": True, "team_id": 1610612737, "position": "F", "jersey": "10", "height": "6-9", "weight": "215", "draft_info": "2024 г., Раунд 1, Пик 1", "college": "JL Bourg", "pts_career": 280.0, "reb_career": 80.0, "ast_career": 35.0, "gp_career": 25},
-        {"id": 1642259, "full_name": "Alex Sarr", "first_name": "Alex", "last_name": "Sarr", "is_active": True, "team_id": 1610612764, "position": "C", "jersey": "20", "height": "7-0", "weight": "224", "draft_info": "2024 г., Раунд 1, Пик 2", "college": "Perth Wildcats", "pts_career": 240.0, "reb_career": 120.0, "ast_career": 30.0, "gp_career": 24},
-        {"id": 1642263, "full_name": "Reed Sheppard", "first_name": "Reed", "last_name": "Sheppard", "is_active": True, "team_id": 1610612745, "position": "G", "jersey": "15", "height": "6-3", "weight": "187", "draft_info": "2024 г., Раунд 1, Пик 3", "college": "Kentucky", "pts_career": 160.0, "reb_career": 35.0, "ast_career": 50.0, "gp_career": 22},
-        {"id": 1642264, "full_name": "Stephon Castle", "first_name": "Stephon", "last_name": "Castle", "is_active": True, "team_id": 1610612759, "position": "G", "jersey": "5", "height": "6-6", "weight": "215", "draft_info": "2024 г., Раунд 1, Пик 4", "college": "UConn", "pts_career": 260.0, "reb_career": 60.0, "ast_career": 75.0, "gp_career": 25},
-        {"id": 1641824, "full_name": "Matas Buzelis", "first_name": "Matas", "last_name": "Buzelis", "is_active": True, "team_id": 1610612741, "position": "F", "jersey": "14", "height": "6-10", "weight": "209", "draft_info": "2024 г., Раунд 1, Пик 11", "college": "G League Ignite", "pts_career": 210.0, "reb_career": 70.0, "ast_career": 25.0, "gp_career": 23},
-        {"id": 1642261, "full_name": "Dalton Knecht", "first_name": "Dalton", "last_name": "Knecht", "is_active": True, "team_id": 1610612747, "position": "G", "jersey": "4", "height": "6-6", "weight": "213", "draft_info": "2024 г., Раунд 1, Пик 17", "college": "Tennessee", "pts_career": 290.0, "reb_career": 55.0, "ast_career": 30.0, "gp_career": 25},
-        {"id": 1642355, "full_name": "Bronny James", "first_name": "Bronny", "last_name": "James", "is_active": True, "team_id": 1610612747, "position": "G", "jersey": "9", "height": "6-2", "weight": "210", "draft_info": "2024 г., Раунд 2, Пик 55", "college": "USC", "pts_career": 15.0, "reb_career": 5.0, "ast_career": 6.0, "gp_career": 6},
-        {"id": 1642843, "full_name": "Cooper Flagg", "first_name": "Cooper", "last_name": "Flagg", "is_active": True, "team_id": 1610612742, "position": "F", "jersey": "2", "height": "6-9", "weight": "205", "draft_info": "2025 г., Раунд 1, Пик 1", "college": "Duke", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642844, "full_name": "Dylan Harper", "first_name": "Dylan", "last_name": "Harper", "is_active": True, "team_id": 1610612759, "position": "G", "jersey": "2", "height": "6-6", "weight": "215", "draft_info": "2025 г., Раунд 1, Пик 2", "college": "Rutgers", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642845, "full_name": "V.J. Edgecombe", "first_name": "V.J.", "last_name": "Edgecombe", "is_active": True, "team_id": 1610612755, "position": "G", "jersey": "7", "height": "6-5", "weight": "190", "draft_info": "2025 г., Раунд 1, Пик 3", "college": "Baylor", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642851, "full_name": "Kon Knueppel", "first_name": "Kon", "last_name": "Knueppel", "is_active": True, "team_id": 1610612766, "position": "G", "jersey": "11", "height": "6-7", "weight": "217", "draft_info": "2025 г., Раунд 1, Пик 4", "college": "Duke", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642907, "full_name": "Cedric Coward", "first_name": "Cedric", "last_name": "Coward", "is_active": True, "team_id": 1610612763, "position": "F", "jersey": "23", "height": "6-6", "weight": "206", "draft_info": "2025 г., Раунд 1, Пик 5", "college": "Washington State", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642846, "full_name": "Ace Bailey", "first_name": "Ace", "last_name": "Bailey", "is_active": True, "team_id": 1610612762, "position": "F", "jersey": "1", "height": "6-10", "weight": "200", "draft_info": "2025 г., Раунд 1, Пик 6", "college": "Rutgers", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642847, "full_name": "Tre Johnson", "first_name": "Tre", "last_name": "Johnson", "is_active": True, "team_id": 1610612764, "position": "G", "jersey": "20", "height": "6-6", "weight": "190", "draft_info": "2025 г., Раунд 1, Пик 7", "college": "Texas", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642848, "full_name": "Drake Powell", "first_name": "Drake", "last_name": "Powell", "is_active": True, "team_id": 1610612751, "position": "G", "jersey": "9", "height": "6-6", "weight": "195", "draft_info": "2025 г., Раунд 1, Пик 8", "college": "North Carolina", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642849, "full_name": "Nolan Traore", "first_name": "Nolan", "last_name": "Traore", "is_active": True, "team_id": 1610612765, "position": "G", "jersey": "4", "height": "6-4", "weight": "185", "draft_info": "2025 г., Раунд 1, Пик 9", "college": "Saint-Quentin", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642850, "full_name": "Egor Demin", "first_name": "Egor", "last_name": "Demin", "is_active": True, "team_id": 1610612741, "position": "G", "jersey": "3", "height": "6-9", "weight": "190", "draft_info": "2025 г., Раунд 1, Пик 10", "college": "BYU", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642852, "full_name": "Karter Knox", "first_name": "Karter", "last_name": "Knox", "is_active": True, "team_id": 1610612750, "position": "F", "jersey": "11", "height": "6-6", "weight": "225", "draft_info": "2025 г., Раунд 1, Пик 11", "college": "Arkansas", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-        {"id": 1642853, "full_name": "Boogie Fland", "first_name": "Boogie", "last_name": "Fland", "is_active": True, "team_id": 1610612758, "position": "G", "jersey": "2", "height": "6-2", "weight": "175", "draft_info": "2025 г., Раунд 1, Пик 12", "college": "Arkansas", "pts_career": 0.0, "reb_career": 0.0, "ast_career": 0.0, "gp_career": 0},
-    ]
-    existing_ids = {p["id"] for p in players_data}
-    for yt in young_talents + rookie_stars:
-        if yt["id"] not in existing_ids:
-            players_data.append(yt)
-            existing_ids.add(yt["id"])
+    # Only seed source-backed identities; do not fabricate prospects or career totals.
+    players_data = [clean_career_record(player) for player in players_data]
 
     await player_repo.bulk_upsert(players_data, chunk_size=500)
     count = await player_repo.count()
@@ -567,4 +539,3 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     asyncio.run(main(target=args.target))
-

@@ -178,4 +178,7 @@ class GameBoxScoreDTO(BaseModel):
     status: str  # "scheduled" | "live" | "final"
     home_team: TeamBoxScoreDTO
     away_team: TeamBoxScoreDTO
+    fetched_at: Optional[datetime] = None
+    snapshot_id: Optional[int] = None
+    is_stale: bool = False
 

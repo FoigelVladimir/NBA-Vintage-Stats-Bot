@@ -6,6 +6,68 @@ from sqlalchemy.orm import Mapped, mapped_column, synonym
 from bot.database.base import Base
 
 
+class DataSnapshot(Base):
+    """Immutable observation: completeness, trust and freshness are independent."""
+
+    __tablename__ = "data_snapshots"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    data_key: Mapped[str] = mapped_column(String(300), index=True, nullable=False)
+    kind: Mapped[str] = mapped_column(String(50), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    source: Mapped[str] = mapped_column(String(300), nullable=False)
+    source_version: Mapped[str] = mapped_column(String(100), nullable=False)
+    source_family: Mapped[str] = mapped_column(String(100), nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    fresh_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    coverage_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    verification_status: Mapped[str] = mapped_column(String(40), nullable=False)
+    known_fields: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    accepted: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    rejection_reason: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    game_status: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    __table_args__ = (
+        Index("ix_data_snapshot_lookup", "data_key", "accepted", "fetched_at", "id"),
+    )
+
+
+class SyncJob(Base):
+    """One deduplicated durable refresh per data key; leases survive worker restart."""
+
+    __tablename__ = "sync_jobs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    data_key: Mapped[str] = mapped_column(String(300), unique=True, nullable=False)
+    operation: Mapped[str] = mapped_column(String(80), nullable=False)
+    arguments: Mapped[dict] = mapped_column(JSON, nullable=False)
+    state: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    lease_owner: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    lease_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    __table_args__ = (
+        Index("ix_sync_job_dispatch", "state", "next_attempt_at", "priority"),
+    )
+
+
+class SourceIssue(Base):
+    """Persistent exclusion evidence, independent from expendable diagnostic bodies."""
+
+    __tablename__ = "source_issues"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    issue_key: Mapped[str] = mapped_column(String(300), unique=True, nullable=False)
+    data_key: Mapped[Optional[str]] = mapped_column(String(300), index=True, nullable=True)
+    source: Mapped[str] = mapped_column(String(300), index=True, nullable=False)
+    source_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence: Mapped[dict] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="disputed")
+    blocks_publication: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class Player(Base):
     """Model representing an NBA player."""
     __tablename__ = "players"
@@ -47,6 +109,61 @@ class Team(Base):
 
     def __repr__(self) -> str:
         return f"<Team(id={self.id}, abbreviation='{self.abbreviation}', full_name='{self.full_name}')>"
+
+
+class TeamSeasonAppearance(Base):
+    """One verified player/team/season/competition appearance, including split GP."""
+
+    __tablename__ = "team_season_appearances"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    season: Mapped[str] = mapped_column(String(10), nullable=False)
+    season_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    team_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    team_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    team_tri: Mapped[str] = mapped_column(String(10), nullable=False)
+    player_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    player_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    games_played: Mapped[int] = mapped_column(Integer, nullable=False)
+    points: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    fgm: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    fga: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    ftm: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    fta: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(100), nullable=False)
+    source_version: Mapped[str] = mapped_column(String(100), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    coverage_status: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("season", "season_type", "team_id", "player_id", name="uq_team_season_appearance"),
+        Index("ix_team_season_appearances_lookup", "team_id", "season", "season_type"),
+        Index("ix_team_season_appearances_player", "player_id", "season", "season_type"),
+    )
+
+
+class TeamRosterSnapshot(Base):
+    """Dated roster observation; membership does not imply game participation."""
+
+    __tablename__ = "team_roster_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    team_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    team_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    team_tri: Mapped[str] = mapped_column(String(10), nullable=False)
+    season: Mapped[str] = mapped_column(String(10), nullable=False)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    season_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    source: Mapped[str] = mapped_column(String(100), nullable=False)
+    source_version: Mapped[str] = mapped_column(String(100), nullable=False)
+    coverage_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    players: Mapped[list[dict]] = mapped_column(JSON, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("team_id", "season", "as_of", "source", name="uq_team_roster_snapshot"),
+        Index("ix_team_roster_snapshots_lookup", "team_id", "season", "as_of"),
+    )
 
 
 class SeasonArchive(Base):

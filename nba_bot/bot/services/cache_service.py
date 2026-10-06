@@ -134,6 +134,13 @@ class CacheService:
         """Evict/invalidate a specific key from cache."""
         await self.delete(key)
 
+    async def invalidate_prefix(self, prefix: str) -> None:
+        """Evict all slices belonging to an entity before a background refresh."""
+        async with self._lock:
+            for key in list(self._cache):
+                if key.startswith(prefix):
+                    del self._cache[key]
+
     async def clear(self) -> None:
         """Purge all entries from cache."""
         async with self._lock:
@@ -205,7 +212,7 @@ def calculate_boxscore_ttl(box_score: Any) -> int:
     """Calculate adaptive dynamic cache TTL for game box score based on status.
 
     - LIVE-matches: ultra-short TTL = 30 seconds;
-    - SCHEDULED: TTL = 15 minutes (900 seconds);
+    - SCHEDULED: TTL = 30 seconds; games may start between user refreshes;
     - FINAL:
         * With player statistics (PTS > 0): long-term TTL = 12 hours (43 200 seconds);
         * Empty protocol (PTS == 0): emergency short TTL = 120 seconds.
@@ -219,7 +226,7 @@ def calculate_boxscore_ttl(box_score: Any) -> int:
     if status_val == "live":
         return 30
     elif status_val == "scheduled":
-        return 900
+        return 30
     elif status_val == "final":
         has_stats = False
         for team_attr in ("home_team", "away_team"):

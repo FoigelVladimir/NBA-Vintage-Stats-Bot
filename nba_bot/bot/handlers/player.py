@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, LinkPreviewOption
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.repositories.player import PlayerRepository
+from bot.database.repositories.season_roster import SeasonRosterRepository
 from bot.presentation.media_preview import (
     build_player_headshot_url,
     build_zero_payload_preview,
@@ -44,12 +45,14 @@ from bot.schemas.stats import (
     PlayerSeasonSummaryDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.services.local_stats_provider import LocalStatsProvider
+
+from bot.handlers.screen_request import screen_request, is_current, show_error, edit as edit_screen
 
 logger = logging.getLogger(__name__)
 
 router = Router(name="player_router")
-stats_provider: BaseStatsProvider = NBAApiAdapter()
+stats_provider: BaseStatsProvider = LocalStatsProvider()
 
 
 def set_stats_provider(provider: BaseStatsProvider) -> None:
@@ -132,17 +135,13 @@ def format_bio_summary(
         # Sprint 6.6 Consolidated Advanced Stats Block:
         # ⏱ XX.X MIN │ +/- +X.X │ USG% XX.X%
         # 🎯 TS% XX.X% │ eFG% XX.X% │ GmSc XX.X │ AST/TOV X.X
-        metrics = FeatureExtractor.extract_official_metrics(season_stats, adv_stats)
+        metrics = FeatureExtractor.extract_available_metrics(season_stats, adv_stats)
         pm_str = format_plus_minus(metrics.plus_minus_per_game)
         ts_str = format_pct_val(metrics.true_shooting_pct)
         efg_str = format_pct_val(metrics.effective_fg_pct)
         gmsc_str = f"{metrics.game_score:.1f}" if metrics.game_score is not None else "—"
         ast_tov_str = f"{metrics.ast_to_tov_ratio:.1f}" if metrics.ast_to_tov_ratio is not None else "—"
-        usg_val = getattr(adv_stats, "usg_pct", None) if adv_stats else None
-        if usg_val is None and adv_stats and getattr(adv_stats, "true_usage", 0.0) > 0:
-            usg_val = getattr(adv_stats, "true_usage", None)
-        if usg_val is None and metrics.usage_pct is not None:
-            usg_val = metrics.usage_pct
+        usg_val = metrics.usage_pct
         usg_str = format_pct_val(usg_val)
 
         lines.extend([
@@ -283,28 +282,30 @@ format_player_card_text = format_bio_summary
 
 def format_career_view(bio: PlayerBioDTO, career: PlayerCareerStatsDTO) -> str:
     """Format full career statistics summary."""
+    number = lambda value: f"{value:.1f}" if value is not None else "Нет данных"
+    total = lambda value: f"{int(value):,}" if value is not None else "Нет данных"
     lines = [
         f"🏆 <b>Карьера в NBA: {bio.name}</b>",
-        f"Всего сезонов и матчей (GP): <b>{career.gp_total}</b>",
-        f"Всего игрового времени (MIN): <b>{int(career.min_total):,} мин.</b>",
+        f"Всего матчей (GP): <b>{career.gp_total}</b>",
+        f"Всего игрового времени (MIN): <b>{total(career.min_total)} мин.</b>",
         "",
         "📈 <b>Средние показатели за карьеру (Per Game):</b>",
         f"• Очки (PTS): <b>{career.pts_per_game:.1f}</b>",
         f"• Подборы (REB): <b>{career.reb_per_game:.1f}</b>",
         f"• Передачи (AST): <b>{career.ast_per_game:.1f}</b>",
-        f"• Перехваты (STL): <b>{career.stl_per_game:.1f}</b>",
-        f"• Блок-шоты (BLK): <b>{career.blk_per_game:.1f}</b>",
-        f"• Минуты (MIN): <b>{career.min_per_game:.1f}</b>",
-        f"• Точность бросков (FG%): <b>{format_pct_val(career.fg_pct, allow_zero_without_attempts=False).strip()}</b>",
-        f"• 3-очковые броски (3PT%): <b>{format_pct_val(career.fg3_pct, allow_zero_without_attempts=False).strip()}</b>",
-        f"• Штрафные броски (FT%): <b>{format_pct_val(career.ft_pct, allow_zero_without_attempts=False).strip()}</b>",
+        f"• Перехваты (STL): <b>{number(career.stl_per_game)}</b>",
+        f"• Блок-шоты (BLK): <b>{number(career.blk_per_game)}</b>",
+        f"• Минуты (MIN): <b>{number(career.min_per_game)}</b>",
+        f"• Точность бросков (FG%): <b>{format_pct_val(career.fg_pct, allow_zero_without_attempts=True).strip()}</b>",
+        f"• 3-очковые броски (3PT%): <b>{format_pct_val(career.fg3_pct, allow_zero_without_attempts=True).strip()}</b>",
+        f"• Штрафные броски (FT%): <b>{format_pct_val(career.ft_pct, allow_zero_without_attempts=True).strip()}</b>",
         "",
         "📊 <b>Суммарные показатели (Career Totals):</b>",
         f"• Очки: <b>{int(career.pts_total):,}</b>",
         f"• Подборы: <b>{int(career.reb_total):,}</b>",
         f"• Передачи: <b>{int(career.ast_total):,}</b>",
-        f"• Перехваты: <b>{int(career.stl_total):,}</b>",
-        f"• Блок-шоты: <b>{int(career.blk_total):,}</b>",
+        f"• Перехваты: <b>{total(career.stl_total)}</b>",
+        f"• Блок-шоты: <b>{total(career.blk_total)}</b>",
     ]
     return "\n".join(lines)
 
@@ -322,15 +323,18 @@ def format_season_detail(bio: PlayerBioDTO, season: PlayerSeasonStatsDTO) -> str
     fg_str = format_pct_val(season.fg_pct, allow_zero_without_attempts=False).strip()
     fg3_str = format_pct_val(season.fg3_pct, attempts=fg3_attempts, allow_zero_without_attempts=False).strip()
     ft_str = format_pct_val(season.ft_pct, allow_zero_without_attempts=False).strip()
+    pts_val = f"{season.pts_per_game:.1f}" if season.pts_per_game is not None else "—"
+    ast_val = f"{season.ast_per_game:.1f}" if season.ast_per_game is not None else "—"
+    gp_val = str(season.gp) if season.gp is not None else "—"
 
     lines = [
         f"🗓 <b>Сезон {season.season}: {bio.name} ({team_lbl})</b>",
-        f"Матчей сыграно (GP): <b>{season.gp}</b>",
+        f"Матчей сыграно (GP): <b>{gp_val}</b>",
         "",
         "📈 <b>Средняя статистика за матч:</b>",
-        f"• Очки (PTS): <b>{season.pts_per_game:.1f}</b>",
+        f"• Очки (PTS): <b>{pts_val}</b>",
         f"• Подборы (REB): <b>{reb_val}</b>",
-        f"• Передачи (AST): <b>{season.ast_per_game:.1f}</b>",
+        f"• Передачи (AST): <b>{ast_val}</b>",
         f"• Перехваты (STL): <b>{stl_val}</b>",
         f"• Блок-шоты (BLK): <b>{blk_val}</b>",
         f"• Потери (TOV): <b>{tov_val}</b>",
@@ -349,6 +353,47 @@ def format_season_detail(bio: PlayerBioDTO, season: PlayerSeasonStatsDTO) -> str
             pm_split = f" | +/- {format_plus_minus(sp.plus_minus)}" if sp.plus_minus is not None else ""
             lines.append(f"• <b>{sp.team_abbreviation}</b>: {sp.games_played} игр | {sp.pts:.1f} PTS • {sp.ast:.1f} AST{pm_split}")
 
+    return "\n".join(lines)
+
+
+def format_local_season_appearances(name: str, season_id: str, rows) -> str:
+    """Render locally stored team splits without inventing missing statistics."""
+    gp = sum(row.games_played for row in rows)
+    points_known = all(row.points is not None for row in rows)
+    points_total = sum(row.points or 0 for row in rows) if points_known else None
+    fgm_known = all(row.fgm is not None and row.fga is not None for row in rows)
+    fgm = sum(row.fgm or 0 for row in rows) if fgm_known else None
+    fga = sum(row.fga or 0 for row in rows) if fgm_known else None
+    ftm_known = all(row.ftm is not None and row.fta is not None for row in rows)
+    ftm = sum(row.ftm or 0 for row in rows) if ftm_known else None
+    fta = sum(row.fta or 0 for row in rows) if ftm_known else None
+
+    def pct(made, attempted):
+        return f"{made / attempted * 100:.1f}%" if made is not None and attempted else "—"
+
+    teams = ", ".join(row.team_tri for row in rows)
+    status = "частичное" if any(row.coverage_status == "partial" for row in rows) else "по каталогу матчей полное"
+    lines = [
+        f"🗓 <b>Сезон {season_id}: {name} ({teams})</b>",
+        f"Регулярный сезон · матчей: <b>{gp}</b>",
+        f"Очки: <b>{points_total:,}</b> ({points_total / gp:.1f} за матч)" if points_total is not None and gp else "Очки: <b>—</b>",
+        f"FG: <b>{fgm if fgm is not None else '—'}/{fga if fga is not None else '—'}</b> · {pct(fgm, fga)}",
+        f"FT: <b>{ftm if ftm is not None else '—'}/{fta if fta is not None else '—'}</b> · {pct(ftm, fta)}",
+        f"Покрытие каталога матчей: {status}. Неизвестные поля показаны прочерком.",
+        "",
+        "<b>По командам:</b>",
+    ]
+    for row in rows:
+        row_points = f"{row.points:,}" if row.points is not None else "—"
+        row_fg = pct(row.fgm, row.fga)
+        row_ft = pct(row.ftm, row.fta)
+        lines.append(f"• {row.team_tri}: {row.games_played} игр · {row_points} очков · FG {row_fg} · FT {row_ft}")
+    if len({row.team_id for row in rows}) > 1:
+        from bot.database.season_player_context import last_game
+        observed = last_game(rows[0].player_id, season_id)
+        lines.append("↔ Выступал за несколько клубов; конечная команда сезона не подтверждена.")
+        if observed:
+            lines.append(f"Последний зафиксированный матч: {observed['team_tri']} · {observed['date'][:10]}")
     return "\n".join(lines)
 
 
@@ -419,23 +464,7 @@ def format_advanced_stats(
     """Format verified official NBA and Basketball-Reference metrics with On/Off differential."""
     from bot.analytics.feature_extractor import FeatureExtractor
 
-    if season_stats:
-        metrics = FeatureExtractor.extract_official_metrics(season_stats, adv)
-    else:
-        dummy_season = PlayerSeasonStatsDTO(
-            season="2024-25",
-            gp=50,
-            pts_per_game=25.0,
-            reb_per_game=7.0,
-            ast_per_game=7.0,
-            stl_per_game=1.2,
-            blk_per_game=0.6,
-            tov_per_game=2.5,
-            fg_pct=adv.efg_pct or 0.50,
-            fg3_pct=0.38,
-            ft_pct=0.85,
-        )
-        metrics = FeatureExtractor.extract_official_metrics(dummy_season, adv)
+    metrics = FeatureExtractor.extract_available_metrics(season_stats, adv)
 
     ts_pct_str = format_pct_val(metrics.true_shooting_pct)
     efg_pct_str = format_pct_val(metrics.effective_fg_pct)
@@ -475,24 +504,21 @@ def format_advanced_stats(
     off_court_str = f"{metrics.off_court_net_rating:.1f}" if metrics.off_court_net_rating is not None else "—"
     on_off_diff_str = format_plus_minus(metrics.on_off_differential)
 
-    season_label = getattr(season_stats, "season", "2024-25")
+    season_label = season_stats.season if season_stats is not None else (adv.season or "Период неизвестен")
     team_name = bio.team_name or "NBA"
     if season_stats and season_stats.is_traded:
         team_name = format_traded_team_label(season_stats.team_abbreviation, season_stats.traded_teams)
 
-    usg_val = getattr(adv, "usg_pct", None) if adv else None
-    if usg_val is None and adv and getattr(adv, "true_usage", 0.0) > 0:
-        usg_val = getattr(adv, "true_usage", None)
-    if usg_val is None and metrics.usage_pct is not None:
-        usg_val = metrics.usage_pct
+    usg_val = metrics.usage_pct
     usg_str = format_pct_val(usg_val)
 
     lines = [
         f"📈 <b>ОФИЦИАЛЬНАЯ РАСШИРЕННАЯ СТАТИСТИКА: {bio.name}</b>",
-        f"Сезон: {season_label} | {team_name}",
+        f"Период: {season_label} | {team_name}",
+        "— = нет данных для этого периода.",
         "",
         "🎯 <b>Эффективность бросков:</b>",
-        f"├ True Shooting (TS%):      <b>{ts_pct_str}</b> (Лига: ~57.5%)",
+        f"├ True Shooting (TS%):      <b>{ts_pct_str}</b>",
         f"├ Effective FG (eFG%):      <b>{efg_pct_str}</b>",
         f"├ 3P Attempt Rate (3PAr):   <b>{threepar_str}</b>",
         f"└ FT Attempt Rate (FTr):    <b>{ftr_str}</b>",
@@ -532,30 +558,7 @@ async def safe_edit_content(
     link_preview_options: Optional[LinkPreviewOptions] = None,
 ) -> None:
     """Seamlessly edit message text or caption without duplicating messages."""
-    if not callback.message:
-        return
-
-    try:
-        # If original message was a photo with caption
-        if callback.message.photo:
-            await callback.message.edit_caption(
-                caption=text,
-                reply_markup=reply_markup,
-            )
-        else:
-            kwargs = {"text": text, "reply_markup": reply_markup}
-            if link_preview_options is not None:
-                kwargs["link_preview_options"] = link_preview_options
-            await callback.message.edit_text(**kwargs)
-    except TelegramBadRequest as e:
-        if "message is not modified" in str(e).lower():
-            pass  # Content unchanged, safe ignore
-        else:
-            logger.warning(f"Error editing message content: {e}")
-            kwargs = {"text": text, "reply_markup": reply_markup}
-            if link_preview_options is not None:
-                kwargs["link_preview_options"] = link_preview_options
-            await callback.message.answer(**kwargs)
+    await edit_screen(callback, text, reply_markup, link_preview_options)
 
 
 async def send_player_card(
@@ -601,6 +604,8 @@ async def send_player_card(
         except Exception:
             pass
 
+    if not is_current():
+        return
     text = format_bio_summary(
         bio,
         season_stats=season_stats,
@@ -620,19 +625,9 @@ async def send_player_card(
     text = photo_prefix + text
 
     if is_edit:
-        try:
-            if hasattr(target_message, "edit_text"):
-                await target_message.edit_text(
-                    text=text,
-                    reply_markup=keyboard,
-                    link_preview_options=preview_opts,
-                )
-                return
-            elif hasattr(target_message, "edit_caption"):
-                await target_message.edit_caption(caption=text, reply_markup=keyboard)
-                return
-        except Exception:
-            pass
+        from types import SimpleNamespace
+        await edit_screen(SimpleNamespace(message=target_message), text, keyboard, preview_opts)
+        return
 
     # Send new card with Zero-Payload Link Preview (no heavy send_photo)
     try:
@@ -675,6 +670,7 @@ async def handle_legacy_player_select(
 
 # Primary typed navigation handler
 @router.callback_query(PlayerNavCallback.filter())
+@screen_request
 async def handle_player_nav_callback(
     callback: CallbackQuery,
     callback_data: PlayerNavCallback,
@@ -686,7 +682,6 @@ async def handle_player_nav_callback(
     action = callback_data.action
     back_to = callback_data.back_to
 
-    await callback.answer()
 
     try:
         if action == "card":
@@ -706,16 +701,55 @@ async def handle_player_nav_callback(
 
         elif action == "seasons":
             bio = await stats_provider.get_player_bio(player_id)
-            seasons = await stats_provider.get_seasons_list(player_id)
+            local_rows = await SeasonRosterRepository(session).get_player_season_appearances(player_id) if session else []
+            local_seasons: dict[str, PlayerSeasonSummaryDTO] = {}
+            grouped: dict[str, list] = {}
+            for row in local_rows:
+                grouped.setdefault(row.season, []).append(row)
+            for season_id, rows in grouped.items():
+                teams = sorted({row.team_tri for row in rows})
+                local_seasons[season_id] = PlayerSeasonSummaryDTO(
+                    season_id=season_id,
+                    team_abbreviation="/".join(teams) if teams else "NBA",
+                    gp=sum(row.games_played for row in rows),
+                    is_traded=len(teams) > 1,
+                    traded_teams=teams if len(teams) > 1 else [],
+                )
+            try:
+                remote_seasons = await stats_provider.get_seasons_list(player_id)
+            except Exception:
+                remote_seasons = []
+            season_map = {item.season_id: item for item in remote_seasons}
+            for season_id, local in local_seasons.items():
+                remote = season_map.get(season_id)
+                season_map[season_id] = (
+                    remote.model_copy(update={
+                        "team_abbreviation": local.team_abbreviation,
+                        "gp": local.gp,
+                        "is_traded": local.is_traded,
+                        "traded_teams": local.traded_teams,
+                    })
+                    if remote else local
+                )
+            seasons = sorted(season_map.values(), key=lambda item: item.season_id, reverse=True)
             text = f"🗓 <b>Карьерные сезоны: {bio.name}</b>\nВыберите сезон для подробностей:"
+            if not seasons:
+                text += "\n\nЛокальные данные сезонов пока не найдены."
             kb = get_seasons_paginator_kb(player_id, seasons, page=callback_data.page, back_to=back_to)
             await safe_edit_content(callback, text, kb)
 
         elif action == "season_detail":
             season_id = callback_data.sub_key
             bio = await stats_provider.get_player_bio(player_id)
-            season_detail = await stats_provider.get_season_detail(player_id, season_id)
-            text = format_season_detail(bio, season_detail)
+            local_rows = (
+                await SeasonRosterRepository(session).get_player_teams(player_id, season_id, "Regular Season")
+                if session else []
+            )
+            if local_rows:
+                text = format_local_season_appearances(bio.name, season_id, local_rows)
+            else:
+                season_detail = await stats_provider.get_season_detail(player_id, season_id)
+                text = format_season_detail(bio, season_detail)
             await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
 
         elif action == "gamelog":
@@ -730,12 +764,14 @@ async def handle_player_nav_callback(
         elif action == "advanced":
             bio = await stats_provider.get_player_bio(player_id)
             current_stats = None
-            if bio.is_active:
-                try:
-                    current_stats = await stats_provider.get_current_season_stats(player_id)
-                except Exception:
-                    pass
-            adv = await stats_provider.get_advanced_stats(player_id)
+            try:
+                current_stats = await stats_provider.get_current_season_stats(player_id)
+            except StatsServiceUnavailableError:
+                pass
+            try:
+                adv = await stats_provider.get_advanced_stats(player_id)
+            except StatsServiceUnavailableError:
+                adv = PlayerAdvancedStatsDTO()
             text = format_advanced_stats(bio, adv, current_stats)
             await safe_edit_content(callback, text, get_advanced_stats_kb(player_id, back_to=back_to))
 
@@ -765,15 +801,7 @@ async def handle_player_nav_callback(
                     clean_seasons.append(s)
 
             if not clean_seasons:
-                fallback_season = "2024-25" if getattr(bio, "is_active", True) else "1995-96"
-                seasons = [
-                    PlayerSeasonSummaryDTO(
-                        season_id=fallback_season,
-                        team_abbreviation="NBA",
-                        gp=82,
-                        pts_per_game=getattr(bio, "pts_career", 0.0) or 15.0,
-                    )
-                ]
+                seasons = []
             else:
                 # Ensure newest seasons first (e.g. 2023-24, 2022-23...)
                 def parse_season_year(s_obj):
@@ -786,7 +814,8 @@ async def handle_player_nav_callback(
 
             text = (
                 f"🧠 <b>AI LAB: ВЫБОР СЕЗОНА</b>\n"
-                f"Выберите сезон для расчета аналитического профиля <b>{bio.name}</b>:"
+                + (f"Выберите сезон для расчета аналитического профиля <b>{bio.name}</b>:"
+                   if seasons else f"Подтверждённые сезоны <b>{bio.name}</b> пока недоступны.")
             )
             kb = get_ai_seasons_paginator_kb(
                 player_id=player_id,
@@ -824,10 +853,10 @@ async def handle_player_nav_callback(
                 )
 
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await show_error(callback, callback_data)
     except Exception as exc:
         logger.error(f"Unexpected error in player callback {callback_data}: {exc}", exc_info=True)
-        await callback.message.answer("⚠️ Произошла ошибка при получении данных. Попробуйте позже.")
+        await show_error(callback, callback_data)
 
 
 # Alias for backward compatibility

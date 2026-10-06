@@ -12,6 +12,15 @@ class BoxScoreNavCallback(CallbackData, prefix="boxscore"):
     game_id: str
     team_side: str  # "home" | "away"
     page: int = 1
+    snapshot_id: int = 0
+    action: str = "page"
+
+    @classmethod
+    def unpack(cls, value: str):
+        # Existing Telegram messages retain their original four-part payloads.
+        if len(value.split(":")) == 4:
+            value += ":0:page"
+        return super().unpack(value)
 
 
 class ScoreboardNavCallback(CallbackData, prefix="sb_nav"):
@@ -154,6 +163,7 @@ def get_box_score_kb(
 
     game_id = getattr(game_box, "game_id", "")
     game_date = getattr(game_box, "game_date", "")
+    snapshot_id = getattr(game_box, "snapshot_id", None) or 0
 
     home_tri = (getattr(getattr(game_box, "home_team", None), "team_tri", None) or "HOM")[:3].upper()
     away_tri = (getattr(getattr(game_box, "away_team", None), "team_tri", None) or "AWY")[:3].upper()
@@ -171,11 +181,11 @@ def get_box_score_kb(
     keyboard.append([
         InlineKeyboardButton(
             text=home_text,
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side="home", page=1).pack(),
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side="home", page=1, snapshot_id=snapshot_id).pack(),
         ),
         InlineKeyboardButton(
             text=away_text,
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side="away", page=1).pack(),
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side="away", page=1, snapshot_id=snapshot_id).pack(),
         ),
     ])
 
@@ -185,15 +195,15 @@ def get_box_score_kb(
     keyboard.append([
         InlineKeyboardButton(
             text="◀️ Пред",
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=prev_page).pack(),
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=prev_page, snapshot_id=snapshot_id).pack(),
         ),
         InlineKeyboardButton(
-            text=f"Стр. {current_page}/{total_pages}",
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=current_page).pack(),
+            text=f"🔄 {current_page}/{total_pages}",
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=current_page, action="refresh").pack(),
         ),
         InlineKeyboardButton(
             text="След ▶️",
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=next_page).pack(),
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=next_page, snapshot_id=snapshot_id).pack(),
         ),
     ])
 

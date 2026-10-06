@@ -16,12 +16,12 @@ class PlayerCompareItemDTO(BaseModel):
     pts: float = 0.0
     reb: float = 0.0
     ast: float = 0.0
-    stl: float = 0.0
-    blk: float = 0.0
-    tov: float = 0.0
-    fg_pct: float = 0.0
-    fg3_pct: float = 0.0
-    ft_pct: float = 0.0
+    stl: Optional[float] = None
+    blk: Optional[float] = None
+    tov: Optional[float] = None
+    fg_pct: Optional[float] = None
+    fg3_pct: Optional[float] = None
+    ft_pct: Optional[float] = None
     official_metrics: OfficialMetricsDTO = Field(default_factory=OfficialMetricsDTO)
     usage_pct: Optional[float] = None
     plus_minus: Optional[float] = None

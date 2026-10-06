@@ -92,6 +92,7 @@ class AsyncDatabaseWriter:
         self._queue: asyncio.Queue[_WriteJob] = asyncio.Queue(maxsize=maxsize)
         self._worker_task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
+        self._submitting = 0
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -101,6 +102,11 @@ class AsyncDatabaseWriter:
     def is_running(self) -> bool:
         """Return True if the background worker task is active and not finished."""
         return self._worker_task is not None and not self._worker_task.done()
+
+    @property
+    def has_started(self) -> bool:
+        """Distinguish an offline process from a stopped or failed production worker."""
+        return self._worker_task is not None
 
     def start(self) -> None:
         """Spawn the background worker task.
@@ -112,7 +118,7 @@ class AsyncDatabaseWriter:
             log.warning("AsyncDatabaseWriter already running — start() ignored")
             return
         self._stop_event.clear()
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         self._worker_task = loop.create_task(
             self._worker_loop(), name="db-writer-worker"
         )
@@ -132,11 +138,11 @@ class AsyncDatabaseWriter:
         log.info("AsyncDatabaseWriter stopping — draining queue …")
         self._stop_event.set()
 
-        if self._worker_task is None:
+        if self._worker_task is None or self._worker_task.cancelled():
             return
 
         try:
-            await asyncio.wait_for(self._worker_task, timeout=timeout)
+            await asyncio.wait_for(asyncio.shield(self._worker_task), timeout=timeout)
         except asyncio.TimeoutError:
             log.warning(
                 "AsyncDatabaseWriter drain timed out after %.0fs — cancelling",
@@ -148,7 +154,11 @@ class AsyncDatabaseWriter:
             except asyncio.CancelledError:
                 pass
         except asyncio.CancelledError:
-            pass
+            # A cancelled shutdown must not leave the shielded worker using
+            # sessions that the application is about to dispose.
+            self._worker_task.cancel()
+            await asyncio.gather(self._worker_task, return_exceptions=True)
+            raise
 
         log.info("AsyncDatabaseWriter stopped")
 
@@ -226,13 +236,44 @@ class AsyncDatabaseWriter:
         wait:
             Suspend until the callback has been committed (or failed).
         """
-        loop = asyncio.get_event_loop()
+        if not self.is_running or self._stop_event.is_set():
+            raise RuntimeError("Database writer is not accepting writes")
+
+        loop = asyncio.get_running_loop()
         future: Optional[asyncio.Future] = loop.create_future() if wait else None
         job = _WriteJob(callback=callback, future=future)
-        await self._queue.put(job)
-
-        if wait and future is not None:
-            await future  # raises if the worker caught an exception
+        put_task = loop.create_task(self._queue.put(job))
+        self._submitting += 1
+        try:
+            done, _ = await asyncio.wait(
+                (put_task, self._worker_task), return_when=asyncio.FIRST_COMPLETED
+            )
+            if put_task not in done:
+                raise RuntimeError("Database writer stopped before accepting the write")
+            await put_task
+            if self._worker_task.done():
+                self._fail_pending_jobs()
+                if future is None:
+                    raise RuntimeError("Database writer stopped before committing the write")
+            if wait and future is not None:
+                await asyncio.wait(
+                    (future, self._worker_task), return_when=asyncio.FIRST_COMPLETED
+                )
+                if not future.done():
+                    raise RuntimeError("Database writer stopped before committing the write")
+                await future
+        except BaseException:
+            if future is not None:
+                if future.done() and not future.cancelled():
+                    future.exception()  # Consume a worker failure before re-raising.
+                else:
+                    future.cancel()
+            raise
+        finally:
+            self._submitting -= 1
+            if not put_task.done():
+                put_task.cancel()
+                await asyncio.gather(put_task, return_exceptions=True)
 
         return future
 
@@ -243,22 +284,33 @@ class AsyncDatabaseWriter:
     async def _worker_loop(self) -> None:
         """Long-running task: drain the queue inside a single write session."""
         log.debug("AsyncDatabaseWriter worker loop starting")
-        async with self._session_maker() as session:
-            while True:
-                # Exit only when stop requested AND queue is empty
-                if self._stop_event.is_set() and self._queue.empty():
-                    break
-
-                try:
-                    # Poll at most once per second so stop_event is checked
-                    job = await asyncio.wait_for(self._queue.get(), timeout=1.0)
-                except asyncio.TimeoutError:
-                    continue
-
-                await self._process_job(session, job)
-                self._queue.task_done()
+        try:
+            async with self._session_maker() as session:
+                while True:
+                    if (self._stop_event.is_set() and self._queue.empty()
+                            and self._submitting == 0):
+                        break
+                    try:
+                        job = await asyncio.wait_for(self._queue.get(), timeout=1.0)
+                    except asyncio.TimeoutError:
+                        continue
+                    try:
+                        await self._process_job(session, job)
+                    finally:
+                        self._queue.task_done()
+        finally:
+            # A cancellation or a failed connection must not strand awaitable jobs.
+            self._fail_pending_jobs()
 
         log.debug("AsyncDatabaseWriter worker loop exited cleanly")
+
+    def _fail_pending_jobs(self) -> None:
+        """Resolve pending waiters, including puts racing with a worker failure."""
+        while not self._queue.empty():
+            job = self._queue.get_nowait()
+            if job.future is not None and not job.future.done():
+                job.future.set_exception(RuntimeError("Database writer stopped before commit"))
+            self._queue.task_done()
 
     @staticmethod
     async def _process_job(session: AsyncSession, job: _WriteJob) -> None:
@@ -268,6 +320,11 @@ class AsyncDatabaseWriter:
             await session.commit()
             if job.future is not None and not job.future.done():
                 job.future.set_result(None)
+        except asyncio.CancelledError:
+            if job.future is not None and not job.future.done():
+                job.future.set_exception(RuntimeError("Database write cancelled before commit"))
+            await session.rollback()
+            raise
         except Exception as exc:
             log.exception("AsyncDatabaseWriter: write job failed — rolling back")
             try:

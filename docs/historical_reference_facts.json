@@ -1,0 +1,23 @@
+{
+  "version": "2026-10-06",
+  "capture": "Selected numerical facts transcribed from primary NBA pages inspected through the web tool. Direct HTML download returned HTTP errors; this is a selected-fact snapshot, not raw HTML. Kings PDF is saved separately with SHA256.",
+  "selection_reason": "Six epochs; early division structure and unknown statistics, modern conference structure, team records, disputed identities, and explicitly recorded gaps. 16 bounded datasets; no archive-wide field-by-field certification.",
+  "sets": [
+    {"key":"season:1950-51","kind":"season","season":"1950-51","url":"https://www.nba.com/news/history-season-review-1950-51","values":{"champion_name":"Rochester Royals","finals_score":"4-3"}},
+    {"key":"season:1956-57","kind":"season","season":"1956-57","url":"https://www.nba.com/news/history-season-review-1956-57","values":{"champion_name":"Boston Celtics","finals_score":"4-3","season_mvp":"Bob Cousy"}},
+    {"key":"season:1973-74","kind":"season","season":"1973-74","url":"https://www.nba.com/news/history-season-review-1973-74","values":{"champion_name":"Boston Celtics","finals_score":"4-3","season_mvp":"Kareem Abdul-Jabbar"}},
+    {"key":"season:1995-96","kind":"season","season":"1995-96","url":"https://www.nba.com/news/history-season-review-1995-96","values":{"champion_name":"Chicago Bulls","finals_score":"4-2","season_mvp":"Michael Jordan"}},
+    {"key":"season:2015-16","kind":"season","season":"2015-16","url":"https://www.nba.com/news/history-season-review-2015-16","values":{"champion_name":"Cleveland Cavaliers","finals_score":"4-3","season_mvp":"Stephen Curry"}},
+    {"key":"season:2022-23","kind":"season","season":"2022-23","url":"https://www.nba.com/news/history-season-review-2022-23","values":{"champion_name":"Denver Nuggets","finals_score":"4-1","season_mvp":"Joel Embiid"}},
+    {"key":"standings:1995-96:CHI","kind":"standing","season":"1995-96","team":"CHI","url":"https://www.nba.com/news/history-season-review-1995-96","values":{"wins":72,"losses":10}},
+    {"key":"standings:2015-16:GSW","kind":"standing","season":"2015-16","team":"GSW","url":"https://www.nba.com/news/history-season-review-2015-16","values":{"wins":73,"losses":9}},
+    {"key":"participation:1950-51:600012:MNL","kind":"participation","season":"1950-51","player_id":600012,"team_id":1610612747,"url":"https://www.nba.com/lakers/history/alumni/george-mikan","values":{"games_played":68,"fgm":678,"fga":1584}},
+    {"key":"participation:1950-51:77590:ROC","kind":"participation","season":"1950-51","player_id":77590,"team_id":1610612758,"url":"https://cdn.nba.com/teams/uploads/sites/1610612758/2025/01/2024-25-Sacramento-Kings-Media-Guide.pdf","pdf_page":77,"printed_page":148,"pdf_sha256":"313d1c2fa58bb77a555c2e48177e51714b5d74d42ba8b2205765722e7131bd33","values":{"games_played":10,"points":43,"fgm":17,"fga":62,"ftm":9,"fta":12}},
+    {"key":"career:Wilt","kind":"gap","section":"career","reason":"Existing source-tagged Wilt repair and shooting calculation are regression-tested. Additional independent full-career reference was not fetched; do not call this independent certification."},
+    {"key":"all-star:1950-51","kind":"gap","section":"all_star","url":"https://www.nba.com/news/history-season-review-1950-51","reference_values":{"east":111,"west":94},"reason":"Season recap supplies the score; participant-level independent reference is outside this bounded selection."},
+    {"key":"gamelog:1950-51:FTW-MNL","kind":"gap","section":"game_log","url":"https://www.nba.com/news/history-season-review-1950-51","reference_values":{"winner":"FTW","score":"19-18"},"reason":"Legacy game_history is rejected; no trustworthy local game protocol selected for this comparison."},
+    {"key":"draft:2015-16","kind":"gap","section":"draft","reason":"Draft structure is scanned offline; no additional independent primary draft table fetched for this selection."},
+    {"key":"all-nba:1973-74","kind":"gap","section":"all_nba","reason":"Local registry structure and UI are tested; no independent five-player primary team table fetched for this selection."},
+    {"key":"quarters:1995-96:final-game-1","kind":"gap","section":"box_score_quarters","reason":"LIVE parser and quarter/score consistency are tested separately. No independent historical quarter reference selected."}
+  ]
+}

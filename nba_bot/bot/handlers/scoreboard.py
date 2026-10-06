@@ -1,12 +1,12 @@
 """Handlers for NBA daily scoreboard, game schedules, and live matches."""
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 from typing import Optional
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot.database.repositories.team import TeamRepository
 from bot.database.repositories.user_preference_repository import UserPreferenceRepository
@@ -26,12 +26,12 @@ from bot.presentation.grid_formatter import (
 )
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.services.local_stats_provider import LocalStatsProvider
 
 logger = logging.getLogger(__name__)
 
 router = Router(name="scoreboard_router")
-stats_provider: BaseStatsProvider = NBAApiAdapter()
+stats_provider: BaseStatsProvider = LocalStatsProvider()
 
 
 def set_scoreboard_stats_provider(provider: BaseStatsProvider) -> None:
@@ -356,20 +356,54 @@ async def callback_scoreboard_box_score(
     game_id = callback_data.game_id
     team_side = callback_data.team_side  # "home" | "away"
     page = callback_data.page
+    await callback.answer()
+
+    retry_kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="🔄 Повторить",
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=team_side, page=page, action="refresh").pack(),
+        )],
+        [InlineKeyboardButton(
+            text="⬅️ К матчам",
+            callback_data=ScoreboardNavCallback(action="date", date_str=datetime.now().strftime("%Y-%m-%d")).pack(),
+        )],
+    ])
 
     if game_id:
         from bot.services.live_daemon import live_daemon
         live_daemon.mark_game_watched(game_id)
 
     try:
-        box_score = await stats_provider.get_game_box_score(game_id)
+        if isinstance(stats_provider, LocalStatsProvider):
+            if callback_data.action == "refresh":
+                await stats_provider.refresh("get_game_box_score", {"game_id": game_id},
+                    priority=100, retry_failed=True)
+            box_score = await stats_provider.get_game_box_score(game_id,
+                snapshot_id=callback_data.snapshot_id or None)
+        else:
+            box_score = await stats_provider.get_game_box_score(game_id)
     except StatsServiceUnavailableError as exc:
-        await callback.answer(f"⚠️ {exc}", show_alert=True)
+        await safe_edit_content(callback, f"⚠️ {exc}", reply_markup=retry_kb)
         return
     except Exception as exc:
         logger.error(f"Error fetching box score for game {game_id}: {exc}", exc_info=True)
-        await callback.answer("⚠️ Не удалось загрузить протокол матча.", show_alert=True)
+        await safe_edit_content(callback, "⚠️ Не удалось загрузить протокол матча. Повторите запрос.", reply_markup=retry_kb)
         return
+
+    # A scheduled box may outlive the scoreboard's transition to LIVE.
+    if box_score.status == "scheduled" and hasattr(stats_provider, "cache"):
+        for date_key in (box_score.game_date, datetime.now().strftime("%Y-%m-%d")):
+            cached_board = await stats_provider.cache.get(f"stats:scoreboard:{date_key}")
+            game_on_board = next((g for g in getattr(cached_board, "games", []) if g.game_id == game_id), None)
+            if game_on_board and game_on_board.status in (GameStatus.LIVE, GameStatus.FINAL):
+                await stats_provider.cache.delete(f"stats:game:{game_id}:boxscore")
+                try:
+                    box_score = await stats_provider.get_game_box_score(game_id)
+                except Exception as exc:
+                    logger.warning("Box score refresh failed for %s: %s", game_id, exc)
+                    await safe_edit_content(callback, "⚠️ Протокол матча пока недоступен. Повторите запрос.", reply_markup=retry_kb)
+                    return
+                break
 
     # Determine whether match is live or has active in-game metrics
     total_pts = (box_score.home_team.total_score or 0) + (box_score.away_team.total_score or 0)
@@ -382,33 +416,14 @@ async def callback_scoreboard_box_score(
         for p in (box_score.home_team.all_players + box_score.away_team.all_players)
     )
     has_live_stats = total_pts > 0 or has_minutes or has_player_pts
-    is_live_status = str(box_score.status).lower() in ("live", "final")
-
-    # If scheduled in cached box_score but game is live / has stats: invalidate cache and retry
-    if str(box_score.status).lower() == "scheduled" and (is_live_status or has_live_stats):
-        try:
-            if hasattr(stats_provider, "cache") and stats_provider.cache:
-                await stats_provider.cache.delete(f"stats:game:{game_id}:boxscore")
-            box_score = await stats_provider.get_game_box_score(game_id)
-            total_pts = (box_score.home_team.total_score or 0) + (box_score.away_team.total_score or 0)
-            has_live_stats = total_pts > 0 or any(
-                getattr(p, "pts", 0) > 0 or getattr(p, "minutes", "") not in ("0:00", "0", "DNP", "", None)
-                for p in (box_score.home_team.all_players + box_score.away_team.all_players)
-            )
-            is_live_status = str(box_score.status).lower() in ("live", "final")
-        except Exception:
-            pass
-
     # For scheduled games that have truly not started yet:
-    if str(box_score.status).lower() == "scheduled" and not (is_live_status or has_live_stats):
-        await callback.answer("⏳ Протокол матча будет доступен после начала игры.", show_alert=True)
+    if box_score.status == "scheduled" and not has_live_stats:
+        await safe_edit_content(callback, "⏳ Протокол матча будет доступен после начала игры. Повторите запрос позднее.", reply_markup=retry_kb)
         return
 
     # If game has live stats or is live, ensure status is not stuck at scheduled
-    if str(box_score.status).lower() == "scheduled":
+    if box_score.status == "scheduled":
         box_score = box_score.model_copy(update={"status": "live"})
-
-    await callback.answer()
 
     team_box = box_score.home_team if team_side == "home" else box_score.away_team
     per_page = 5
@@ -420,8 +435,22 @@ async def callback_scoreboard_box_score(
     end_idx = start_idx + per_page
     current_players = team_box.all_players[start_idx:end_idx]
 
-    table_view = format_box_score_page(team_box, page=current_page, per_page=per_page, width=28)
-    text = f"<pre>{table_view}</pre>"
+    if not (box_score.home_team.all_players or box_score.away_team.all_players):
+        if box_score.status == "live":
+            text = "⏳ Матч идёт, но статистика игроков пока недоступна. Обновите протокол позднее."
+        elif box_score.status == "final":
+            text = "🏁 Матч завершён, статистика игроков пока недоступна. Обновите протокол позднее."
+        else:
+            text = "Статистика игроков пока недоступна. Обновите протокол позднее."
+    else:
+        table_view = format_box_score_page(team_box, page=current_page, per_page=per_page, width=28)
+        text = f"<pre>{table_view}</pre>"
+    if box_score.is_stale and box_score.fetched_at:
+        stamp = box_score.fetched_at.astimezone(timezone.utc).strftime("%H:%M UTC")
+        text += f"\n⚠️ Снимок на {stamp}; обновление поставлено в очередь."
+    if (isinstance(stats_provider, LocalStatsProvider) and callback_data.snapshot_id
+            and callback_data.snapshot_id != box_score.snapshot_id):
+        text += "\nℹ️ Предыдущий снимок уже удалён; показана последняя сохранённая версия."
     kb = get_box_score_kb(
         game_box=box_score,
         current_side=team_side,

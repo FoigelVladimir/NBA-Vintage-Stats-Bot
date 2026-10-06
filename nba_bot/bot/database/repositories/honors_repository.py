@@ -42,10 +42,12 @@ class HonorsRepository(BaseRepository[HistoricalHonorsRoster]):
         if not honors_data:
             return 0
 
+        statements = []
+
         # Replace matching (season, award_type) pairs
         keys_to_replace = {(h["season"], h["award_type"]) for h in honors_data if "season" in h and "award_type" in h}
         for season, award_type in keys_to_replace:
-            await self.session.execute(
+            statements.append(
                 delete(HistoricalHonorsRoster).where(
                     HistoricalHonorsRoster.season == season,
                     HistoricalHonorsRoster.award_type == award_type,
@@ -55,6 +57,6 @@ class HonorsRepository(BaseRepository[HistoricalHonorsRoster]):
         chunk_size = 500
         for i in range(0, len(honors_data), chunk_size):
             chunk = honors_data[i : i + chunk_size]
-            await self.session.execute(insert(HistoricalHonorsRoster).values(chunk))
-        await self.session.commit()
+            statements.append(insert(HistoricalHonorsRoster).values(chunk))
+        await self._execute_write(statements)
         return len(honors_data)

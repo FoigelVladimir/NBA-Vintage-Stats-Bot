@@ -158,7 +158,7 @@ class FeatureExtractor:
         pf = 2.4  # Average personal fouls per game in NBA
 
         # Compute official metrics respecting era historical tracking
-        if advanced_stats and advanced_stats.ts_pct > 0:
+        if advanced_stats and advanced_stats.ts_pct is not None and advanced_stats.ts_pct > 0:
             ts_pct = float(advanced_stats.ts_pct)
         else:
             ts_pct = cls.calculate_ts_pct(pts, fga, fta)
@@ -168,7 +168,7 @@ class FeatureExtractor:
             efg_pct = None
         else:
             three_par = cls.calculate_three_point_attempt_rate(fg3a, fga)
-            if advanced_stats and advanced_stats.efg_pct > 0:
+            if advanced_stats and advanced_stats.efg_pct is not None and advanced_stats.efg_pct > 0:
                 efg_pct = float(advanced_stats.efg_pct)
             else:
                 efg_pct = cls.calculate_efg_pct(fgm, fg3m, fga)
@@ -234,6 +234,65 @@ class FeatureExtractor:
             on_off_differential=on_off_diff,
             usage_pct=usg_pct,
         )
+
+    @classmethod
+    def extract_available_metrics(cls, season_stats: Optional[PlayerSeasonStatsDTO],
+                                  advanced_stats: Optional[PlayerAdvancedStatsDTO] = None) -> OfficialMetricsDTO:
+        """Calculate display metrics only from observed inputs, without estimates."""
+        values = {}
+        if season_stats is not None:
+            from bot.analytics.rules.era_registry import EraRegistry
+            spec = EraRegistry.get_rule_spec(season_stats.season)
+            def observed(*fields):
+                known = season_stats.available_fields if season_stats.available_fields is not None else season_stats.model_fields_set
+                return all(field in known and getattr(season_stats, field, None) is not None
+                           and getattr(season_stats, field) >= 0 for field in fields)
+            fga, fta = season_stats.fga_per_game, season_stats.fta_per_game
+            if observed("pts_per_game", "fga_per_game", "fta_per_game") and fga + .44 * fta > 0:
+                values["true_shooting_pct"] = cls.calculate_ts_pct(season_stats.pts_per_game, fga, fta)
+            if spec.three_point_line and observed("fga_per_game") and fga > 0:
+                if observed("fgm_per_game", "fg3m_per_game"):
+                    values["effective_fg_pct"] = cls.calculate_efg_pct(season_stats.fgm_per_game, season_stats.fg3m_per_game, fga)
+                if observed("fg3a_per_game"):
+                    values["three_point_attempt_rate"] = cls.calculate_three_point_attempt_rate(season_stats.fg3a_per_game, fga)
+            if observed("fga_per_game", "fta_per_game") and fga > 0:
+                values["free_throw_attempt_rate"] = cls.calculate_free_throw_attempt_rate(fta, fga)
+            if spec.turnovers_tracked:
+                if observed("ast_per_game", "tov_per_game") and season_stats.tov_per_game > 0:
+                    values["ast_to_tov_ratio"] = cls.calculate_ast_to_tov_ratio(season_stats.ast_per_game, season_stats.tov_per_game)
+                fields = ("pts_per_game", "fgm_per_game", "fga_per_game", "ftm_per_game", "fta_per_game",
+                          "oreb_per_game", "dreb_per_game", "stl_per_game", "ast_per_game", "blk_per_game", "pf_per_game", "tov_per_game")
+                if observed(*fields):
+                    values["game_score"] = cls.calculate_game_score(*(getattr(season_stats, f) for f in fields))
+            if spec.blocks_steals_tracked and observed("stl_per_game", "blk_per_game"):
+                values["stocks_per_game"] = cls.calculate_stocks(season_stats.stl_per_game, season_stats.blk_per_game)
+            values["plus_minus_per_game"] = season_stats.plus_minus_per_game
+        # A declared different period must never be mixed into these calculations.
+        if advanced_stats is not None and (season_stats is None or advanced_stats.season in (None, season_stats.season)):
+            for target, source in (("true_shooting_pct", "ts_pct"), ("effective_fg_pct", "efg_pct"),
+                                   ("ast_to_tov_ratio", "ast_to_tov"), ("usage_pct", "usg_pct"),
+                                   ("plus_minus_per_game", "plus_minus_per_game"),
+                                   ("on_court_net_rating", "on_court_net_rating"),
+                                   ("off_court_net_rating", "off_court_net_rating"),
+                                   ("on_off_differential", "on_off_differential")):
+                value = getattr(advanced_stats, source)
+                if value is not None:
+                    values[target] = value
+        period = season_stats.season if season_stats is not None else getattr(advanced_stats, "season", None)
+        if period and period[:4].isdigit():
+            from bot.analytics.rules.era_registry import EraRegistry
+            rules = EraRegistry.get_rule_spec(period)
+            if not rules.three_point_line:
+                values["effective_fg_pct"] = values["three_point_attempt_rate"] = None
+            if not rules.turnovers_tracked:
+                for field in ("game_score", "ast_to_tov_ratio", "usage_pct"):
+                    values[field] = None
+            if not rules.blocks_steals_tracked:
+                values["stocks_per_game"] = None
+            if int(period[:4]) < 1996:
+                for field in ("plus_minus_per_game", "on_court_net_rating", "off_court_net_rating", "on_off_differential"):
+                    values[field] = None
+        return OfficialMetricsDTO(**values)
 
     @classmethod
     def assemble_vector(

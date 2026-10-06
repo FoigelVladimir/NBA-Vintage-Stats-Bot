@@ -44,9 +44,11 @@ class ChampionRosterRepository(BaseRepository[HistoricalChampionRoster]):
         if not roster_data:
             return 0
 
+        statements = []
+
         seasons_to_replace = {r["season"] for r in roster_data if "season" in r}
         for season in seasons_to_replace:
-            await self.session.execute(
+            statements.append(
                 delete(HistoricalChampionRoster).where(
                     HistoricalChampionRoster.season == season,
                 )
@@ -55,6 +57,6 @@ class ChampionRosterRepository(BaseRepository[HistoricalChampionRoster]):
         chunk_size = 500
         for i in range(0, len(roster_data), chunk_size):
             chunk = roster_data[i : i + chunk_size]
-            await self.session.execute(insert(HistoricalChampionRoster).values(chunk))
-        await self.session.commit()
+            statements.append(insert(HistoricalChampionRoster).values(chunk))
+        await self._execute_write(statements)
         return len(roster_data)

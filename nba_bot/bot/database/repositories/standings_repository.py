@@ -1,6 +1,6 @@
 """Standings repository for interacting with historical NBA standings data."""
 from typing import Any, Sequence
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -57,18 +57,20 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
         if not standings_data:
             return 0
 
+        statements = []
+
         from sqlalchemy import delete
         seasons_to_replace = {s["season"] for s in standings_data if "season" in s}
         if seasons_to_replace:
-            await self.session.execute(
+            statements.append(
                 delete(HistoricalStanding).where(HistoricalStanding.season.in_(seasons_to_replace))
             )
 
         chunk_size = 500
         for i in range(0, len(standings_data), chunk_size):
             chunk = standings_data[i : i + chunk_size]
-            await self.session.execute(insert(HistoricalStanding).values(chunk))
-        await self.session.commit()
+            statements.append(insert(HistoricalStanding).values(chunk))
+        await self._execute_write(statements)
         return len(standings_data)
 
     async def update_standings_from_game(
@@ -93,31 +95,28 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
         winner_id = home_team_id if home_score > away_score else away_team_id
         loser_id = away_team_id if home_score > away_score else home_team_id
 
-        # Update winner
-        stmt_w = select(HistoricalStanding).where(
+        stmt_w = update(HistoricalStanding).where(
             HistoricalStanding.season == season,
             HistoricalStanding.team_id == winner_id,
+        ).values(
+            wins=HistoricalStanding.wins + 1,
+            win_pct=func.round(
+                (HistoricalStanding.wins + 1) * 1.0
+                / (HistoricalStanding.wins + HistoricalStanding.losses + 1), 3
+            ),
         )
-        res_w = await self.session.execute(stmt_w)
-        standing_w = res_w.scalars().first()
-        if standing_w:
-            standing_w.wins += 1
-            tot = standing_w.wins + standing_w.losses
-            standing_w.win_pct = round(standing_w.wins / tot, 3) if tot > 0 else 0.0
 
-        # Update loser
-        stmt_l = select(HistoricalStanding).where(
+        stmt_l = update(HistoricalStanding).where(
             HistoricalStanding.season == season,
             HistoricalStanding.team_id == loser_id,
+        ).values(
+            losses=HistoricalStanding.losses + 1,
+            win_pct=func.round(
+                HistoricalStanding.wins * 1.0
+                / (HistoricalStanding.wins + HistoricalStanding.losses + 1), 3
+            ),
         )
-        res_l = await self.session.execute(stmt_l)
-        standing_l = res_l.scalars().first()
-        if standing_l:
-            standing_l.losses += 1
-            tot = standing_l.wins + standing_l.losses
-            standing_l.win_pct = round(standing_l.wins / tot, 3) if tot > 0 else 0.0
-
-        await self.session.commit()
+        await self._execute_write([stmt_w, stmt_l])
         return True
 
     async def record_game_result(

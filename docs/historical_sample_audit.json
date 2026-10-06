@@ -1,0 +1,346 @@
+{
+  "generated_at": "2026-10-06T11:01:08.716843+00:00",
+  "database": "nba_bot\\nba_bot.db",
+  "reference_sha256": "5daaf7e98eb42261d26f6001aabc36ee3ced38a5a2b57d6fa11b50806e77ab2a",
+  "archive_certified": false,
+  "status_counts": {
+    "source_matched": 10,
+    "insufficient_data": 6
+  },
+  "results": [
+    {
+      "key": "season:1950-51",
+      "source": "https://www.nba.com/news/history-season-review-1950-51",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "champion_name",
+          "bot": "Rochester Royals",
+          "reference": "Rochester Royals",
+          "status": "source_matched"
+        },
+        {
+          "field": "finals_score",
+          "bot": "4-3",
+          "reference": "4-3",
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established.",
+      "screen_values_present": true
+    },
+    {
+      "key": "season:1956-57",
+      "source": "https://www.nba.com/news/history-season-review-1956-57",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "champion_name",
+          "bot": "Boston Celtics",
+          "reference": "Boston Celtics",
+          "status": "source_matched"
+        },
+        {
+          "field": "finals_score",
+          "bot": "4-3",
+          "reference": "4-3",
+          "status": "source_matched"
+        },
+        {
+          "field": "season_mvp",
+          "bot": "Bob Cousy",
+          "reference": "Bob Cousy",
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established.",
+      "screen_values_present": true
+    },
+    {
+      "key": "season:1973-74",
+      "source": "https://www.nba.com/news/history-season-review-1973-74",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "champion_name",
+          "bot": "Boston Celtics",
+          "reference": "Boston Celtics",
+          "status": "source_matched"
+        },
+        {
+          "field": "finals_score",
+          "bot": "4-3",
+          "reference": "4-3",
+          "status": "source_matched"
+        },
+        {
+          "field": "season_mvp",
+          "bot": "Kareem Abdul-Jabbar",
+          "reference": "Kareem Abdul-Jabbar",
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established.",
+      "screen_values_present": true
+    },
+    {
+      "key": "season:1995-96",
+      "source": "https://www.nba.com/news/history-season-review-1995-96",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "champion_name",
+          "bot": "Chicago Bulls",
+          "reference": "Chicago Bulls",
+          "status": "source_matched"
+        },
+        {
+          "field": "finals_score",
+          "bot": "4-2",
+          "reference": "4-2",
+          "status": "source_matched"
+        },
+        {
+          "field": "season_mvp",
+          "bot": "Michael Jordan",
+          "reference": "Michael Jordan",
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established.",
+      "screen_values_present": true
+    },
+    {
+      "key": "season:2015-16",
+      "source": "https://www.nba.com/news/history-season-review-2015-16",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "champion_name",
+          "bot": "Cleveland Cavaliers",
+          "reference": "Cleveland Cavaliers",
+          "status": "source_matched"
+        },
+        {
+          "field": "finals_score",
+          "bot": "4-3",
+          "reference": "4-3",
+          "status": "source_matched"
+        },
+        {
+          "field": "season_mvp",
+          "bot": "Stephen Curry",
+          "reference": "Stephen Curry",
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established.",
+      "screen_values_present": true
+    },
+    {
+      "key": "season:2022-23",
+      "source": "https://www.nba.com/news/history-season-review-2022-23",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "champion_name",
+          "bot": "Denver Nuggets",
+          "reference": "Denver Nuggets",
+          "status": "source_matched"
+        },
+        {
+          "field": "finals_score",
+          "bot": "4-1",
+          "reference": "4-1",
+          "status": "source_matched"
+        },
+        {
+          "field": "season_mvp",
+          "bot": "Joel Embiid",
+          "reference": "Joel Embiid",
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established.",
+      "screen_values_present": true
+    },
+    {
+      "key": "standings:1995-96:CHI",
+      "source": "https://www.nba.com/news/history-season-review-1995-96",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "wins",
+          "bot": 72,
+          "reference": 72,
+          "status": "source_matched"
+        },
+        {
+          "field": "losses",
+          "bot": 10,
+          "reference": 10,
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established."
+    },
+    {
+      "key": "standings:2015-16:GSW",
+      "source": "https://www.nba.com/news/history-season-review-2015-16",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "wins",
+          "bot": 73,
+          "reference": 73,
+          "status": "source_matched"
+        },
+        {
+          "field": "losses",
+          "bot": 9,
+          "reference": 9,
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established."
+    },
+    {
+      "key": "participation:1950-51:600012:MNL",
+      "source": "https://www.nba.com/lakers/history/alumni/george-mikan",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "games_played",
+          "bot": 68,
+          "reference": 68,
+          "status": "source_matched"
+        },
+        {
+          "field": "fgm",
+          "bot": 678,
+          "reference": 678,
+          "status": "source_matched"
+        },
+        {
+          "field": "fga",
+          "bot": 1584,
+          "reference": 1584,
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established."
+    },
+    {
+      "key": "participation:1950-51:77590:ROC",
+      "source": "https://cdn.nba.com/teams/uploads/sites/1610612758/2025/01/2024-25-Sacramento-Kings-Media-Guide.pdf",
+      "rule": "exact value; names case-insensitive",
+      "status": "source_matched",
+      "fields": [
+        {
+          "field": "games_played",
+          "bot": 10,
+          "reference": 10,
+          "status": "source_matched"
+        },
+        {
+          "field": "points",
+          "bot": 43,
+          "reference": 43,
+          "status": "source_matched"
+        },
+        {
+          "field": "fgm",
+          "bot": 17,
+          "reference": 17,
+          "status": "source_matched"
+        },
+        {
+          "field": "fga",
+          "bot": 62,
+          "reference": 62,
+          "status": "source_matched"
+        },
+        {
+          "field": "ftm",
+          "bot": 9,
+          "reference": 9,
+          "status": "source_matched"
+        },
+        {
+          "field": "fta",
+          "bot": 12,
+          "reference": 12,
+          "status": "source_matched"
+        }
+      ],
+      "reason": null,
+      "verification_scope": "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established."
+    },
+    {
+      "key": "career:Wilt",
+      "source": null,
+      "rule": "exact value; names case-insensitive",
+      "status": "insufficient_data",
+      "fields": [],
+      "reason": "Existing source-tagged Wilt repair and shooting calculation are regression-tested. Additional independent full-career reference was not fetched; do not call this independent certification."
+    },
+    {
+      "key": "all-star:1950-51",
+      "source": "https://www.nba.com/news/history-season-review-1950-51",
+      "rule": "exact value; names case-insensitive",
+      "status": "insufficient_data",
+      "fields": [],
+      "reason": "Season recap supplies the score; participant-level independent reference is outside this bounded selection."
+    },
+    {
+      "key": "gamelog:1950-51:FTW-MNL",
+      "source": "https://www.nba.com/news/history-season-review-1950-51",
+      "rule": "exact value; names case-insensitive",
+      "status": "insufficient_data",
+      "fields": [],
+      "reason": "Legacy game_history is rejected; no trustworthy local game protocol selected for this comparison."
+    },
+    {
+      "key": "draft:2015-16",
+      "source": null,
+      "rule": "exact value; names case-insensitive",
+      "status": "insufficient_data",
+      "fields": [],
+      "reason": "Draft structure is scanned offline; no additional independent primary draft table fetched for this selection."
+    },
+    {
+      "key": "all-nba:1973-74",
+      "source": null,
+      "rule": "exact value; names case-insensitive",
+      "status": "insufficient_data",
+      "fields": [],
+      "reason": "Local registry structure and UI are tested; no independent five-player primary team table fetched for this selection."
+    },
+    {
+      "key": "quarters:1995-96:final-game-1",
+      "source": null,
+      "rule": "exact value; names case-insensitive",
+      "status": "insufficient_data",
+      "fields": [],
+      "reason": "LIVE parser and quarter/score consistency are tested separately. No independent historical quarter reference selected."
+    }
+  ]
+}

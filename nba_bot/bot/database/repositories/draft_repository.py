@@ -73,16 +73,18 @@ class DraftRepository(BaseRepository[HistoricalDraftPick]):
         if not picks_data:
             return 0
 
+        statements = []
+
         from sqlalchemy import delete
         seasons_to_replace = {p["season"] for p in picks_data if "season" in p}
         if seasons_to_replace:
-            await self.session.execute(
+            statements.append(
                 delete(HistoricalDraftPick).where(HistoricalDraftPick.season.in_(seasons_to_replace))
             )
 
         chunk_size = 500
         for i in range(0, len(picks_data), chunk_size):
             chunk = picks_data[i : i + chunk_size]
-            await self.session.execute(insert(HistoricalDraftPick).values(chunk))
-        await self.session.commit()
+            statements.append(insert(HistoricalDraftPick).values(chunk))
+        await self._execute_write(statements)
         return len(picks_data)

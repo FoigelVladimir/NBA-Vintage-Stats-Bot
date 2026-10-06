@@ -1,6 +1,9 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlencode
 from sqlalchemy import event
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from bot.config import config, BASE_DIR
@@ -9,10 +12,15 @@ from bot.database.writer import AsyncDatabaseWriter
 
 def get_engine_url(url: str) -> str:
     """Normalize SQLite URL to absolute path if relative."""
-    if url.startswith("sqlite+aiosqlite:///") and not (url.startswith("sqlite+aiosqlite:////") or ":" in url[19:22]):
-        filename = url.replace("sqlite+aiosqlite:///", "")
-        db_file = BASE_DIR / filename
-        return f"sqlite+aiosqlite:///{db_file.as_posix()}"
+    parsed = make_url(url)
+    if parsed.get_backend_name() == "sqlite" and parsed.database not in (None, "", ":memory:"):
+        db_file = Path(parsed.database)
+        if not db_file.is_absolute():
+            db_file = BASE_DIR / db_file
+        # SQLite treats its database component as a filename. URL.render_as_string
+        # escapes the Windows drive colon to %3A, which becomes a different path.
+        query = "?" + urlencode(dict(parsed.query), doseq=True) if parsed.query else ""
+        return f"{parsed.drivername}:///{db_file.as_posix()}{query}"
     return url
 
 engine = create_async_engine(
@@ -44,7 +52,7 @@ async_session_maker = async_sessionmaker(
 # ---------------------------------------------------------------------------
 # pool_size=1 + max_overflow=0 guarantees exactly one connection is used for
 # all writes, eliminating SQLite WAL writer contention.
-write_engine = create_async_engine(
+write_engine = engine if engine.url.database in (None, "", ":memory:") else create_async_engine(
     get_engine_url(config.database_url),
     echo=False,
     future=True,
@@ -91,42 +99,25 @@ async def init_db():
         await conn.run_sync(Base.metadata.create_all)
 
         def _migrate_columns(sync_conn):
-            try:
-                res = sync_conn.exec_driver_sql("PRAGMA table_info(players);").fetchall()
-                existing_cols = {row[1] for row in res}
-                new_columns = [
-                    ("position", "TEXT"),
-                    ("jersey", "TEXT"),
-                    ("height", "TEXT"),
-                    ("weight", "TEXT"),
-                    ("draft_info", "TEXT"),
-                    ("college", "TEXT"),
-                    ("pts_career", "REAL"),
-                    ("reb_career", "REAL"),
-                    ("ast_career", "REAL"),
-                    ("gp_career", "INTEGER"),
-                    ("fg_pct", "REAL"),
-                    ("fg3_pct", "REAL"),
-                    ("ft_pct", "REAL"),
-                    ("career_payload", "JSON"),
-                ]
-                for col_name, col_type in new_columns:
-                    if col_name not in existing_cols:
-                        try:
-                            sync_conn.exec_driver_sql(f"ALTER TABLE players ADD COLUMN {col_name} {col_type};")
-                        except Exception:
-                            pass
-
-                # Migrate historical_standings columns if missing
-                res_stnd = sync_conn.exec_driver_sql("PRAGMA table_info(historical_standings);").fetchall()
-                existing_stnd_cols = {row[1] for row in res_stnd}
-                for col_name, col_type in [("points_pg", "REAL"), ("opp_points_pg", "REAL")]:
-                    if col_name not in existing_stnd_cols:
-                        try:
-                            sync_conn.exec_driver_sql(f"ALTER TABLE historical_standings ADD COLUMN {col_name} {col_type};")
-                        except Exception:
-                            pass
-            except Exception:
-                pass
+            # Fail visibly if a migration cannot be applied; never report a broken schema as ready.
+            migrations = {
+                "players": [
+                    ("position", "TEXT"), ("jersey", "TEXT"), ("height", "TEXT"),
+                    ("weight", "TEXT"), ("draft_info", "TEXT"), ("college", "TEXT"),
+                    ("pts_career", "REAL"), ("reb_career", "REAL"), ("ast_career", "REAL"),
+                    ("gp_career", "INTEGER"), ("fg_pct", "REAL"), ("fg3_pct", "REAL"),
+                    ("ft_pct", "REAL"), ("career_payload", "JSON"),
+                ],
+                "historical_standings": [("points_pg", "REAL"), ("opp_points_pg", "REAL")],
+            }
+            for table, columns in migrations.items():
+                existing = {
+                    row[1] for row in sync_conn.exec_driver_sql(f"PRAGMA table_info({table});")
+                }
+                for name, column_type in columns:
+                    if name not in existing:
+                        sync_conn.exec_driver_sql(
+                            f"ALTER TABLE {table} ADD COLUMN {name} {column_type};"
+                        )
 
         await conn.run_sync(_migrate_columns)

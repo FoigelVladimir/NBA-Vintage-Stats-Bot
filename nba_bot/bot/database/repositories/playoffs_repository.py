@@ -63,15 +63,17 @@ class PlayoffsRepository(BaseRepository[HistoricalPlayoffSeries]):
         if not series_data:
             return 0
 
+        statements = []
+
         seasons_to_replace = {s["season"] for s in series_data if "season" in s}
         if seasons_to_replace:
-            await self.session.execute(
+            statements.append(
                 delete(HistoricalPlayoffSeries).where(HistoricalPlayoffSeries.season.in_(seasons_to_replace))
             )
 
         chunk_size = 500
         for i in range(0, len(series_data), chunk_size):
             chunk = series_data[i : i + chunk_size]
-            await self.session.execute(insert(HistoricalPlayoffSeries).values(chunk))
-        await self.session.commit()
+            statements.append(insert(HistoricalPlayoffSeries).values(chunk))
+        await self._execute_write(statements)
         return len(series_data)

@@ -26,10 +26,10 @@ def test_boxscore_cache_ttl_live_is_30_seconds():
     assert calculate_boxscore_ttl(box) == 30
 
 
-def test_boxscore_cache_ttl_scheduled_is_15_minutes():
-    """Verify SCHEDULED box scores use 900 seconds (15 minutes) TTL."""
+def test_boxscore_cache_ttl_scheduled_is_30_seconds():
+    """A pregame empty response must not mask the start of a game for 15 minutes."""
     box = _make_game_box("02", "scheduled")
-    assert calculate_boxscore_ttl(box) == 900
+    assert calculate_boxscore_ttl(box) == 30
 
 
 def test_boxscore_cache_ttl_final_is_12_hours():

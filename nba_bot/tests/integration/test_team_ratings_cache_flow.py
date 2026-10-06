@@ -135,9 +135,9 @@ async def test_team_ratings_daemon_trigger_flow():
     daemon = LiveDaemon()
     mock_provider = AsyncMock()
     mock_provider.refresh_league_team_ratings = AsyncMock(return_value=[])
-    mock_provider.get_box_score = AsyncMock(return_value=None)
+    mock_provider.get_game_box_score = AsyncMock(return_value=None)
     mock_provider.get_standings = AsyncMock(return_value=None)
-    del mock_provider.get_player_career
+    del mock_provider.get_career_stats
 
     daemon.stats_provider = mock_provider
 

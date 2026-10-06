@@ -20,18 +20,44 @@ if str(PROJECT_ROOT) not in sys.path:
 from bot.config import config
 from bot.database import db_writer
 from bot.database.repositories.player import PlayerRepository
-from bot.database.session import async_session_maker, get_session, init_db
+from bot.database.session import async_session_maker, engine, get_session, init_db, write_engine
 from bot.handlers.common import player_search_service, router as common_router
 from bot.loader import bot, dp
 from bot.middlewares.db import DatabaseSessionMiddleware
 from bot.middlewares.throttling import ThrottlingMiddleware
+from bot.middlewares.data_status import DataStatusMiddleware
 from bot.services.live_daemon import live_daemon
 from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.services.local_stats_provider import LocalStatsProvider
+from bot.services.background_sync import BackgroundSyncWorker
+from bot.services.sync_sources import source_handlers
+from bot.services.durable_live_scheduler import DurableLiveScheduler
 
 
 from bot.database.repositories.archive import ArchiveRepository
 from bot.database.repositories.league_context_repository import LeagueContextRepository
 from bot.database.seed_archive_data import HISTORICAL_SEASONS
+
+
+def configure_stats_provider(provider: NBAApiAdapter) -> BackgroundSyncWorker:
+    """Source adapter belongs to the worker; every screen receives a local provider."""
+    from bot.handlers.archive import set_archive_stats_provider
+    from bot.handlers.compare import set_stats_provider as set_compare_stats_provider
+    from bot.handlers.player import set_stats_provider as set_player_stats_provider
+    from bot.handlers.scoreboard import set_scoreboard_stats_provider
+    from bot.handlers.team import set_team_stats_provider
+
+    worker = BackgroundSyncWorker(source_handlers(provider, session_factory=get_session), concurrency=2,
+        live_operations=frozenset({"get_scoreboard", "get_game_box_score"}))
+    local = LocalStatsProvider(notify=worker.notify)
+    set_archive_stats_provider(local)
+    set_compare_stats_provider(local)
+    set_player_stats_provider(local)
+    set_scoreboard_stats_provider(local)
+    set_team_stats_provider(local)
+    live_daemon.stats_provider = local
+    live_daemon.sync_scheduler = DurableLiveScheduler(local, live_daemon)
+    return worker
 
 
 async def on_startup() -> None:
@@ -46,7 +72,7 @@ async def on_startup() -> None:
     logging.info("Checking and seeding historical NBA seasons archive...")
     async with get_session() as session:
         archive_repo = ArchiveRepository(session)
-        await archive_repo.bulk_upsert(HISTORICAL_SEASONS)
+        await archive_repo.bulk_upsert(HISTORICAL_SEASONS, preserve_existing=True)
         logging.info(f"Historical seasons archive synchronized: {len(HISTORICAL_SEASONS)} records present.")
 
     logging.info("Pre-warming league context cache...")
@@ -101,15 +127,15 @@ async def main() -> None:
     dp.include_router(glossary_router)
     dp.include_router(common_router)
 
-    # Execute startup hook
-    await on_startup()
-
-    # Start background live daemon
-    live_daemon.stats_provider = NBAApiAdapter()
-    live_daemon.start()
-
-    # Drop pending updates and start polling
+    sync_worker = None
+    bot.session.middleware(DataStatusMiddleware())
     try:
+        # Include startup in the cleanup boundary: a failed preload must not leak workers.
+        await on_startup()
+        sync_worker = configure_stats_provider(NBAApiAdapter())
+        sync_worker.start()
+        live_daemon.start()
+
         for attempt in range(1, 6):
             try:
                 await bot.delete_webhook(drop_pending_updates=True)
@@ -140,10 +166,14 @@ async def main() -> None:
         else:
             raise
     finally:
-        live_daemon.stop()
-        await db_writer.stop(timeout=30.0)
-        logging.info("AsyncDatabaseWriter stopped.")
-        await bot.session.close()
+        try:
+            await live_daemon.shutdown()
+            if sync_worker is not None:
+                await sync_worker.shutdown()
+            await db_writer.stop(timeout=30.0)
+            logging.info("AsyncDatabaseWriter stopped.")
+        finally:
+            await asyncio.gather(bot.session.close(), engine.dispose(), write_engine.dispose())
 
 
 if __name__ == "__main__":

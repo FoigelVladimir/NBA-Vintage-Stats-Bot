@@ -1,0 +1,246 @@
+"""Persist verified game appearances and dated roster snapshots separately."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Sequence
+
+from sqlalchemy import and_, or_, func, select
+from functools import lru_cache
+import json
+from pathlib import Path
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bot.database.models import Player, TeamRosterSnapshot, TeamSeasonAppearance
+from bot.database.write_operations import write_transaction
+from bot.schemas.team import TeamRosterSnapshotDTO, TeamSeasonAppearanceDTO
+
+
+def _sqlite_utc(value: datetime) -> datetime:
+    """SQLite stores naive datetimes; this repository stores them in UTC."""
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _from_sqlite_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+@lru_cache(maxsize=1)
+def participation_exclusions():
+    path = Path(__file__).resolve().parents[2] / "analytics/rules/data/participation_trust_exclusions.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def trusted_participation():
+    """Hide source-disputed aggregates; preserve physical rows pending verified repair.
+
+    George's 1950-51 source game identities/team IDs conflict. Ed is deliberately
+    independent and unaffected. Evidence: ОПИСАНИЕ_ПРОЕКТА.txt;
+    original reports are preserved in ../project-docs-archive/.
+    """
+    evidence = participation_exclusions()
+    return ~and_(TeamSeasonAppearance.source == evidence["source"],
+        TeamSeasonAppearance.source_version == evidence["source_version"],
+        or_(*(and_(TeamSeasonAppearance.season == row["season"],
+                   TeamSeasonAppearance.season_type == row["season_type"],
+                   TeamSeasonAppearance.player_id == row["player_id"])
+              for row in evidence["exclusions"])))
+
+
+class SeasonRosterRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def get_positions(self, player_ids: Sequence[int], team_id: int, season: str) -> dict[int, str]:
+        """A dated season roster can attest position; generic bio is explicitly labelled."""
+        if not player_ids:
+            return {}
+        records = (await self.session.execute(select(Player.id, Player.position).where(
+            Player.id.in_(player_ids)))).all()
+        unknown = (None, "", "N/A", "None", "—")
+        positions = {pid: f"{pos} (общ.)" if pos not in unknown else "—" for pid, pos in records}
+        saved = await self.get_latest_snapshot(team_id, season)
+        if saved:
+            for player in saved.players:
+                if player.player_id in player_ids and player.position not in unknown:
+                    positions[player.player_id] = player.position
+        from bot.database.season_player_context import position_for
+        for player_id in player_ids:
+            observed = position_for(player_id, team_id, season)
+            if observed:
+                positions[player_id] = observed
+        return positions
+
+    async def has_excluded_appearances(self, team_id: int, season: str,
+                                       season_type: str = "Regular Season") -> bool:
+        return bool(await self.session.scalar(select(TeamSeasonAppearance.id).where(
+            TeamSeasonAppearance.team_id == team_id, TeamSeasonAppearance.season == season,
+            TeamSeasonAppearance.season_type == season_type, ~trusted_participation()).limit(1)))
+
+    async def get_player_season_appearances(
+        self, player_id: int, season_type: str = "Regular Season"
+    ) -> list[TeamSeasonAppearanceDTO]:
+        """Return the player's verified team rows for local season navigation."""
+        result = await self.session.execute(
+            select(TeamSeasonAppearance)
+            .where(
+                TeamSeasonAppearance.player_id == player_id,
+                TeamSeasonAppearance.season_type == season_type,
+                trusted_participation(),
+            )
+            .order_by(TeamSeasonAppearance.season.desc(), TeamSeasonAppearance.team_tri)
+        )
+        return [
+            TeamSeasonAppearanceDTO.model_validate({
+                **{key: getattr(row, key) for key in TeamSeasonAppearanceDTO.model_fields},
+                "fetched_at": _from_sqlite_utc(row.fetched_at),
+            })
+            for row in result.scalars()
+        ]
+
+    async def get_appearances(
+        self, team_id: int, season: str, season_type: str = "Regular Season"
+    ) -> list[TeamSeasonAppearanceDTO]:
+        result = await self.session.execute(
+            select(TeamSeasonAppearance)
+            .where(
+                TeamSeasonAppearance.team_id == team_id,
+                TeamSeasonAppearance.season == season,
+                TeamSeasonAppearance.season_type == season_type,
+                trusted_participation(),
+            )
+            .order_by(TeamSeasonAppearance.player_name, TeamSeasonAppearance.player_id)
+        )
+        return [
+            TeamSeasonAppearanceDTO.model_validate({
+                **{key: getattr(row, key) for key in TeamSeasonAppearanceDTO.model_fields},
+                "fetched_at": _from_sqlite_utc(row.fetched_at),
+            })
+            for row in result.scalars()
+        ]
+
+    async def get_player_teams(
+        self, player_id: int, season: str, season_type: str = "Regular Season"
+    ) -> list[TeamSeasonAppearanceDTO]:
+        result = await self.session.execute(
+            select(TeamSeasonAppearance)
+            .where(
+                TeamSeasonAppearance.player_id == player_id,
+                TeamSeasonAppearance.season == season,
+                TeamSeasonAppearance.season_type == season_type,
+                trusted_participation(),
+            )
+            .order_by(TeamSeasonAppearance.team_tri, TeamSeasonAppearance.team_id)
+        )
+        return [
+            TeamSeasonAppearanceDTO.model_validate({
+                **{key: getattr(row, key) for key in TeamSeasonAppearanceDTO.model_fields},
+                "fetched_at": _from_sqlite_utc(row.fetched_at),
+            })
+            for row in result.scalars()
+        ]
+
+    async def get_multi_team_player_ids(
+        self, player_ids: Sequence[int], season: str, season_type: str = "Regular Season"
+    ) -> set[int]:
+        if not player_ids:
+            return set()
+        result = await self.session.execute(
+            select(TeamSeasonAppearance.player_id)
+            .where(
+                TeamSeasonAppearance.player_id.in_(player_ids),
+                TeamSeasonAppearance.season == season,
+                TeamSeasonAppearance.season_type == season_type,
+                trusted_participation(),
+            )
+            .group_by(TeamSeasonAppearance.player_id)
+            .having(func.count(func.distinct(TeamSeasonAppearance.team_id)) >= 2)
+        )
+        return set(result.scalars())
+
+    async def get_latest_snapshot(
+        self, team_id: int, season: str, season_type: str = "Regular Season"
+    ) -> TeamRosterSnapshotDTO | None:
+        result = await self.session.execute(
+            select(TeamRosterSnapshot)
+            .where(
+                TeamRosterSnapshot.team_id == team_id,
+                TeamRosterSnapshot.season == season,
+                TeamRosterSnapshot.season_type == season_type,
+            )
+            .order_by(TeamRosterSnapshot.as_of.desc(), TeamRosterSnapshot.id.desc())
+            .limit(1)
+        )
+        row = result.scalar_one_or_none()
+        if row is None:
+            return None
+        return TeamRosterSnapshotDTO.model_validate({
+            **{key: getattr(row, key) for key in TeamRosterSnapshotDTO.model_fields},
+            "as_of": _from_sqlite_utc(row.as_of),
+            "fetched_at": _from_sqlite_utc(row.fetched_at),
+        })
+
+    async def save_appearances(self, records: Sequence[TeamSeasonAppearanceDTO]) -> int:
+        """Insert an audited batch atomically; repeated input is a no-op, conflicts fail."""
+        if not records:
+            return 0
+        keys: set[tuple[str, str, int, int]] = set()
+        for record in records:
+            key = (record.season, record.season_type, record.team_id, record.player_id)
+            if key in keys:
+                raise ValueError(f"duplicate participation within batch: {key}")
+            keys.add(key)
+        added = 0
+
+        async def operation(session: AsyncSession) -> None:
+            nonlocal added
+            for record in records:
+                result = await session.execute(
+                    select(TeamSeasonAppearance).where(
+                        TeamSeasonAppearance.season == record.season,
+                        TeamSeasonAppearance.season_type == record.season_type,
+                        TeamSeasonAppearance.team_id == record.team_id,
+                        TeamSeasonAppearance.player_id == record.player_id,
+                    )
+                )
+                existing = result.scalar_one_or_none()
+                values = record.model_dump()
+                values["fetched_at"] = _sqlite_utc(record.fetched_at)
+                if existing is not None:
+                    comparable = tuple(key for key in values if key != "fetched_at")
+                    if any(getattr(existing, key) != values[key] for key in comparable):
+                        raise ValueError(f"conflicting source for participation: {record.season}/{record.team_id}/{record.player_id}")
+                    continue
+                session.add(TeamSeasonAppearance(**values))
+                added += 1
+
+        await write_transaction(self.session, operation)
+        return added
+
+    async def save_snapshot(self, snapshot: TeamRosterSnapshotDTO) -> bool:
+        """Keep an existing observation on source failure and reject conflicting revisions."""
+        added = False
+
+        async def operation(session: AsyncSession) -> None:
+            nonlocal added
+            date_key = _sqlite_utc(snapshot.as_of)
+            result = await session.execute(
+                select(TeamRosterSnapshot).where(
+                    TeamRosterSnapshot.team_id == snapshot.team_id,
+                    TeamRosterSnapshot.season == snapshot.season,
+                    TeamRosterSnapshot.as_of == date_key,
+                    TeamRosterSnapshot.source == snapshot.source,
+                )
+            )
+            existing = result.scalar_one_or_none()
+            values = snapshot.model_dump(mode="json")
+            values["as_of"] = date_key
+            values["fetched_at"] = _sqlite_utc(snapshot.fetched_at)
+            if existing is not None:
+                if any(getattr(existing, key) != value for key, value in values.items() if key != "fetched_at"):
+                    raise ValueError("conflicting roster snapshot at the same source/date")
+                return
+            session.add(TeamRosterSnapshot(**values))
+            added = True
+
+        await write_transaction(self.session, operation)
+        return added

@@ -43,6 +43,7 @@ class PlayerSeasonStatsDTO(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     season: str = Field(..., description="Season label (e.g. 2024-25)")
+    available_fields: Optional[frozenset[str]] = Field(default=None, description="Observed per-game inputs when supplied by a source")
 
     @property
     def season_id(self) -> str:
@@ -133,9 +134,9 @@ class PlayerSeasonSummaryDTO(BaseModel):
     season_id: str = Field(..., description="Season identifier (e.g. 2023-24)")
     team_abbreviation: str = Field(default="NBA", description="Team abbreviation")
     gp: int = Field(default=0, description="Games played")
-    pts_per_game: float = Field(default=0.0, description="Points per game")
-    reb_per_game: float = Field(default=0.0, description="Rebounds per game")
-    ast_per_game: float = Field(default=0.0, description="Assists per game")
+    pts_per_game: Optional[float] = Field(default=None, description="Points per game when available")
+    reb_per_game: Optional[float] = Field(default=None, description="Rebounds per game when available")
+    ast_per_game: Optional[float] = Field(default=None, description="Assists per game when available")
     is_traded: bool = Field(default=False, description="Whether player was traded in season")
     traded_teams: list[str] = Field(default_factory=list, description="List of traded teams")
     latest_team_id: Optional[int] = Field(default=None, description="Latest actual NBA team ID")
@@ -146,12 +147,12 @@ class PlayerCareerStatsDTO(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     gp_total: int = Field(default=0, description="Total career games played")
-    min_total: float = Field(default=0.0, description="Total minutes played")
+    min_total: Optional[float] = Field(default=None, description="Total minutes played, if known")
     pts_total: float = Field(default=0.0, description="Total points scored")
     reb_total: float = Field(default=0.0, description="Total rebounds")
     ast_total: float = Field(default=0.0, description="Total assists")
-    stl_total: float = Field(default=0.0, description="Total steals")
-    blk_total: float = Field(default=0.0, description="Total blocks")
+    stl_total: Optional[float] = Field(default=None, description="Total steals, if known")
+    blk_total: Optional[float] = Field(default=None, description="Total blocks, if known")
     fg_pct: Optional[float] = Field(default=None, description="Career field goal percentage")
     fg3_pct: Optional[float] = Field(default=None, description="Career 3-point percentage")
     ft_pct: Optional[float] = Field(default=None, description="Career free throw percentage")
@@ -159,9 +160,9 @@ class PlayerCareerStatsDTO(BaseModel):
     pts_per_game: float = Field(default=0.0, description="Career points per game")
     reb_per_game: float = Field(default=0.0, description="Career rebounds per game")
     ast_per_game: float = Field(default=0.0, description="Career assists per game")
-    stl_per_game: float = Field(default=0.0, description="Career steals per game")
-    blk_per_game: float = Field(default=0.0, description="Career blocks per game")
-    min_per_game: float = Field(default=0.0, description="Career minutes per game")
+    stl_per_game: Optional[float] = Field(default=None, description="Career steals per game")
+    blk_per_game: Optional[float] = Field(default=None, description="Career blocks per game")
+    min_per_game: Optional[float] = Field(default=None, description="Career minutes per game")
 
 
 class GameLogEntryDTO(BaseModel):
@@ -189,8 +190,9 @@ class PlayerAdvancedStatsDTO(BaseModel):
     """Advanced and deep analytical basketball metrics."""
     model_config = ConfigDict(frozen=True)
 
-    ts_pct: float = Field(default=0.0, description="True Shooting Percentage (0.0 - 1.0)")
-    efg_pct: float = Field(default=0.0, description="Effective Field Goal Percentage (0.0 - 1.0)")
+    season: Optional[str] = Field(default=None, description="Period of the supplied metrics")
+    ts_pct: Optional[float] = Field(default=None, description="True Shooting Percentage (0.0 - 1.0)")
+    efg_pct: Optional[float] = Field(default=None, description="Effective Field Goal Percentage (0.0 - 1.0)")
     usg_pct: Optional[float] = Field(default=None, description="Usage Percentage estimate")
     pie_pct: Optional[float] = Field(default=None, description="Player Impact Estimate / Efficiency")
     off_rating: Optional[float] = Field(default=None, description="Offensive Rating")

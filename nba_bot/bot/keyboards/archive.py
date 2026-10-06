@@ -429,7 +429,8 @@ def get_archive_roster_kb(
         p_id = getattr(p, "player_id", getattr(p, "id", 0))
         p_name = getattr(p, "full_name", getattr(p, "name", "Игрок"))
         p_pos = getattr(p, "position", "")
-        btn_text = f"👤 {p_name} ({p_pos})" if p_pos else f"👤 {p_name}"
+        p_pos = p_pos if p_pos and p_pos != "N/A" else "—"
+        btn_text = f"👤 {p_name} · {p_pos}"
         current_row.append(
             InlineKeyboardButton(
                 text=btn_text,
@@ -820,39 +821,24 @@ def get_archive_playoffs_kb(
 
     active_round = round_filter if round_filter is not None else current_round
 
+    from bot.presentation.playoff_stage import describe_stage, stage_title
     if available_rounds is None:
-        if start_year >= 1983:
-            # Modern era (16 teams format): always strictly 4 rounds
-            available_rounds = ["round1", "semis", "conf_finals", "finals"]
-        elif all_season_series:
-            # Early era: compute available stages from all authentic season series
-            avail = []
-            has_r1 = any(any(k in s.round_name.lower() for k in ("r1", "round 1", "round1", "1-й раунд", "1st")) for s in all_season_series)
-            has_semis = any(any(k in s.round_name.lower() for k in ("sem", "semi", "1/2", "cs", "2nd", "полуфинал")) for s in all_season_series)
-            has_cf = any(any(k in s.round_name.lower() for k in ("conf f", "ecf", "wcf", "cf", "conf final", "edf", "wdf", "division final", "df", "дифинал", "финал конф", "финалы конф", "финалы дивизион")) and not any(k in s.round_name.lower() for k in ("semi", "1/2", "cs")) for s in all_season_series)
-            has_finals = any(any(k in s.round_name.lower() for k in ("final", "финал")) and not any(k in s.round_name.lower() for k in ("ecf", "wcf", "conf", "конф", "semi", "1/2", "cs", "edf", "wdf", "division", "дивизион", "дифинал")) for s in all_season_series)
-
-            if has_r1:
-                avail.append("round1")
-            if has_semis:
-                avail.append("semis")
-            if has_cf:
-                avail.append("conf_finals")
-            if has_finals:
-                avail.append("finals")
-            available_rounds = avail if avail else ["semis", "conf_finals", "finals"]
+        if all_season_series is not None:
+            present = {describe_stage(s.round_name, season_id).key for s in all_season_series}
+            available_rounds = [key for key in ("tiebreaker", "round1", "semis", "conf_finals", "finals") if key in present]
         else:
-            # Default pre-1983 regulations
-            if start_year < 1974:
-                available_rounds = ["semis", "conf_finals", "finals"]
-            else:
-                available_rounds = ["round1", "semis", "conf_finals", "finals"]
+            available_rounds = ["round1", "semis", "conf_finals", "finals"] if start_year >= 1974 else ["semis", "conf_finals", "finals"]
 
     avail_set = set(available_rounds)
     round_buttons: list[InlineKeyboardButton] = []
 
+    if "tiebreaker" in avail_set:
+        round_buttons.append(InlineKeyboardButton(
+            text=("🔹 " if active_round == "tiebreaker" else "") + stage_title("tiebreaker", season_id),
+            callback_data=ArchivePlayoffsCallback(season_id=season_id, round_filter="tiebreaker", decade=decade).pack()))
+
     if "round1" in avail_set:
-        r1_text = "🔹 1-й раунд" if active_round == "round1" else "1-й раунд"
+        r1_text = ("🔹 " if active_round == "round1" else "") + stage_title("round1", season_id)
         round_buttons.append(
             InlineKeyboardButton(
                 text=r1_text,
@@ -865,7 +851,7 @@ def get_archive_playoffs_kb(
         )
 
     if "semis" in avail_set:
-        semis_lbl = "1/2 Дивизиона" if start_year < 1970 else "1/2 Конференций"
+        semis_lbl = stage_title("semis", season_id)
         semis_text = f"🔹 {semis_lbl}" if active_round == "semis" else semis_lbl
         round_buttons.append(
             InlineKeyboardButton(
@@ -879,7 +865,7 @@ def get_archive_playoffs_kb(
         )
 
     if "conf_finals" in avail_set:
-        cf_lbl = "Финалы Дивизионов" if start_year < 1970 else "Финалы Конференций"
+        cf_lbl = stage_title("conf_finals", season_id)
         cf_text = f"🔹 {cf_lbl}" if active_round == "conf_finals" else cf_lbl
         round_buttons.append(
             InlineKeyboardButton(

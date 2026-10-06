@@ -1,6 +1,7 @@
 """Data Transfer Objects (DTO) and schemas for Team entities."""
-from typing import Any, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Any, Optional, Literal
+from datetime import datetime
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class TeamSchema(BaseModel):
@@ -24,7 +25,7 @@ class RosterPlayerDTO(BaseModel):
     position: str = Field(default="N/A", description="Primary playing position")
     height: str = Field(default="N/A", description="Player height (metric and imperial)")
     weight: str = Field(default="N/A", description="Player weight (metric and imperial)")
-    experience: str = Field(default="R", description="Years of NBA experience or 'R' for rookie")
+    experience: str = Field(default="N/A", description="Years of NBA experience or 'R' for verified rookie")
 
     @property
     def jersey(self) -> str:
@@ -41,6 +42,75 @@ class TeamRosterDTO(BaseModel):
     team_abbreviation: Optional[str] = Field(default=None, description="Team tri-code abbreviation")
     season: str = Field(..., description="Season label (e.g. 2024-25)")
     players: list[RosterPlayerDTO] = Field(default_factory=list, description="List of roster players")
+    data_available: bool = Field(default=True, description="Whether the season roster was confirmed")
+    source: Optional[Literal["nba_api", "local_snapshot"]] = None
+    fetched_at: Optional[datetime] = None
+    is_stale: bool = False
+
+
+class TeamSeasonAppearanceDTO(BaseModel):
+    """Confirmed games for one player with one team in one competition."""
+
+    model_config = ConfigDict(frozen=True)
+
+    season: str
+    season_type: Literal["Regular Season", "Playoffs", "Preseason"]
+    team_id: int = Field(gt=0)
+    team_name: str = Field(min_length=1)
+    team_tri: str = Field(min_length=2)
+    player_id: int = Field(gt=0)
+    player_name: str = Field(min_length=1)
+    games_played: int = Field(gt=0)
+    points: Optional[int] = Field(default=None, ge=0)
+    fgm: Optional[int] = Field(default=None, ge=0)
+    fga: Optional[int] = Field(default=None, ge=0)
+    ftm: Optional[int] = Field(default=None, ge=0)
+    fta: Optional[int] = Field(default=None, ge=0)
+    source: str = Field(min_length=1)
+    source_version: str = Field(min_length=1)
+    fetched_at: datetime
+    coverage_status: Literal["complete", "partial"]
+
+    @model_validator(mode="after")
+    def _validate_evidence(self) -> "TeamSeasonAppearanceDTO":
+        if self.team_tri.upper() == "TOT":
+            raise ValueError("TOT is a total, not a team")
+        if self.fgm is not None and self.fga is not None and self.fgm > self.fga:
+            raise ValueError("FGM exceeds FGA")
+        if self.ftm is not None and self.fta is not None and self.ftm > self.fta:
+            raise ValueError("FTM exceeds FTA")
+        if self.fetched_at.tzinfo is None:
+            raise ValueError("fetched_at must include timezone")
+        return self
+
+
+class TeamRosterSnapshotDTO(BaseModel):
+    """Observed roster membership at a known time, separate from games played."""
+
+    model_config = ConfigDict(frozen=True)
+
+    team_id: int = Field(gt=0)
+    team_name: str = Field(min_length=1)
+    team_tri: str = Field(min_length=2)
+    season: str
+    season_type: Literal["Regular Season", "Playoffs", "Preseason"]
+    as_of: datetime
+    fetched_at: datetime
+    source: str = Field(min_length=1)
+    source_version: str = Field(min_length=1)
+    coverage_status: Literal["complete", "partial", "confirmed_empty"]
+    players: list[RosterPlayerDTO]
+
+    @model_validator(mode="after")
+    def _validate_evidence(self) -> "TeamRosterSnapshotDTO":
+        if self.as_of.tzinfo is None or self.fetched_at.tzinfo is None:
+            raise ValueError("snapshot dates must include timezone")
+        if self.coverage_status == "confirmed_empty" and self.players:
+            raise ValueError("confirmed empty snapshot has players")
+        ids = [player.player_id for player in self.players]
+        if len(ids) != len(set(ids)):
+            raise ValueError("duplicate roster player")
+        return self
 
 
 class TeamStandingEntryDTO(BaseModel):

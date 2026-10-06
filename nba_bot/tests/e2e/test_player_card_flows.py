@@ -11,6 +11,8 @@ from tests.conftest import (
     create_mock_callback,
     create_mock_message,
 )
+from bot.database.repositories.season_roster import SeasonRosterRepository
+from bot.schemas.team import TeamSeasonAppearanceDTO
 
 
 @pytest.fixture(autouse=True)
@@ -110,6 +112,53 @@ async def test_e2e_branch_3_seasons_list_and_detail():
     detail_text = chat_msg.edit_text.call_args.kwargs["text"]
     assert "Сезон 2012-13" in detail_text
     assert "Очки (PTS): <b>26.0</b>" in detail_text
+
+
+@pytest.mark.asyncio
+async def test_local_season_archive_works_without_stats_api(test_session, inject_mock_stats_provider):
+    """Historical team splits remain browseable from SQLite when NBA API is unavailable."""
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 10, 6, tzinfo=timezone.utc)
+    repo = SeasonRosterRepository(test_session)
+    rows = [
+        TeamSeasonAppearanceDTO(
+            season="2022-23", season_type="Regular Season", team_id=1,
+            team_name="Atlanta Hawks", team_tri="ATL", player_id=2544,
+            player_name="LeBron James", games_played=52, points=520,
+            fgm=200, fga=400, ftm=100, fta=120,
+            source="test", source_version="1", fetched_at=now, coverage_status="partial",
+        ),
+        TeamSeasonAppearanceDTO(
+            season="2022-23", season_type="Regular Season", team_id=2,
+            team_name="Memphis Grizzlies", team_tri="MEM", player_id=2544,
+            player_name="LeBron James", games_played=21, points=210,
+            fgm=80, fga=160, ftm=40, fta=50,
+            source="test", source_version="1", fetched_at=now, coverage_status="partial",
+        ),
+    ]
+    await repo.save_appearances(rows)
+    inject_mock_stats_provider.get_seasons_list = AsyncMock(side_effect=RuntimeError("API unavailable"))
+    inject_mock_stats_provider.get_season_detail = AsyncMock(side_effect=AssertionError("local rows must be used"))
+
+    message = create_mock_message("placeholder")
+    list_data = PlayerNavCallback(player_id=2544, action="seasons")
+    await player_module.handle_player_nav_callback(
+        create_mock_callback(list_data.pack(), message=message), list_data, session=test_session
+    )
+    keyboard = message.edit_text.call_args.kwargs["reply_markup"]
+    assert any("2022-23 (ATL/MEM)" in button.text for row in keyboard.inline_keyboard for button in row)
+
+    message.edit_text.reset_mock()
+    detail_data = PlayerNavCallback(player_id=2544, action="season_detail", sub_key="2022-23")
+    await player_module.handle_player_nav_callback(
+        create_mock_callback(detail_data.pack(), message=message), detail_data, session=test_session
+    )
+    detail = message.edit_text.call_args.kwargs["text"]
+    assert "52 игр" in detail and "21 игр" in detail
+    assert "730" in detail
+    assert "FG 50.0%" in detail
+    assert "FT 83.3%" in detail and "FT 80.0%" in detail
 
 
 @pytest.mark.asyncio
@@ -226,5 +275,7 @@ async def test_e2e_service_unavailable_graceful_degradation():
 
     await player_module.handle_player_nav_callback(callback, cb_data)
 
-    callback.message.answer.assert_called_once()
-    assert "Сервер статистики NBA временно перегружен" in callback.message.answer.call_args[0][0]
+    callback.message.edit_text.assert_called_once()
+    final = callback.message.edit_text.call_args.kwargs
+    assert "Не удалось загрузить данные" in final["text"]
+    assert final["reply_markup"].inline_keyboard[0][0].text == "🔄 Повторить"

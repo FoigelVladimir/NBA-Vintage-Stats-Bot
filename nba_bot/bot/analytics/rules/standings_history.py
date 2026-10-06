@@ -575,19 +575,30 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
         except Exception:
             pass
 
-    # 1. Query local SQLite table historical_standings
+    # Curated season snapshots take precedence over older database imports.
+    if clean in ALL_STANDINGS_JSON_CACHE:
+        raw = ALL_STANDINGS_JSON_CACHE[clean]
+        return LeagueStandingsDTO(
+            season=clean,
+            east=[TeamStandingEntryDTO(**entry) for entry in raw.get("East", [])],
+            west=[TeamStandingEntryDTO(**entry) for entry in raw.get("West", [])],
+        )
+
+    # 1. Query the configured SQLite table historical_standings
     if use_db:
         try:
-            from bot.config import BASE_DIR
+            from bot.database.session import engine
+            from pathlib import Path
             import sqlite3
-            db_path = BASE_DIR / "nba_bot.db"
-            if db_path.exists():
+            database = engine.url.database
+            db_path = Path(database) if database not in (None, "", ":memory:") else None
+            if db_path is not None and db_path.exists():
                 with sqlite3.connect(str(db_path)) as conn:
                     conn.row_factory = sqlite3.Row
                     cur = conn.cursor()
                     rows = cur.execute(
                         "SELECT conference, rank, team_id, team_name, abbreviation, "
-                        "wins, losses, win_pct, games_back, streak, l10 "
+                        "wins, losses, win_pct, games_back, streak, l10, points_pg, opp_points_pg "
                         "FROM historical_standings WHERE season = ? ORDER BY rank ASC",
                         (clean,)
                     ).fetchall()
@@ -607,6 +618,8 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
                                 games_back=str(r["games_back"]),
                                 streak=str(r["streak"]),
                                 l10=str(r["l10"]),
+                                points_pg=r["points_pg"],
+                                opp_points_pg=r["opp_points_pg"],
                             )
                             if str(r["conference"]).lower() == "east":
                                 east.append(entry)
@@ -614,7 +627,6 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
                                 west.append(entry)
                         if east or west:
                             dto = LeagueStandingsDTO(season=clean, east=east, west=west)
-                            CURATED_HISTORICAL_STANDINGS[clean] = dto
                             return dto
         except Exception as exc:
             logger.debug("SQLite historical_standings lookup failed: %s", exc)
@@ -628,22 +640,5 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
         CURATED_HISTORICAL_STANDINGS[clean] = dto
         return dto
 
-    # 3. Check HISTORICAL_SEASONS
-    seasons_map = {s["season_id"]: s for s in HISTORICAL_SEASONS}
-    s_info = seasons_map.get(clean)
-
-    if s_info:
-        champ = s_info.get("champion_name", "Champion")
-        runner = s_info.get("runner_up_name", "Runner-Up")
-        dto = _build_era_authentic_standings(clean, champ, runner)
-        CURATED_HISTORICAL_STANDINGS[clean] = dto
-        return dto
-
-    if start_year and 1946 <= start_year <= 2026:
-        canonical_season = f"{start_year}-{str(start_year + 1)[2:]}"
-        dto = _build_era_authentic_standings(canonical_season, "NBA Champion", "Conference Winner")
-        CURATED_HISTORICAL_STANDINGS[canonical_season] = dto
-        CURATED_HISTORICAL_STANDINGS[str(start_year)] = dto
-        return dto
-
+    # Missing source data must not become fabricated wins, losses or streaks.
     return None

@@ -1,0 +1,16 @@
+[
+  {
+    "player_id": 201146,
+    "name": "Yi Jianlian",
+    "source": "https://www.basketball-reference.com/players/j/jianlyi01.html",
+    "height": "7-0",
+    "totals": {"GP": 272, "MIN": 6038, "PTS": 2148, "REB": 1339, "AST": 192, "STL": 136, "BLK": 184, "FGM": 813, "FGA": 2012, "FG_PCT": 0.404, "FG3M": 75, "FG3A": 225, "FG3_PCT": 0.333, "FTM": 447, "FTA": 573, "FT_PCT": 0.780}
+  },
+  {
+    "player_id": 1628367,
+    "name": "Josh Jackson",
+    "source": "https://www.basketball-reference.com/players/j/jacksjo02.html",
+    "height": "6-8",
+    "totals": {"GP": 291, "MIN": 6718, "PTS": 3276, "REB": 1159, "AST": 534, "STL": 251, "BLK": 169, "FGM": 1222, "FGA": 2939, "FG_PCT": 0.416, "FG3M": 263, "FG3A": 901, "FG3_PCT": 0.292, "FTM": 569, "FTA": 837, "FT_PCT": 0.680}
+  }
+]

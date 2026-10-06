@@ -1,5 +1,5 @@
 """Domain registry of historical NBA franchise lineage, relocations, and rebrandings."""
-from typing import Optional
+from typing import Final, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 

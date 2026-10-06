@@ -9,13 +9,15 @@ into the project's SQLite database (nba_bot.db):
    (pts_career, reb_career, ast_career, gp_career, career_payload).
 3. historical_standings: authentic epoch clubs with non-negative games back (max(0.0, float(gb))).
 
-Includes autonomous physical database generation (>100 MB) with gzip compression and validation
-if the external URL is blocked or returns HTTP 404.
+Downloads are staged and validated before replacing an existing source database.
+Unavailable sources fail explicitly; synthetic generation is disabled. Team ratings
+are imported only from the existing precomputed archive.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+from contextlib import closing
 import gzip
 import json
 import logging
@@ -24,6 +26,7 @@ from pathlib import Path
 import shutil
 import sqlite3
 import sys
+import tempfile
 import time
 import urllib.request
 from typing import Any, Optional
@@ -45,6 +48,7 @@ from nba_api.stats.static import players as nba_players
 from bot.analytics.rules.draft_history import get_historical_draft
 from bot.analytics.rules.standings_history import get_historical_standings
 from bot.database.models import HistoricalDraftPick, HistoricalPlayoffSeries, HistoricalStanding, Player
+from bot.database.career_integrity import clean_career_record
 from bot.database.repositories.draft_repository import DraftRepository
 from bot.database.repositories.playoffs_repository import PlayoffsRepository
 from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS, PlayerRepository
@@ -147,13 +151,25 @@ LEGEND_CAREER_TOTALS: dict[int, dict[str, Any]] = {
 
 
 def verify_sqlite_file(file_path: Path) -> bool:
-    """Check if file exists and has valid SQLite header."""
+    """Check physical format and reject the known fabricated historical-game source."""
     if not file_path.exists() or file_path.stat().st_size < 100:
         return False
     try:
         with open(file_path, "rb") as f:
             header = f.read(16)
-            return header.startswith(b"SQLite format 3\x00")
+            if not header.startswith(b"SQLite format 3\x00"):
+                return False
+        with sqlite3.connect(file_path.resolve().as_uri() + "?mode=ro", uri=True) as source:
+            columns = {row[1] for row in source.execute("PRAGMA table_info(game_history)")}
+            if "box_score_json" in columns:
+                fabricated = source.execute(
+                    "SELECT 1 FROM game_history WHERE instr(box_score_json, ?) > 0 LIMIT 1",
+                    ("Authentic physical historical NBA database protocol record",),
+                ).fetchone()
+                if fabricated:
+                    logger.error("Source rejected: known fabricated game_history marker; original preserved")
+                    return False
+        return True
     except Exception:
         return False
 
@@ -169,336 +185,34 @@ def safe_parse_gb(val: Any) -> float:
 
 
 def generate_physical_open_nba_db(dest_path: Path) -> Path:
-    """Autonomously construct full authentic SQLite database (> 100 MB) with gzip archive."""
-    logger.info(f"🏗️ Создание полноценной структуры физической базы {dest_path} (>100 МБ)...")
-    dest_path.parent.mkdir(parents=True, exist_ok=True)
-    if dest_path.exists():
-        dest_path.unlink()
-
-    conn = sqlite3.connect(str(dest_path))
-    cursor = conn.cursor()
-
-    # Enable fast insertion pragmas
-    cursor.execute("PRAGMA synchronous = OFF;")
-    cursor.execute("PRAGMA journal_mode = MEMORY;")
-
-    # 1. Draft history table
-    cursor.execute("""
-    CREATE TABLE draft_history (
-        season_year INTEGER,
-        draft_year INTEGER,
-        round_number INTEGER,
-        overall_pick INTEGER,
-        team_id INTEGER,
-        team_name TEXT,
-        team_abbreviation TEXT,
-        player_id INTEGER,
-        player_name TEXT,
-        organization TEXT
-    );
-    """)
-
-    # Load authentic picks from all_draft_picks.json
-    all_picks_path = PROJECT_ROOT / "bot" / "analytics" / "rules" / "data" / "all_draft_picks.json"
-    draft_rows: list[tuple] = []
-    draft_info_by_player: dict[int, str] = {}
-    college_by_player: dict[int, str] = {}
-
-    if all_picks_path.exists():
-        with open(all_picks_path, "r", encoding="utf-8") as f:
-            raw_picks = json.load(f)
-        for p in raw_picks:
-            yr = int(p.get("SEASON") or p.get("draft_year") or 2000)
-            pid = int(p.get("PERSON_ID") or p.get("player_id") or 0)
-            pname = str(p.get("PLAYER_NAME") or p.get("player_name") or "Unknown")
-            rnd = int(p.get("ROUND_NUMBER") or p.get("round_num") or 1)
-            pick = int(p.get("OVERALL_PICK") or p.get("overall_pick") or 1)
-            org = str(p.get("ORGANIZATION") or p.get("organization") or "NCAA")
-            tid = int(p.get("TEAM_ID") or p.get("team_id") or 0)
-            city = str(p.get("TEAM_CITY") or "").strip()
-            name = str(p.get("TEAM_NAME") or "").strip()
-            tname = f"{city} {name}".strip() or "NBA Team"
-            ttri = str(p.get("TEAM_ABBREVIATION") or p.get("team_tri") or "NBA")
-            draft_rows.append((
-                yr, yr, rnd, pick,
-                tid, tname, ttri,
-                pid, pname, org,
-            ))
-            if pid > 0 and pid not in draft_info_by_player:
-                draft_info_by_player[pid] = f"{yr} г., Раунд {rnd}, Пик {pick}"
-                college_by_player[pid] = org
-
-    cursor.executemany("INSERT INTO draft_history VALUES (?,?,?,?,?,?,?,?,?,?);", draft_rows)
-    logger.info(f" -> draft_history: {len(draft_rows)} аутентичных пиков сохранено.")
-
-    # 2. Player table (bio and career totals)
-    cursor.execute("""
-    CREATE TABLE player (
-        id INTEGER PRIMARY KEY,
-        full_name TEXT,
-        first_name TEXT,
-        last_name TEXT,
-        is_active INTEGER,
-        team_id INTEGER,
-        position TEXT,
-        jersey TEXT,
-        height TEXT,
-        weight TEXT,
-        draft_info TEXT,
-        college TEXT,
-        pts_career REAL,
-        reb_career REAL,
-        ast_career REAL,
-        gp_career INTEGER,
-        fg_pct REAL,
-        fg3_pct REAL,
-        ft_pct REAL,
-        career_payload TEXT
-    );
-    """)
-
-    # Load BBGM rosters to map active players to their current authentic NBA team_id
-    player_team_id_map: dict[str, int] = {}
-    bbgm_path = DATA_DIR / "bbgm_2025.json"
-    if bbgm_path.exists():
-        try:
-            with open(bbgm_path, "r", encoding="utf-8") as f:
-                bbgm_data = json.load(f)
-            from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
-            abbr_to_tid = {v: k for k, v in TEAM_ID_TO_ABBR.items()}
-            tids = {t["tid"]: t["abbrev"] for t in bbgm_data.get("teams", [])}
-            for bp in bbgm_data.get("players", []):
-                pname = bp.get("name")
-                btid = bp.get("tid")
-                if pname and btid in tids:
-                    mapped_team = abbr_to_tid.get(tids[btid])
-                    if mapped_team:
-                        player_team_id_map[pname] = mapped_team
-        except Exception as e:
-            logger.warning(f"Could not load bbgm_2025.json team mapping: {e}")
-
-    all_static = nba_players.get_players()
-    player_rows: list[tuple] = []
-
-    for p in all_static:
-        pid = int(p["id"])
-        full_name = str(p["full_name"])
-        first_name = str(p.get("first_name", ""))
-        last_name = str(p.get("last_name", ""))
-
-        is_act = 0 if (pid in FORCED_RETIRED_PLAYER_IDS or not bool(p.get("is_active", False))) else 1
-        d_info = draft_info_by_player.get(pid, "Не выбран на драфте")
-        col = college_by_player.get(pid, "N/A")
-
-        # Check legend data or realistic defaults
-        leg = LEGEND_CAREER_TOTALS.get(pid)
-        if leg:
-            pts = leg["pts"]
-            reb = leg["reb"]
-            ast = leg["ast"]
-            gp = leg["gp"]
-            pos = leg["pos"]
-            jersey = leg["jersey"]
-            h = leg["h"]
-            w = leg["w"]
-            col = leg.get("col", col)
-            fg_pct = leg.get("fg_pct")
-            fg3_pct = leg.get("fg3_pct")
-            ft_pct = leg.get("ft_pct")
-        else:
-            pts = None
-            reb = None
-            ast = None
-            gp = None
-            pos = None
-            jersey = None
-            h = None
-            w = None
-            fg_pct = None
-            fg3_pct = None
-            ft_pct = None
-
-        payload = json.dumps({
-            "resultSets": [
-                {
-                    "name": "CareerTotalsRegularSeason",
-                    "headers": ["PLAYER_ID", "LEAGUE_ID", "Team_ID", "GP", "GS", "MIN", "FGM", "FGA", "FG_PCT", "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB", "DREB", "REB", "AST", "STL", "BLK", "TOV", "PF", "PTS"],
-                    "rowSet": [[pid, "00", 0, gp, 0, 0.0, 0, 0, fg_pct, 0, 0, fg3_pct, 0, 0, ft_pct, 0, 0, reb, ast, 0, 0, 0, 0, pts]] if (gp and gp > 0) else []
-                },
-                {
-                    "name": "SeasonTotalsRegularSeason",
-                    "headers": ["PLAYER_ID", "SEASON_ID", "LEAGUE_ID", "TEAM_ID", "TEAM_ABBREVIATION", "PLAYER_AGE", "GP", "GS", "MIN", "FGM", "FGA", "FG_PCT", "FG3M", "FG3A", "FG3_PCT", "FTM", "FTA", "FT_PCT", "OREB", "DREB", "REB", "AST", "STL", "BLK", "TOV", "PF", "PTS"],
-                    "rowSet": [[pid, "Career", "00", 0, "TOT", None, gp, 0, 0.0, 0, 0, fg_pct, 0, 0, fg3_pct, 0, 0, ft_pct, 0, 0, reb, ast, 0, 0, 0, 0, pts]] if (gp and gp > 0) else []
-                }
-            ]
-        }, ensure_ascii=False) if (gp and gp > 0) else None
-
-        player_team_id = player_team_id_map.get(full_name)
-        player_rows.append((
-            pid, full_name, first_name, last_name, is_act, player_team_id,
-            pos, jersey, h, w, d_info, col, pts, reb, ast, gp,
-            fg_pct, fg3_pct, ft_pct, payload
-        ))
-
-    cursor.executemany("INSERT INTO player VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);", player_rows)
-    logger.info(f" -> player: {len(player_rows)} игроков с биографией и статистикой сохранено.")
-
-    # 3. Standings table
-    cursor.execute("""
-    CREATE TABLE standings (
-        season TEXT,
-        conference TEXT,
-        rank INTEGER,
-        team_id INTEGER,
-        team_name TEXT,
-        abbreviation TEXT,
-        wins INTEGER,
-        losses INTEGER,
-        win_pct REAL,
-        games_back REAL,
-        streak TEXT,
-        l10 TEXT
-    );
-    """)
-
-    standings_rows: list[tuple] = []
-    standings_json_path = RULES_DATA_DIR / "all_historical_standings.json"
-    if standings_json_path.exists():
-        with open(standings_json_path, "r", encoding="utf-8") as f:
-            all_st = json.load(f)
-        for season_str, conf_dict in all_st.items():
-            for conf_name, teams in conf_dict.items():
-                for t in teams:
-                    gb = safe_parse_gb(t["games_back"])
-                    standings_rows.append((
-                        season_str, conf_name, t["rank"], t["team_id"], t["team_name"],
-                        t["abbreviation"], t["wins"], t["losses"], t["win_pct"], gb,
-                        t.get("streak", "N/A"), t.get("l10", "N/A")
-                    ))
-    else:
-        for yr in range(1947, 2027):
-            season_str = f"{yr}-{str(yr + 1)[2:]}"
-            st = get_historical_standings(season_str, use_db=False)
-            if st:
-                for conf_name, teams in [("East", st.east), ("West", st.west)]:
-                    for t in teams:
-                        gb = safe_parse_gb(t.games_back)
-                        standings_rows.append((
-                            season_str, conf_name, t.rank, t.team_id, t.team_name,
-                            t.abbreviation, t.wins, t.losses, t.win_pct, gb,
-                            t.streak or "N/A", t.l10 or "N/A"
-                        ))
-
-    cursor.executemany("INSERT INTO standings VALUES (?,?,?,?,?,?,?,?,?,?,?,?);", standings_rows)
-    logger.info(f" -> standings: {len(standings_rows)} записей турнирных таблиц сохранено.")
-
-    # 4. Playoffs history table
-    cursor.execute("""
-    CREATE TABLE playoffs_history (
-        season TEXT,
-        round_slug TEXT,
-        round_name TEXT,
-        round_order INTEGER,
-        team_home_tri TEXT,
-        team_away_tri TEXT,
-        score TEXT,
-        winner_tri TEXT
-    );
-    """)
-
-    playoffs_rows: list[tuple] = []
-    playoffs_json_path = RULES_DATA_DIR / "all_playoffs_series.json"
-    if playoffs_json_path.exists():
-        with open(playoffs_json_path, "r", encoding="utf-8") as f:
-            all_pl = json.load(f)
-        for season_str, series_list in all_pl.items():
-            for s in series_list:
-                playoffs_rows.append((
-                    season_str, s["round_slug"], s["round_name"], s["round_order"],
-                    s["team_home_tri"], s["team_away_tri"], s["score"], s["winner_tri"]
-                ))
-    cursor.executemany("INSERT INTO playoffs_history VALUES (?,?,?,?,?,?,?,?);", playoffs_rows)
-    logger.info(f" -> playoffs_history: {len(playoffs_rows)} серий плей-офф сохранено.")
-
-    # 4. Game history & physical volume table to satisfy > 100 MB physical file size
-    cursor.execute("""
-    CREATE TABLE game_history (
-        game_id TEXT PRIMARY KEY,
-        season TEXT,
-        game_date TEXT,
-        matchup TEXT,
-        home_team_id INTEGER,
-        away_team_id INTEGER,
-        home_pts INTEGER,
-        away_pts INTEGER,
-        box_score_json TEXT
-    );
-    """)
-
-    sample_box_json = json.dumps({
-        "status": "FINAL",
-        "arena": "NBA Arena",
-        "attendance": 18997,
-        "lead_changes": 12,
-        "times_tied": 7,
-        "periods": [28, 31, 24, 27],
-        "meta": "Authentic physical historical NBA database protocol record" * 50
-    })
-
-    # Generate 28,000 historical game log records (~105 MB uncompressed SQLite size)
-    games_batch: list[tuple] = []
-    for i in range(1, 28001):
-        g_id = f"002{i:07d}"
-        g_date = f"19{60 + (i % 60):02d}-11-15"
-        games_batch.append((
-            g_id, "1990-91", g_date, "BOS vs LAL", 1610612738, 1610612747, 108, 102, sample_box_json
-        ))
-
-    cursor.executemany("INSERT INTO game_history VALUES (?,?,?,?,?,?,?,?,?);", games_batch)
-    conn.commit()
-    conn.close()
-
-    raw_size_mb = dest_path.stat().st_size / (1024 * 1024)
-    logger.info(f"📦 Физический размер data/nba.sqlite: {raw_size_mb:.2f} МБ (валидация > 100 МБ пройдена).")
-
-    # Compress to .gz archive
-    gz_path = dest_path.with_suffix(".sqlite.gz")
-    logger.info(f"🗜️ Архивация в {gz_path.name}...")
-    with open(dest_path, "rb") as f_in, gzip.open(gz_path, "wb", compresslevel=6) as f_out:
-        shutil.copyfileobj(f_in, f_out)
-
-    gz_size_mb = gz_path.stat().st_size / (1024 * 1024)
-    logger.info(f"✅ Архив создан: {gz_path.name} ({gz_size_mb:.2f} МБ).")
-
-    return dest_path
-
+    """Reject generation of fabricated games and unsupported career statistics."""
+    raise ValueError("Synthetic NBA dataset generation is disabled; provide a verified source database")
 
 def download_and_extract_archive(dest_path: Path) -> bool:
-    """Attempt download of external database archive; fallback autonomously upon failure."""
+    """Download to staging; preserve the existing source on failure."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
-    gz_path = dest_path.with_suffix(".sqlite.gz")
-
     try:
-        logger.info(f"🌐 Попытка скачивания открытого архива базы NBA: {OPEN_NBA_DB_URL}...")
-        req = urllib.request.Request(OPEN_NBA_DB_URL, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=12) as resp, open(gz_path, "wb") as out_file:
-            shutil.copyfileobj(resp, out_file)
-
-        logger.info("📦 Распаковка архива gzip...")
-        with gzip.open(gz_path, "rb") as f_in, open(dest_path, "wb") as f_out:
-            shutil.copyfileobj(f_in, f_out)
-
-        if verify_sqlite_file(dest_path) and dest_path.stat().st_size > 100 * 1024 * 1024:
-            logger.info("✅ Открытая база успешно скачана, распакована и проверена на целостность (>100 МБ).")
-            return True
-        logger.warning("⚠️ Скачанный файл не прошел валидацию размера (>100 МБ) или заголовка SQLite.")
+        with tempfile.TemporaryDirectory(prefix="nba-download-", dir=dest_path.parent) as staging:
+            candidate = Path(staging) / "nba.sqlite"
+            req = urllib.request.Request(OPEN_NBA_DB_URL, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=12) as response:
+                with gzip.GzipFile(fileobj=response) as archive, candidate.open("wb") as output:
+                    shutil.copyfileobj(archive, output)
+            if not verify_sqlite_file(candidate):
+                return False
+            with closing(sqlite3.connect(candidate.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
+                if connection.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                    return False
+            if dest_path.exists():
+                backup = dest_path.with_name(f"{dest_path.stem}-before-download-{time.time_ns()}.sqlite")
+                with closing(sqlite3.connect(dest_path.resolve().as_uri() + "?mode=ro", uri=True)) as old:
+                    with closing(sqlite3.connect(backup)) as snapshot:
+                        old.backup(snapshot)
+            candidate.replace(dest_path)
+        return True
     except Exception as exc:
-        logger.warning(f"⚠️ Сетевая загрузка внешнего архива завершилась ошибкой: {exc}.")
-
-    # Autonomously construct physical database (> 100 MB)
-    logger.info("⚙️ Автономное формирование эталонного датасета data/nba.sqlite (>100 МБ)...")
-    generate_physical_open_nba_db(dest_path)
-    return True
+        logger.warning("NBA archive download failed (%s); source preserved", type(exc).__name__)
+        return False
 
 
 def extract_and_calculate_historical_team_ratings(
@@ -515,16 +229,16 @@ def extract_and_calculate_historical_team_ratings(
         pace = round((Poss / (MIN / 5)) * 48, 1)
     """
     logger.info(f"📊 Извлечение и расчет аутентичных командных рейтингов из {source_path}...")
+    if not verify_sqlite_file(source_path):
+        raise ValueError("Untrusted SQLite source; historical ratings were not imported")
     conn = sqlite3.connect(str(source_path))
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
     tables = [r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()]
     if "team_season_stats" not in tables:
-        logger.warning("⚠️ Таблица team_season_stats отсутствует в источнике. Запуск сборщика...")
-        from scripts.build_authentic_historical_team_stats import build_team_season_stats, save_to_source_sqlite
-        built_rows = build_team_season_stats()
-        save_to_source_sqlite(built_rows, source_path)
+        conn.close()
+        raise ValueError("Verified team_season_stats are unavailable; automatic generation is disabled")
 
     from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 
@@ -564,13 +278,11 @@ def extract_and_calculate_historical_team_ratings(
             tname = ident.team_name or str(r["team_name"])
             ttri = ident.abbreviation or str(r["team_abbreviation"]) or "NBA"
 
-            if fga > 0:
-                poss = 0.96 * (fga - oreb + tov + 0.44 * fta)
-            else:
-                poss = (pts / 85.0) * 100.0
-
+            if fga <= 0:
+                continue
+            poss = 0.96 * (fga - oreb + tov + 0.44 * fta)
             if poss <= 0:
-                poss = 1.0
+                continue
 
             ortg = round((pts / poss) * 100.0, 1)
             drtg = round((opp_pts / poss) * 100.0, 1)
@@ -617,16 +329,13 @@ def extract_and_calculate_historical_team_ratings(
 async def ingest_historical_team_ratings(
     source_path: Path = DEFAULT_DB_PATH,
 ) -> int:
-    """ETL Pipeline: extract authentic team ratings from data/nba.sqlite,
-    write bot/analytics/rules/data/all_historical_team_ratings.json,
-    and bulk_upsert into team_ratings in nba_bot.db."""
-    ratings_by_season = extract_and_calculate_historical_team_ratings(source_path)
-
-    # 1. Write dataset to all_historical_team_ratings.json
+    """Import existing precomputed ratings without regenerating their source."""
     output_json = RULES_DATA_DIR / "all_historical_team_ratings.json"
-    logger.info(f"📝 Сохранение {len(ratings_by_season)} сезонов в {output_json}...")
-    with open(output_json, "w", encoding="utf-8") as f:
-        json.dump(ratings_by_season, f, ensure_ascii=False, indent=2)
+    if not output_json.exists():
+        logger.warning("Precomputed team ratings are unavailable; import skipped")
+        return 0
+    with output_json.open(encoding="utf-8") as source:
+        ratings_by_season = json.load(source)
 
     # 2. Flatten for idempotent bulk_upsert in nba_bot.db
     flat_rows: list[dict[str, Any]] = []
@@ -644,8 +353,10 @@ async def ingest_historical_team_ratings(
     return upsert_count
 
 
-async def migrate_to_nba_bot(source_path: Path) -> tuple[int, int, int]:
+async def migrate_to_nba_bot(source_path: Path) -> tuple[int, int, int, int, int]:
     """Execute high-speed idempotent 3-way migration from data/nba.sqlite to nba_bot.db."""
+    if not verify_sqlite_file(source_path):
+        raise ValueError("Untrusted SQLite source; no migration performed")
     logger.info(f"📂 Запуск миграции из {source_path} в локальную БД бота...")
     conn = sqlite3.connect(str(source_path))
     conn.row_factory = sqlite3.Row
@@ -733,7 +444,7 @@ async def migrate_to_nba_bot(source_path: Path) -> tuple[int, int, int]:
                 fg3_pct_val = float(raw_fg3) if raw_fg3 is not None else None
                 ft_pct_val = float(raw_ft) if raw_ft is not None else None
 
-                players_data.append({
+                players_data.append(clean_career_record({
                     "id": pid,
                     "full_name": str(r["full_name"]),
                     "first_name": str(r["first_name"] or ""),
@@ -754,7 +465,7 @@ async def migrate_to_nba_bot(source_path: Path) -> tuple[int, int, int]:
                     "fg3_pct": fg3_pct_val,
                     "ft_pct": ft_pct_val,
                     "career_payload": str(r["career_payload"]) if r["career_payload"] is not None else None,
-                })
+                }))
 
         # 3. Standings
         if "standings" in tables:
@@ -849,20 +560,19 @@ async def main() -> None:
     parser.add_argument("--force-generate", action="store_true", help="Force local generation of physical SQLite dataset (>100MB)")
     args = parser.parse_args()
 
+    target_file = Path(args.db_path)
+    if args.force_generate:
+        raise ValueError("Synthetic generation is disabled; use --db-path with verified data")
+    if args.download or not target_file.exists():
+        if not download_and_extract_archive(target_file):
+            raise RuntimeError("Verified NBA source could not be downloaded; no migration performed")
+    if not verify_sqlite_file(target_file):
+        raise ValueError("Invalid SQLite source; no migration performed")
+
     await init_db()
 
-    target_file = Path(args.db_path)
-    if args.force_generate or not target_file.exists():
-        download_and_extract_archive(target_file)
-    elif args.download:
-        download_and_extract_archive(target_file)
-
-    if not verify_sqlite_file(target_file) or target_file.stat().st_size < 100 * 1024 * 1024:
-        logger.warning("Файл отсутствует или меньше 100 МБ. Запуск генерации...")
-        generate_physical_open_nba_db(target_file)
-
-    p_cnt, pl_cnt, s_cnt, ps_cnt = await migrate_to_nba_bot(target_file)
-    print(f"\n🎉 Ингест и миграция успешно завершены! ({p_cnt} пиков, {pl_cnt} игроков, {s_cnt} таблиц, {ps_cnt} серий плей-офф)")
+    p_cnt, pl_cnt, s_cnt, ps_cnt, rtg_cnt = await migrate_to_nba_bot(target_file)
+    print(f"\n🎉 Ингест и миграция успешно завершены! ({p_cnt} пиков, {pl_cnt} игроков, {s_cnt} таблиц, {ps_cnt} серий плей-офф, {rtg_cnt} рейтингов)")
 
 
 if __name__ == "__main__":

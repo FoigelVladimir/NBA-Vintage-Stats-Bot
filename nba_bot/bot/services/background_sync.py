@@ -1,0 +1,120 @@
+"""Bounded worker for durable refresh jobs. Only explicit registered handlers run."""
+import asyncio
+from collections.abc import Awaitable, Callable
+import logging
+import random
+from uuid import uuid4
+
+from bot.database.repositories.sync import SyncRepository
+from bot.schemas.sync import SnapshotInput
+
+logger = logging.getLogger(__name__)
+SyncHandler = Callable[[dict], Awaitable[SnapshotInput]]
+
+
+class BackgroundSyncWorker:
+    def __init__(self, handlers: dict[str, SyncHandler], *, session_factory=None,
+                 concurrency: int = 1, request_timeout: float = 90,
+                 idle_seconds: float = 3, max_attempts: int = 3,
+                 live_operations: frozenset[str] | None = None,
+                 invalidate: Callable[[str], Awaitable[None]] | None = None):
+        if not 1 <= concurrency <= 2 or request_timeout <= 0 or idle_seconds <= 0 or max_attempts < 1:
+            raise ValueError("invalid bounded worker settings")
+        if session_factory is None:
+            from bot.database.session import get_session
+            session_factory = get_session
+        self.handlers = dict(handlers)
+        self.session_factory = session_factory
+        self.concurrency = concurrency
+        self.request_timeout = request_timeout
+        self.idle_seconds = idle_seconds
+        self.max_attempts = max_attempts
+        self.live_operations = live_operations
+        if live_operations is not None and concurrency != 2:
+            raise ValueError("reserved live worker requires concurrency=2")
+        self.invalidate = invalidate
+        self.owner = uuid4().hex
+        self._tasks: list[asyncio.Task] = []
+        self._running = False
+        self._wake = asyncio.Event()
+
+    def notify(self) -> None:
+        self._wake.set()
+
+    async def run_once(self, worker_id: str = "0") -> bool:
+        async with self.session_factory() as session:
+            job = await SyncRepository(session).claim(
+                f"{self.owner}:{worker_id}", lease_seconds=int(self.request_timeout) + 30,
+                operations=self.live_operations if worker_id == "1" else None)
+        if job is None:
+            return False
+        try:
+            handler = self.handlers.get(job.operation)
+            if handler is None:
+                async with self.session_factory() as session:
+                    await SyncRepository(session).finish(job, error_code="unsupported_operation", max_attempts=1)
+                return True
+            if job.attempts > self.max_attempts:
+                async with self.session_factory() as session:
+                    await SyncRepository(session).finish(job, error_code="attempt_limit", max_attempts=1)
+                return True
+            observation = await asyncio.wait_for(handler(job.arguments), timeout=self.request_timeout)
+            if not isinstance(observation, SnapshotInput) or observation.data_key != job.data_key:
+                raise ValueError("handler returned wrong snapshot contract/key")
+            async with self.session_factory() as session:
+                _, accepted, reason = await SyncRepository(session).publish(observation, job=job)
+                if reason == "lease_lost":
+                    return True
+                await SyncRepository(session).finish(job, error_code=None if accepted else reason,
+                    retry_seconds=60 * (2 ** min(job.attempts - 1, 5)),
+                    max_attempts=1 if reason == "source_disputed" else self.max_attempts)
+                # Apply storage limits continuously, including rejected observations.
+                await SyncRepository(session).cleanup()
+            if accepted and self.invalidate:
+                # Publication already committed: an optional cache error cannot retry source writes.
+                try:
+                    await self.invalidate(job.data_key)
+                except Exception as exc:
+                    logger.warning("Local cache invalidation failed: %s", type(exc).__name__)
+        except asyncio.CancelledError:
+            async with self.session_factory() as session:
+                await SyncRepository(session).release(job)
+            raise
+        except Exception as exc:
+            # Raw request errors can contain URLs/credentials; persist only the class name.
+            logger.warning("Refresh failed (%s): %s", job.operation, type(exc).__name__)
+            async with self.session_factory() as session:
+                await SyncRepository(session).finish(job, error_code=type(exc).__name__,
+                    retry_seconds=int(60 * 2 ** min(job.attempts - 1, 5) + random.uniform(0, 5)),
+                    max_attempts=self.max_attempts)
+        return True
+
+    async def _run(self, worker_id: str) -> None:
+        while self._running:
+            try:
+                self._wake.clear()
+                worked = await self.run_once(worker_id)
+                if not worked:
+                    try:
+                        await asyncio.wait_for(self._wake.wait(), self.idle_seconds)
+                    except asyncio.TimeoutError:
+                        pass
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                # A repository failure is not permission to kill unrelated work.
+                logger.warning("Refresh worker storage error: %s", type(exc).__name__)
+                await asyncio.sleep(self.idle_seconds)
+
+    def start(self) -> None:
+        if self._running:
+            return
+        self._running = True
+        self._tasks = [asyncio.create_task(self._run(str(index))) for index in range(self.concurrency)]
+
+    async def shutdown(self) -> None:
+        self._running = False
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks.clear()

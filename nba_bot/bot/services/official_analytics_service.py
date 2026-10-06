@@ -12,8 +12,8 @@ from bot.schemas.ml_features import (
 )
 from bot.schemas.player import PlayerAccoladesDTO
 from bot.schemas.stats import PlayerSeasonStatsDTO
-from bot.services.base_stats_provider import BaseStatsProvider
-from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
+from bot.services.local_stats_provider import LocalStatsProvider
 
 
 class OfficialAnalyticsService:
@@ -21,7 +21,7 @@ class OfficialAnalyticsService:
 
     def __init__(self, stats_provider: Optional[BaseStatsProvider] = None) -> None:
         """Initialize official analytics service with injected stats provider."""
-        self.stats_provider = stats_provider or NBAApiAdapter()
+        self.stats_provider = stats_provider or LocalStatsProvider()
 
     @classmethod
     def get_player_career_accolades(cls, player_id: int) -> PlayerAccoladesDTO:
@@ -273,13 +273,14 @@ class OfficialAnalyticsService:
                 pts = float(getattr(career, "pts_per_game", 0.0))
                 reb = float(getattr(career, "reb_per_game", 0.0))
                 ast = float(getattr(career, "ast_per_game", 0.0))
-                stl = float(getattr(career, "stl_per_game", 0.0))
-                blk = float(getattr(career, "blk_per_game", 0.0))
-                fg_pct = float(getattr(career, "fg_pct", 0.0))
-                fg3_pct = float(getattr(career, "fg3_pct", 0.0))
-                ft_pct = float(getattr(career, "ft_pct", 0.0))
-                min_pg = float(getattr(career, "min_per_game", 0.0))
-                tov = 0.0
+                stl = getattr(career, "stl_per_game", None)
+                blk = getattr(career, "blk_per_game", None)
+                fg_pct = getattr(career, "fg_pct", None)
+                fg3_pct = getattr(career, "fg3_pct", None)
+                ft_pct = getattr(career, "ft_pct", None)
+                min_pg = getattr(career, "min_per_game", None)
+                tov = None
+                adv = adv if adv is not None and adv.season == "Career" else None
                 season_label = "Career"
                 raw_team = getattr(bio, "team_name", "NBA") or "NBA"
                 team_abbr = team_name_map.get(raw_team, raw_team)
@@ -332,7 +333,7 @@ class OfficialAnalyticsService:
                     ft_pct=ft_pct,
                 )
 
-                metrics = FeatureExtractor.extract_official_metrics(
+                metrics = FeatureExtractor.extract_available_metrics(
                     season_stats=dummy_stats,
                     advanced_stats=adv,
                 )
@@ -351,23 +352,18 @@ class OfficialAnalyticsService:
                     pm_val = getattr(adv, "plus_minus_per_game", None) if adv else None
                     on_off_val = (getattr(adv, "on_off_differential", None) or getattr(adv, "on_court_diff", None)) if adv else None
 
-                usg_val = getattr(adv, "usg_pct", None) if adv else None
-                if usg_val is None and adv and getattr(adv, "true_usage", 0.0) > 0:
-                    usg_val = getattr(adv, "true_usage", None)
-                if usg_val is None and metrics.usage_pct is not None:
-                    usg_val = metrics.usage_pct
+                usg_val = metrics.usage_pct
 
             else:
                 s_label = target_season or season
                 if s_label:
-                    try:
-                        stats = await self.stats_provider.get_season_detail(pid, s_label)
-                    except Exception:
-                        stats = await self.stats_provider.get_current_season_stats(pid)
+                    stats = await self.stats_provider.get_season_detail(pid, s_label)
+                    if stats.season != s_label:
+                        raise StatsServiceUnavailableError("Данные выбранного сезона недоступны.")
                 else:
                     stats = await self.stats_provider.get_current_season_stats(pid)
 
-                metrics = FeatureExtractor.extract_official_metrics(
+                metrics = FeatureExtractor.extract_available_metrics(
                     season_stats=stats,
                     advanced_stats=adv,
                 )
@@ -375,12 +371,12 @@ class OfficialAnalyticsService:
                 pts = float(getattr(stats, "pts_per_game", 0.0))
                 reb = float(getattr(stats, "reb_per_game", 0.0))
                 ast = float(getattr(stats, "ast_per_game", 0.0))
-                stl = float(getattr(stats, "stl_per_game", 0.0))
-                blk = float(getattr(stats, "blk_per_game", 0.0))
-                tov = float(getattr(stats, "tov_per_game", 0.0))
-                fg_pct = float(getattr(stats, "fg_pct", 0.0))
-                fg3_pct = float(getattr(stats, "fg3_pct", 0.0))
-                ft_pct = float(getattr(stats, "ft_pct", 0.0))
+                stl = stats.stl_per_game
+                blk = stats.blk_per_game
+                tov = stats.tov_per_game
+                fg_pct = stats.fg_pct
+                fg3_pct = stats.fg3_pct
+                ft_pct = stats.ft_pct
                 season_label = s_label or getattr(stats, "season", "2024-25")
                 team_abbr = getattr(stats, "team_abbreviation", "TOT") or "TOT"
 
@@ -390,18 +386,10 @@ class OfficialAnalyticsService:
                     pm_val = None
                     on_off_val = None
                 else:
-                    pm_val = getattr(stats, "plus_minus_per_game", None)
-                    if pm_val is None and adv:
-                        pm_val = getattr(adv, "plus_minus_per_game", None)
-                    on_off_val = getattr(adv, "on_off_differential", None) if adv else None
-                    if on_off_val is None and adv and getattr(adv, "on_court_diff", 0.0):
-                        on_off_val = getattr(adv, "on_court_diff", None)
+                    pm_val = metrics.plus_minus_per_game
+                    on_off_val = metrics.on_off_differential
 
-                usg_val = getattr(adv, "usg_pct", None) if adv else None
-                if usg_val is None and adv and getattr(adv, "true_usage", 0.0) > 0:
-                    usg_val = getattr(adv, "true_usage", None)
-                if usg_val is None and metrics.usage_pct is not None:
-                    usg_val = metrics.usage_pct
+                usg_val = metrics.usage_pct
 
             return PlayerCompareItemDTO(
                 player_id=pid,

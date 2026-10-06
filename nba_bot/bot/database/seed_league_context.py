@@ -684,8 +684,8 @@ async def seed_league_context_data(session: AsyncSession) -> int:
             if col.name != "season"
         },
     )
-    await session.execute(stmt)
-    await session.commit()
+    from bot.database.write_operations import write_statements
+    await write_statements(session, [stmt])
 
     count_result = await session.execute(select(func.count(SeasonLeagueContext.season)))
     count = int(count_result.scalar_one())

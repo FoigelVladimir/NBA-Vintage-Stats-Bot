@@ -3,6 +3,7 @@ from typing import Any, Final, Optional, Sequence
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from bot.database.models import Player
 from bot.database.repositories.base import BaseRepository
@@ -31,7 +32,7 @@ class PlayerRepository(BaseRepository[Player]):
     def _sanitize_player(self, player: Optional[Player]) -> Optional[Player]:
         """Enforce strict retirement status for forced retired players."""
         if player and player.id in FORCED_RETIRED_PLAYER_IDS:
-            player.is_active = False
+            set_committed_value(player, "is_active", False)
         return player
 
     async def get_by_id(self, entity_id: Any) -> Optional[Player]:
@@ -44,7 +45,7 @@ class PlayerRepository(BaseRepository[Player]):
         players = await super().get_all(limit=limit, offset=offset)
         for p in players:
             if p.id in FORCED_RETIRED_PLAYER_IDS:
-                p.is_active = False
+                set_committed_value(p, "is_active", False)
         return players
 
     async def get_active_players(self) -> Sequence[Player]:
@@ -86,6 +87,8 @@ class PlayerRepository(BaseRepository[Player]):
         """
         if not players_data:
             return 0
+
+        statements = []
 
         all_keys = (
             "id", "full_name", "first_name", "last_name", "is_active", "team_id",
@@ -130,7 +133,7 @@ class PlayerRepository(BaseRepository[Player]):
                     "career_payload": stmt.excluded.career_payload,
                 }
             )
-            await self.session.execute(stmt)
+            statements.append(stmt)
 
-        await self.session.commit()
+        await self._execute_write(statements)
         return len(players_data)

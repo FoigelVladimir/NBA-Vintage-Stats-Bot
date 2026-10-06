@@ -1,0 +1,44 @@
+{
+  "1950-51": {
+    "url": "https://www.nba.com/news/history-season-review-1950-51",
+    "status": "insufficient_data",
+    "error": "HTTPError"
+  },
+  "1956-57": {
+    "url": "https://www.nba.com/news/history-season-review-1956-57",
+    "status": "insufficient_data",
+    "error": "HTTPError"
+  },
+  "1973-74": {
+    "url": "https://www.nba.com/news/history-season-review-1973-74",
+    "status": "insufficient_data",
+    "error": "HTTPError"
+  },
+  "1995-96": {
+    "url": "https://www.nba.com/news/history-season-review-1995-96",
+    "status": "insufficient_data",
+    "error": "HTTPError"
+  },
+  "2015-16": {
+    "url": "https://www.nba.com/news/history-season-review-2015-16",
+    "status": "insufficient_data",
+    "error": "HTTPError"
+  },
+  "2022-23": {
+    "url": "https://www.nba.com/news/history-season-review-2022-23",
+    "status": "insufficient_data",
+    "error": "HTTPError"
+  },
+  "george-mikan": {
+    "url": "https://www.nba.com/lakers/history/alumni/george-mikan",
+    "status": "insufficient_data",
+    "error": "HTTPError"
+  },
+  "kings-2024-25": {
+    "url": "https://cdn.nba.com/teams/uploads/sites/1610612758/2025/01/2024-25-Sacramento-Kings-Media-Guide.pdf",
+    "path": "nba_bot\\data\\staging\\audit_references\\kings-2024-25.pdf",
+    "sha256": "313d1c2fa58bb77a555c2e48177e51714b5d74d42ba8b2205765722e7131bd33",
+    "bytes": 12667948,
+    "observed_at": "2026-10-06T10:42:13.729735+00:00"
+  }
+}

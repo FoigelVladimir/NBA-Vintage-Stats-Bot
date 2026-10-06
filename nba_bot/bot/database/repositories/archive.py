@@ -44,7 +44,7 @@ class ArchiveRepository(BaseRepository[SeasonArchive]):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def bulk_upsert(self, seasons_data: list[dict[str, Any]]) -> int:
+    async def bulk_upsert(self, seasons_data: list[dict[str, Any]], *, preserve_existing: bool = False) -> int:
         """Insert or update historical season records using SQLite ON CONFLICT DO UPDATE.
 
         Args:
@@ -70,6 +70,9 @@ class ArchiveRepository(BaseRepository[SeasonArchive]):
                 "scoring_leader": stmt.excluded.scoring_leader,
             }
         )
-        await self.session.execute(stmt)
-        await self.session.commit()
+        if preserve_existing:
+            # Startup fills missing seasons without reverting reviewed/user values.
+            stmt = insert(SeasonArchive).values(seasons_data).on_conflict_do_nothing(
+                index_elements=[SeasonArchive.season_id])
+        await self._execute_write([stmt])
         return len(seasons_data)

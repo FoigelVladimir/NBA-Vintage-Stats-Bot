@@ -38,17 +38,19 @@ class AllStarRepository(BaseRepository[HistoricalAllStarGame]):
         if not games_data:
             return 0
 
+        statements = []
+
         seasons_to_replace = {g["season"] for g in games_data if "season" in g}
         if seasons_to_replace:
-            await self.session.execute(
+            statements.append(
                 delete(HistoricalAllStarGame).where(HistoricalAllStarGame.season.in_(seasons_to_replace))
             )
 
         chunk_size = 500
         for i in range(0, len(games_data), chunk_size):
             chunk = games_data[i : i + chunk_size]
-            await self.session.execute(insert(HistoricalAllStarGame).values(chunk))
-        await self.session.commit()
+            statements.append(insert(HistoricalAllStarGame).values(chunk))
+        await self._execute_write(statements)
         return len(games_data)
 
     async def bulk_upsert_rosters(self, rosters_data: list[dict[str, Any]]) -> int:
@@ -56,15 +58,17 @@ class AllStarRepository(BaseRepository[HistoricalAllStarGame]):
         if not rosters_data:
             return 0
 
+        statements = []
+
         seasons_to_replace = {r["season"] for r in rosters_data if "season" in r}
         if seasons_to_replace:
-            await self.session.execute(
+            statements.append(
                 delete(HistoricalAllStarRoster).where(HistoricalAllStarRoster.season.in_(seasons_to_replace))
             )
 
         chunk_size = 500
         for i in range(0, len(rosters_data), chunk_size):
             chunk = rosters_data[i : i + chunk_size]
-            await self.session.execute(insert(HistoricalAllStarRoster).values(chunk))
-        await self.session.commit()
+            statements.append(insert(HistoricalAllStarRoster).values(chunk))
+        await self._execute_write(statements)
         return len(rosters_data)

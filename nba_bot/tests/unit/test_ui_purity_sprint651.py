@@ -286,9 +286,9 @@ def test_archive_playoffs_keyboard_rounds_layout():
     buttons = [btn for row in kb.inline_keyboard for btn in row]
     btn_texts = [b.text for b in buttons]
 
-    assert any("1-й раунд" in t for t in btn_texts)
-    assert any("1/2 Конференций" in t for t in btn_texts)
-    assert any("🔹 Финалы Конференций" in t for t in btn_texts)
+    assert any("Первый раунд" in t for t in btn_texts)
+    assert any("Полуфиналы конференций" in t for t in btn_texts)
+    assert any("🔹 Финалы конференций" in t for t in btn_texts)
     assert any("🏆 Финал NBA" in t for t in btn_texts)
     assert any("В карточку сезона 2017-18" in t for t in btn_texts)
 
@@ -304,11 +304,12 @@ def test_playoffs_summary_cle_tricode_purity_no_truncation():
 
     # Verify no line inside <pre> has truncated 'C ' instead of 'CLE'
     pre_content = rendered.split("<pre>")[1].split("</pre>")[0].strip()
+    series_rows = []
     for line in pre_content.splitlines():
         assert len(line) <= 30, f"Line '{line}' exceeds 30 chars"
-        if "Finals" in line:
-            assert "CLE" in line
-            assert "GSW" in line
+        if "CLE" in line or "GSW" in line:
+            series_rows.append(line)
+    assert any("CLE" in line and "GSW" in line for line in series_rows)
 
 
 def test_format_playoffs_summary_view_round_filtering():
@@ -317,27 +318,29 @@ def test_format_playoffs_summary_view_round_filtering():
 
     # Round 1
     r1_view = format_playoffs_summary_view(summary, round_filter="round1")
-    assert "1-й раунд" in r1_view
-    assert "E-R1" in r1_view or "W-R1" in r1_view
+    assert "Раунд: <b>Первый раунд</b>" in r1_view
+    assert "Первый раунд" in r1_view
+    assert "Восточная конференция" in r1_view
     assert "Finals" not in r1_view
 
     # Semis
     semis_view = format_playoffs_summary_view(summary, round_filter="semis")
-    assert "1/2 Конференций" in semis_view
-    assert "E-Sem" in semis_view or "W-Sem" in semis_view
-    assert "E-R1" not in semis_view
+    assert "Полуфиналы конференций" in semis_view
+    assert "Полуфиналы" in semis_view
+    assert "Первый раунд" not in semis_view
 
     # Conf Finals
     cf_view = format_playoffs_summary_view(summary, round_filter="conf_finals")
-    assert "Финалы Конференций" in cf_view
-    assert "ECF" in cf_view
-    assert "WCF" in cf_view
+    assert "Раунд: <b>Финалы конференций</b>" in cf_view
+    assert "Финалы конференций" in cf_view
+    assert "Восточная конференция" in cf_view
+    assert "Западная конференция" in cf_view
     assert "Finals" not in cf_view
 
     # Finals
     fin_view = format_playoffs_summary_view(summary, round_filter="finals")
-    assert "🏆 Финал NBA" in fin_view
-    assert "Finals" in fin_view
+    assert "Раунд: <b>Финал NBA</b>" in fin_view
+    assert "Финал NBA" in fin_view
 
 
 def test_resolve_team_tricode_full_names_and_historical():
