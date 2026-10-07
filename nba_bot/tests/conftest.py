@@ -1,4 +1,13 @@
 """Pytest shared fixtures for unit, integration, and E2E tests."""
+import os
+import tempfile
+from pathlib import Path
+
+# Direct pytest is isolated too; archive snapshots are only supplied by the runner.
+_test_directory = tempfile.TemporaryDirectory(prefix="nba-pytest-")
+if not os.environ.get("NBA_TEST_ISOLATED"):
+    os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///" + str(Path(_test_directory.name) / "tests.db")
+
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -970,3 +979,37 @@ def pytest_collection_finish(session):
         Path(target).write_text(json.dumps([item.nodeid for item in session.items],
                                           ensure_ascii=False, indent=2), encoding="utf-8")
 
+
+
+@pytest.fixture(scope="module")
+def archive_database():
+    path = os.environ.get("NBA_TEST_ARCHIVE_DATABASE")
+    if not path:
+        pytest.fail("archive_data requires run_isolated_tests.py --database-copy SNAPSHOT")
+    return Path(path)
+
+
+@pytest.fixture(scope="module")
+def archive_source_database():
+    path = os.environ.get("NBA_TEST_ARCHIVE_SOURCE")
+    if not path:
+        pytest.fail("archive_data requires --source-database-copy SNAPSHOT")
+    return Path(path)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def initialize_isolated_database():
+    from sqlalchemy import create_engine
+    from bot.database.session import engine
+    database = create_engine(str(engine.url).replace("sqlite+aiosqlite:", "sqlite:"))
+    Base.metadata.create_all(database)
+    database.dispose()
+
+
+@pytest.fixture(autouse=True)
+def forbid_external_http(monkeypatch):
+    """All transport tests supply payloads; accidental real requests must fail locally."""
+    import requests
+    def unavailable(*args, **kwargs):
+        raise AssertionError("Tests must inject NBA transport responses")
+    monkeypatch.setattr(requests.sessions.Session, "request", unavailable)

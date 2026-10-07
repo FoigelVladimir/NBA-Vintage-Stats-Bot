@@ -14,7 +14,7 @@ from bot.presentation.grid_formatter import format_pct_val
 from bot.schemas.stats import PlayerBioDTO, PlayerCareerStatsDTO
 
 
-def get_50_retired_players_sample() -> list[tuple[int, str]]:
+def get_50_retired_players_sample(db_path) -> list[tuple[int, str]]:
     """Retrieve deterministic sample of 50 retired NBA players across various eras and positions."""
     # Mandatory key test candidates
     mandatory_pids = [
@@ -25,7 +25,6 @@ def get_50_retired_players_sample() -> list[tuple[int, str]]:
     ]
     mandatory_ids = {p[0] for p in mandatory_pids}
 
-    db_path = BASE_DIR / "nba_bot.db"
     assert db_path.exists(), f"Database not found at {db_path}"
 
     with sqlite3.connect(str(db_path)) as conn:
@@ -47,54 +46,49 @@ def get_50_retired_players_sample() -> list[tuple[int, str]]:
     return sample[:50]
 
 
-RETIRED_PLAYERS_SAMPLE = get_50_retired_players_sample()
+@pytest.fixture(scope="module")
+def retired_sample(archive_database):
+    return get_50_retired_players_sample(archive_database)
 
 
 @pytest.fixture(scope="module")
-def local_provider_for_sample():
-    from sqlalchemy import create_engine
-    from bot.database.base import Base
-    from bot.database.models import DataSnapshot, SyncJob, SourceIssue
+def local_provider_for_sample(archive_database):
     from bot.services.local_stats_provider import LocalStatsProvider
-    database = create_engine("sqlite:///" + (BASE_DIR / "nba_bot.db").as_posix())
-    try:
-        for table in (DataSnapshot.__table__, SyncJob.__table__, SourceIssue.__table__):
-            table.create(database, checkfirst=True)
-    finally:
-        database.dispose()
     return LocalStatsProvider()
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("player_id,name", RETIRED_PLAYERS_SAMPLE)
-async def test_local_provider_to_dto_to_card_for_retired_sample(local_provider_for_sample, player_id, name, monkeypatch):
+@pytest.mark.archive_data
+async def test_local_provider_to_dto_to_card_for_retired_sample(local_provider_for_sample, retired_sample, monkeypatch):
     from bot.services.nba_api_adapter import NBAApiAdapter
     def no_transport(*args, **kwargs):
         raise AssertionError("retired screen must use local data")
     monkeypatch.setattr(NBAApiAdapter, "__init__", no_transport)
-    bio = await local_provider_for_sample.get_player_bio(player_id)
-    career = await local_provider_for_sample.get_career_stats(player_id)
-    assert not bio.is_active and career.gp_total > 0 and career.pts_total > 0
-    assert career.fg_pct is not None and career.fg_pct > .20
-    assert career.ft_pct is not None and career.ft_pct > .20
-    card = format_player_card_text(bio, career_stats=career)
-    assert f"FG <b>{format_pct_val(career.fg_pct).strip()}</b>" in card
-    assert "FG <b>0.0%</b>" not in card
+    for player_id, name in retired_sample:
+        bio = await local_provider_for_sample.get_player_bio(player_id)
+        career = await local_provider_for_sample.get_career_stats(player_id)
+        assert not bio.is_active and career.gp_total > 0 and career.pts_total > 0, name
+        assert career.fg_pct is not None and career.fg_pct > .20, name
+        assert career.ft_pct is not None and career.ft_pct > .20, name
+        card = format_player_card_text(bio, career_stats=career)
+        assert f"FG <b>{format_pct_val(career.fg_pct).strip()}</b>" in card
+        assert "FG <b>0.0%</b>" not in card
 
 
-def test_retired_scoring_sample_has_fifty_available_records() -> None:
+@pytest.mark.archive_data
+def test_retired_scoring_sample_has_fifty_available_records(retired_sample) -> None:
     """Report incomplete data as a test failure, without aborting suite collection."""
-    assert len(RETIRED_PLAYERS_SAMPLE) >= 50, (
-        f"Expected at least 50 retired players with verified career stats, found {len(RETIRED_PLAYERS_SAMPLE)}"
+    assert len(retired_sample) >= 50, (
+        f"Expected at least 50 retired players with verified career stats, found {len(retired_sample)}"
     )
 
 
-def test_retired_player_career_percentages_integrity() -> None:
+@pytest.mark.archive_data
+def test_retired_player_career_percentages_integrity(retired_sample, archive_database) -> None:
     """Validate the local career shown during an API outage without using the network."""
     problems = []
-    with sqlite3.connect(str(BASE_DIR / "nba_bot.db")) as conn:
+    with sqlite3.connect(str(archive_database)) as conn:
         conn.row_factory = sqlite3.Row
-        for player_id, full_name in RETIRED_PLAYERS_SAMPLE:
+        for player_id, full_name in retired_sample:
             row = conn.execute(
                 "SELECT gp_career, pts_career, reb_career, ast_career, fg_pct, fg3_pct, ft_pct "
                 "FROM players WHERE id=? AND full_name=?", (player_id, full_name)

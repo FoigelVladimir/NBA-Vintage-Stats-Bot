@@ -22,8 +22,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--database-copy", type=Path,
-        help="Use this SQLite snapshot instead of the current working database",
+        help="Use this SQLite snapshot (required for archive_data tests)",
     )
+    parser.add_argument("--source-database-copy", type=Path, help="Explicit source NBA SQLite snapshot")
     parser.add_argument("--season-context-copy", type=Path,
                         help="Validate staged season metadata in the isolated runtime path")
     parser.add_argument("--node-manifest", type=Path, help="Save exact collected pytest cases")
@@ -44,33 +45,23 @@ def main() -> int:
         if options.season_context_copy is not None:
             shutil.copyfile(options.season_context_copy.resolve(strict=True),
                             checkout / "nba_bot/data/season_player_context.json")
-        database_files = []
-        for directory, folders, files in os.walk(source):
-            folders[:] = [folder for folder in folders if folder not in {
-                ".git", ".venv", "venv", "__pycache__", ".aws",
-                "staging", "backups", "device_transfer",
-            }]
-            database_files.extend(
-                Path(directory) / name for name in files
-                if Path(name).suffix in {".db", ".sqlite", ".sqlite3"}
-            )
-        working_database = source / "nba_bot" / "nba_bot.db"
-        if options.database_copy is not None:
-            database_files = [path for path in database_files if path != working_database]
-            database_files.append(working_database)
-        for original in database_files:
-            destination = checkout / original.relative_to(source)
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            snapshot = (
-                options.database_copy.resolve(strict=True)
-                if options.database_copy is not None and original == working_database
-                else original
-            )
-            with closing(sqlite3.connect(snapshot.as_uri() + "?mode=ro", uri=True)) as old:
+        snapshots = ((options.database_copy, checkout / "nba_bot/nba_bot.db"),
+                     (options.source_database_copy, checkout / "nba_bot/data/nba.sqlite"))
+        for snapshot, destination in snapshots:
+            if snapshot is None:
+                continue
+            with closing(sqlite3.connect(snapshot.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as old:
                 with closing(sqlite3.connect(destination)) as new:
                     old.backup(new)
 
         environment = os.environ.copy()
+        environment["NBA_TEST_ISOLATED"] = "1"
+        for name, (snapshot, destination) in zip(
+            ("NBA_TEST_ARCHIVE_DATABASE", "NBA_TEST_ARCHIVE_SOURCE"), snapshots
+        ):
+            environment.pop(name, None)
+            if snapshot is not None:
+                environment[name] = str(destination)
         environment["PYTHONUTF8"] = "1"
         if options.node_manifest is not None:
             environment["NBA_TEST_NODE_MANIFEST"] = str(options.node_manifest.resolve())

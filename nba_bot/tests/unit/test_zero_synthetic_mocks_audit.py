@@ -21,23 +21,24 @@ from bot.services.nba_api_adapter import NBAApiAdapter, TEAM_ID_TO_ABBR
 
 
 @pytest.fixture(scope="module")
-def db_conn():
+def db_conn(archive_database):
     """SQLite connection to the active bot database."""
-    db_path = BASE_DIR / "nba_bot.db"
-    conn = sqlite3.connect(str(db_path))
+    db_path = archive_database
+    conn = sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True)
     yield conn
     conn.close()
 
 
 @pytest.fixture(scope="module")
-def open_db_conn():
+def open_db_conn(archive_source_database):
     """SQLite connection to the open historical database."""
-    db_path = BASE_DIR / "data" / "nba.sqlite"
-    conn = sqlite3.connect(str(db_path))
+    db_path = archive_source_database
+    conn = sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True)
     yield conn
     conn.close()
 
 
+@pytest.mark.archive_data
 def test_random_150_retired_players_no_50_500_mocks(db_conn, open_db_conn):
     """Test 1 (Players): Random sample of 150 retired players contains no 50/500 mocks.
 
@@ -92,6 +93,7 @@ def test_random_150_retired_players_no_50_500_mocks(db_conn, open_db_conn):
     assert josh[3] == 3276.0, f"Expected 3276 pts for Josh Jackson, got {josh[3]}"
 
 
+@pytest.mark.archive_data
 def test_player_jersey_no_na_formatting(db_conn):
     """Test 2 (Jersey): Verification of 50 players without jersey numbers.
 
@@ -142,6 +144,7 @@ async def test_all_30_teams_without_snapshot_do_not_get_fabricated_rosters(monke
             assert roster.players == [], f"Unverified roster entries returned for team {team_id}"
 
 
+@pytest.mark.archive_data
 def test_drafts_1947_to_2025_no_pick_number_placeholders(open_db_conn, db_conn):
     """Test 4 (Drafts): No 'Pick #' or 'P.(YEAR)' placeholders in all drafts 1947-2025."""
     # 1. Audit open database (data/nba.sqlite)

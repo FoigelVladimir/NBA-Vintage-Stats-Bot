@@ -4,16 +4,18 @@ import json
 from pathlib import Path
 import pytest
 
+pytestmark = pytest.mark.archive_data
+
 ROOT = Path(__file__).resolve().parents[3]
 FACTS = json.loads((ROOT / "docs/historical_reference_facts.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="module")
-def sampled():
+def sampled(archive_database):
     spec = importlib.util.spec_from_file_location("sample_audit", ROOT / "scripts/audit_historical_sample.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.audit(ROOT / "nba_bot/nba_bot.db")
+    return module.audit(archive_database)
 
 
 @pytest.mark.parametrize("key", [item["key"] for item in FACTS["sets"] if item["kind"] != "gap"])
