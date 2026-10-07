@@ -1,120 +1,126 @@
-"""Local-only scheduling. All source work is durable and survives process restarts."""
+"""Local scheduling with durable final confirmation and delayed daily batches."""
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+import json
 import time
 
 from sqlalchemy import select
-
-from bot.database.models import DataSnapshot, Player, Team
+from bot.database.models import DataSnapshot, Team
 from bot.database.repositories.sync import SyncRepository
+from bot.schemas.sync import SnapshotInput
 from bot.services.local_stats_provider import current_season, request_key
 from bot.services.base_stats_provider import StatsServiceUnavailableError
+from bot.services.live_daemon import LiveFSMState
 
 
 class DurableLiveScheduler:
     def __init__(self, local, daemon):
-        self.local = local
-        self.daemon = daemon
+        self.local, self.daemon = local, daemon
+        self.next_delay = 5
+
+    async def _refresh(self, operation, arguments, priority=100):
+        await self.local.refresh(operation, arguments, priority=priority,
+                                 retry_failed=True, respect_retry_at=True)
+
+    async def _marker(self, key, payload):
+        async with self.local.session_factory() as session:
+            await SyncRepository(session).publish(SnapshotInput(data_key=key, kind="scheduler",
+                payload=payload, source="internal:scheduler", source_version="2",
+                source_family="internal", fetched_at=datetime.now(timezone.utc)))
+
+    async def schedule_daily_batch(self, day, *, delay=600):
+        marker = "daily-batch:" + day
+        async with self.local.session_factory() as session:
+            repo = SyncRepository(session)
+            if await repo.latest(marker):
+                return
+            at = datetime.now(timezone.utc) + timedelta(seconds=delay)
+            for operation in ("get_standings", "get_league_leaders", "get_active_player_stats"):
+                args = {"season": current_season()}
+                await repo.enqueue(request_key(operation, args), operation, args,
+                    priority=20, at=at, retry_failed=True, respect_retry_at=True)
+        await self._marker(marker, {"scheduled_at": at.isoformat()})
+        if self.local.notify:
+            self.local.notify()
 
     async def tick(self):
+        now = datetime.now(timezone.utc)
         cutoff = time.time() - 180
         self.daemon.active_watched_games = {
-            key: stamp for key, stamp in self.daemon.active_watched_games.items() if stamp >= cutoff
-        }
-        day = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
-        # Across midnight ET, yesterday can still have LIVE or unreconciled FINAL games.
-        previous = (datetime.fromisoformat(day) - timedelta(days=1)).strftime("%Y-%m-%d")
-        for date in (day, previous):
+            gid: stamp for gid, stamp in self.daemon.active_watched_games.items() if stamp >= cutoff}
+        day = datetime.now(ZoneInfo("America/New_York")).date()
+        states = []
+        missing = False
+        for date in (day.isoformat(), (day - timedelta(days=1)).isoformat()):
             try:
                 board = await self.local.get_scoreboard(date)
             except StatsServiceUnavailableError:
+                missing = missing or date == day.isoformat()
                 continue
-            if date == day:
-                self.daemon.state = self.daemon.compute_next_state(board)
+            state = self.daemon.compute_next_state(board)
+            if date == day.isoformat() or state == LiveFSMState.LIVE_ACTION:
+                states.append(state)
+            if board.games and all(g.status.value == "final" for g in board.games):
+                await self.schedule_daily_batch(date)
+                key = "final-board:" + date
+                async with self.local.session_factory() as session:
+                    marker = await SyncRepository(session).latest(key)
+                count = marker.payload["count"] if marker else 0
+                stamp = board.fetched_at.isoformat() if board.fetched_at else None
+                if count < 3 and stamp and (not marker or marker.payload["stamp"] != stamp):
+                    count += 1
+                    await self._marker(key, {"count": count, "stamp": stamp})
+                if count >= 3:
+                    self.daemon._final_burst_date = date
+                    states = [LiveFSMState.IDLE if s == LiveFSMState.FINAL_BURST else s for s in states]
             for game in board.games:
                 phase = game.status.value
-                if phase not in ("live", "final"):
+                watched = self.daemon.is_game_watched(game.game_id)
+                if phase not in ("live", "final") or (phase == "live" and not watched):
                     continue
                 args = {"game_id": game.game_id}
                 async with self.local.session_factory() as session:
-                    key = request_key("get_game_box_score", args)
-                    snap = await SyncRepository(session).latest(key)
-                    first_final = await session.scalar(select(DataSnapshot.fetched_at).where(
-                        DataSnapshot.data_key == key, DataSnapshot.accepted.is_(True),
-                        DataSnapshot.game_status == "final").order_by(DataSnapshot.fetched_at).limit(1))
-                    origin = await SyncRepository(session).latest("final-origin:" + game.game_id)
-                    if origin is not None:
-                        first_final = datetime.fromisoformat(origin.payload["first_final"])
-                    elif first_final is not None:
-                        # Retention removes old protocols; keep the scheduling origin stable.
-                        from bot.schemas.sync import SnapshotInput
-                        await SyncRepository(session).publish(SnapshotInput(
-                            data_key="final-origin:" + game.game_id, kind="scheduler",
-                            payload={"first_final": first_final.isoformat()},
-                            source="internal:scheduler", source_version="1", source_family="internal",
-                            fetched_at=datetime.now(timezone.utc)))
-                now = datetime.now(timezone.utc)
-                interval = 30 if self.daemon.is_game_watched(game.game_id) else 60
-                due = snap is None or (phase == "live" and (now - snap.fetched_at).total_seconds() >= interval)
-                if phase == "final":
-                    due = due or snap.game_status != "final"
-                    if first_final is not None and snap is not None:
-                        first = first_final.replace(tzinfo=timezone.utc)
-                        deadlines = [first + timedelta(minutes=m) for m in (1, 3, 10, 30)]
-                        due = due or any(snap.fetched_at < deadline <= now for deadline in deadlines)
-                        due = due or (now - snap.fetched_at).total_seconds() >= 86400
+                    repo = SyncRepository(session)
+                    snap = await repo.latest(request_key("get_game_box_score", args))
+                    origin = await repo.latest("final-origin:" + game.game_id)
+                due = snap is None or snap.game_status != phase
+                if phase == "live" and snap:
+                    due = due or (now - snap.fetched_at).total_seconds() >= 15
+                if phase == "final" and snap and snap.game_status == "final":
+                    if origin is None:
+                        await self._marker("final-origin:" + game.game_id,
+                            {"first_final": snap.fetched_at.isoformat()})
+                        first = snap.fetched_at
+                    else:
+                        first = datetime.fromisoformat(origin.payload["first_final"])
+                    due = due or any(snap.fetched_at < first + timedelta(seconds=m) <= now
+                                     for m in (60, 120, 180))
                 if due:
-                    await self.local.refresh("get_game_box_score", args,
-                        priority=100 if self.daemon.is_game_watched(game.game_id) else 90)
-                if phase == "final" and snap is not None and snap.game_status == "final" and not game.game_id.startswith("001"):
-                    await self._enqueue_participants(snap)
-            if date == previous and any(g.status.value == "live" for g in board.games):
-                await self.local.refresh("get_scoreboard", {"game_date": previous}, priority=100)
-
-    async def _enqueue_participants(self, snapshot):
-        # Completion is deduplicated durably by the version of the final protocol.
-        marker = "participants:" + snapshot.payload["value"]["game_id"]
-        async with self.local.session_factory() as session:
-            previous = await SyncRepository(session).latest(marker)
-            if previous is not None and previous.payload["snapshot_id"] == snapshot.snapshot_id:
-                return
-        value = snapshot.payload["value"]
-        player_ids = {p["player_id"] for team in (value["home_team"], value["away_team"])
-            for p in team.get("all_players", []) if not p.get("is_dnp")}
-        for pid in player_ids:
-            for operation in ("get_career_stats", "get_current_season_stats", "get_advanced_stats"):
-                await self.local.refresh(operation, {"player_id": pid}, priority=30)
-            await self.local.refresh("get_game_log", {"player_id": pid, "limit": 100,
-                "season": current_season(), "season_type": "Playoffs" if value["game_id"].startswith("004") else "Regular Season"}, priority=30)
-        await self.local.refresh("get_standings", {"season": current_season()}, priority=30)
-        await self.local.refresh("get_league_team_ratings", {"season": current_season(),
-            "force_refresh": False}, priority=30)
-        from bot.schemas.sync import SnapshotInput
-        async with self.local.session_factory() as session:
-            await SyncRepository(session).publish(SnapshotInput(data_key=marker, kind="scheduler",
-                payload={"snapshot_id": snapshot.snapshot_id}, source="internal:scheduler",
-                source_version="1", source_family="internal", fetched_at=datetime.now(timezone.utc)))
+                    await self._refresh("get_game_box_score", args, 100 if watched else 90)
+            if date != day.isoformat() and state == LiveFSMState.LIVE_ACTION:
+                await self._refresh("get_scoreboard", {"game_date": date})
+        order = [LiveFSMState.LIVE_ACTION, LiveFSMState.FINAL_BURST,
+                 LiveFSMState.PRE_GAME, LiveFSMState.IDLE]
+        self.daemon.state = next((s for s in order if s in states), LiveFSMState.IDLE)
+        self.next_delay = min(60, self.daemon.get_poll_interval()) if missing else self.daemon.get_poll_interval()
 
     async def nightly(self):
-        season = current_season()
         async with self.local.session_factory() as session:
-            player_ids = list(await session.scalars(select(Player.id).where(Player.is_active.is_(True))))
-            team_ids = list(await session.scalars(select(Team.id)))
-            await SyncRepository(session).cleanup()
-            final_keys = list(await session.scalars(select(DataSnapshot.data_key).where(
+            repo = SyncRepository(session)
+            await repo.cleanup()
+            keys = list(await session.scalars(select(DataSnapshot.data_key).where(
                 DataSnapshot.accepted.is_(True), DataSnapshot.game_status == "final",
                 DataSnapshot.kind == "get_game_box_score").distinct()))
-        # Daily correction also covers finals older than yesterday's scoreboard.
-        import json
-        for key in final_keys:
-            arguments = json.loads(key.split(":", 2)[2])
-            await self.local.refresh("get_game_box_score", arguments, priority=20, retry_failed=True)
-        for pid in player_ids:
-            for operation in ("get_player_bio", "get_current_season_stats", "get_career_stats", "get_advanced_stats"):
-                await self.local.refresh(operation, {"player_id": pid}, priority=10, retry_failed=True)
-            await self.local.refresh("get_game_log", {"player_id": pid, "limit": 100,
-                "season": season, "season_type": "Regular Season"}, priority=10, retry_failed=True)
-        for tid in team_ids:
-            await self.local.refresh("get_team_roster", {"team_id": tid, "season": season}, priority=10, retry_failed=True)
-        await self.local.refresh("get_standings", {"season": season}, priority=20, retry_failed=True)
-        await self.local.refresh("get_league_team_ratings", {"season": season, "force_refresh": False}, priority=20, retry_failed=True)
+            team_ids = list(await session.scalars(select(Team.id).where(
+                Team.id.between(1610612737, 1610612766))))
+        for key in keys:
+            args = json.loads(key.split(":", 2)[2])
+            if args["game_id"][3:5] == current_season()[2:4]:
+                await self._refresh("get_game_box_score", args, 10)
+        for team_id in team_ids:
+            await self._refresh("get_team_roster", {"team_id": team_id, "season": current_season()}, 10)
+        await self._refresh("get_league_team_ratings",
+            {"season": current_season(), "force_refresh": False}, 10)
+        # No per-player fan-out: daily official standings/leaders are the verification lane.
+        day = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+        await self.schedule_daily_batch("cron:" + day, delay=0)

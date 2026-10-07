@@ -230,6 +230,14 @@ async def isolate_adapter_persistence(test_session, monkeypatch):
     monkeypatch.setattr(NBAApiAdapter, "_write_session", staticmethod(write_session))
 
 
+@pytest.fixture(autouse=True)
+def isolate_live_cdn_transport(monkeypatch):
+    """Offline tests must explicitly mock CDN; never contact today's real games."""
+    from bot.services.base_stats_provider import StatsServiceUnavailableError
+    monkeypatch.setattr("bot.services.live_cdn.fetch_json", AsyncMock(side_effect=
+        StatsServiceUnavailableError("Unmocked CDN request in offline test")))
+
+
 @pytest.fixture
 def standalone_search_service() -> PlayerSearchService:
     """Create independent PlayerSearchService instance populated with sample dataset."""

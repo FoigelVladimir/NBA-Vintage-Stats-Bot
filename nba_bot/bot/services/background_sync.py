@@ -59,10 +59,16 @@ class BackgroundSyncWorker:
                     await SyncRepository(session).finish(job, error_code="attempt_limit", max_attempts=1)
                 return True
             observation = await asyncio.wait_for(handler(job.arguments), timeout=self.request_timeout)
-            if not isinstance(observation, SnapshotInput) or observation.data_key != job.data_key:
+            expected_key = job.data_key
+            if job.operation in ("get_scoreboard_fallback", "get_game_box_score_fallback"):
+                from bot.services.local_stats_provider import request_key
+                expected_key = request_key(job.operation.removesuffix("_fallback"), job.arguments)
+            if not isinstance(observation, SnapshotInput) or observation.data_key != expected_key:
                 raise ValueError("handler returned wrong snapshot contract/key")
             async with self.session_factory() as session:
                 _, accepted, reason = await SyncRepository(session).publish(observation, job=job)
+                logger.info("Snapshot job=%s operation=%s accepted=%s reason=%s",
+                            job.job_id, job.operation, accepted, reason)
                 if reason == "lease_lost":
                     return True
                 await SyncRepository(session).finish(job, error_code=None if accepted else reason,
@@ -89,7 +95,8 @@ class BackgroundSyncWorker:
         except Exception as exc:
             # Raw request errors can contain URLs/credentials; persist only the class name.
             from bot.services.source_policy import SourceBackpressure
-            logger.warning("Refresh failed (%s): %s", job.operation, type(exc).__name__)
+            logger.warning("Refresh failed job=%s operation=%s arguments=%s attempt=%s error=%s",
+                           job.job_id, job.operation, job.arguments, job.attempts, type(exc).__name__)
             async with self.session_factory() as session:
                 await SyncRepository(session).finish(job, error_code=type(exc).__name__,
                     retry_seconds=exc.retry_seconds if isinstance(exc, SourceBackpressure) else int(60 * 2 ** min(job.attempts - 1, 5) + random.uniform(0, 5)),

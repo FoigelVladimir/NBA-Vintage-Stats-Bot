@@ -43,6 +43,7 @@ class PlayerSeasonStatsDTO(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     season: str = Field(..., description="Season label (e.g. 2024-25)")
+    observed_games_only: bool = False
     available_fields: Optional[frozenset[str]] = Field(default=None, description="Observed per-game inputs when supplied by a source")
 
     @property

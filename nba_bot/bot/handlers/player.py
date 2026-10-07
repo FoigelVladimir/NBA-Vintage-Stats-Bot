@@ -178,6 +178,8 @@ def format_bio_summary(
     except Exception as exc:
         logger.debug("Failed to calculate accolades for player: %s", exc)
 
+    if season_stats and season_stats.observed_games_only:
+        lines.append(f"⚠️ Учтены только сохранённые матчи: {season_stats.gp}. Покрытие сезона неполное.")
     return "\n".join(lines)
 
 
@@ -363,6 +365,8 @@ def format_season_detail(bio: PlayerBioDTO, season: Optional[PlayerSeasonStatsDT
             pm_split = f" | +/- {format_plus_minus(sp.plus_minus)}" if sp.plus_minus is not None else ""
             lines.append(f"• <b>{sp.team_abbreviation}</b>: {sp.games_played} игр | {sp.pts:.1f} PTS • {sp.ast:.1f} AST{pm_split}")
 
+    if season.observed_games_only:
+        lines.append(f"⚠️ Учтены только сохранённые матчи: {season.gp}. Покрытие сезона неполное.")
     return "\n".join(lines)
 
 

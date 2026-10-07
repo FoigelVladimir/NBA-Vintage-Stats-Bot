@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     database_url: str = Field(default="sqlite+aiosqlite:///nba_bot_primary.sqlite", validation_alias="DATABASE_URL")
     telegram_proxy: str | None = Field(default=None, validation_alias="TELEGRAM_PROXY")
     nba_proxy: str | None = Field(default=None, validation_alias="NBA_PROXY")
+    nba_proxies: list[str] = Field(default_factory=list, validation_alias="NBA_PROXIES")
     public_name: str = Field(default="NBA Stats Bot", validation_alias="PUBLIC_NAME", max_length=100)
     feedback_url: str | None = Field(default=None, validation_alias="FEEDBACK_URL")
     backup_directory: str | None = Field(default=None, validation_alias="BACKUP_DIRECTORY")

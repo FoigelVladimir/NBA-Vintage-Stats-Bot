@@ -6,6 +6,28 @@ from sqlalchemy.orm import Mapped, mapped_column, synonym
 from bot.database.base import Base
 
 
+class LivePlayerGame(Base):
+    """Correction-safe runtime ledger, separate from certified archive totals."""
+    __tablename__ = "live_player_games"
+    game_id: Mapped[str] = mapped_column(String(10), primary_key=True)
+    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    season: Mapped[str] = mapped_column(String(7), index=True)
+    competition: Mapped[str] = mapped_column(String(20))
+    team_id: Mapped[int] = mapped_column(Integer)
+    game_date: Mapped[str] = mapped_column(String(10))
+    statistics: Mapped[dict] = mapped_column(JSON)
+    snapshot_id: Mapped[int] = mapped_column(Integer)
+
+
+class LivePlayerSeason(Base):
+    __tablename__ = "live_player_seasons"
+    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    competition: Mapped[str] = mapped_column(String(20), primary_key=True)
+    totals: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class DataSnapshot(Base):
     """Immutable observation: completeness, trust and freshness are independent."""
 

@@ -18,6 +18,7 @@ from bot.database.repositories.sync import SyncRepository
 from bot.schemas.archive import (AllDefensiveTeamDTO, AllNBATeamDTO, AllRookieTeamDTO,
     AllStarGameSummaryDTO, SeasonDraftDTO, SeasonPlayoffsSummaryDTO)
 from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
+from bot.schemas.leaders import LeagueLeadersDTO
 from bot.schemas.stats import (GameLogEntryDTO, PlayerAdvancedStatsDTO, PlayerBioDTO,
     PlayerCareerStatsDTO, PlayerSeasonStatsDTO, PlayerSeasonSummaryDTO)
 from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO
@@ -25,6 +26,8 @@ from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnav
 from bot.services.screen_data_status import note_read
 
 RESULT_TYPES = {
+    "get_active_player_stats": dict[int, PlayerSeasonStatsDTO],
+    "get_league_leaders": LeagueLeadersDTO,
     "get_player_bio": PlayerBioDTO, "get_current_season_stats": PlayerSeasonStatsDTO | None,
     "get_career_stats": PlayerCareerStatsDTO | None, "get_seasons_list": list[PlayerSeasonSummaryDTO],
     "get_season_detail": PlayerSeasonStatsDTO | None, "get_game_log": list[GameLogEntryDTO],
@@ -35,6 +38,7 @@ RESULT_TYPES = {
     "get_all_rookie_team": AllRookieTeamDTO | None,
     "get_all_defensive_team": AllDefensiveTeamDTO | None, "get_draft_history": SeasonDraftDTO | None,
     "get_scoreboard": ScoreboardDTO, "get_game_box_score": GameBoxScoreDTO,
+    "get_scoreboard_fallback": ScoreboardDTO, "get_game_box_score_fallback": GameBoxScoreDTO,
 }
 
 
@@ -66,6 +70,9 @@ def request_key(operation: str, arguments: dict) -> str:
 
 
 class LocalStatsProvider(BaseStatsProvider):
+    async def get_league_leaders(self, season=None):
+        return await self._read("get_league_leaders", {"season": season or current_season()})
+
     def __init__(self, *, session_factory=None, notify: Callable[[], None] | None = None):
         if session_factory is None:
             from bot.database.session import get_session
@@ -105,7 +112,7 @@ class LocalStatsProvider(BaseStatsProvider):
                 try:
                     job_id = await repo.enqueue(key, operation, arguments,
                         priority=100 if operation in ("get_scoreboard", "get_game_box_score") else 20,
-                        retry_failed=force)
+                        retry_failed=True, respect_retry_at=not force)
                     state = await session.scalar(select(SyncJob.state).where(SyncJob.id == job_id))
                     queued = state in ('pending','running')
                 except ValueError as exc:
@@ -133,6 +140,15 @@ class LocalStatsProvider(BaseStatsProvider):
 
     async def _legacy(self, session, operation, args):
         """Only explicit persistent datasets, never the transport's network fallback."""
+        if operation == "get_current_season_stats":
+            from bot.database.models import LivePlayerSeason
+            row = await session.get(LivePlayerSeason, (args["player_id"], current_season(), "Regular Season"))
+            if row is not None and row.totals["gp"]:
+                gp = row.totals["gp"]
+                values = {field + "_per_game": row.totals[field] / gp if row.totals[field] is not None else None
+                          for field in ("pts", "reb", "ast", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta")}
+                return PlayerSeasonStatsDTO(season=row.season, gp=gp, observed_games_only=True,
+                    min_per_game=row.totals["seconds"] / (60 * gp), **values)
         if operation == "get_career_stats":
             from bot.database.archive_read_repository import get_player_career_stats
             archived = await asyncio.to_thread(get_player_career_stats, args["player_id"])
@@ -261,7 +277,8 @@ class LocalStatsProvider(BaseStatsProvider):
         period = args.get("season") or args.get("season_id")
         return bool(period and period < current_season())
 
-    async def refresh(self, operation: str, arguments: dict, *, priority=50, retry_failed=False):
+    async def refresh(self, operation: str, arguments: dict, *, priority=50, retry_failed=False,
+                      respect_retry_at=False):
         """A UI refresh schedules work without waiting for a source or requiring a snapshot."""
         if archival_request(operation, arguments):
             return
@@ -271,7 +288,7 @@ class LocalStatsProvider(BaseStatsProvider):
                 if player is not None and not player.is_active:
                     return
             await SyncRepository(session).enqueue(request_key(operation, arguments), operation,
-                arguments, priority=priority, retry_failed=retry_failed)
+                arguments, priority=priority, retry_failed=retry_failed, respect_retry_at=respect_retry_at)
         if self.notify:
             self.notify()
 

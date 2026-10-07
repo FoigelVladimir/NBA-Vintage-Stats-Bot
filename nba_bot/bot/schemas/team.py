@@ -148,6 +148,9 @@ class LeagueStandingsDTO(BaseModel):
     west: list[TeamStandingEntryDTO] = Field(default_factory=list, description="Western conference standings")
     unclassified: list[TeamStandingEntryDTO] = Field(default_factory=list, description="Teams without confirmed dated conference")
     season: str = Field(default="", description="Season label")
+    fetched_at: Optional[datetime] = None
+    snapshot_id: Optional[int] = None
+    is_stale: bool = False
 
 
 class TeamAdvancedStatsDTO(BaseModel):

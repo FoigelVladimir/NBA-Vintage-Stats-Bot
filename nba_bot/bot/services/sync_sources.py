@@ -34,6 +34,9 @@ def validate_box(box):
         raise ValueError("invalid game phase")
     if box.home_team.team_id == box.away_team.team_id:
         raise ValueError("duplicate game teams")
+    identities = [p.player_id for t in (box.home_team, box.away_team) for p in t.all_players]
+    if len(identities) != len(set(identities)) or any(pid <= 0 for pid in identities):
+        raise ValueError("invalid game player identities")
     for team in (box.home_team, box.away_team):
         if team.game_id != box.game_id or team.total_score < 0:
             raise ValueError("invalid team identity or score")
@@ -49,7 +52,42 @@ def validate_box(box):
             raise ValueError("inconsistent final quarter totals")
 
 
-async def align_box_with_scoreboard(value, session_factory):
+def validate_standings_snapshot(value, season):
+    if value is None or value.season != season:
+        raise ValueError("standings season mismatch")
+    teams = value.east + value.west
+    if len(value.east) != 15 or len(value.west) != 15 or value.unclassified:
+        raise ValueError("standings require 15 confirmed teams per conference")
+    if len({t.team_id for t in teams}) != 30 or any(t.team_id <= 0 for t in teams):
+        raise ValueError("standings identities must be unique")
+    if {t.team_id for t in teams} != set(range(1610612737, 1610612767)):
+        raise ValueError("standings contain unknown current NBA teams")
+    for conference, rows in (("east", value.east), ("west", value.west)):
+        if any(t.conference.lower() != conference for t in rows):
+            raise ValueError("standings conference mismatch")
+        if any(t.wins is None or t.losses is None or min(t.wins, t.losses) < 0
+               or t.wins + t.losses > 82 for t in rows):
+            raise ValueError("invalid standings record")
+        if {t.rank for t in rows} != set(range(1, 16)):
+            raise ValueError("invalid conference ranks")
+        leader = next(t for t in rows if t.rank == 1)
+        for t in rows:
+            games = t.wins + t.losses
+            if t.win_pct is None or not 0 <= t.win_pct <= 1:
+                raise ValueError("invalid standings percentage")
+            if games and abs(t.win_pct - t.wins / games) > .001:
+                raise ValueError("standings percentage conflicts with record")
+            if t.games_back != "-" and float(t.games_back) < 0:
+                raise ValueError("invalid games back")
+            expected_gb = ((leader.wins - t.wins) + (t.losses - leader.losses)) / 2
+            actual_gb = 0 if t.games_back == "-" else float(t.games_back)
+            if abs(actual_gb - expected_gb) > .01:
+                raise ValueError("games back conflicts with record")
+    if sum(t.wins for t in teams) != sum(t.losses for t in teams):
+        raise ValueError("standings wins and losses unbalanced")
+
+
+async def align_box_with_scoreboard(value, session_factory, *, source_date_verified=False):
     """Traditional box endpoints may omit phase/date; a matched saved board attests them."""
     from sqlalchemy import func, select, true
     from bot.database.models import DataSnapshot
@@ -67,6 +105,8 @@ async def align_box_with_scoreboard(value, session_factory):
     game = json.loads(raw_game)
     if (game["home_team_id"], game["away_team_id"]) != (value.home_team.team_id, value.away_team.team_id):
         raise ValueError("boxscore teams conflict with matched scoreboard")
+    if source_date_verified and value.game_date != stored.payload["value"]["date_str"]:
+        raise ValueError("CDN game date conflicts with matched scoreboard")
     updates = {"game_date": stored.payload["value"]["date_str"]}
     if game["status"] == "final":
         updates["status"] = "final"
@@ -84,8 +124,20 @@ def source_handlers(transport, *, session_factory=None):
     transport.persist_legacy = False  # Publication happens only after DTO/key/source validation.
     def handler(operation):
         async def fetch(arguments):
-            # One worker owns this transport; bypass its process cache for a real refresh.
-            await transport.cache.invalidate_prefix("stats:")
+            base_operation = operation.removesuffix("_fallback")
+            # Bypass only the requested slice; live refreshes preserve other players' caches.
+            if "player_id" in arguments:
+                await transport.cache.invalidate_prefix(f"stats:{arguments['player_id']}:")
+            elif base_operation == "get_scoreboard":
+                await transport.cache.delete(f"stats:scoreboard:{arguments['game_date']}")
+            elif base_operation == "get_game_box_score":
+                await transport.cache.delete(f"stats:game:{arguments['game_id']}:boxscore")
+            elif "team_id" in arguments:
+                await transport.cache.invalidate_prefix(f"stats:team:{arguments['team_id']}:")
+            elif base_operation == "get_standings":
+                await transport.cache.invalidate_prefix("stats:standings:")
+            elif base_operation == "get_league_team_ratings":
+                await transport.cache.invalidate_prefix("stats:league_team_ratings:")
             evidence = TransportEvidence()
             token = transport_evidence.set(evidence)
             try:
@@ -95,47 +147,67 @@ def source_handlers(transport, *, session_factory=None):
                 value = None
                 if operation == "get_scoreboard" and hasattr(transport, "fetch_scoreboard_cdn"):
                     value = await transport.fetch_scoreboard_cdn(args["game_date"])
+                if operation == "get_game_box_score" and session_factory is not None and hasattr(transport, "_fetch_cdn_live_box_score"):
+                    value = await transport._fetch_cdn_live_box_score(args["game_id"])
+                cdn_lane = session_factory is not None and (
+                    (operation == "get_scoreboard" and hasattr(transport, "fetch_scoreboard_cdn")) or
+                    (operation == "get_game_box_score" and hasattr(transport, "_fetch_cdn_live_box_score")))
+                if cdn_lane and value is None:
+                    fallback = operation + "_fallback"
+                    from bot.database.repositories.sync import SyncRepository
+                    async with session_factory() as session:
+                        await SyncRepository(session).enqueue(request_key(fallback, arguments), fallback,
+                            arguments, priority=10, retry_failed=True, respect_retry_at=True)
+                    raise StatsServiceUnavailableError("CDN не дал свежих данных; резервная загрузка в очереди.")
+                if operation == "get_league_leaders":
+                    from bot.services.league_leaders import LeagueLeadersService
+                    value = await LeagueLeadersService(transport).get(args["season"])
+                if operation == "get_active_player_stats":
+                    from bot.services.active_player_batch import fetch_active_season_batch
+                    value = await fetch_active_season_batch(transport, args["season"])
                 if value is None:
-                    value = await getattr(transport, operation)(**args)
+                    value = await getattr(transport, base_operation)(**args)
             finally:
                 transport_evidence.reset(token)
             if not evidence.responses or getattr(value, "is_stale", False):
                 raise StatsServiceUnavailableError("Источник не дал нового подтверждённого ответа.")
-            adapter = TypeAdapter(RESULT_TYPES[operation])
+            adapter = TypeAdapter(RESULT_TYPES[base_operation])
             value = adapter.validate_python(value)
             if hasattr(value, "latest_team_id"):
                 # Endpoint row order alone cannot prove end-of-season membership.
                 value = value.model_copy(update={"latest_team_id": None})
-            elif operation == "get_seasons_list":
+            elif base_operation == "get_seasons_list":
                 value = [row.model_copy(update={"latest_team_id": None}) for row in value]
             coverage = "partial"
             phase = None
             phase_reference = None
             ttl = 86400
-            if operation == "get_game_box_score":
+            if base_operation == "get_game_box_score":
                 if value.game_id != arguments["game_id"]:
                     raise ValueError("boxscore game mismatch")
                 if session_factory is not None:
-                    value, phase_reference = await align_box_with_scoreboard(value, session_factory)
+                    value, phase_reference = await align_box_with_scoreboard(value, session_factory,
+                        source_date_verified=any(r["source"] == "nba_cdn_boxscore" for r in evidence.responses))
                 validate_box(value)
                 phase = value.status
-                ttl = 30 if phase == "live" else 300 if phase == "scheduled" else 86400
-                if all(t.all_players and sum(p.pts for p in t.all_players) == t.total_score
+                ttl = 15 if phase == "live" else 180 if phase == "scheduled" else 86400
+                if phase != "scheduled" and all(t.all_players and sum(p.pts for p in t.all_players) == t.total_score
                        for t in (value.home_team, value.away_team)):
                     coverage = "complete"
-            elif operation == "get_scoreboard":
+            elif base_operation == "get_scoreboard":
                 if value.date_str != arguments["game_date"]:
                     raise ValueError("scoreboard date mismatch")
-                ttl = 60 if any(g.status.value == "live" for g in value.games) else 300
-            elif operation.startswith("get_player") or operation in (
+                from bot.services.live_daemon import LiveDaemon
+                ttl = LiveDaemon().get_poll_interval(LiveDaemon().compute_next_state(value))
+            elif base_operation.startswith("get_player") or base_operation in (
                     "get_current_season_stats", "get_advanced_stats", "get_career_stats", "get_game_log"):
-                if operation == "get_player_bio" and value.player_id != arguments["player_id"]:
+                if base_operation == "get_player_bio" and value.player_id != arguments["player_id"]:
                     raise ValueError("player identity mismatch")
-                if operation in ("get_current_season_stats", "get_advanced_stats") and (value is None or value.season != current_season()):
+                if base_operation in ("get_current_season_stats", "get_advanced_stats") and (value is None or value.season != current_season()):
                     raise ValueError("current season mismatch")
-            if operation == "get_season_detail" and value.season != arguments["season_id"]:
+            if base_operation == "get_season_detail" and value.season != arguments["season_id"]:
                 raise ValueError("historical season mismatch")
-            if operation == "get_team_roster":
+            if base_operation == "get_team_roster":
                 if value.team_id != arguments["team_id"] or value.season != (arguments.get("season") or current_season()):
                     raise ValueError("roster identity or season mismatch")
                 if not value.data_available or not value.players:
@@ -148,14 +220,24 @@ def source_handlers(transport, *, session_factory=None):
                 # Complete named endpoint response on this observation date; this is
                 # not independent certification of all historical participation.
                 coverage = "complete"
-            if operation == "get_standings":
-                if value.season != (arguments.get("season") or current_season()):
-                    raise ValueError("standings season mismatch")
-                if not (value.east or value.west):
-                    raise StatsServiceUnavailableError("Источник не подтвердил таблицу.")
-            if operation == "get_team_stats" and value.team_id != arguments["team_id"]:
+            if base_operation == "get_standings":
+                validate_standings_snapshot(value, arguments.get("season") or current_season())
+                ttl = 64800
+                coverage = "complete"
+            if base_operation == "get_league_leaders":
+                if value.season != arguments["season"]:
+                    raise ValueError("leaders season mismatch")
+                ttl = 64800
+                coverage = "complete"
+            if base_operation == "get_active_player_stats":
+                if arguments["season"] != current_season() or any(
+                    row.season != arguments["season"] for row in value.values()):
+                    raise ValueError("active verification season mismatch")
+                coverage = "complete"
+                ttl = 64800
+            if base_operation == "get_team_stats" and value.team_id != arguments["team_id"]:
                 raise ValueError("team statistics identity mismatch")
-            if operation == "get_game_log":
+            if base_operation == "get_game_log":
                 ids = [row.game_id for row in value]
                 if len(ids) != len(set(ids)):
                     raise ValueError("duplicate game log identities")
@@ -164,11 +246,16 @@ def source_handlers(transport, *, session_factory=None):
             fetched = min(datetime.fromisoformat(r["fetched_at"]) for r in evidence.responses)
             body = adapter.dump_python(value, mode="json")
             fields = observed_fields(body)
-            if operation == "get_team_roster":
+            if base_operation == "get_league_leaders":
+                # Membership of a ranking changes legitimately between publications.
+                fields = frozenset({"value.season", "value.qualification", "value.categories"})
+            if base_operation == "get_active_player_stats":
+                fields = frozenset({"value"})
+            if base_operation == "get_team_roster":
                 # Daily roster membership changes are legitimate. Compare available
                 # columns, rather than requiring yesterday's removed players to remain.
                 fields = frozenset(re.sub(r"\.players\[\d+\]", ".players[]", f) for f in fields)
-            return SnapshotInput(data_key=request_key(operation, arguments), kind=operation,
+            return SnapshotInput(data_key=request_key(base_operation, arguments), kind=base_operation,
                 payload={"value": body, "responses": evidence.responses, "phase_reference": phase_reference},
                 source="nba:upstream", source_version="stats-cdn-v1", source_family="nba",
                 fetched_at=fetched, fresh_until=fetched + timedelta(seconds=ttl),

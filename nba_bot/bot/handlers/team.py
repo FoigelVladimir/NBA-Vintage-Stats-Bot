@@ -1,6 +1,8 @@
 """Handlers for the Teams Hub, rosters, standings, and team statistics."""
 import logging
 from typing import Optional
+from datetime import timedelta, timezone
+from html import escape
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
@@ -182,11 +184,38 @@ def format_standings_text(conference: str, standings: Optional[LeagueStandingsDT
         "💡 <i>GB — отставание, STRK — текущая победная/проигрышная серия. "
         "Срез L10 доступен в индивидуальной карточке команды.</i>",
     ]
+    if standings.fetched_at:
+        stamp = standings.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M МСК")
+        lines.append(f"Данные на {stamp}" + (" · устарели" if standings.is_stale else ""))
     return "\n".join(lines)
 
 
 
 # 1. Main Teams Hub Entry Points
+@router.message(Command("leaders"))
+async def cmd_league_leaders(message: Message) -> None:
+    try:
+        leaders = await stats_provider.get_league_leaders()
+    except StatsServiceUnavailableError as exc:
+        await message.answer(str(exc))
+        return
+    labels = {"PTS": "Очки", "REB": "Подборы", "AST": "Передачи",
+              "FG_PCT": "Точность с игры", "FG3_PCT": "Трёхочковые"}
+    lines = [f"🏀 <b>Лидеры NBA · {escape(leaders.season)}</b>",
+             "Квалифицированные списки NBA, регулярный сезон."]
+    for key, rows in leaders.categories.items():
+        lines.append("\n<b>" + labels.get(key, escape(key)) + "</b>")
+        for rank, row in enumerate(rows, 1):
+            value = f"{row.value:.1%}" if key.endswith("PCT") else f"{row.value:.1f}"
+            lines.append(f"{rank}. {escape(row.name)} — {value}")
+        if not rows:
+            lines.append("Пока нет квалифицированных участников.")
+    if leaders.fetched_at:
+        stamp = leaders.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M МСК")
+        lines.append(f"\nДанные на {stamp}" + (" · устарели" if leaders.is_stale else ""))
+    await message.answer("\n".join(lines))
+
+
 @router.message(F.text == "🏀 Команды")
 @router.message(Command("teams"))
 async def cmd_teams_hub(message: Message) -> None:

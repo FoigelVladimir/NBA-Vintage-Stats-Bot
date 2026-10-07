@@ -92,10 +92,11 @@ class Transport:
         self.cache = CacheService()
         self.value = box()
         self.observe = True
+        self.source = "nba_cdn_boxscore"
 
     async def get_game_box_score(self, game_id):
         if self.observe:
-            observe_response("nba_cdn_boxscore", self.value.model_dump(mode="json"))
+            observe_response(self.source, self.value.model_dump(mode="json"))
         return self.value
 
 
@@ -113,6 +114,7 @@ async def test_traditional_box_missing_phase_uses_matched_final_board(maker):
             source_version="1", fetched_at=datetime.now(timezone.utc)))
     local = LocalStatsProvider(session_factory=maker)
     transport = Transport()  # Mirrors TraditionalV3: players/points, no reliable phase/date.
+    transport.source = "nba_stats"
     await local.refresh("get_game_box_score", {"game_id":gid})
     worker = BackgroundSyncWorker(source_handlers(transport, session_factory=maker), session_factory=maker)
     assert await worker.run_once()
@@ -255,7 +257,7 @@ async def test_source_fallback_cannot_stamp_old_data_fresh(maker):
 
 
 @pytest.mark.asyncio
-async def test_unwatched_live_games_still_enqueued(maker):
+async def test_unwatched_live_games_do_not_enqueue_boxscore(maker):
     from zoneinfo import ZoneInfo
     day = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
     game = GameScoreEntryDTO(game_id="0012600001", home_team_id=1, home_team_name="Home", home_team_tri="AAA",
@@ -272,7 +274,7 @@ async def test_unwatched_live_games_still_enqueued(maker):
     await DurableLiveScheduler(local, daemon).tick()
     async with maker() as session:
         jobs = list(await session.scalars(select(SyncJob)))
-        assert any(j.operation == "get_game_box_score" and j.priority == 90 for j in jobs)
+        assert not any(j.operation == "get_game_box_score" for j in jobs)
     assert daemon.active_watched_games == {}
 
 

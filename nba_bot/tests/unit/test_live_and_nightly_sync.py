@@ -78,10 +78,10 @@ def test_fsm_final_burst_state_all_final():
 def test_adaptive_poll_intervals():
     """Validate polling intervals for all FSM states."""
     daemon = LiveDaemon()
-    assert daemon.get_poll_interval(LiveFSMState.LIVE_ACTION) == 20
-    assert daemon.get_poll_interval(LiveFSMState.PRE_GAME) == 300
+    assert daemon.get_poll_interval(LiveFSMState.LIVE_ACTION) == 25
+    assert daemon.get_poll_interval(LiveFSMState.PRE_GAME) == 180
     assert daemon.get_poll_interval(LiveFSMState.FINAL_BURST) == 60
-    assert daemon.get_poll_interval(LiveFSMState.IDLE) == 3600
+    assert daemon.get_poll_interval(LiveFSMState.IDLE) == 1800
 
 
 def test_interest_driven_game_watching():

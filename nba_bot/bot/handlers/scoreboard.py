@@ -27,6 +27,9 @@ from bot.presentation.grid_formatter import (
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.local_stats_provider import LocalStatsProvider
+from bot.services.refresh_cooldown import RefreshCooldown
+
+refresh_cooldown = RefreshCooldown()
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +125,9 @@ async def callback_scoreboard_nav(
     is_refresh = callback_data.action == "refresh"
 
     if is_refresh:
+        if not refresh_cooldown.allow(callback.from_user.id, "scoreboard:" + target_date):
+            await callback.answer("Повторное обновление доступно через 10 секунд.")
+            return
         # Invalidate scoreboard cache on refresh
         try:
             if hasattr(stats_provider, "invalidate_scoreboard_cache"):
@@ -376,10 +382,13 @@ async def callback_scoreboard_box_score(
     try:
         if isinstance(stats_provider, LocalStatsProvider):
             if callback_data.action == "refresh":
+                if not refresh_cooldown.allow(callback.from_user.id, "box:" + game_id):
+                    await callback.answer("Повторное обновление доступно через 10 секунд.")
+                    return
                 await stats_provider.refresh("get_game_box_score", {"game_id": game_id},
                     priority=100, retry_failed=True)
             box_score = await stats_provider.get_game_box_score(game_id,
-                snapshot_id=callback_data.snapshot_id or None)
+                snapshot_id=None if callback_data.action == "refresh" else callback_data.snapshot_id or None)
         else:
             box_score = await stats_provider.get_game_box_score(game_id)
     except StatsServiceUnavailableError as exc:

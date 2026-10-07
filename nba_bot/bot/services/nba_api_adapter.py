@@ -316,6 +316,10 @@ class NBAApiAdapter(BaseStatsProvider):
         """Initialize adapter with optional caching service, proxy, circuit breaker and rate limiter."""
         self.cache = cache_service or CacheService()
         self._proxy = proxy or getattr(config, "nba_proxy", None)
+        self._proxies = list(dict.fromkeys([p for p in [self._proxy, *config.nba_proxies] if p]))
+        self._proxy_index = 0
+        if self._proxies:
+            self._proxy = self._proxies[0]
         self._semaphore = asyncio.Semaphore(1)
         self._last_request_time: float = 0.0
         self._min_request_interval: float = 2.0  # bounded NBA Stats request budget
@@ -340,6 +344,8 @@ class NBAApiAdapter(BaseStatsProvider):
         async with self._semaphore:
             if time.time() < self._blocked_until:
                 raise SourceBackpressure(429, max(1, int(self._blocked_until-time.time())))
+            if not self.circuit_breaker.can_execute():
+                raise StatsServiceUnavailableError("NBA Stats circuit breaker open")
             # Respect rate limiter interval
             now = time.time()
             elapsed = now - self._last_request_time
@@ -368,6 +374,9 @@ class NBAApiAdapter(BaseStatsProvider):
                     pressure = http_backpressure(getattr(exc, 'response', None))
                     if pressure:
                         self._blocked_until = time.time()+pressure.retry_seconds
+                        if len(self._proxies) > 1:
+                            self._proxy_index = (self._proxy_index + 1) % len(self._proxies)
+                            self._proxy = self._proxies[self._proxy_index]
                         raise pressure from exc
                     logger.warning(
                         f"[NBA API Attempt {attempt}/{max_attempts}] Request failed: {type(exc).__name__}. "
@@ -385,7 +394,7 @@ class NBAApiAdapter(BaseStatsProvider):
                     # Malformed/empty response parsing errors will not improve by
                     # repeating the same request; return control to the fallback.
                     self.circuit_breaker.record_failure()
-                    logger.error("[NBA API Error] Non-retryable response failure: %s", exc)
+                    logger.error("[NBA API Error] Non-retryable response failure: %s", type(exc).__name__)
                     raise StatsServiceUnavailableError(
                         "NBA API вернул ответ, который не удалось обработать"
                     ) from exc
@@ -399,7 +408,9 @@ class NBAApiAdapter(BaseStatsProvider):
             if wait > 0:
                 await asyncio.sleep(wait)
             self._cdn_last_request=time.time()
-            task=asyncio.create_task(asyncio.to_thread(callable_))
+            import inspect
+            task=asyncio.create_task(callable_() if inspect.iscoroutinefunction(callable_)
+                                     else asyncio.to_thread(callable_))
             try:
                 return await asyncio.shield(task)
             except asyncio.CancelledError:
@@ -1503,6 +1514,11 @@ class NBAApiAdapter(BaseStatsProvider):
 
         for r in rs.get("rowSet", []):
             row = dict(zip(headers, r))
+            if row.get("SeasonID") is not None and season is not None:
+                raw_season = str(row["SeasonID"])
+                response_year = raw_season[1:] if len(raw_season) == 5 else raw_season[:4]
+                if response_year != season[:4]:
+                    raise StatsServiceUnavailableError("Период ответа standings не совпадает с запросом")
             t_id = int(row.get("TeamID") or 0)
             raw_conf = str(row.get("Conference") or "")
             is_east = "EAST" in raw_conf.upper()
@@ -1960,6 +1976,7 @@ class NBAApiAdapter(BaseStatsProvider):
         try:
             def _fetch_bs():
                 return boxscoretraditionalv2.BoxScoreTraditionalV2(
+                proxy=self._proxy,
                     game_id=game_id,
                     headers=NBA_HEADERS,
                     timeout=10,
@@ -2026,22 +2043,9 @@ class NBAApiAdapter(BaseStatsProvider):
         URL: https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json
         Returns mapping: game_id -> {home_score, away_score, game_clock, period, status_id, status_text, home_periods, away_periods, home_ot, away_ot}
         """
-        def _get():
-            url = "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json"
-            headers = {
-                "User-Agent": NBA_HEADERS.get("User-Agent", "Mozilla/5.0"),
-                "Accept": "application/json, text/plain, */*",
-                "Origin": "https://www.nba.com",
-                "Referer": "https://www.nba.com/",
-            }
-            resp = requests.get(url, headers=headers, timeout=5)
-            from bot.services.source_policy import http_backpressure
-            pressure=http_backpressure(resp)
-            if pressure:
-                raise pressure
-            if resp.status_code == 200:
-                return resp.json()
-            return None
+        async def _get():
+            from bot.services.live_cdn import fetch_json
+            return await fetch_json(f"https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json")
 
         try:
             data = await self._execute_cdn(_get)
@@ -2090,13 +2094,14 @@ class NBAApiAdapter(BaseStatsProvider):
                 logger.info(f"[CDN LIVE] Successfully fetched {len(live_map)} games from CDN Live endpoint.")
             return live_map
         except Exception as exc:
-            logger.debug(f"[CDN LIVE] Failed to fetch live data from CDN: {exc}")
+            logger.warning("[CDN LIVE] Parse/fetch failed: %s", type(exc).__name__)
             return {}
 
     async def _fetch_scoreboard_v3_scores(self, game_date: str) -> dict[str, dict[str, Any]]:
         """Fetch game scores and status via official ScoreboardV3 endpoint (resilient fallback)."""
         def _get_v3():
             return scoreboardv3.ScoreboardV3(
+                proxy=self._proxy,
                 game_date=game_date,
                 headers=NBA_HEADERS,
                 timeout=10,
@@ -2142,11 +2147,13 @@ class NBAApiAdapter(BaseStatsProvider):
     async def fetch_scoreboard_cdn(self, game_date: str) -> Optional[ScoreboardDTO]:
         """Background primary for today's tabloid, independent of stats.nba.com."""
         from zoneinfo import ZoneInfo
-        if game_date != datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d"):
+        day = datetime.now(ZoneInfo("America/New_York")).date()
+        if game_date not in (day.isoformat(), (day - timedelta(days=1)).isoformat()):
             return None
         self._cdn_board_date = None
         rows = await self._fetch_cdn_live_scoreboard()
         if self._cdn_board_date != game_date:
+            logger.info("[CDN DATE] requested=%s actual=%s", game_date, self._cdn_board_date)
             return None
         games = []
         for gid, row in rows.items():
@@ -2185,6 +2192,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
         def _fetch():
             return scoreboardv2.ScoreboardV2(
+                proxy=self._proxy,
                 game_date=target_date,
                 headers=NBA_HEADERS,
                 timeout=10,
@@ -2622,42 +2630,35 @@ class NBAApiAdapter(BaseStatsProvider):
 
         URL: https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json
         """
-        def _get():
-            url = f"https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json"
-            headers = {
-                "Accept": "application/json, text/plain, */*",
-                "Origin": "https://www.nba.com",
-                "Referer": "https://www.nba.com/",
-                "User-Agent": NBA_HEADERS.get("User-Agent", "Mozilla/5.0"),
-            }
-            resp = requests.get(url, headers=headers, timeout=5)
-            from bot.services.source_policy import http_backpressure
-            pressure=http_backpressure(resp)
-            if pressure:
-                raise pressure
-            if resp.status_code == 200:
-                return resp.json()
-            elif resp.status_code == 404:
-                logger.debug(f"[BOXSCORE CDN] Game {game_id} returned HTTP 404 on CDN.")
-                return None
-            else:
-                logger.debug(f"[BOXSCORE CDN] Game {game_id} returned HTTP {resp.status_code} on CDN.")
-                return None
+        async def _get():
+            from bot.services.live_cdn import fetch_json
+            return await fetch_json(f"https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json")
 
         try:
             data = await self._execute_cdn(_get)
             if not data:
                 return None
             game_data = data.get("game")
+            if game_data and str(game_data.get("gameId")) != game_id:
+                raise ValueError("CDN game identity mismatch")
             if not game_data:
                 return None
+            date = str(game_data.get("gameEt") or game_data.get("gameDate") or "")[:10]
+            datetime.fromisoformat(date)
+            if int(game_data.get("gameStatus") or 0) == 3:
+                for side in ("homeTeam", "awayTeam"):
+                    for player in game_data.get(side, {}).get("players", []):
+                        if str(player.get("played")) == "1":
+                            stats = player.get("statistics", {})
+                            if not {"points", "reboundsTotal", "assists", "minutes"}.issubset(stats):
+                                raise ValueError("incomplete final player inputs")
             parsed = await self._parse_cdn_or_v3_boxscore_data(game_data, game_id)
             if parsed is not None:
                 from bot.services.source_observation import observe_response
                 observe_response("nba_cdn_boxscore", data)
             return parsed
         except Exception as exc:
-            logger.debug(f"[BOXSCORE CDN] Failed to fetch live box score from CDN for {game_id}: {exc}")
+            logger.warning("[BOXSCORE CDN] game=%s parse/fetch failed: %s", game_id, type(exc).__name__)
             return None
 
     async def _parse_cdn_or_v3_boxscore_data(self, game_data: dict[str, Any], game_id: str) -> Optional[GameBoxScoreDTO]:
@@ -2811,6 +2812,9 @@ class NBAApiAdapter(BaseStatsProvider):
                         stl=stl,
                         blk=blk,
                         fg_pct=fg_pct,
+                        fgm=stats.get("fieldGoalsMade"), fga=stats.get("fieldGoalsAttempted"),
+                        fg3m=stats.get("threePointersMade"), fg3a=stats.get("threePointersAttempted"),
+                        ftm=stats.get("freeThrowsMade"), fta=stats.get("freeThrowsAttempted"),
                         plus_minus=plus_minus,
                         is_starter=is_starter,
                         is_dnp=is_dnp,
@@ -3227,6 +3231,7 @@ class NBAApiAdapter(BaseStatsProvider):
         try:
             def _fetch_v3():
                 return boxscoretraditionalv3.BoxScoreTraditionalV3(
+                proxy=self._proxy,
                     game_id=game_id,
                     headers=NBA_HEADERS,
                     timeout=10,
@@ -3244,6 +3249,7 @@ class NBAApiAdapter(BaseStatsProvider):
         # 2. Legacy BoxScoreTraditionalV2 (archive games and fallback)
         def _fetch_v2():
             return boxscoretraditionalv2.BoxScoreTraditionalV2(
+                proxy=self._proxy,
                 game_id=game_id,
                 headers=NBA_HEADERS,
                 timeout=10,
