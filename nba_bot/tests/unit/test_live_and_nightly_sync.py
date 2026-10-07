@@ -47,7 +47,7 @@ def test_fsm_idle_state_no_games():
 def test_fsm_pre_game_state_upcoming_games():
     """Scoreboard with upcoming games must transition to PRE_GAME."""
     daemon = LiveDaemon()
-    games = [_build_dummy_game("00224001", GameStatus.SCHEDULED)]
+    games = [_build_dummy_game("0022400001", GameStatus.SCHEDULED)]
     sb = ScoreboardDTO(date_str="2025-10-22", games=games)
     assert daemon.compute_next_state(sb) == LiveFSMState.PRE_GAME
 
@@ -56,7 +56,7 @@ def test_fsm_live_action_state_when_game_live():
     """Scoreboard with at least one live game must transition to LIVE_ACTION."""
     daemon = LiveDaemon()
     games = [
-        _build_dummy_game("00224001", GameStatus.SCHEDULED),
+        _build_dummy_game("0022400001", GameStatus.SCHEDULED),
         _build_dummy_game("00224002", GameStatus.LIVE),
         _build_dummy_game("00224003", GameStatus.FINAL),
     ]
@@ -68,7 +68,7 @@ def test_fsm_final_burst_state_all_final():
     """Scoreboard where all games are final must transition to FINAL_BURST."""
     daemon = LiveDaemon()
     games = [
-        _build_dummy_game("00224001", GameStatus.FINAL),
+        _build_dummy_game("0022400001", GameStatus.FINAL),
         _build_dummy_game("00224002", GameStatus.FINAL),
     ]
     sb = ScoreboardDTO(date_str="2025-10-22", games=games)
@@ -102,7 +102,7 @@ def test_interest_driven_game_watching():
 async def test_poll_once_interest_driven_box_score_fetch():
     """Poll cycle fetches box score only for actively watched games."""
     provider = AsyncMock()
-    game_watched = _build_dummy_game("00224001", GameStatus.LIVE)
+    game_watched = _build_dummy_game("0022400001", GameStatus.LIVE)
     game_unwatched = _build_dummy_game("00224002", GameStatus.LIVE)
     provider.get_scoreboard.return_value = ScoreboardDTO(
         date_str="2025-10-22",
@@ -111,13 +111,13 @@ async def test_poll_once_interest_driven_box_score_fetch():
     provider.get_game_box_score = AsyncMock()
 
     daemon = LiveDaemon(stats_provider=provider)
-    daemon.mark_game_watched("00224001")
+    daemon.mark_game_watched("0022400001")
 
     sb = await daemon.poll_once("2025-10-22")
     assert sb is not None
     assert daemon.state == LiveFSMState.LIVE_ACTION
 
-    provider.get_game_box_score.assert_called_once_with("00224001")
+    provider.get_game_box_score.assert_called_once_with("0022400001")
 
 
 @pytest.mark.asyncio
@@ -152,7 +152,7 @@ async def test_post_game_sync_filters_dnp_and_updates_players():
     )
 
     home_box = TeamBoxScoreDTO(
-        game_id="00224001",
+        game_id="0022400001",
         team_id=1610612738,
         team_name="Boston Celtics",
         team_tri="BOS",
@@ -162,7 +162,7 @@ async def test_post_game_sync_filters_dnp_and_updates_players():
         bench=[],
     )
     away_box = TeamBoxScoreDTO(
-        game_id="00224001",
+        game_id="0022400001",
         team_id=1610612747,
         team_name="Los Angeles Lakers",
         team_tri="LAL",
@@ -173,7 +173,7 @@ async def test_post_game_sync_filters_dnp_and_updates_players():
     )
 
     provider.get_game_box_score.return_value = GameBoxScoreDTO(
-        game_id="00224001",
+        game_id="0022400001",
         game_date="2025-10-22",
         status="final",
         home_team=home_box,
@@ -184,7 +184,7 @@ async def test_post_game_sync_filters_dnp_and_updates_players():
     daemon = LiveDaemon(stats_provider=provider)
 
     with patch("asyncio.sleep", new_callable=AsyncMock):
-        synced_count = await daemon.post_game_sync("00224001")
+        synced_count = await daemon.post_game_sync("0022400001")
 
     assert synced_count == 2
     called_ids = [call.kwargs["player_id"] for call in provider.get_career_stats.call_args_list]
@@ -234,7 +234,7 @@ async def test_scoreboard_refresh_toast_when_message_not_modified():
     provider = AsyncMock()
     provider.get_scoreboard.return_value = ScoreboardDTO(
         date_str="2025-10-22",
-        games=[_build_dummy_game("00224001", GameStatus.FINAL)],
+        games=[_build_dummy_game("0022400001", GameStatus.FINAL)],
     )
     set_scoreboard_stats_provider(provider)
 

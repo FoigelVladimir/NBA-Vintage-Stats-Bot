@@ -1,6 +1,7 @@
 """Semantic callback validation, including callbacks retained in old Telegram messages."""
 from aiogram.filters.callback_data import CallbackData
 from pydantic import model_validator
+import re
 from bot.security.validation import InvalidRequest, integer, season, day, game, choice
 
 ACTIONS = {
@@ -16,12 +17,64 @@ ACTIONS = {
 DECADES = {f'{year}s' for year in range(1940, 2030, 10)} | {'1950s & 40s'}
 
 
+def back_context(value):
+    """Validate embedded legacy navigation fields before rendering any screen."""
+    if value in {'', 'search', 'roster'}:
+        return
+    if re.fullmatch(r'[0-9]+', value):
+        integer(value)
+        return
+    value = value.replace('team_roster:', 'troster_').replace(':', '_')
+    match = re.fullmatch(r'troster_([0-9]+)_(East|West)', value)
+    if match:
+        integer(match[1], minimum=0)  # Legacy placeholder resolved from the selected player.
+        return
+    match = re.fullmatch(r'boxscore_([0-9]{10})_(home|away)_([0-9]+)', value)
+    if match:
+        game(match[1]); integer(match[3])
+        return
+    match = re.fullmatch(r'ai_season_([0-9]+)_([0-9]{4}-[0-9]{2})', value)
+    if match:
+        integer(match[1]); season(match[2])
+        return
+    match = re.fullmatch(r'(?:allnba|all_nba|allstar|all_star|allrookie|all_rookie|alldef|alldefensive|all_defensive)_([0-9]{4}[-_][0-9]{2})(?:_(.+))?', value)
+    if match:
+        season(match[1].replace('_', '-'))
+        if match[2]:
+            choice(match[2], DECADES)
+        return
+    match = re.fullmatch(r'hist_roster_([0-9]+)_([0-9]{4}[-_][0-9]{2})(?:_(.+))?', value)
+    if match:
+        integer(match[1]); season(match[2].replace('_', '-'))
+        if match[3]:
+            choice(match[3], DECADES)
+        return
+    match = re.fullmatch(r'draft_([0-9]{4}[-_][0-9]{2})(?:_([0-9]+)_([0-9]+))?', value)
+    if match:
+        season(match[1].replace('_', '-'))
+        if match[2]:
+            integer(match[2]); integer(match[3])
+        return
+    raise InvalidRequest('Некорректный контекст кнопки.')
+
+
 class ValidatedCallbackData(CallbackData, prefix='_validated'):
+    @model_validator(mode='before')
+    @classmethod
+    def strict_numbers(cls, values):
+        if isinstance(values, dict):
+            for name in ('player_id', 'team_id', 'back_player_id', 'p1', 'p2', 'snapshot_id', 'page', 'round_num'):
+                if values.get(name) is not None:
+                    integer(values[name], minimum=0)
+        return values
+
     @model_validator(mode='after')
     def validate_request(self):
         prefix = self.__prefix__
         fields = type(self).model_fields
         action = getattr(self, 'action', None)
+        if 'back_to' in fields:
+            back_context(self.back_to)
         if prefix in ACTIONS:
             choice(action, ACTIONS[prefix])
         for name in ('page', 'round_num'):
@@ -40,6 +93,8 @@ class ValidatedCallbackData(CallbackData, prefix='_validated'):
                 game(value)
         for name in ('conference', 'conf'):
             if name in fields and getattr(self, name) is not None:
+                aliases = {'Eastern': 'East', 'Western': 'West', 'east': 'East', 'west': 'West'}
+                setattr(self, name, aliases.get(getattr(self, name), getattr(self, name)))
                 choice(getattr(self, name), {'East', 'West', 'default'} if name == 'conf' else {'East', 'West'})
         if 'team_side' in fields:
             choice(self.team_side, {'home', 'away'})
@@ -87,7 +142,7 @@ def validate_raw_callback(value):
               if isinstance(obj, type) and issubclass(obj, ValidatedCallbackData) and obj is not ValidatedCallbackData}
     if not isinstance(value, str) or len(value.encode()) > 64:
         raise InvalidRequest('Некорректная кнопка.')
-    if value in {'main_menu', 'nav:main_menu', 'to_main_menu', 'arch_main_menu', 'menu_home', 'noop'}:
+    if value in {'main_menu', 'nav:main_menu', 'to_main_menu', 'arch_main_menu', 'menu_home', 'noop', 'arch_noop'}:
         return
     if value.startswith('player_'):
         integer(value.removeprefix('player_'))

@@ -68,6 +68,7 @@ def test_old_boxscore_and_service_zero_remain_valid():
     ('get_game_log', (-1,)), ('get_team_roster', (-1,)),
     ('get_standings', ('2024-99',)), ('get_scoreboard', ('2026-02-30',)),
     ('get_game_box_score', ('١'*10,)), ('get_season_detail', (1, '<b>')),
+    ('get_season_detail', (1, None)), ('get_playoffs_summary', (None,)),
 ])
 async def test_provider_rejects_before_io(provider_class, method, args):
     # Uninitialised provider makes any access to sessions/cache/transport fail the test.
@@ -82,3 +83,14 @@ async def test_refresh_rejects_unknown_operation_before_session():
     with pytest.raises(InvalidRequest):
         await provider.refresh('__import__', {})
     session.assert_not_called()
+
+
+@pytest.mark.parametrize('payload', [
+    'pnav:1.0:career::1:', 'pnav:1:career::1:troster_-1_East',
+    'pnav:1:card::1:boxscore_0022600001_away_0',
+    'glos:list::0:ai_season_9223372036854775808_2024-25',
+])
+async def test_forged_embedded_callback_fields_rejected(payload):
+    handler = AsyncMock()
+    await InputValidationMiddleware()(handler, create_mock_callback(payload), {})
+    handler.assert_not_called()

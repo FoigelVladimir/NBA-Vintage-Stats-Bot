@@ -113,6 +113,9 @@ def validated_request(method):
     async def checked(*args, **kwargs):
         bound = sig.bind(*args, **kwargs)
         bound.apply_defaults()
+        for name, value in bound.arguments.items():
+            if value is None and name in {'season', 'season_id', 'game_date', 'date_str'} and sig.parameters[name].default is sig.empty:
+                raise InvalidRequest('Не задан период запроса.')
         bound.arguments.update(parameters(bound.arguments))
         return await method(*bound.args, **bound.kwargs)
     return checked

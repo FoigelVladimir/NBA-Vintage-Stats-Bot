@@ -69,3 +69,25 @@ def test_comparison_escapes_after_column_alignment():
     tables = re.findall(r'<pre>(.*?)</pre>', text, re.S)
     assert raw in [unescape(table) for table in tables]
     assert all('<' not in table and '>' not in table for table in tables)
+
+
+async def test_successful_search_keeps_button_labels_plain(monkeypatch):
+    name = '<a href="https://example.com">Name</a>'
+    service = Mock(players=[1], search=Mock(return_value=[{'id': 1, 'full_name': name, 'is_active': True}]))
+    monkeypatch.setattr(common, 'player_search_service', service)
+    message = create_mock_message('<>&')
+    await common.handle_player_search_message(message)
+    assert escape('<>&') in message.answer.call_args.args[0]
+    buttons = message.answer.call_args.kwargs['reply_markup'].inline_keyboard
+    assert name in buttons[0][0].text
+    assert buttons[0][0].callback_data == 'pnav:1:card::1:'
+
+
+async def test_provider_exception_details_never_reach_user(monkeypatch):
+    from bot.services.base_stats_provider import StatsServiceUnavailableError
+    analytics = Mock(build_compare_payload=AsyncMock(side_effect=StatsServiceUnavailableError('internal sentinel <b>trace')))
+    monkeypatch.setattr(compare, '_analytics_service', analytics)
+    message = create_mock_message('compare')
+    await compare.render_and_send_comparison(message, 1, 2)
+    assert 'internal sentinel' not in message.answer.call_args.kwargs['text']
+    assert 'Попробуйте позже' in message.answer.call_args.kwargs['text']

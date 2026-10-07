@@ -271,7 +271,7 @@ def test_ai_seasons_paginator_keyboard_structure_and_pagination():
     """Test AI Lab seasons paginator grid, pagination controls, and callback data."""
     # 1. 6 seasons (<= 8 items) -> no pagination buttons
     short_seasons = [
-        PlayerSeasonSummaryDTO(season_id=f"202{i}-{i+1}", team_abbreviation="LAL", gp=70, pts_per_game=25.0)
+        PlayerSeasonSummaryDTO(season_id=f"{2020+i}-{(2021+i)%100:02d}", team_abbreviation="LAL", gp=70, pts_per_game=25.0)
         for i in range(6)
     ]
     kb_short = get_ai_seasons_paginator_kb(player_id=2544, seasons=short_seasons, page=1, page_size=8, back_to="search")
@@ -283,16 +283,16 @@ def test_ai_seasons_paginator_keyboard_structure_and_pagination():
     assert any("Главное меню" in b.text for b in all_btns_short)
 
     # Verify season button callback
-    s_btn = next((b for b in all_btns_short if "2020-1" in b.text), None)
+    s_btn = next((b for b in all_btns_short if "2020-21" in b.text), None)
     assert s_btn is not None
     s_cb = PlayerNavCallback.unpack(s_btn.callback_data)
     assert s_cb.action == "ai_season_select"
-    assert s_cb.season == "2020-1"
+    assert s_cb.season == "2020-21"
     assert s_cb.back_to == "search"
 
     # 2. 18 seasons (> 8 items) -> 3 pages of pagination
     long_seasons = [
-        PlayerSeasonSummaryDTO(season_id=f"Season-{i}", team_abbreviation="NBA", gp=60, pts_per_game=20.0)
+        PlayerSeasonSummaryDTO(season_id=f"{2000+i}-{(2001+i)%100:02d}", team_abbreviation="NBA", gp=60, pts_per_game=20.0)
         for i in range(18)
     ]
 

@@ -20,7 +20,7 @@ async def test_main_menu_callback_from_scoreboard():
     """Verify clicking '🏠 Главное меню' on Scoreboard triggers return to main menu."""
     games = [
         GameScoreEntryDTO(
-            game_id="002240001",
+            game_id="0022400001",
             home_team_id=1610612738,
             home_team_name="Boston Celtics",
             home_team_tri="BOS",
@@ -120,7 +120,7 @@ async def test_glossary_ortg_drtg_safe_callback_routing():
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     assert edit_mock.called
     text = edit_mock.call_args.kwargs.get("text") or ""
-    assert "Offensive & Defensive Rating" in text
+    assert "Offensive &amp; Defensive Rating" in text
     assert "ORTG/DRTG" in text
     assert "100 * (PTS / Possessions)" in text
 
@@ -134,7 +134,7 @@ async def test_glossary_ortg_drtg_raw_callback_routing():
     assert cb.answer.called
     assert cb.message.edit_text.called
     text = cb.message.edit_text.call_args.kwargs.get("text") or ""
-    assert "Offensive & Defensive Rating" in text
+    assert "Offensive &amp; Defensive Rating" in text
     assert "ORTG/DRTG" in text
 
 

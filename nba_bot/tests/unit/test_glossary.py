@@ -1,3 +1,4 @@
+from html import escape
 """Unit tests for NBA Metrics Knowledge Hub and Glossary Module."""
 import pytest
 from pydantic import ValidationError
@@ -80,7 +81,7 @@ def test_format_glossary_text_helpers():
     metric = get_metric_explanation("TS%")
     assert metric is not None
     detail_text = format_metric_detail(metric)
-    assert metric.title in detail_text
-    assert metric.formula in detail_text
-    assert metric.benchmark in detail_text
+    assert escape(metric.title) in detail_text
+    assert escape(metric.formula) in detail_text
+    assert escape(metric.benchmark) in detail_text
     assert "Исторический контекст" in detail_text
