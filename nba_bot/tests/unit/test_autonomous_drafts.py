@@ -8,7 +8,8 @@ from bot.schemas.archive import SeasonDraftDTO
 from bot.services.nba_api_adapter import NBAApiAdapter
 
 
-def test_draft_2005_has_full_30_picks_per_round():
+@pytest.mark.archive_data
+def test_draft_2005_has_full_30_picks_per_round(archive_database):
     """Verify that draft 2005 contains full 30 picks for round 1 and 30 for round 2."""
     draft = get_historical_draft("2005")
     assert draft is not None
@@ -19,7 +20,8 @@ def test_draft_2005_has_full_30_picks_per_round():
     assert r1[0].player_name == "Andrew Bogut"
 
 
-def test_draft_2019_has_full_30_picks_per_round():
+@pytest.mark.archive_data
+def test_draft_2019_has_full_30_picks_per_round(archive_database):
     """Verify that draft 2019 contains full 30 picks for round 1 and 30 for round 2."""
     draft = get_historical_draft("2019")
     assert draft is not None
@@ -121,7 +123,8 @@ async def test_zero_network_io_for_historical_drafts_adapter():
         mock_drafthistory.assert_not_called()
 
 
-def test_get_historical_draft_fallback_for_all_historical_years():
+@pytest.mark.archive_data
+def test_get_historical_draft_fallback_for_all_historical_years(archive_database):
     """Verify autonomous draft resolution covers various historical eras from 1950 to 2025."""
     test_years = [1950, 1968, 1984, 1996, 2003, 2011, 2022]
     for yr in test_years:

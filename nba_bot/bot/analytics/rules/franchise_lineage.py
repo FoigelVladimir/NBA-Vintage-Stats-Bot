@@ -1,5 +1,6 @@
 """Domain registry of historical NBA franchise lineage, relocations, and rebrandings."""
 from typing import Final, Optional
+from bot.utils.season import current_season
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -17,7 +18,7 @@ class TeamEraIdentityDTO(BaseModel):
 def parse_season_start_year(season: Optional[str]) -> int:
     """Parse start year from season string ('1995-96' -> 1995, '2024' -> 2024)."""
     if not season:
-        return 2025
+        return int(current_season()[:4])
     s = str(season).strip()
     if "-" in s:
         part = s.split("-")[0]
@@ -25,7 +26,7 @@ def parse_season_start_year(season: Optional[str]) -> int:
             return int(part)
     elif s.isdigit():
         return int(s)
-    return 2025
+    return int(current_season()[:4])
 
 
 # Static modern baseline for all 30 current NBA franchises
@@ -230,7 +231,7 @@ class FranchiseLineageRegistry:
         Returns:
             TeamEraIdentityDTO instance with frozen attributes.
         """
-        target_season = season if season else "2025-26"
+        target_season = season or current_season()
         year = parse_season_start_year(target_season)
 
         # 1. Search era-specific overhauls

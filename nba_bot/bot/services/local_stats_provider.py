@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo
 from pydantic import TypeAdapter
 
 from bot.database.models import Player
+from bot.database.repositories.player import PlayerRepository
+from bot.database.historical_reads import HistoricalReader
 from bot.database.career_integrity import CAREER_FIELDS, clean_career_record
 from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
 from bot.database.repositories.season_roster import SeasonRosterRepository
@@ -104,7 +106,7 @@ class LocalStatsProvider(BaseStatsProvider):
     async def _legacy(self, session, operation, args):
         """Only explicit persistent datasets, never the transport's network fallback."""
         if operation in ("get_player_bio", "get_career_stats"):
-            row = await session.get(Player, args["player_id"])
+            row = await PlayerRepository(session).get_by_id(args["player_id"])
             if row is None:
                 return None
             if operation == "get_player_bio":
@@ -164,22 +166,22 @@ class LocalStatsProvider(BaseStatsProvider):
             "get_all_star_game_summary": ("all_star_history", "get_all_star_summary"),
             "get_all_rookie_team": ("all_rookie_history", "get_all_rookie_team"),
             "get_all_defensive_team": ("all_defensive_history", "get_all_defensive_team"),
-            "get_draft_history": ("draft_history", "get_historical_draft"),
         }
         if operation in rules:
             from importlib import import_module
             module, symbol = rules[operation]
             return await asyncio.to_thread(getattr(import_module("bot.analytics.rules." + module), symbol), args["season"])
+        historical = HistoricalReader(session)
+        if operation == "get_draft_history":
+            return await historical.draft(args["season"])
         if operation == "get_standings" and args["season"] < current_season():
-            from bot.analytics.rules.standings_history import get_historical_standings
-            return await asyncio.to_thread(get_historical_standings, args["season"])
+            return await historical.standings(args["season"])
         if operation == "get_playoffs_summary":
-            from bot.analytics.rules.playoffs_history import build_playoffs_summary
             from bot.database.seed_archive_data import HISTORICAL_SEASONS
             info = next((r for r in HISTORICAL_SEASONS if r["season_id"] == args["season"]), None)
             if info:
-                return await asyncio.to_thread(build_playoffs_summary, args["season"],
-                    info["champion_name"], info["runner_up_name"], info["finals_score"])
+                return await historical.playoffs(args["season"], info["champion_name"],
+                    info["runner_up_name"], info["finals_score"])
         if operation in ("get_team_stats", "get_league_team_ratings"):
             from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
             ratings = await TeamRatingsRepository(session).get_by_season(args["season"])
@@ -193,7 +195,7 @@ class LocalStatsProvider(BaseStatsProvider):
 
     async def _static_local(self, session, operation, args):
         if operation in ("get_player_bio", "get_career_stats", "get_seasons_list"):
-            row = await session.get(Player, args["player_id"])
+            row = await PlayerRepository(session).get_by_id(args["player_id"])
             return row is not None and (not row.is_active or row.id in FORCED_RETIRED_PLAYER_IDS)
         period = args.get("season") or args.get("season_id")
         return bool(period and period < current_season())

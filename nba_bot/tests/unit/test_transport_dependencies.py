@@ -57,3 +57,16 @@ async def test_injected_local_player_does_not_call_transport():
     assert stats.gp_total == 12
     assert stats.fg_pct == 0.0
     assert stats.ft_pct is None
+
+
+def test_shared_participant_and_request_rules():
+    from bot.services.refresh_rules import participant_ids, allows_participant_refresh, player_requests
+    value = {"home_team": {"all_players": [
+        {"player_id": 1, "minutes": "0:00"}, {"player_id": 2, "minutes": "DNP"},
+        {"player_id": 3, "minutes": "12:00", "is_dnp": True}, {"player_id": 0}]},
+        "away_team": {"all_players": [{"player_id": 1}, {"player_id": 4}]}}
+    assert participant_ids(value) == {1, 4}
+    assert not allows_participant_refresh("0012600001")
+    assert allows_participant_refresh("0042600001")
+    assert player_requests(1) == [("get_career_stats", {"player_id": 1})]
+    assert player_requests(1, game_id="0042600001")[-1][1]["season_type"] == "Playoffs"

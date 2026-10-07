@@ -1,4 +1,5 @@
 """Keyboards and CallbackData for the Historical Seasons Archive Hub."""
+from bot.utils.season import current_season
 from typing import Any, Optional, Sequence
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -203,7 +204,7 @@ def get_season_card_kb(
         start_year = 2000
 
     # Guard for active / in-progress seasons (2026-27 and later)
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         return InlineKeyboardMarkup(
             inline_keyboard=[
                 [

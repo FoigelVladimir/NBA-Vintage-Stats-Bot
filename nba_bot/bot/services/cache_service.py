@@ -144,9 +144,9 @@ class CacheService:
         """Evict related values and cancel their refreshes before returning."""
         tasks = []
         async with self._lock:
-            for key in list(self._cache):
+            for key in self._cache.keys() | self._tasks.keys():
                 if key.startswith(prefix):
-                    del self._cache[key]
+                    self._cache.pop(key, None)
                     task = self._tasks.pop(key, None)
                     if task is not None:
                         task.cancel()

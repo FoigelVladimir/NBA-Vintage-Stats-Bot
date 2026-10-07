@@ -53,3 +53,16 @@ async def test_rating_provider_fallback_preserves_real_zero(monkeypatch):
     assert observed[0].ft_pct is None
     provider.get_current_season_stats.assert_awaited_once()
     provider.get_career_stats.assert_awaited_once()
+
+
+async def test_explicit_stats_keep_priority_over_cached_canonical_profile():
+    from bot.services.percentile_rating_service import CANONICAL_BENCHMARK_PROFILES
+    service = PercentileRatingService()
+    first = await service.calculate_player_rating_async(893, "1995-96")
+    profile = CANONICAL_BENCHMARK_PROFILES[(893, "1995-96")]
+    supplied = profile["stats"].model_copy(update={"pts_per_game": 0})
+    second = await service.calculate_player_rating_async(893, "1995-96", stats=supplied)
+    expected = service.calculate_rating(893, profile["name"], "1995-96", profile["position"], supplied)
+    assert second.model_dump() == expected.model_dump()
+    assert first.metrics.scoring != second.metrics.scoring
+    assert (await service.cache.get("stats:player:893:rating:1995-96")).model_dump() == second.model_dump()

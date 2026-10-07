@@ -1,3 +1,4 @@
+from bot.utils.season import current_season
 from datetime import datetime, timedelta, timezone
 import math
 import re
@@ -471,6 +472,12 @@ def format_comparison_stat_row(
     return row
 
 
+def _render_comparison(dto, rows, label="МЕТРИКА", widths=(7, 9, 9)):
+    headers = [label, _get_short_label(dto.player_1.player_name),
+               _get_short_label(dto.player_2.player_name)] if label else None
+    return render_table(headers, rows, widths, col_align=["left", "right", "right"], delimiter=" ")
+
+
 def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, str]:
     """Generate strictly calibrated monospace tables (<= 28 chars/line) for basic and official efficiency stats.
 
@@ -482,12 +489,6 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
     p1 = compare_dto.player_1
     p2 = compare_dto.player_2
 
-    col_widths = [7, 9, 9]
-    col_align = ["left", "right", "right"]
-
-    p1_lbl = _get_short_label(p1.player_name)
-    p2_lbl = _get_short_label(p2.player_name)
-    headers = ["МЕТРИКА", p1_lbl, p2_lbl]
 
     # 1. Basic Boxscore Table
     basic_rows: list[list[str]] = [
@@ -501,7 +502,7 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
         ["3P%", *_format_stat_pair(p1.fg3_pct, p2.fg3_pct, is_pct=True)],
         ["FT%", *_format_stat_pair(p1.ft_pct, p2.ft_pct, is_pct=True)],
     ]
-    basic_grid = render_table(headers, basic_rows, col_widths, col_align=col_align, delimiter=" ")
+    basic_grid = _render_comparison(compare_dto, basic_rows)
 
     # 2. Official Efficiency Table
     from bot.schemas.compare import OfficialMetricsDTO
@@ -516,7 +517,7 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
         ["FTr", *_format_stat_pair(m1.free_throw_attempt_rate, m2.free_throw_attempt_rate, is_pct=True)],
         ["Stocks", *_format_stat_pair(m1.stocks_per_game, m2.stocks_per_game)],
     ]
-    adv_grid = render_table(headers, adv_rows, col_widths, col_align=col_align, delimiter=" ")
+    adv_grid = _render_comparison(compare_dto, adv_rows)
 
     return basic_grid, adv_grid
 
@@ -529,19 +530,13 @@ def format_comparison_impact_table(compare_dto: HeadToHeadCompareDTO) -> str:
     p1 = compare_dto.player_1
     p2 = compare_dto.player_2
 
-    col_widths = [7, 9, 9]
-    col_align = ["left", "right", "right"]
-
-    p1_lbl = _get_short_label(p1.player_name)
-    p2_lbl = _get_short_label(p2.player_name)
-    headers = ["МЕТРИКА", p1_lbl, p2_lbl]
 
     impact_rows: list[list[str]] = [
         ["USG%", *_format_stat_pair(p1.usage_pct, p2.usage_pct, is_pct=True)],
         ["+/-", *_format_stat_pair(p1.plus_minus, p2.plus_minus, is_plus_minus=True)],
         ["On/Off", *_format_stat_pair(p1.on_off_diff, p2.on_off_diff, is_plus_minus=True)],
     ]
-    return render_table(headers, impact_rows, col_widths, col_align=col_align, delimiter=" ")
+    return _render_comparison(compare_dto, impact_rows)
 
 
 def _format_accolade_pair(val1: int, val2: int) -> tuple[str, str]:
@@ -568,12 +563,6 @@ def format_comparison_accolades_table(compare_dto: HeadToHeadCompareDTO) -> str:
     acc1 = OfficialAnalyticsService.get_player_career_accolades(p1.player_id)
     acc2 = OfficialAnalyticsService.get_player_career_accolades(p2.player_id)
 
-    col_widths = [10, 8, 8]
-    col_align = ["left", "right", "right"]
-
-    p1_lbl = _get_short_label(p1.player_name)
-    p2_lbl = _get_short_label(p2.player_name)
-    headers = ["НАГРАДА", p1_lbl, p2_lbl]
 
     all_nba_1 = getattr(acc1, "all_nba_total", None)
     if all_nba_1 is None:
@@ -591,7 +580,7 @@ def format_comparison_accolades_table(compare_dto: HeadToHeadCompareDTO) -> str:
         ["All-NBA", *_format_accolade_pair(all_nba_1, all_nba_2)],
         ["All-Star", *_format_accolade_pair(acc1.all_star_appearances, acc2.all_star_appearances)],
     ]
-    return render_table(headers, rows, col_widths, col_align=col_align, delimiter=" ")
+    return _render_comparison(compare_dto, rows, "НАГРАДА", [10, 8, 8])
 
 
 def _format_total_pair(val1: Optional[int], val2: Optional[int]) -> tuple[str, str]:
@@ -630,9 +619,6 @@ def format_comparison_totals_table(compare_dto: HeadToHeadCompareDTO, include_he
     p1 = compare_dto.player_1
     p2 = compare_dto.player_2
 
-    col_widths = [8, 9, 9]
-    col_align = ["left", "right", "right"]
-
     rows = [
         ["Матчи", *_format_total_pair(p1.career_gp, p2.career_gp)],
         ["Очки", *_format_total_pair(p1.career_pts, p2.career_pts)],
@@ -640,10 +626,7 @@ def format_comparison_totals_table(compare_dto: HeadToHeadCompareDTO, include_he
         ["Передачи", *_format_total_pair(p1.career_ast, p2.career_ast)],
     ]
 
-    p1_lbl = _get_short_label(p1.player_name)
-    p2_lbl = _get_short_label(p2.player_name)
-    headers = ["ТОТАЛЫ", p1_lbl, p2_lbl] if include_header else None
-    return render_table(headers, rows, col_widths, col_align=col_align, delimiter=" ")
+    return _render_comparison(compare_dto, rows, "ТОТАЛЫ" if include_header else None, [8, 9, 9])
 
 
 def format_head_to_head_grid(compare_dto: HeadToHeadCompareDTO) -> str:
@@ -1377,12 +1360,13 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
 
 def format_team_ratings_preseason_stub(
     metric: Literal["ortg", "drtg"] = "ortg",
-    season: str = "2026-27",
+    season: Optional[str] = None,
 ) -> str:
     """Format strict monospace preseason metrics screen (<= 28 chars).
 
     Displays an authentic holding screen when regular season has not started yet.
     """
+    season = season or current_season()
     season_label = f" • {season}" if season else ""
     title = (
         f"🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG){season_label}</b>"
@@ -1430,7 +1414,7 @@ def format_team_ratings_table(
         Formatted HTML text with <pre> grid and explanation footer.
     """
     if not teams or all(getattr(t, "is_preseason_empty", False) for t in teams):
-        return format_team_ratings_preseason_stub(metric=metric, season=season or "2026-27")
+        return format_team_ratings_preseason_stub(metric=metric, season=season or current_season())
 
     season_badge = f" • {season}" if season else ""
     if metric == "drtg":

@@ -558,7 +558,7 @@ def _build_era_authentic_standings(season: str, champ_name: str, runner_name: st
     return LeagueStandingsDTO(season=season, east=east, west=west)
 
 
-def get_historical_standings(season: str, use_db: bool = True) -> Optional[LeagueStandingsDTO]:
+def get_historical_standings(season: str, use_db: bool = True, *, rows=None) -> Optional[LeagueStandingsDTO]:
     """Retrieve historical NBA standings for a given season from DB or era-authentic generator."""
     clean = str(season).strip()
     if use_db and clean in CURATED_HISTORICAL_STANDINGS:
@@ -584,61 +584,12 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
             west=[TeamStandingEntryDTO(**entry) for entry in raw.get("West", [])],
         )
 
-    # 1. Query the configured SQLite table historical_standings
     if use_db:
-        try:
-            from bot.database.session import engine
-            from pathlib import Path
-            import sqlite3
-            database = engine.url.database
-            db_path = Path(database) if database not in (None, "", ":memory:") else None
-            if db_path is not None and db_path.exists():
-                with sqlite3.connect(str(db_path)) as conn:
-                    conn.row_factory = sqlite3.Row
-                    cur = conn.cursor()
-                    rows = cur.execute(
-                        "SELECT conference, rank, team_id, team_name, abbreviation, "
-                        "wins, losses, win_pct, games_back, streak, l10, points_pg, opp_points_pg "
-                        "FROM historical_standings WHERE season = ? ORDER BY rank ASC",
-                        (clean,)
-                    ).fetchall()
-                    if rows:
-                        east = []
-                        west = []
-                        for r in rows:
-                            entry = TeamStandingEntryDTO(
-                                team_id=int(r["team_id"]),
-                                team_name=str(r["team_name"]),
-                                abbreviation=str(r["abbreviation"]),
-                                conference=str(r["conference"]),
-                                rank=int(r["rank"]),
-                                wins=int(r["wins"]),
-                                losses=int(r["losses"]),
-                                win_pct=float(r["win_pct"]),
-                                games_back=str(r["games_back"]),
-                                streak=str(r["streak"]),
-                                l10=str(r["l10"]),
-                                points_pg=r["points_pg"],
-                                opp_points_pg=r["opp_points_pg"],
-                            )
-                            if str(r["conference"]).lower() == "east":
-                                east.append(entry)
-                            else:
-                                west.append(entry)
-                        if east or west:
-                            dto = LeagueStandingsDTO(season=clean, east=east, west=west)
-                            return dto
-        except Exception as exc:
-            logger.debug("SQLite historical_standings lookup failed: %s", exc)
-
-    # 2. Check JSON Ground-Truth Cache
-    if clean in ALL_STANDINGS_JSON_CACHE:
-        raw = ALL_STANDINGS_JSON_CACHE[clean]
-        east = [TeamStandingEntryDTO(**e) for e in raw.get("East", [])]
-        west = [TeamStandingEntryDTO(**e) for e in raw.get("West", [])]
-        dto = LeagueStandingsDTO(season=clean, east=east, west=west)
-        CURATED_HISTORICAL_STANDINGS[clean] = dto
-        return dto
+        from bot.database.historical_reads import read_rows, standings_from_rows
+        if rows is None:
+            rows = read_rows("SELECT * FROM historical_standings WHERE season = ? ORDER BY rank ASC", (clean,))
+        if rows:
+            return standings_from_rows(clean, rows)
 
     # Missing source data must not become fabricated wins, losses or streaks.
     return None

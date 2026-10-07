@@ -230,6 +230,7 @@ class PercentileRatingService:
         cache_service: Optional[CacheService] = None,
         context_repo: Optional[LeagueContextRepository] = None,
         stats_provider: Optional[BaseStatsProvider] = None,
+        *, session_factory=None,
     ) -> None:
         """Initialize PercentileRatingService with cache, optional repository, and stats provider.
 
@@ -241,6 +242,8 @@ class PercentileRatingService:
         self.cache = cache_service or CacheService()
         self.context_repo = context_repo
         self.stats_provider = stats_provider
+        from bot.database.session import get_session
+        self.session_factory = session_factory or get_session
 
     @staticmethod
     def calculate_z(val: Optional[float], mean: float, std: float) -> float:
@@ -775,6 +778,7 @@ class PercentileRatingService:
         position: str,
         stats: PlayerSeasonStatsDTO,
         context: Optional[SeasonLeagueContextDTO] = None,
+        *, refresh: bool = False,
     ) -> PlayerRatingDTO:
         """Fetch cached rating or compute, persist in CacheService, and return PlayerRatingDTO.
 
@@ -794,7 +798,7 @@ class PercentileRatingService:
             PlayerRatingDTO instance.
         """
         cache_key = f"stats:player:{player_id}:rating:{season}"
-        cached = await self.cache.get(cache_key)
+        cached = None if refresh else await self.cache.get(cache_key)
         if cached is not None and isinstance(cached, PlayerRatingDTO):
             return cached
 
@@ -835,7 +839,8 @@ class PercentileRatingService:
         bio=None, stats=None, context=None,
     ) -> AwaitablePlayerRatingDTO:
         """Resolve canonical, local and provider inputs once, then cache the pure calculation."""
-        cached = await self.cache.get(f"stats:player:{player_id}:rating:{season}")
+        refresh = any(value is not None for value in (bio, stats, context))
+        cached = None if refresh else await self.cache.get(f"stats:player:{player_id}:rating:{season}")
         if isinstance(cached, PlayerRatingDTO):
             return AwaitablePlayerRatingDTO(**cached.model_dump())
         # 1. Attempt rapid local resolution for zero-network execution
@@ -854,8 +859,13 @@ class PercentileRatingService:
 
         local_p = None
         if bio is None or stats is None:
-            from bot.services.nba_api_adapter import NBAApiAdapter
-            local_p = await asyncio.to_thread(NBAApiAdapter._get_local_player_row, player_id)
+            from bot.database.historical_reads import HistoricalReader
+            from sqlalchemy.exc import SQLAlchemyError
+            try:
+                async with self.session_factory() as session:
+                    local_p = await HistoricalReader(session).player(player_id)
+            except SQLAlchemyError:
+                local_p = None
         if bio is None:
             if local_p:
                 bio = PlayerBioDTO(
@@ -969,5 +979,5 @@ class PercentileRatingService:
 
 
         dto = await self.get_player_rating(
-            player_id, bio.name, season, bio.position or "F", stats, context)
+            player_id, bio.name, season, bio.position or "F", stats, context, refresh=refresh)
         return AwaitablePlayerRatingDTO(**dto.model_dump())

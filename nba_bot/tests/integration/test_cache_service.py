@@ -108,3 +108,23 @@ async def test_swr_shutdown_joins_cancellation():
     assert cancelled.is_set()
     assert not cache.is_revalidating("key")
     assert await cache.size() == 0
+
+
+async def test_invalidated_refresh_cannot_republish_even_if_it_swallows_cancellation():
+    cache = CacheService()
+    await cache.set("player:1", "old", ttl=-1)
+    started = asyncio.Event()
+    async def refresh():
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            return "obsolete"
+    await cache.get_swr("player:1", refresh)
+    await started.wait()
+    # A normal lookup evicts the stale entry, but invalidation must still cancel its task.
+    assert await cache.get("player:1") is None
+    await cache.invalidate_prefix("player:")
+    assert not cache.is_revalidating("player:1")
+    assert await cache.get("player:1") is None
+    await cache.shutdown()

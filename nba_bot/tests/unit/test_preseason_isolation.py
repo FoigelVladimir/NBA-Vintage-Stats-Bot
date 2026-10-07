@@ -116,7 +116,7 @@ async def test_player_career_stats_strictly_uses_regular_season():
     }
 
     with patch.object(adapter, "_fetch_career_stats_dict", return_value=mock_career_data):
-        with patch.object(adapter, "_get_local_player_row", return_value=None):
+        with patch.object(adapter, "local_player_reader", return_value=None):
             stats = await adapter.get_career_stats(201939)
 
     # Preseason games (45) must NOT be added to regular season gp_total (950)
@@ -150,7 +150,7 @@ async def test_gamelog_excludes_preseason_from_regular_season():
     }
 
     with patch.object(adapter, "_execute_with_resilience", return_value=mock_gamelog_data):
-        with patch.object(adapter, "_get_local_player_row", return_value={"is_active": True}):
+        with patch.object(adapter, "local_player_reader", return_value={"is_active": True}):
             # 1. Request Regular Season
             reg_entries = await adapter.get_game_log(player_id=101, limit=5, season_type="Regular Season")
             assert len(reg_entries) == 1

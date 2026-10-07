@@ -319,7 +319,8 @@ def test_ai_seasons_paginator_keyboard_structure_and_pagination():
 
 
 @pytest.mark.asyncio
-async def test_retired_legends_seasons_loading_and_deduplication():
+@pytest.mark.archive_data
+async def test_retired_legends_seasons_loading_and_deduplication(archive_database):
     """Verify that retired legends (Jordan, Shaq, Duncan) load full multi-season career stats without TOT/Career dummy rows."""
     from bot.services.nba_api_adapter import NBAApiAdapter
     adapter = NBAApiAdapter()

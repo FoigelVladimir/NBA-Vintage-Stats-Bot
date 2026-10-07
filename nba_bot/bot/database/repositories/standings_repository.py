@@ -1,7 +1,8 @@
 """Standings repository for interacting with historical NBA standings data."""
+from bot.utils.season import current_season
+
 from typing import Any, Sequence
 from sqlalchemy import func, select, update
-from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.models import HistoricalStanding
@@ -21,16 +22,7 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
             .where(HistoricalStanding.season == season)
             .order_by(HistoricalStanding.conference, HistoricalStanding.rank)
         )
-        result = await self.session.execute(stmt)
-        rows = result.scalars().all()
-        seen = set()
-        deduped = []
-        for r in rows:
-            key = (r.conference, r.rank)
-            if key not in seen:
-                seen.add(key)
-                deduped.append(r)
-        return deduped
+        return await self._ordered_unique(stmt, "conference", "rank")
 
     async def get_by_season_and_conference(self, season: str, conference: str) -> Sequence[HistoricalStanding]:
         """Fetch standings entries for a specific season and conference ordered by rank."""
@@ -42,36 +34,11 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
             )
             .order_by(HistoricalStanding.rank.asc())
         )
-        result = await self.session.execute(stmt)
-        rows = result.scalars().all()
-        seen = set()
-        deduped = []
-        for r in rows:
-            if r.rank not in seen:
-                seen.add(r.rank)
-                deduped.append(r)
-        return deduped
+        return await self._ordered_unique(stmt, "rank")
 
     async def bulk_upsert(self, standings_data: list[dict[str, Any]]) -> int:
         """Insert or update historical standings records with idempotency."""
-        if not standings_data:
-            return 0
-
-        statements = []
-
-        from sqlalchemy import delete
-        seasons_to_replace = {s["season"] for s in standings_data if "season" in s}
-        if seasons_to_replace:
-            statements.append(
-                delete(HistoricalStanding).where(HistoricalStanding.season.in_(seasons_to_replace))
-            )
-
-        chunk_size = 500
-        for i in range(0, len(standings_data), chunk_size):
-            chunk = standings_data[i : i + chunk_size]
-            statements.append(insert(HistoricalStanding).values(chunk))
-        await self._execute_write(statements)
-        return len(standings_data)
+        return await self._replace_seasons(standings_data)
 
     async def update_standings_from_game(
         self,
@@ -80,7 +47,7 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
         home_score: int,
         away_team_id: int,
         away_score: int,
-        season: str = "2026-27",
+        season: str | None = None,
     ) -> bool:
         """Update team wins/losses from a completed game result.
 
@@ -92,6 +59,7 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
         if not game_id or not game_id.startswith("002"):
             return False
 
+        season = season or current_season()
         winner_id = home_team_id if home_score > away_score else away_team_id
         loser_id = away_team_id if home_score > away_score else home_team_id
 
@@ -126,7 +94,7 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
         home_score: int,
         away_team_id: int,
         away_score: int,
-        season: str = "2026-27",
+        season: str | None = None,
     ) -> bool:
         """Alias for update_standings_from_game."""
         return await self.update_standings_from_game(

@@ -1,6 +1,7 @@
 """Service for calculating official NBA metrics and assembling feature vectors without heuristics."""
 import asyncio
 from typing import Literal, Optional
+from bot.utils.season import current_season
 
 from bot.analytics.feature_extractor import FeatureExtractor
 from bot.analytics.rules.era_registry import EraRegistry
@@ -19,9 +20,11 @@ from bot.services.local_stats_provider import LocalStatsProvider
 class OfficialAnalyticsService:
     """Official NBA Stats Engine: calculates strictly verified league metrics without empirical scores."""
 
-    def __init__(self, stats_provider: Optional[BaseStatsProvider] = None) -> None:
+    def __init__(self, stats_provider: Optional[BaseStatsProvider] = None, *, session_factory=None) -> None:
         """Initialize official analytics service with injected stats provider."""
         self.stats_provider = stats_provider or LocalStatsProvider()
+        from bot.database.session import get_session
+        self.session_factory = session_factory or getattr(self.stats_provider, "session_factory", get_session)
 
     @classmethod
     def get_player_career_accolades(cls, player_id: int) -> PlayerAccoladesDTO:
@@ -216,7 +219,7 @@ class OfficialAnalyticsService:
             advanced_stats = None
 
         player_name = getattr(bio, "full_name", getattr(bio, "name", "Player"))
-        season_label = season or getattr(season_stats, "season", getattr(season_stats, "season_id", "2024-25"))
+        season_label = season or getattr(season_stats, "season", getattr(season_stats, "season_id", current_season()))
 
         return FeatureExtractor.assemble_vector(
             player_id=player_id,
@@ -296,22 +299,13 @@ class OfficialAnalyticsService:
 
                 # Fallback to local SQLite player table if career totals are missing or 0
                 if not c_gp:
-                    local_p = None
-                    if hasattr(self.stats_provider, "_get_local_player_row"):
-                        local_p = self.stats_provider._get_local_player_row(pid)
-                    if not local_p:
-                        try:
-                            from bot.database.connection import get_db_connection
-                            conn = get_db_connection()
-                            row = conn.execute(
-                                "SELECT gp_career, pts_career, reb_career, ast_career FROM players WHERE player_id = ?",
-                                (pid,),
-                            ).fetchone()
-                            if row:
-                                local_p = dict(row)
-                            conn.close()
-                        except Exception:
-                            pass
+                    from bot.database.historical_reads import HistoricalReader
+                    from sqlalchemy.exc import SQLAlchemyError
+                    try:
+                        async with self.session_factory() as session:
+                            local_p = await HistoricalReader(session).player(pid)
+                    except SQLAlchemyError:
+                        local_p = None
                     if local_p:
                         c_gp = int(local_p.get("gp_career") or 0) or c_gp
                         c_pts = int(round(float(local_p.get("pts_career") or 0))) or c_pts
@@ -377,7 +371,7 @@ class OfficialAnalyticsService:
                 fg_pct = stats.fg_pct
                 fg3_pct = stats.fg3_pct
                 ft_pct = stats.ft_pct
-                season_label = s_label or getattr(stats, "season", "2024-25")
+                season_label = s_label or getattr(stats, "season", current_season())
                 team_abbr = getattr(stats, "team_abbreviation", "TOT") or "TOT"
 
                 # EraGuard: check season start year

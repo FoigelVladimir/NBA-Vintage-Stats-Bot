@@ -1,5 +1,6 @@
 """Handlers for the Historical Seasons Archive Hub, All-NBA teams, and All-Star games."""
 import logging
+from bot.utils.season import current_season
 from typing import Optional, Union
 
 from aiogram import F, Router
@@ -112,7 +113,7 @@ def format_season_card_text(
     except Exception:
         pass
 
-    if (start_year is not None and start_year >= 2026) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
+    if (start_year is not None and start_year >= int(current_season()[:4])) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
         lines = [
             f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -333,7 +334,7 @@ async def callback_archive_all_nba(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -408,7 +409,7 @@ async def callback_archive_all_rookie(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -479,7 +480,7 @@ async def callback_archive_all_defensive(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -570,7 +571,7 @@ async def callback_archive_all_star(
         return
 
     # Active / future season check: ASG not yet held (2026-27 and later)
-    if start_year is not None and start_year >= 2026:
+    if start_year is not None and start_year >= int(current_season()[:4]):
         lines = [
             f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -709,7 +710,7 @@ async def callback_archive_playoffs(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -754,7 +755,7 @@ async def callback_archive_draft(
     except Exception:
         start_year = 2024
 
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         await callback.answer(
             f"⏳ Драфт {season_id} еще не состоялся.",
             show_alert=True,

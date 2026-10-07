@@ -27,18 +27,10 @@ def _load_player_championships() -> dict[int, list[str]]:
         except Exception:
             pass
 
-    # Relational SQLite Fallback if JSON file is missing
-    try:
-        import sqlite3
-        db_path = Path(__file__).resolve().parent.parent.parent.parent / "nba_bot.db"
-        if db_path.exists():
-            conn = sqlite3.connect(db_path)
-            rows = conn.execute("SELECT player_id, champion_year FROM historical_champion_rosters").fetchall()
-            for pid, yr in rows:
-                _ROSTERS_CACHE.setdefault(pid, []).append(str(yr))
-            conn.close()
-    except Exception:
-        pass
+    # Relational fallback uses the same configured database as the repositories.
+    from bot.database.historical_reads import read_rows
+    for row in read_rows("SELECT player_id, champion_year FROM historical_champion_rosters"):
+        _ROSTERS_CACHE.setdefault(row["player_id"], []).append(str(row["champion_year"]))
 
     return _ROSTERS_CACHE
 

@@ -225,3 +225,10 @@ async def test_e2e_ai_seasons_pagination_and_selection(monkeypatch):
     pre_lines = detail_text.split("<pre>\n")[1].split("\n</pre>")[0].splitlines()
     for l in pre_lines:
         assert len(l) <= 30, f"Line length {len(l)} > 30: {l}"
+
+
+@pytest.fixture(autouse=True)
+def inject_ai_stats_provider(monkeypatch):
+    from bot.services.stub_ai_analytics_service import StubAIAnalyticsService
+    from tests.conftest import MockStatsProvider
+    monkeypatch.setattr("bot.loader.ai_analytics_service", StubAIAnalyticsService(stats_provider=MockStatsProvider()))

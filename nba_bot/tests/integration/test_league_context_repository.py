@@ -203,3 +203,17 @@ async def test_prewarm_cache_and_get_or_create_default(test_session: AsyncSessio
     prewarmed_count = await repo.prewarm_cache()
     assert prewarmed_count >= 1
     assert "1995-96" in LeagueContextRepository._cache
+
+
+async def test_active_context_cache_follows_season_transition(test_session, monkeypatch):
+    active = ["2026-27"]
+    monkeypatch.setattr("bot.database.repositories.league_context_repository.current_season", lambda: active[0])
+    repo = LeagueContextRepository(test_session)
+    dto = SeasonLeagueContextDTO(season="2026-27", lg_pts=110,
+        era_capabilities=EraCapabilitiesDTO.from_spec(EraRegistry.get_rule_spec("2026-27")))
+    await repo.save_context(dto)
+    assert (await repo.get_by_season("2026-27")).lg_pts == 110
+    assert "2026-27" not in repo._cache
+    active[0] = "2027-28"
+    assert (await repo.get_by_season("2026-27")).lg_pts == 110
+    assert "2026-27" in repo._cache

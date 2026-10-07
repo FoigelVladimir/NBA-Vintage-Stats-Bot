@@ -1,5 +1,6 @@
 """Repository for interacting with persisted NBA team ratings and advanced metrics in SQLite."""
 from __future__ import annotations
+from bot.utils.season import current_season
 
 import logging
 from datetime import datetime, timezone
@@ -76,7 +77,7 @@ class TeamRatingsRepository(BaseRepository[TeamRating]):
         else:
             actual_ratings = ratings if isinstance(ratings, list) else []
             actual_season = season if isinstance(season, str) else (
-                actual_ratings[0].season if actual_ratings and actual_ratings[0].season else "2026-27"
+                actual_ratings[0].season if actual_ratings and actual_ratings[0].season else current_season()
             )
 
         if not actual_ratings:

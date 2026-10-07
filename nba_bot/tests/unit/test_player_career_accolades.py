@@ -127,7 +127,8 @@ def test_role_players_and_legends_championship_rings():
 
 
 @pytest.mark.asyncio
-async def test_relational_champion_roster_database_integrity():
+@pytest.mark.archive_data
+async def test_relational_champion_roster_database_integrity(archive_database):
     """Verify relational database integrity of historical champion rosters."""
     from bot.database.session import get_session
     from bot.database.repositories.champion_roster_repository import ChampionRosterRepository

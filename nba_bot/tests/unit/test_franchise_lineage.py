@@ -165,12 +165,13 @@ def test_lineage_wizards_bullets_lineage():
     assert was_02.abbreviation == "WAS"
 
 
-def test_lineage_fallback_without_season():
+def test_lineage_fallback_without_season(monkeypatch):
     """Verify fallback to modern team identity when season is None."""
+    monkeypatch.setattr("bot.analytics.rules.franchise_lineage.current_season", lambda: "2027-28")
     ident = FranchiseLineageRegistry.get_team_identity(1610612760, None)
     assert ident.team_name == "Oklahoma City Thunder"
     assert ident.abbreviation == "OKC"
-    assert ident.season == "2025-26"
+    assert ident.season == "2027-28"
 
 
 def test_lineage_stable_franchise_across_decades():

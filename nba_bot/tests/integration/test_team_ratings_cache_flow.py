@@ -172,7 +172,7 @@ async def test_team_ratings_circuit_breaker_graceful_degradation(test_session: A
         yield test_session
 
     cache = CacheService()
-    adapter = NBAApiAdapter(cache_service=cache)
+    adapter = NBAApiAdapter(cache_service=cache, session_factory=mock_get_session)
 
     # Simulate catastrophic API outage (e.g. HTTP 500 / 403 / Timeout)
     with patch("bot.database.session.get_session", mock_get_session):

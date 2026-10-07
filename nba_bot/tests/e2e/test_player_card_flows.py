@@ -279,3 +279,10 @@ async def test_e2e_service_unavailable_graceful_degradation():
     final = callback.message.edit_text.call_args.kwargs
     assert "Не удалось загрузить данные" in final["text"]
     assert final["reply_markup"].inline_keyboard[0][0].text == "🔄 Повторить"
+
+
+@pytest.fixture(autouse=True)
+def inject_ai_stats_provider(monkeypatch):
+    from bot.services.stub_ai_analytics_service import StubAIAnalyticsService
+    from tests.conftest import MockStatsProvider
+    monkeypatch.setattr("bot.loader.ai_analytics_service", StubAIAnalyticsService(stats_provider=MockStatsProvider()))

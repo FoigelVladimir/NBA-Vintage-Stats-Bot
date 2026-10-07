@@ -1,14 +1,10 @@
 from bot.services.nba_transport import NBATransport, CircuitBreaker, CircuitState, safe_extract_result_set, result_rows
 import asyncio
 from datetime import datetime, timedelta, timezone
-from enum import Enum
 import logging
-import random
 import re
-import time
 from typing import Any, Final, Optional, Union
 
-import requests
 from nba_api.stats.endpoints import (
     boxscoretraditionalv2,
     boxscoretraditionalv3,
@@ -26,6 +22,8 @@ from nba_api.stats.endpoints import (
 from bot.analytics.rules.era_registry import EraRegistry
 from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry, TEAM_ID_TO_ABBR
 from bot.config import config
+from bot.utils.season import current_season
+from bot.database.historical_reads import HistoricalReader, draft_from_rows
 from bot.schemas.archive import (
     AllNBATeamDTO,
     AllStarGameSummaryDTO,
@@ -166,25 +164,7 @@ TTL_STANDINGS: Final[int] = 7200  # 2 hours for league standings
 TTL_STATIC: Final[Optional[int]] = None  # Permanent in-memory for completed history
 
 
-TEAM_ID_TO_ABBR: Final[dict[int, str]] = {
-    1610612737: "ATL", 1610612738: "BOS", 1610612739: "CLE", 1610612740: "NOP",
-    1610612741: "CHI", 1610612742: "DAL", 1610612743: "DEN", 1610612744: "GSW",
-    1610612745: "HOU", 1610612746: "LAC", 1610612747: "LAL", 1610612748: "MIA",
-    1610612749: "MIL", 1610612750: "MIN", 1610612751: "BKN", 1610612752: "NYK",
-    1610612753: "ORL", 1610612754: "IND", 1610612755: "PHI", 1610612756: "PHX",
-    1610612757: "POR", 1610612758: "SAC", 1610612759: "SAS", 1610612760: "OKC",
-    1610612761: "TOR", 1610612762: "UTA", 1610612763: "MEM", 1610612764: "WAS",
-    1610612765: "DET", 1610612766: "CHA",
-}
-
-TEAM_EMOJIS: Final[dict[str, str]] = {
-    "ATL": "🦅", "BOS": "☘️", "BKN": "⚪️", "CHA": "🐝", "CHI": "🐂",
-    "CLE": "⚔️", "DAL": "🐴", "DEN": "⛏", "DET": "🔧", "GSW": "🌉",
-    "HOU": "🚀", "IND": "🏎", "LAC": "⛵️", "LAL": "👑", "MEM": "🐻",
-    "MIA": "🔥", "MIL": "🦌", "MIN": "🐺", "NOP": "⚜️", "NYK": "🟠",
-    "OKC": "⚡️", "ORL": "🪄", "PHI": "🔵", "PHX": "☀️", "POR": "🌲",
-    "SAC": "👑", "SAS": "🤠", "TOR": "🦖", "UTA": "🎷", "WAS": "🧙",
-}
+from bot.presentation.teams import TEAM_EMOJIS
 
 
 def convert_height(raw_height: Optional[str]) -> str:
@@ -241,15 +221,16 @@ class NBAApiAdapter(BaseStatsProvider):
     """Resilient statistics provider adapter integrating nba_api with rate-limiting and caching."""
 
     def __init__(self, cache_service: Optional[CacheService] = None, proxy: Optional[str] = None,
-                 *, transport=None, local_player_reader=None, prefer_local: bool = True) -> None:
+                 *, transport=None, local_player_reader=None, session_factory=None, prefer_local: bool = True) -> None:
         """Initialize adapter with optional caching service, proxy, circuit breaker and rate limiter."""
         self.cache = cache_service or CacheService()
         self._proxy = proxy or getattr(config, "nba_proxy", None)
         self.transport = transport or NBATransport(proxy=self._proxy, headers=NBA_HEADERS)
         self.circuit_breaker = self.transport.circuit_breaker
         self.prefer_local = prefer_local
-        if local_player_reader is not None:
-            self._get_local_player_row = local_player_reader
+        from bot.database.session import get_session
+        self.session_factory = session_factory or get_session
+        self.local_player_reader = local_player_reader
         self.last_ratings_sync_time: Optional[str] = None
         self.is_ratings_fallback: bool = False
         self.persist_legacy = True
@@ -336,7 +317,7 @@ class NBAApiAdapter(BaseStatsProvider):
     @staticmethod
     def _build_season_stats_dto(row: dict[str, Any]) -> PlayerSeasonStatsDTO:
         """Construct Era-Aware PlayerSeasonStatsDTO from resolved career row."""
-        season_label = str(row.get("SEASON_ID", "2024-25"))
+        season_label = str(row.get("SEASON_ID", current_season()))
         spec = EraRegistry.get_rule_spec(season_label)
 
         gp = int(row.get("GP") or 0)
@@ -471,6 +452,24 @@ class NBAApiAdapter(BaseStatsProvider):
             pass
         return False
 
+    @classmethod
+    def _is_retired(cls, player_id, local_player):
+        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
+        return (player_id in FORCED_RETIRED_PLAYER_IDS
+                or (local_player is not None and not bool(local_player.get("is_active", True)))
+                or cls._is_player_retired_static(player_id))
+
+    async def _read_local_player(self, player_id):
+        if self.local_player_reader is not None:
+            return self.local_player_reader(player_id)
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            async with self.session_factory() as session:
+                return await HistoricalReader(session).player(player_id)
+        except SQLAlchemyError as exc:
+            logger.debug("Local player unavailable: %s", exc)
+            return None
+
     @staticmethod
     def _get_local_player_row(player_id: int) -> Optional[dict[str, Any]]:
         """Fetch local player data from SQLite database without network I/O."""
@@ -478,6 +477,16 @@ class NBAApiAdapter(BaseStatsProvider):
         from bot.database.career_integrity import clean_career_record
         rows = read_rows("SELECT * FROM players WHERE id = ?", (player_id,))
         return clean_career_record(rows[0]) if rows else None
+
+    async def _read_local_draft_info(self, player_id):
+        from bot.database.repositories.draft_repository import DraftRepository
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            async with self.session_factory() as session:
+                row = await DraftRepository(session).get_by_player(player_id)
+                return format_draft(row.draft_year, row.round_num, row.overall_pick) if row else None
+        except SQLAlchemyError:
+            return None
 
     @staticmethod
     def _get_local_player_draft_info(player_id: int) -> Optional[str]:
@@ -603,22 +612,15 @@ class NBAApiAdapter(BaseStatsProvider):
 
         # Zero-Network I/O check for retired/historical players
 
-        local_p = self._get_local_player_row(player_id)
-        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
-        is_retired = False
-        if player_id in FORCED_RETIRED_PLAYER_IDS:
-            is_retired = True
-        elif local_p is not None and not bool(local_p.get("is_active", True)):
-            is_retired = True
-        elif self._is_player_retired_static(player_id):
-            is_retired = True
+        local_p = await self._read_local_player(player_id)
+        is_retired = self._is_retired(player_id, local_p)
 
         if is_retired and self.prefer_local:
             h = local_p.get("height") if local_p else None
             w = local_p.get("weight") if local_p else None
             pos = local_p.get("position") if local_p else None
             jersey = local_p.get("jersey") if local_p else None
-            draft_info = (local_p.get("draft_info") if local_p else None) or self._get_local_player_draft_info(player_id) or "Не выбран на драфте"
+            draft_info = (local_p.get("draft_info") if local_p else None) or await self._read_local_draft_info(player_id) or "Не выбран на драфте"
             college = (local_p.get("college") if local_p else None) or "N/A"
             name = (local_p.get("full_name") if local_p else None) or self._get_static_player_name(player_id) or "Unknown"
 
@@ -700,13 +702,8 @@ class NBAApiAdapter(BaseStatsProvider):
             return cached
 
 
-        local_p = self._get_local_player_row(player_id)
-        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
-        is_retired = (
-            player_id in FORCED_RETIRED_PLAYER_IDS
-            or (local_p is not None and not bool(local_p.get("is_active", True)))
-            or self._is_player_retired_static(player_id)
-        )
+        local_p = await self._read_local_player(player_id)
+        is_retired = self._is_retired(player_id, local_p)
 
         if is_retired and self.prefer_local:
             local_gp = local_p.get("gp_career") if local_p else None
@@ -865,13 +862,8 @@ class NBAApiAdapter(BaseStatsProvider):
         if cached:
             return PlayerCareerStatsDTO.model_validate(cached)
 
-        local_p = self._get_local_player_row(player_id)
-        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
-        is_retired = (
-            player_id in FORCED_RETIRED_PLAYER_IDS
-            or (local_p is not None and not bool(local_p.get("is_active", True)))
-            or self._is_player_retired_static(player_id)
-        )
+        local_p = await self._read_local_player(player_id)
+        is_retired = self._is_retired(player_id, local_p)
 
         local_career = local_p.get("career_payload") if local_p and is_retired and self.prefer_local else None
         local_totals = safe_extract_result_set(local_career, target_name="CareerTotalsRegularSeason") if isinstance(local_career, dict) else None
@@ -938,24 +930,15 @@ class NBAApiAdapter(BaseStatsProvider):
         blk = observed_total("BLK")
         min_tot = observed_total("MIN")
 
-        raw_fg = row.get("FG_PCT") if row.get("FG_PCT") is not None else row.get("fg_pct")
-        if raw_fg is None and row.get("FGA") and float(row.get("FGA")) > 0 and row.get("FGM") is not None:
-            raw_fg = float(row.get("FGM")) / float(row.get("FGA"))
-
-        raw_fg3 = row.get("FG3_PCT") if row.get("FG3_PCT") is not None else row.get("fg3_pct")
-        if raw_fg3 is None and row.get("FG3A") and float(row.get("FG3A")) > 0 and row.get("FG3M") is not None:
-            raw_fg3 = float(row.get("FG3M")) / float(row.get("FG3A"))
-
-        raw_ft = row.get("FT_PCT") if row.get("FT_PCT") is not None else row.get("ft_pct")
-        if raw_ft is None and row.get("FTA") and float(row.get("FTA")) > 0 and row.get("FTM") is not None:
-            raw_ft = float(row.get("FTM")) / float(row.get("FTA"))
-
-        if row.get("FGA") == 0 and raw_fg in (None, 0, 0.0):
-            raw_fg = None
-        if row.get("FG3A") == 0 and raw_fg3 in (None, 0, 0.0):
-            raw_fg3 = None
-        if row.get("FTA") == 0 and raw_ft in (None, 0, 0.0):
-            raw_ft = None
+        def shooting_pct(prefix):
+            value = row.get(prefix + "_PCT")
+            if value is None:
+                value = row.get(prefix.lower() + "_pct")
+            attempts, made = row.get(prefix + "A"), row.get(prefix + "M")
+            if value is None and attempts and float(attempts) > 0 and made is not None:
+                value = float(made) / float(attempts)
+            return None if attempts == 0 and value in (None, 0, 0.0) else value
+        raw_fg, raw_fg3, raw_ft = (shooting_pct(prefix) for prefix in ("FG", "FG3", "FT"))
 
         dto = PlayerCareerStatsDTO(
             gp_total=gp,
@@ -985,19 +968,14 @@ class NBAApiAdapter(BaseStatsProvider):
         cache_key = self.cache.build_key(player_id, "seasons")
         cached = await self.cache.get(cache_key)
 
-        local_player = self._get_local_player_row(player_id)
-        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
-        is_retired = (
-            player_id in FORCED_RETIRED_PLAYER_IDS
-            or (local_player is not None and not bool(local_player.get("is_active", True)))
-            or self._is_player_retired_static(player_id)
-        )
+        local_player = await self._read_local_player(player_id)
+        is_retired = self._is_retired(player_id, local_player)
         if is_retired:
             try:
                 from bot.database.repositories.season_roster import SeasonRosterRepository
                 from bot.database.session import get_session
 
-                async with get_session() as session:
+                async with self.session_factory() as session:
                     local_rows = await SeasonRosterRepository(session).get_player_season_appearances(player_id)
                 grouped: dict[str, list] = {}
                 for row in local_rows:
@@ -1126,13 +1104,8 @@ class NBAApiAdapter(BaseStatsProvider):
             nba_season_type = "Regular Season"
             badge = "🏀 РЕГ"
 
-        local_p = self._get_local_player_row(player_id)
-        from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
-        is_retired = (
-            player_id in FORCED_RETIRED_PLAYER_IDS
-            or (local_p is not None and not bool(local_p.get("is_active", True)))
-            or self._is_player_retired_static(player_id)
-        )
+        local_p = await self._read_local_player(player_id)
+        is_retired = self._is_retired(player_id, local_p)
         if is_retired and self.prefer_local and season is None:
             return []
 
@@ -1224,7 +1197,7 @@ class NBAApiAdapter(BaseStatsProvider):
             if len(entries) >= limit:
                 break
 
-        ttl = None if effective_season and effective_season != "2024-25" else TTL_DYNAMIC
+        ttl = None if effective_season and effective_season != current_season() else TTL_DYNAMIC
         await self.cache.set(cache_key, [e.model_dump() for e in entries], ttl=ttl)
         return entries
 
@@ -1248,7 +1221,7 @@ class NBAApiAdapter(BaseStatsProvider):
         resolved_rows = self._resolve_career_totals(raw_rows)
         latest_row = resolved_rows[-1]
 
-        season_label = str(latest_row.get("SEASON_ID", "2024-25"))
+        season_label = str(latest_row.get("SEASON_ID", current_season()))
         start_year = int(season_label.split("-")[0]) if ("-" in season_label and season_label.split("-")[0].isdigit()) else 2024
 
         pts = float(latest_row.get("PTS") or 0.0)
@@ -1332,8 +1305,8 @@ class NBAApiAdapter(BaseStatsProvider):
 
     async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> TeamRosterDTO:
         """Fetch active or historical roster of players for an NBA team."""
-        target_season = season or "2026-27"
-        is_historical = (season is not None and season != "2026-27")
+        target_season = season or current_season()
+        is_historical = (season is not None and season != current_season())
 
         if is_historical:
             cache_key = f"stats:team:{team_id}:roster:{target_season}"
@@ -1356,7 +1329,7 @@ class NBAApiAdapter(BaseStatsProvider):
                 from bot.database.repositories.season_roster import SeasonRosterRepository
                 from bot.database.session import get_session
 
-                async with get_session() as session:
+                async with self.session_factory() as session:
                     saved = await SeasonRosterRepository(session).get_latest_snapshot(team_id, target_season)
                 if saved is None:
                     return None
@@ -1446,7 +1419,7 @@ class NBAApiAdapter(BaseStatsProvider):
                 from bot.database.session import get_session
                 from bot.schemas.team import TeamRosterSnapshotDTO
 
-                async with get_session() as session:
+                async with self.session_factory() as session:
                     await SeasonRosterRepository(session).save_snapshot(
                         TeamRosterSnapshotDTO(
                             team_id=team_id, team_name=identity.team_name,
@@ -1463,9 +1436,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
     async def get_standings(self, season: Optional[str] = None) -> LeagueStandingsDTO:
         """Fetch conference standings for Eastern and Western conferences for current or historical season."""
-        now = datetime.now(timezone.utc)
-        year = now.year if now.month >= 7 else now.year - 1
-        active_season = f"{year}-{(year + 1) % 100:02d}"
+        active_season = current_season()
         is_historical = season is not None and season != active_season
         cache_key = f"stats:standings:{season}" if season else "stats:standings"
         cached = await self.cache.get(cache_key)
@@ -1479,51 +1450,14 @@ class NBAApiAdapter(BaseStatsProvider):
             except Exception:
                 pass
 
-        if self.prefer_local and start_year is not None and start_year < 2026:
-            # Prefer the corrected local season registry to legacy SQL imports.
-            from bot.analytics.rules.standings_history import get_historical_standings
-            local_dto = get_historical_standings(season)
-            if local_dto:
-                await self.cache.set(cache_key, local_dto.model_dump(), ttl=None)
-                return local_dto
-
-            # 1. Try local SQLite repository
+        if self.prefer_local and start_year is not None and start_year < int(current_season()[:4]):
             try:
-                from bot.database.session import get_session
-                from bot.database.repositories.standings_repository import StandingsRepository
-                async with get_session() as session:
-                    repo = StandingsRepository(session)
-                    db_standings = await repo.get_by_season(season)
-                    if db_standings and len(db_standings) >= 8:
-                        east_teams = []
-                        west_teams = []
-                        for s in db_standings:
-                            entry = TeamStandingEntryDTO(
-                                team_id=s.team_id,
-                                team_name=s.team_name,
-                                abbreviation=s.abbreviation,
-                                conference=s.conference,
-                                rank=s.rank,
-                                wins=s.wins,
-                                losses=s.losses,
-                                win_pct=s.win_pct,
-                                games_back=s.games_back,
-                                streak=s.streak,
-                                l10=s.l10,
-                            )
-                            if s.conference == "East":
-                                east_teams.append(entry)
-                            else:
-                                west_teams.append(entry)
-                        dto = LeagueStandingsDTO(season=season, east=east_teams, west=west_teams)
-                        await self.cache.set(cache_key, dto.model_dump(), ttl=None)
-                        return dto
+                async with self.session_factory() as session:
+                    local_dto = await HistoricalReader(session).standings(season)
             except Exception as exc:
-                logger.debug(f"DB standings lookup failed: {exc}")
-
-            # 2. Autonomous local standings registry (Zero Network I/O)
-            from bot.analytics.rules.standings_history import get_historical_standings
-            local_dto = get_historical_standings(season)
+                logger.debug("DB standings lookup failed: %s", exc)
+                from bot.analytics.rules.standings_history import get_historical_standings
+                local_dto = get_historical_standings(season, rows=[])
             if local_dto:
                 await self.cache.set(cache_key, local_dto.model_dump(), ttl=None)
                 return local_dto
@@ -1549,8 +1483,9 @@ class NBAApiAdapter(BaseStatsProvider):
 
         if not rs or not rs.get("rowSet"):
             from bot.analytics.rules.standings_history import get_historical_standings
-            fallback_dto = get_historical_standings(season) if season else None
-            dto = fallback_dto or LeagueStandingsDTO(season=season or "2026-27")
+            async with self.session_factory() as session:
+                fallback_dto = await HistoricalReader(session).standings(season) if season else None
+            dto = fallback_dto or LeagueStandingsDTO(season=season or current_season())
             ttl = None if is_historical else TTL_STANDINGS
             await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
             return dto
@@ -1558,7 +1493,7 @@ class NBAApiAdapter(BaseStatsProvider):
         headers = rs.get("headers", [])
         east: list[TeamStandingEntryDTO] = []
         west: list[TeamStandingEntryDTO] = []
-        season_label = season or "2026-27"
+        season_label = season or current_season()
 
         for r in rs.get("rowSet", []):
             row = dict(zip(headers, r))
@@ -1646,25 +1581,25 @@ class NBAApiAdapter(BaseStatsProvider):
         runner_up = s_info.get("runner_up_name", "TBD")
         finals_score = s_info.get("finals_score", "4-X")
 
-        dto = build_playoffs_summary(
-            season=clean_season,
-            champion=champion,
-            runner_up=runner_up,
-            finals_score=finals_score,
-        )
+        try:
+            async with self.session_factory() as session:
+                dto = await HistoricalReader(session).playoffs(clean_season, champion, runner_up, finals_score)
+        except Exception as exc:
+            logger.debug("DB playoffs lookup failed: %s", exc)
+            dto = build_playoffs_summary(clean_season, champion, runner_up, finals_score, rows=[])
 
         try:
             start_yr = int(clean_season.split("-")[0]) if "-" in clean_season else int(clean_season[:4])
         except Exception:
             start_yr = 2000
-        is_completed = start_yr < 2026 and finals_score != "TBD"
+        is_completed = start_yr < int(current_season()[:4]) and finals_score != "TBD"
         ttl = None if is_completed else TTL_STANDINGS
         await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
         return dto
 
     async def get_team_stats(self, team_id: int, season: Optional[str] = None) -> TeamAdvancedStatsDTO:
         """Fetch advanced metrics (Pace, ORTG, DRTG, Net Rating, ranks) for a team with preseason isolation."""
-        target_season = season or "2026-27"
+        target_season = season or current_season()
         cache_key = f"stats:team:{team_id}:stats:{target_season}"
         cached = await self.cache.get(cache_key)
         if cached:
@@ -1685,7 +1620,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
         # Detect if current active season 2026-27 has 0 regular season games played
         is_preseason_empty = False
-        if target_season == "2026-27":
+        if target_season == current_season():
             try:
                 standings = await self.get_standings()
                 all_teams = standings.east + standings.west
@@ -1734,7 +1669,7 @@ class NBAApiAdapter(BaseStatsProvider):
         try:
             from bot.database.session import get_session
             from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
-            async with get_session() as session:
+            async with self.session_factory() as session:
                 repo = TeamRatingsRepository(session)
                 last_dt = await repo.get_last_updated(target_season)
                 if last_dt:
@@ -1744,7 +1679,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
     async def _fetch_and_persist_team_ratings(self, target_season: str) -> list[TeamAdvancedStatsDTO]:
         """Fetch fresh team estimated metrics or compute historical ratings, persist to SQLite and update cache."""
-        if target_season != "2026-27":
+        if target_season != current_season():
             # Historical season (1946–2026)
             from bot.analytics.rules.team_ratings_history import calculate_historical_team_ratings
             results = calculate_historical_team_ratings(target_season)
@@ -1752,7 +1687,7 @@ class NBAApiAdapter(BaseStatsProvider):
                 try:
                     from bot.database.session import get_session
                     from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
-                    async with get_session() as session:
+                    async with self.session_factory() as session:
                         repo = TeamRatingsRepository(session)
                         if self.persist_legacy:
                             await repo.save_ratings(results, season=target_season)
@@ -1815,7 +1750,7 @@ class NBAApiAdapter(BaseStatsProvider):
             try:
                 from bot.database.session import get_session
                 from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
-                async with get_session() as session:
+                async with self.session_factory() as session:
                     repo = TeamRatingsRepository(session)
                     db_ratings = await repo.get_by_season(target_season)
                     if db_ratings and len(db_ratings) >= 30:
@@ -1887,7 +1822,7 @@ class NBAApiAdapter(BaseStatsProvider):
             try:
                 from bot.database.session import get_session
                 from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
-                async with get_session() as session:
+                async with self.session_factory() as session:
                     repo = TeamRatingsRepository(session)
                     if self.persist_legacy:
                         await repo.save_ratings(results, season=target_season)
@@ -1913,12 +1848,12 @@ class NBAApiAdapter(BaseStatsProvider):
         force_refresh: bool = False,
     ) -> list[TeamAdvancedStatsDTO]:
         """Fetch league-wide team offensive and defensive ratings from local SQLite under Zero Runtime Math Rule."""
-        target_season = season or "2026-27"
+        target_season = season or current_season()
         cache_key = f"stats:league_team_ratings:{target_season}"
         ttl = self.cache.calculate_team_ratings_ttl(target_season)
 
         # A forced live refresh must not return the previous SQLite snapshot first.
-        if force_refresh and target_season == "2026-27":
+        if force_refresh and target_season == current_season():
             return await self._fetch_and_persist_team_ratings(target_season)
 
         # 1. In-memory / Redis cache check (sub-millisecond)
@@ -1936,7 +1871,7 @@ class NBAApiAdapter(BaseStatsProvider):
         try:
             from bot.database.session import get_session
             from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
-            async with get_session() as session:
+            async with self.session_factory() as session:
                 repo = TeamRatingsRepository(session)
                 db_ratings = await repo.get_by_season(target_season)
                 if db_ratings:
@@ -1958,7 +1893,7 @@ class NBAApiAdapter(BaseStatsProvider):
             try:
                 from bot.database.session import get_session
                 from bot.database.repositories.team_ratings_repository import TeamRatingsRepository
-                async with get_session() as session:
+                async with self.session_factory() as session:
                     repo = TeamRatingsRepository(session)
                     if self.persist_legacy:
                         await repo.save_ratings(precalculated, season=target_season)
@@ -1972,7 +1907,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
     async def refresh_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
         """Force refresh league team ratings from API, persist to SQLite and warm cache."""
-        target_season = season or "2026-27"
+        target_season = season or current_season()
         return await self.get_league_team_ratings(season=target_season, force_refresh=True)
 
     async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
@@ -2020,34 +1955,18 @@ class NBAApiAdapter(BaseStatsProvider):
 
         from nba_api.stats.endpoints import drafthistory
 
-        if self.prefer_local and start_yr < 2026:
+        if self.prefer_local and start_yr < int(current_season()[:4]):
             # 1. Try local SQLite repository
             try:
                 from bot.database.session import get_session
                 from bot.database.repositories.draft_repository import DraftRepository
-                async with get_session() as session:
+                async with self.session_factory() as session:
                     repo = DraftRepository(session)
                     db_picks = await repo.get_by_season(season)
                     if not db_picks:
                         db_picks = await repo.get_by_year(start_yr)
                     if db_picks and len(db_picks) >= 10:
-                        dto = SeasonDraftDTO(
-                            season=season,
-                            draft_year=start_yr,
-                            picks=[
-                                DraftPickDTO(
-                                    overall_pick=p.overall_pick,
-                                    round_num=p.round_num,
-                                    team_id=p.team_id,
-                                    team_name=p.team_name,
-                                    team_tri=p.team_tri,
-                                    player_id=p.player_id,
-                                    player_name=p.player_name,
-                                    organization=p.organization,
-                                )
-                                for p in db_picks
-                            ]
-                        )
+                        dto = draft_from_rows(season, start_yr, db_picks)
                         await self.cache.set(cache_key, dto.model_dump(), ttl=None)
                         return dto
             except Exception as exc:
@@ -2055,7 +1974,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
             # 2. Autonomous local draft registry
             from bot.analytics.rules.draft_history import get_historical_draft
-            fallback = get_historical_draft(season)
+            fallback = get_historical_draft(season, rows=[])
             if fallback:
                 await self.cache.set(cache_key, fallback.model_dump(), ttl=None)
                 return fallback
@@ -2111,7 +2030,8 @@ class NBAApiAdapter(BaseStatsProvider):
             return result
 
         from bot.analytics.rules.draft_history import get_historical_draft
-        fallback = get_historical_draft(season)
+        async with self.session_factory() as session:
+            fallback = await HistoricalReader(session).draft(season)
         if fallback:
             await self.cache.set(cache_key, fallback.model_dump(), ttl=None)
             return fallback
@@ -2736,7 +2656,7 @@ class NBAApiAdapter(BaseStatsProvider):
             from bot.database.models import Player
             from sqlalchemy import select
 
-            async with get_session() as s:
+            async with self.session_factory() as s:
                 stmt = select(Player).where(Player.team_id == tid)
                 res = await s.execute(stmt)
                 db_players = res.scalars().all()

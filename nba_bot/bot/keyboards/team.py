@@ -5,14 +5,8 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.schemas.team import RosterPlayerDTO
 
-TEAM_EMOJIS: Final[dict[str, str]] = {
-    "ATL": "🦅", "BOS": "☘️", "BKN": "⚪️", "CHA": "🐝", "CHI": "🐂",
-    "CLE": "⚔️", "DAL": "🐴", "DEN": "⛏", "DET": "🔧", "GSW": "🌉",
-    "HOU": "🚀", "IND": "🏎", "LAC": "⛵️", "LAL": "👑", "MEM": "🐻",
-    "MIA": "🔥", "MIL": "🦌", "MIN": "🐺", "NOP": "⚜️", "NYK": "🟠",
-    "OKC": "⚡️", "ORL": "🪄", "PHI": "🔵", "PHX": "☀️", "POR": "🌲",
-    "SAC": "👑", "SAS": "🤠", "TOR": "🦖", "UTA": "🎷", "WAS": "🧙",
-}
+from bot.presentation.teams import TEAM_EMOJIS
+from bot.utils.season import current_season
 
 
 class TeamNavCallback(CallbackData, prefix="team"):
@@ -356,8 +350,8 @@ def get_team_ratings_kb(
     if season == "2025-26":
         nav_rows.append([
             InlineKeyboardButton(
-                text="⬅️ Назад в 2026-27",
-                callback_data=TeamRatingsCallback(metric=metric, page=1, season="2026-27").pack(),
+                text=f"⬅️ Назад в {current_season()}",
+                callback_data=TeamRatingsCallback(metric=metric, page=1, season=current_season()).pack(),
             )
         ])
 

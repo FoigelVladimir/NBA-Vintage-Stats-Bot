@@ -1,5 +1,6 @@
 """Stub implementation of BaseAIAnalyticsService acting as an extension point for future LLM inference."""
 from typing import Optional
+from bot.utils.season import current_season
 
 from bot.schemas.ml_features import AIAnalyticsPayloadDTO, PlayerFeatureVectorDTO
 from bot.services.base_ai_analytics import BaseAIAnalyticsService
@@ -45,7 +46,7 @@ class StubAIAnalyticsService(BaseAIAnalyticsService):
         season: Optional[str] = None,
     ) -> AIAnalyticsPayloadDTO:
         """Fetch AI insight with deterministic percentile rating and tactical summary."""
-        season_label = season or "2024-25"
+        season_label = season or current_season()
         cache_key = f"stats:player:{player_id}:ai_payload:{season_label}"
         cached = await self.cache.get(cache_key)
         if cached is not None and isinstance(cached, AIAnalyticsPayloadDTO):
@@ -72,16 +73,7 @@ class StubAIAnalyticsService(BaseAIAnalyticsService):
             ai_tactical_summary=tactical_summary,
         )
 
-        # Cache according to specification:
-        # start_year < 2026: permanent cache (ttl=None)
-        # active season (2026-27 or >= 2026): 12 hours (ttl=43200)
-        start_year = 2024
-        if "-" in season_label:
-            try:
-                start_year = int(season_label.split("-")[0])
-            except ValueError:
-                pass
-        ttl = 43200 if (start_year >= 2026 or season_label == "2026-27") else None
+        ttl = 43200 if season_label >= current_season() else None
 
         await self.cache.set(cache_key, payload, ttl=ttl)
         return payload

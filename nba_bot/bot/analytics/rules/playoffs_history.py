@@ -308,7 +308,7 @@ def resolve_team_tricode(team_str: str, season: Optional[str] = None) -> str:
     return clean[:3].upper()
 
 
-def build_playoffs_summary(season: str, champion: str, runner_up: str, finals_score: str) -> SeasonPlayoffsSummaryDTO:
+def build_playoffs_summary(season: str, champion: str, runner_up: str, finals_score: str, *, rows=None) -> SeasonPlayoffsSummaryDTO:
     """Build a playoffs summary strictly from curated series, SQLite DB, or JSON registry.
     
     Zero-Hallucination and Honest Archive: If no physical protocol records exist, returns empty series.
@@ -329,39 +329,12 @@ def build_playoffs_summary(season: str, champion: str, runner_up: str, finals_sc
             series=CURATED_PLAYOFFS_SERIES[clean],
         )
 
-    # 1. Query local SQLite table historical_playoffs_series
-    try:
-        from bot.config import BASE_DIR
-        import sqlite3
-        db_path = BASE_DIR / "nba_bot.db"
-        if db_path.exists():
-            with sqlite3.connect(str(db_path)) as conn:
-                conn.row_factory = sqlite3.Row
-                cur = conn.cursor()
-                rows = cur.execute(
-                    "SELECT round_name, team_home_tri, team_away_tri, score, winner_tri "
-                    "FROM historical_playoffs_series WHERE season = ? ORDER BY round_order ASC, id ASC",
-                    (clean,)
-                ).fetchall()
-                if rows:
-                    series = [
-                        PlayoffsSeriesEntryDTO(
-                            round_name=str(r["round_name"]),
-                            team_1=str(r["team_home_tri"]),
-                            team_2=str(r["team_away_tri"]),
-                            score=str(r["score"]),
-                            winner=str(r["winner_tri"]),
-                        )
-                        for r in rows
-                    ]
-                    return SeasonPlayoffsSummaryDTO(
-                        season=clean,
-                        champion=champion,
-                        finals_score=finals_score,
-                        series=series,
-                    )
-    except Exception as exc:
-        logger.debug("SQLite playoffs lookup failed: %s", exc)
+    from bot.database.historical_reads import read_rows, playoff_series
+    if rows is None:
+        rows = read_rows("SELECT * FROM historical_playoffs_series WHERE season = ? ORDER BY round_order ASC, id ASC", (clean,))
+    if rows:
+        return SeasonPlayoffsSummaryDTO(season=clean, champion=champion,
+            finals_score=finals_score, series=playoff_series(rows))
 
     # 2. Check full historical JSON registry (all 80 seasons)
     all_json_path = DATA_DIR / "all_playoffs_series.json"
@@ -370,16 +343,7 @@ def build_playoffs_summary(season: str, champion: str, runner_up: str, finals_sc
             with open(all_json_path, "r", encoding="utf-8") as f:
                 all_data = json.load(f)
             if clean in all_data and all_data[clean]:
-                series = [
-                    PlayoffsSeriesEntryDTO(
-                        round_name=str(s["round_name"]),
-                        team_1=str(s["team_home_tri"]),
-                        team_2=str(s["team_away_tri"]),
-                        score=str(s["score"]),
-                        winner=str(s["winner_tri"]),
-                    )
-                    for s in all_data[clean]
-                ]
+                series = playoff_series(all_data[clean])
                 return SeasonPlayoffsSummaryDTO(
                     season=clean,
                     champion=champion,

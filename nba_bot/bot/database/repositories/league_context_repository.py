@@ -1,4 +1,5 @@
 """Repository for interacting with NBA historical league context, rules, and averages."""
+from bot.utils.season import current_season
 from typing import Any, ClassVar, Optional, Sequence
 from sqlalchemy import desc, select
 from sqlalchemy.dialects.sqlite import insert
@@ -61,8 +62,8 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
     async def get_by_season(self, season: str) -> Optional[SeasonLeagueContextDTO]:
         """Fetch league context for a season with L1 in-memory read-through caching.
 
-        Historical seasons (season != '2025-26') are cached in memory (<0.01 ms).
-        The active season '2025-26' is read dynamically from DB to avoid stale data.
+        Historical seasons (season != current_season()) are cached in memory (<0.01 ms).
+        The active season is read dynamically from DB to avoid stale data.
 
         Args:
             season: Season identifier, e.g. '1998-99'.
@@ -70,7 +71,7 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
         Returns:
             SeasonLeagueContextDTO if found, None otherwise.
         """
-        if season != "2025-26" and season in self._cache:
+        if season != current_season() and season in self._cache:
             return self._cache[season]
 
         stmt = select(SeasonLeagueContext).where(SeasonLeagueContext.season == season)
@@ -81,7 +82,7 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
             return None
 
         dto = self._to_dto(model)
-        if season != "2025-26":
+        if season != current_season():
             self._cache[season] = dto
         return dto
 
@@ -149,7 +150,7 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
         dtos: list[SeasonLeagueContextDTO] = []
         for model in models:
             dto = self._to_dto(model)
-            if model.season != "2025-26":
+            if model.season != current_season():
                 self._cache[model.season] = dto
             dtos.append(dto)
         return dtos
@@ -160,7 +161,7 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
         Returns:
             Number of historical seasons loaded into cache.
         """
-        stmt = select(SeasonLeagueContext).where(SeasonLeagueContext.season != "2025-26")
+        stmt = select(SeasonLeagueContext).where(SeasonLeagueContext.season != current_season())
         result = await self.session.execute(stmt)
         models = result.scalars().all()
 
@@ -203,7 +204,7 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
         )
         await self._execute_write([stmt])
 
-        if dto.season != "2025-26":
+        if dto.season != current_season():
             self._cache[dto.season] = dto
 
     async def bulk_upsert(
@@ -254,7 +255,7 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
         await self._execute_write([stmt])
 
         for item in contexts_data:
-            if isinstance(item, SeasonLeagueContextDTO) and item.season != "2025-26":
+            if isinstance(item, SeasonLeagueContextDTO) and item.season != current_season():
                 self._cache[item.season] = item
 
         return len(raw_records)

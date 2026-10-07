@@ -97,7 +97,7 @@ async def test_postgame_uses_real_provider_methods_and_evicts_stale_slices(monke
     await provider.cache.set("stats:420:career", {"other": True})
     assert await LiveDaemon(provider).post_game_sync("0022600001") == 1
     provider.get_game_box_score.assert_awaited_once_with("0022600001")
-    provider.get_career_stats.assert_awaited_once_with(42)
+    provider.get_career_stats.assert_awaited_once_with(player_id=42)
     assert await provider.cache.get("stats:42:career_raw") is None
     assert await provider.cache.get("stats:42:current_season") is None
     assert await provider.cache.get("stats:420:career") == {"other": True}

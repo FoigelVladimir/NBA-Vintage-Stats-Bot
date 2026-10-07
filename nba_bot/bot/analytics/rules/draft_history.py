@@ -1,7 +1,6 @@
 import json
 import logging
 from pathlib import Path
-import sqlite3
 from typing import Optional
 from bot.schemas.archive import DraftPickDTO, SeasonDraftDTO
 
@@ -1440,7 +1439,7 @@ def _load_all_draft_picks_by_year() -> dict[int, list[dict]]:
     return _ALL_DRAFT_PICKS_CACHE
 
 
-def get_historical_draft(season_or_year: str) -> Optional[SeasonDraftDTO]:
+def get_historical_draft(season_or_year: str, *, rows=None) -> Optional[SeasonDraftDTO]:
     """Retrieve historical NBA Draft selections for a given season or calendar year.
 
     Guarantees authentic player picks for all historical NBA/BAA draft seasons (1947–2026)
@@ -1474,37 +1473,11 @@ def get_historical_draft(season_or_year: str) -> Optional[SeasonDraftDTO]:
         if c_season in HISTORICAL_DRAFTS:
             return HISTORICAL_DRAFTS[c_season]
 
-    # 2. Query local SQLite table historical_draft_picks strictly by draft_year
-    try:
-        from bot.config import BASE_DIR
-        db_path = BASE_DIR / "nba_bot.db"
-        if db_path.exists():
-            with sqlite3.connect(str(db_path)) as conn:
-                conn.row_factory = sqlite3.Row
-                cur = conn.cursor()
-                rows = cur.execute(
-                    "SELECT overall_pick, round_num, team_id, team_name, team_tri, player_id, player_name, organization "
-                    "FROM historical_draft_picks WHERE draft_year = ? ORDER BY overall_pick ASC",
-                    (draft_year,)
-                ).fetchall()
-                if rows and len(rows) >= 10:
-                    picks = [
-                        DraftPickDTO(
-                            overall_pick=int(r["overall_pick"]),
-                            round_num=int(r["round_num"]),
-                            team_id=int(r["team_id"] or 0),
-                            team_name=str(r["team_name"] or "NBA Team"),
-                            team_tri=str(r["team_tri"] or "NBA"),
-                            player_id=int(r["player_id"] or 0),
-                            player_name=str(r["player_name"]),
-                            organization=str(r["organization"] or "NCAA"),
-                        )
-                        for r in rows
-                    ]
-                    dto = SeasonDraftDTO(season=canonical_season, draft_year=draft_year, picks=picks)
-                    return dto
-    except Exception as exc:
-        logger.debug("SQLite draft lookup failed: %s", exc)
+    from bot.database.historical_reads import read_rows, draft_from_rows
+    if rows is None:
+        rows = read_rows("SELECT * FROM historical_draft_picks WHERE draft_year = ? ORDER BY overall_pick ASC", (draft_year,))
+    if len(rows) >= 10:
+        return draft_from_rows(canonical_season, draft_year, rows)
 
     # 2. Check curated landmark overrides (e.g. 2024, 2025)
     if str(draft_year) in HISTORICAL_DRAFTS:

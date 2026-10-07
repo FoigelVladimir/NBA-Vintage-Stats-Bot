@@ -1,4 +1,6 @@
 """Handlers for the Teams Hub, rosters, standings, and team statistics."""
+from bot.utils.season import current_season
+
 import logging
 from typing import Optional
 
@@ -106,8 +108,9 @@ def format_team_card_text(
     return "\n".join(lines)
 
 
-def format_team_stats_text(team_name: str, stats: Optional[TeamAdvancedStatsDTO], season: str = "2026-27") -> str:
+def format_team_stats_text(team_name: str, stats: Optional[TeamAdvancedStatsDTO], season: Optional[str] = None) -> str:
     """Format team advanced and baseline performance metrics with preseason guard."""
+    season = season or current_season()
     if stats is None or getattr(stats, "is_preseason_empty", False):
         from bot.presentation.grid_formatter import format_team_preseason_metrics_stub
         grid_block = format_team_preseason_metrics_stub(width=28)
@@ -411,7 +414,7 @@ async def callback_team_season_players(
     from bot.schemas.team import RosterPlayerDTO
 
     team_id = callback_data.team_id
-    season = "2026-27"
+    season = current_season()
     team = await team_repo.get_by_id(team_id)
     name = team.full_name if team else "Команда"
     conference = team.conference if team else callback_data.conference
@@ -535,7 +538,7 @@ async def callback_team_ratings(
 
     # Check if empty / preseason
     if not ratings:
-        stub_text = format_team_ratings_preseason_stub(metric=metric, season=season or "2026-27")
+        stub_text = format_team_ratings_preseason_stub(metric=metric, season=season or current_season())
         pre_kb = get_team_ratings_preseason_kb(metric=metric)
         await safe_edit_content(callback, text=stub_text, reply_markup=pre_kb)
         return

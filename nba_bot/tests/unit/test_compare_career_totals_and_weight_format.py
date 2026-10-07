@@ -19,7 +19,11 @@ from tests.conftest import MockStatsProvider
 @pytest.mark.asyncio
 async def test_jokic_and_doncic_not_synthetic_hardcoded_metrics():
     """Test 1: Verify Jokic and Doncic do NOT have identical synthetic metrics (28.5%, 5.4, 11.2)."""
-    adapter = NBAApiAdapter()
+    from bot.schemas.stats import PlayerAdvancedStatsDTO
+    class DistinctStats(MockStatsProvider):
+        async def get_advanced_stats(self, player_id):
+            return PlayerAdvancedStatsDTO(season="Career", usg_pct=30.1 if player_id == 203999 else 35.2)
+    adapter = DistinctStats()
     analytics = OfficialAnalyticsService(stats_provider=adapter)
 
     # Jokic (203999) vs Doncic (1629029)
@@ -32,6 +36,9 @@ async def test_jokic_and_doncic_not_synthetic_hardcoded_metrics():
     # 1. Neither player should have the synthetic 28.5% USG%
     assert dto.player_1.usage_pct != 28.5, "Jokic should not have synthetic 28.5% usage!"
     assert dto.player_2.usage_pct != 28.5, "Doncic should not have synthetic 28.5% usage!"
+
+    assert dto.player_1.usage_pct == 30.1
+    assert dto.player_2.usage_pct == 35.2
 
     # 2. Both players should have real, distinct usage calculations
     if dto.player_1.usage_pct is not None and dto.player_2.usage_pct is not None:

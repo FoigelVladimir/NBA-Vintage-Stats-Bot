@@ -81,7 +81,7 @@ async def test_zero_scoring_player_has_valid_zero_and_no_attempt_percentages(mon
     """
     from bot.services.nba_api_adapter import NBAApiAdapter
     adapter = NBAApiAdapter()
-    monkeypatch.setattr(adapter, "_get_local_player_row", lambda player_id: None)
+    monkeypatch.setattr(adapter, "local_player_reader", lambda player_id: None)
     payload = {"resultSets": [{"name": "CareerTotalsRegularSeason", "headers": [
         "GP", "PTS", "AST", "FGM", "FGA", "FG_PCT", "FG3A", "FG3_PCT", "FTA", "FT_PCT",
     ], "rowSet": [[3, 0, 1, 0, 2, 0.0, 0, 0.0, 0, 0.0]]}]}
@@ -98,7 +98,7 @@ async def test_zero_scoring_player_has_valid_zero_and_no_attempt_percentages(mon
 async def test_failed_career_write_is_not_reported_as_success(monkeypatch):
     from bot.services.nba_api_adapter import NBAApiAdapter
     adapter = NBAApiAdapter()
-    monkeypatch.setattr(adapter, "_get_local_player_row", lambda player_id: None)
+    monkeypatch.setattr(adapter, "local_player_reader", lambda player_id: None)
     monkeypatch.setattr(adapter, "_execute_with_resilience", AsyncMock(return_value={"resultSets": []}))
     monkeypatch.setattr(adapter, "_upsert_player_career_to_local_db", AsyncMock(side_effect=RuntimeError("Write failed")))
     with pytest.raises(RuntimeError, match="Write failed"):
@@ -249,7 +249,7 @@ async def test_local_career_payload_preserves_minutes_and_defensive_totals(monke
     adapter = NBAApiAdapter()
     payload = {"resultSets": [{"name": "CareerTotalsRegularSeason", "headers": ["GP", "PTS", "MIN", "STL", "BLK"],
                               "rowSet": [[272, 2148, 6038, 136, 184]]}]}
-    monkeypatch.setattr(adapter, "_get_local_player_row", lambda player_id: dict(is_active=False, career_payload=payload))
+    monkeypatch.setattr(adapter, "local_player_reader", lambda player_id: dict(is_active=False, career_payload=payload))
     async def no_network(*args, **kwargs):
         raise AssertionError("Verified local totals must not require a network call")
     monkeypatch.setattr(adapter, "_execute_with_resilience", no_network)
@@ -269,7 +269,7 @@ async def test_incomplete_local_scoring_payload_uses_fetch(monkeypatch):
                                  "rowSet": [[10, 100, 0, 0, 0]]}]}
     complete = {"resultSets": [{"name": "CareerTotalsRegularSeason", "headers": headers,
                                "rowSet": [[10, 100, 200, 80, .5]]}]}
-    monkeypatch.setattr(adapter, "_get_local_player_row", lambda player_id: dict(is_active=False, career_payload=incomplete))
+    monkeypatch.setattr(adapter, "local_player_reader", lambda player_id: dict(is_active=False, career_payload=incomplete))
     fetch = AsyncMock(return_value=complete)
     monkeypatch.setattr(adapter, "_fetch_career_stats_dict", fetch)
     career = await adapter.get_career_stats(406)

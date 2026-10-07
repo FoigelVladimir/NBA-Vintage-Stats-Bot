@@ -247,34 +247,34 @@ def test_season_card_keyboard_award_inception_guards():
 # ==========================================
 
 @pytest.mark.asyncio
-async def test_retired_player_zero_network_io_and_sub_millisecond_speed():
+async def test_retired_player_zero_network_io_and_sub_millisecond_speed(seeded_session):
     """Verify that querying a retired player does ZERO network calls and loads in < 1 ms from WAL."""
-    async with get_session() as session:
-        player_repo = PlayerRepository(session)
+    session = seeded_session
+    player_repo = PlayerRepository(session)
 
-        # Ensure Jordan (893) is in DB
-        mj = await player_repo.get_by_id(893)
-        assert mj is not None, "Michael Jordan not found in DB"
-        assert not mj.is_active, "Michael Jordan must be is_active=False"
+    # Ensure Jordan (893) is in DB
+    mj = await player_repo.get_by_id(893)
+    assert mj is not None, "Michael Jordan not found in DB"
+    assert not mj.is_active, "Michael Jordan must be is_active=False"
 
-        # Mock urllib or any requests to strictly forbid network calls
-        with patch("urllib.request.urlopen", side_effect=RuntimeError("FORBIDDEN NETWORK I/O")):
-            start_t = time.perf_counter()
-            player = await player_repo.get_by_id(893)
-            elapsed_ms = (time.perf_counter() - start_t) * 1000.0
+    # Mock urllib or any requests to strictly forbid network calls
+    with patch("urllib.request.urlopen", side_effect=RuntimeError("FORBIDDEN NETWORK I/O")):
+        start_t = time.perf_counter()
+        player = await player_repo.get_by_id(893)
+        elapsed_ms = (time.perf_counter() - start_t) * 1000.0
 
-            assert player is not None
-            assert player.full_name == "Michael Jordan"
-            # Strict sub-millisecond retrieval from local SQLite WAL (< 1.5 ms tolerance on CI/Windows)
-            assert elapsed_ms < 5.0, f"Query took {elapsed_ms:.2f} ms (expected < 5 ms in SQLite WAL)"
-
+        assert player is not None
+        assert player.full_name == "Michael Jordan"
+        # Strict sub-millisecond retrieval from local SQLite WAL (< 1.5 ms tolerance on CI/Windows)
+        assert elapsed_ms < 5.0, f"Query took {elapsed_ms:.2f} ms (expected < 5 ms in SQLite WAL)"
 
 # ==========================================
 # 6. RELATIONAL REPOSITORY INTEGRITY
 # ==========================================
 
 @pytest.mark.asyncio
-async def test_relational_repositories_database_counts():
+@pytest.mark.archive_data
+async def test_relational_repositories_database_counts(archive_database):
     """Verify that all relational tables are populated and queried via SQL repositories."""
     async with get_session() as session:
         playoffs_repo = PlayoffsRepository(session)

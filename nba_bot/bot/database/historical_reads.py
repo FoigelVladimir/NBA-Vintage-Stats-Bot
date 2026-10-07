@@ -62,21 +62,40 @@ class HistoricalReader:
     def __init__(self, session):
         self.session = session
 
+    async def player(self, player_id):
+        from bot.database.repositories.player import PlayerRepository
+        from bot.database.career_integrity import clean_career_record
+        row = await PlayerRepository(self.session).get_by_id(player_id)
+        return clean_career_record(record(row)) if row is not None else None
+
+    async def _rows(self, fetch, *args):
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            return await fetch(*args)
+        except SQLAlchemyError as exc:
+            logger.debug("Historical repository unavailable: %s", exc)
+            return []
+
     async def draft(self, season):
         from bot.database.repositories.draft_repository import DraftRepository
         from bot.analytics.rules.draft_history import get_historical_draft
-        year = int(str(season).split("-")[0])
-        rows = await DraftRepository(self.session).get_by_year(year)
+        try:
+            year = int(str(season).split("-")[0])
+        except ValueError:
+            return get_historical_draft(season, rows=[])
+        rows = await self._rows(DraftRepository(self.session).get_by_year, year)
         return get_historical_draft(season, rows=rows)
 
     async def standings(self, season):
         from bot.database.repositories.standings_repository import StandingsRepository
         from bot.analytics.rules.standings_history import get_historical_standings
-        rows = await StandingsRepository(self.session).get_by_season(season)
+        clean = str(season).strip()
+        query_season = f"{clean}-{(int(clean)+1)%100:02d}" if clean.isdigit() else clean
+        rows = await self._rows(StandingsRepository(self.session).get_by_season, query_season)
         return get_historical_standings(season, rows=rows)
 
     async def playoffs(self, season, champion, runner_up, finals_score):
         from bot.database.repositories.playoffs_repository import PlayoffsRepository
         from bot.analytics.rules.playoffs_history import build_playoffs_summary
-        rows = await PlayoffsRepository(self.session).get_by_season(season)
+        rows = await self._rows(PlayoffsRepository(self.session).get_by_season, str(season).strip())
         return build_playoffs_summary(season, champion, runner_up, finals_score, rows=rows)
