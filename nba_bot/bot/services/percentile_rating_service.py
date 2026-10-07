@@ -1,6 +1,7 @@
 """Deterministic percentile rating service providing era-adjusted sports scale ratings (OVR 40–99)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 from typing import Any, Optional
@@ -14,6 +15,7 @@ from bot.schemas.rating import PlayerRatingDTO, SubMetricsDTO
 from bot.schemas.stats import PlayerBioDTO, PlayerSeasonStatsDTO
 from bot.services.base_stats_provider import BaseStatsProvider
 from bot.services.cache_service import CacheService
+from bot.utils.season import current_season
 
 logger = logging.getLogger(__name__)
 
@@ -812,37 +814,30 @@ class PercentileRatingService:
         )
 
         # Determine TTL according to architectural specification
-        ttl = 43200 if season == "2026-27" else None
+        ttl = 43200 if season == current_season() else None
         await self.cache.set(cache_key, dto, ttl=ttl)
 
         return dto
 
-    def calculate_player_rating(
-        self,
-        player_id: int,
-        season: str,
-        stats_provider: Optional[BaseStatsProvider] = None,
-        bio: Optional[PlayerBioDTO] = None,
-        stats: Optional[PlayerSeasonStatsDTO] = None,
-        context: Optional[SeasonLeagueContextDTO] = None,
+    def calculate_player_rating(self, player_id: int, season: str, stats_provider=None,
+                                bio=None, stats=None, context=None):
+        """Compatible sync facade; inside an event loop the result must be awaited."""
+        pending = self.calculate_player_rating_async(
+            player_id, season, stats_provider, bio, stats, context)
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(pending)
+        return pending
+
+    async def calculate_player_rating_async(
+        self, player_id: int, season: str, stats_provider=None,
+        bio=None, stats=None, context=None,
     ) -> AwaitablePlayerRatingDTO:
-        """Resolve player bio, stats, and league benchmarks synchronously or asynchronously, then compute rating.
-
-        Supports both:
-            - Synchronous direct call: rating = service.calculate_player_rating(player_id, season)
-            - Asynchronous await call: rating = await service.calculate_player_rating(player_id, season)
-
-        Args:
-            player_id: NBA Person ID.
-            season: Season label (e.g. '1995-96' or '2024-25').
-            stats_provider: Optional provider for stats retrieval.
-            bio: Optional pre-fetched bio DTO.
-            stats: Optional pre-fetched season stats DTO.
-            context: Optional pre-fetched league context DTO.
-
-        Returns:
-            Computed and cached PlayerRatingDTO / AwaitablePlayerRatingDTO.
-        """
+        """Resolve canonical, local and provider inputs once, then cache the pure calculation."""
+        cached = await self.cache.get(f"stats:player:{player_id}:rating:{season}")
+        if isinstance(cached, PlayerRatingDTO):
+            return AwaitablePlayerRatingDTO(**cached.model_dump())
         # 1. Attempt rapid local resolution for zero-network execution
         canon = CANONICAL_BENCHMARK_PROFILES.get((player_id, season))
         if canon:
@@ -857,9 +852,11 @@ class PercentileRatingService:
             if stats is None:
                 stats = canon["stats"]
 
-        if bio is None:
+        local_p = None
+        if bio is None or stats is None:
             from bot.services.nba_api_adapter import NBAApiAdapter
-            local_p = NBAApiAdapter._get_local_player_row(player_id)
+            local_p = await asyncio.to_thread(NBAApiAdapter._get_local_player_row, player_id)
+        if bio is None:
             if local_p:
                 bio = PlayerBioDTO(
                     player_id=player_id,
@@ -871,7 +868,6 @@ class PercentileRatingService:
 
         if stats is None:
             from bot.services.nba_api_adapter import NBAApiAdapter
-            local_p = NBAApiAdapter._get_local_player_row(player_id)
             if local_p and local_p.get("career_payload"):
                 try:
                     import json
@@ -912,101 +908,66 @@ class PercentileRatingService:
                         advanced_payload={"benchmarks": benchmarks},
                     )
 
-        # If bio, stats, and context are successfully resolved locally:
-        if bio is not None and stats is not None and context is not None:
-            dto = self.calculate_rating(
-                player_id=player_id,
-                player_name=bio.name,
-                season=season,
-                position=bio.position or "F",
-                stats=stats,
-                context=context,
-            )
-            cache_key = f"stats:player:{player_id}:rating:{season}"
-            self.cache._cache[cache_key] = dto
-            return AwaitablePlayerRatingDTO(**dto.model_dump())
+        provider = stats_provider or self.stats_provider
+        if provider is None and (bio is None or stats is None):
+            from bot.services.nba_api_adapter import NBAApiAdapter
+            provider = NBAApiAdapter()
 
-        # Fallback to async resolution
-        async def _async_resolve() -> AwaitablePlayerRatingDTO:
-            nonlocal bio, stats, context
-            provider = stats_provider or self.stats_provider
-            if provider is None:
-                from bot.services.nba_api_adapter import NBAApiAdapter
-                provider = NBAApiAdapter()
+        if bio is None:
+            bio = await provider.get_player_bio(player_id)
 
-            if bio is None:
-                bio = await provider.get_player_bio(player_id)
+        if stats is None:
+            try:
+                stats = await provider.get_season_detail(player_id, season)
+            except Exception:
+                stats = None
 
-            if stats is None:
-                try:
-                    stats = await provider.get_season_detail(player_id, season)
-                except Exception:
-                    stats = None
-
-                if not stats or (stats.gp or 0) == 0:
-                    if bio.is_active:
-                        try:
-                            stats = await provider.get_current_season_stats(player_id)
-                        except Exception:
-                            pass
-
-                if not stats:
+            if not stats or (stats.gp or 0) == 0:
+                if bio.is_active:
                     try:
-                        career = await provider.get_career_stats(player_id)
+                        stats = await provider.get_current_season_stats(player_id)
                     except Exception:
-                        career = None
-                    pts = career.pts_per_game if career else (getattr(bio, "pts_career", None) or 15.0)
-                    reb = career.reb_per_game if career else (getattr(bio, "reb_career", None) or 5.0)
-                    ast = career.ast_per_game if career else (getattr(bio, "ast_career", None) or 3.0)
-                    gp = career.gp_total if career else (getattr(bio, "gp_career", None) or 82)
-                    stats = PlayerSeasonStatsDTO(
-                        season=season,
-                        gp=gp,
-                        pts_per_game=pts,
-                        reb_per_game=reb,
-                        ast_per_game=ast,
-                        fg_pct=career.fg_pct if career else 0.45,
-                        ft_pct=career.ft_pct if career else 0.75,
-                    )
+                        pass
 
-            if context is None:
-                if self.context_repo is not None:
-                    context = await self.context_repo.get_by_season(season)
-                    if context is None:
-                        context = await self.context_repo.get_or_create_default(season)
-                else:
-                    from bot.database.repositories.league_context_repository import LeagueContextRepository
-                    context = LeagueContextRepository._cache.get(season)
-                    if context is None:
-                        try:
-                            from bot.database.session import async_session_maker
-                            async with async_session_maker() as session:
-                                repo = LeagueContextRepository(session)
-                                context = await repo.get_by_season(season)
-                                if context is None:
-                                    context = await repo.get_or_create_default(season)
-                        except Exception:
-                            context = None
+            if not stats:
+                try:
+                    career = await provider.get_career_stats(player_id)
+                except Exception:
+                    career = None
+                pts = career.pts_per_game if career else (getattr(bio, "pts_career", None) or 15.0)
+                reb = career.reb_per_game if career else (getattr(bio, "reb_career", None) or 5.0)
+                ast = career.ast_per_game if career else (getattr(bio, "ast_career", None) or 3.0)
+                gp = career.gp_total if career else (getattr(bio, "gp_career", None) or 82)
+                stats = PlayerSeasonStatsDTO(
+                    season=season,
+                    gp=gp,
+                    pts_per_game=pts,
+                    reb_per_game=reb,
+                    ast_per_game=ast,
+                    fg_pct=career.fg_pct if career else 0.45,
+                    ft_pct=career.ft_pct if career else 0.75,
+                )
 
-            dto_res = await self.get_player_rating(
-                player_id=player_id,
-                player_name=bio.name,
-                season=season,
-                position=bio.position or "F",
-                stats=stats,
-                context=context,
-            )
-            return AwaitablePlayerRatingDTO(**dto_res.model_dump())
+        if context is None:
+            if self.context_repo is not None:
+                context = await self.context_repo.get_by_season(season)
+                if context is None:
+                    context = await self.context_repo.get_or_create_default(season)
+            else:
+                from bot.database.repositories.league_context_repository import LeagueContextRepository
+                context = LeagueContextRepository._cache.get(season)
+                if context is None:
+                    try:
+                        from bot.database.session import async_session_maker
+                        async with async_session_maker() as session:
+                            repo = LeagueContextRepository(session)
+                            context = await repo.get_by_season(season)
+                            if context is None:
+                                context = await repo.get_or_create_default(season)
+                    except Exception:
+                        context = None
 
-        try:
-            import asyncio
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None
 
-        if loop is None:
-            import asyncio
-            return asyncio.run(_async_resolve())
-
-        return _async_resolve()  # type: ignore[return-value]
-
+        dto = await self.get_player_rating(
+            player_id, bio.name, season, bio.position or "F", stats, context)
+        return AwaitablePlayerRatingDTO(**dto.model_dump())

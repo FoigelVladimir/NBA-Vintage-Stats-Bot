@@ -38,10 +38,7 @@ RESULT_TYPES = {
 }
 
 
-def current_season() -> str:
-    today = datetime.now(timezone.utc)
-    year = today.year if today.month >= 7 else today.year - 1
-    return f"{year}-{(year + 1) % 100:02d}"
+from bot.utils.season import current_season
 
 
 def request_key(operation: str, arguments: dict) -> str:

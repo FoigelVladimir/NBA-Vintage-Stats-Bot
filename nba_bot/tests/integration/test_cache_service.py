@@ -65,3 +65,46 @@ async def test_cache_key_builder():
     """Verify structured key generation."""
     assert CacheService.build_key(2544, "bio") == "stats:2544:bio"
     assert CacheService.build_key(2544, "season_detail", "2012-13") == "stats:2544:season_detail:2012-13"
+
+
+async def test_swr_coalesces_and_publishes_with_ttl(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr("bot.services.cache_service.time.time", lambda: now[0])
+    cache = CacheService()
+    await cache.set("key", "old", ttl=1)
+    now[0] += 2
+    started, finish = asyncio.Event(), asyncio.Event()
+    calls = []
+    async def refresh():
+        calls.append(1)
+        started.set()
+        await finish.wait()
+        return "new"
+    assert await cache.get_swr("key", refresh, ttl=10) == ("old", True)
+    await started.wait()
+    assert await cache.get_swr("key", refresh, ttl=10) == ("old", True)
+    assert calls == [1]
+    finish.set()
+    await asyncio.sleep(0)
+    assert await cache.get("key") == "new"
+    now[0] += 11
+    assert await cache.get("key") is None
+    await cache.shutdown()
+
+
+async def test_swr_shutdown_joins_cancellation():
+    cache = CacheService()
+    await cache.set("key", "old", ttl=-1)
+    started, cancelled = asyncio.Event(), asyncio.Event()
+    async def refresh():
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+    await cache.get_swr("key", refresh)
+    await started.wait()
+    await cache.shutdown()
+    assert cancelled.is_set()
+    assert not cache.is_revalidating("key")
+    assert await cache.size() == 0

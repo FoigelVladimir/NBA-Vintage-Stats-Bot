@@ -128,11 +128,12 @@ async def main() -> None:
     dp.include_router(common_router)
 
     sync_worker = None
+    source_adapter = NBAApiAdapter()
     bot.session.middleware(DataStatusMiddleware())
     try:
         # Include startup in the cleanup boundary: a failed preload must not leak workers.
         await on_startup()
-        sync_worker = configure_stats_provider(NBAApiAdapter())
+        sync_worker = configure_stats_provider(source_adapter)
         sync_worker.start()
         live_daemon.start()
 
@@ -170,6 +171,7 @@ async def main() -> None:
             await live_daemon.shutdown()
             if sync_worker is not None:
                 await sync_worker.shutdown()
+            await source_adapter.cache.shutdown()
             await db_writer.stop(timeout=30.0)
             logging.info("AsyncDatabaseWriter stopped.")
         finally:

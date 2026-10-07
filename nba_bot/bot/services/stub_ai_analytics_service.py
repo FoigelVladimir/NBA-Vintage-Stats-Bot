@@ -52,7 +52,7 @@ class StubAIAnalyticsService(BaseAIAnalyticsService):
             return cached
 
         # Calculate player rating via PercentileRatingService
-        rating_dto = await self.rating_service.calculate_player_rating(
+        rating_dto = await self.rating_service.calculate_player_rating_async(
             player_id=player_id,
             season=season_label,
             stats_provider=self.stats_provider,

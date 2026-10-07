@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any, Optional
+from bot.utils.season import current_season
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,8 @@ class CacheService:
     def __init__(self) -> None:
         self._cache: dict[str, CacheEntry] = {}
         self._lock = asyncio.Lock()
-        self._revalidating_keys: set[str] = set()
+        self._tasks: dict[str, asyncio.Task] = {}
+        self._closed = False
 
     @staticmethod
     def build_key(player_id: int, scope: str, sub_key: Optional[str] = None) -> str:
@@ -89,29 +91,29 @@ class CacheService:
             is_stale = entry.is_stale
 
             if is_stale and revalidate_coro_fn is not None:
-                if key not in self._revalidating_keys:
-                    self._revalidating_keys.add(key)
+                if not self._closed and key not in self._tasks:
 
                     async def _background_revalidation() -> None:
                         try:
                             logger.info(f"🔄 [SWR] Starting background revalidation for key: {key}")
                             fresh_val = await revalidate_coro_fn()
-                            if fresh_val is not None:
+                            if fresh_val is not None and self._tasks.get(key) is asyncio.current_task():
                                 await self.set(key, fresh_val, ttl=ttl)
                                 logger.info(f"✅ [SWR] Background revalidation succeeded for key: {key}")
                         except Exception as exc:
                             logger.warning(f"⚠️ [SWR] Background revalidation failed for {key}: {exc}")
                         finally:
-                            async with self._lock:
-                                self._revalidating_keys.discard(key)
+                            if self._tasks.get(key) is asyncio.current_task():
+                                self._tasks.pop(key, None)
 
-                    asyncio.create_task(_background_revalidation())
+                    task = asyncio.create_task(_background_revalidation())
+                    self._tasks[key] = task
 
             return val, is_stale
 
     def is_revalidating(self, key: str) -> bool:
         """Check if background revalidation is in-flight for key."""
-        return key in self._revalidating_keys
+        return key in self._tasks
 
     @staticmethod
     def calculate_team_ratings_ttl(season: Optional[str] = None) -> int:
@@ -128,24 +130,43 @@ class CacheService:
         """Evict a specific key from cache."""
         async with self._lock:
             self._cache.pop(key, None)
-            self._revalidating_keys.discard(key)
+            task = self._tasks.pop(key, None)
+            if task is not None:
+                task.cancel()
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
 
     async def invalidate(self, key: str) -> None:
         """Evict/invalidate a specific key from cache."""
         await self.delete(key)
 
     async def invalidate_prefix(self, prefix: str) -> None:
-        """Evict all slices belonging to an entity before a background refresh."""
+        """Evict related values and cancel their refreshes before returning."""
+        tasks = []
         async with self._lock:
             for key in list(self._cache):
                 if key.startswith(prefix):
                     del self._cache[key]
+                    task = self._tasks.pop(key, None)
+                    if task is not None:
+                        task.cancel()
+                        tasks.append(task)
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def clear(self) -> None:
         """Purge all entries from cache."""
         async with self._lock:
             self._cache.clear()
-            self._revalidating_keys.clear()
+            tasks = list(self._tasks.values())
+            self._tasks.clear()
+            for task in tasks:
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def shutdown(self) -> None:
+        """Cancel and join SWR work before its providers and database are closed."""
+        self._closed = True
+        await self.clear()
 
     async def size(self) -> int:
         """Return total number of non-expired cached items."""
@@ -252,7 +273,7 @@ def calculate_team_ratings_ttl(season: Optional[str] = None) -> int:
     - Active season ('2026-27' or None): 4 hours (14 400 seconds) for fresh metrics.
     - Historical/archived seasons: 12 hours (43 200 seconds) as historical data is immutable.
     """
-    if season and season not in ("2026-27", "current"):
+    if season and season not in (current_season(), "current"):
         return 43200
     return TEAM_RATINGS_TTL
 
