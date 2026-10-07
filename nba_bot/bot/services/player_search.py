@@ -72,14 +72,14 @@ class PlayerSearchService:
                 full_name = p["full_name"]
                 first_name = p.get("first_name", "")
                 last_name = p.get("last_name", "")
-                is_active = bool(p.get("is_active", False))
+                is_active = p.get("is_active")
                 team_id = p.get("team_id")
             else:
                 p_id = getattr(p, "id")
                 full_name = getattr(p, "full_name")
                 first_name = getattr(p, "first_name", "")
                 last_name = getattr(p, "last_name", "")
-                is_active = bool(getattr(p, "is_active", False))
+                is_active = getattr(p, "is_active", None)
                 team_id = getattr(p, "team_id", None)
 
             if p_id in FORCED_RETIRED_PLAYER_IDS:

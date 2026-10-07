@@ -1,5 +1,7 @@
 """Common command and message handlers for user interaction."""
 from typing import Optional
+from html import escape
+from bot.config import config
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
@@ -36,11 +38,11 @@ async def handle_cmd_start(
     reply_kb = await get_main_menu_kb_for_user(user_id=user_id, session=session)
 
     welcome_text = (
-        "👋 <b>Добро пожаловать в NBA Stats Bot!</b>\n\n"
-        "Здесь вы можете получить актуальную и историческую статистику NBA:\n"
+        f"👋 <b>Добро пожаловать в {escape(config.public_name)}!</b>\n\n"
+        "Историческая статистика NBA с обозначенными границами покрытия:\n"
         "• Мгновенный поиск любого игрока (на русском или английском)\n"
         "• Информация о командах и дивизионах\n"
-        "• Табло матчей игрового дня и Live-результаты\n"
+        "• Матчи дня и live — экспериментальный раздел\n"
         "• Исторический архив сезонов и чемпионов\n\n"
         "🔍 Чтобы найти игрока, просто напишите его имя (например, <i>Леброн</i> или <i>Curry</i>)."
     )
@@ -64,6 +66,9 @@ async def handle_cmd_help(message: Message) -> None:
         "   • <code>Дончич</code>, <code>Йокич</code>, <code>Вембаньяма</code>\n\n"
         "2. Выберите нужного игрока из предложенного списка для просмотра статистики."
     )
+    help_text += '\n\nИсторические данные могут иметь пробелы; они обозначены на экранах. Live экспериментальный.'
+    if config.feedback_url:
+        help_text += f'\nОбратная связь: {escape(config.feedback_url)}'
     await message.answer(help_text)
 
 
@@ -178,11 +183,11 @@ async def handle_callback_main_menu(
     reply_markup = await get_main_menu_kb_for_user(user_id=user_id, session=session)
 
     welcome_text = (
-        "👋 <b>Добро пожаловать в NBA Stats Bot!</b>\n\n"
-        "Здесь вы можете получить актуальную и историческую статистику NBA:\n"
+        f"👋 <b>Добро пожаловать в {escape(config.public_name)}!</b>\n\n"
+        "Историческая статистика NBA с обозначенными границами покрытия:\n"
         "• Мгновенный поиск любого игрока (на русском или английском)\n"
         "• Информация о командах и дивизионах\n"
-        "• Табло матчей игрового дня и Live-результаты\n"
+        "• Матчи дня и live — экспериментальный раздел\n"
         "• Исторический архив сезонов и чемпионов\n\n"
         "🔍 Чтобы найти игрока, просто напишите его имя (например, <i>Леброн</i> или <i>Curry</i>)."
     )

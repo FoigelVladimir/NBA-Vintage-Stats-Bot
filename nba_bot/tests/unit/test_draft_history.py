@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch, MagicMock
 from pydantic import ValidationError
 
 from bot.analytics.rules.draft_history import get_historical_draft
-from bot.database.seed_archive_data import HISTORICAL_SEASONS
+from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
 from bot.keyboards.archive import (
     ArchiveDraftCallback,
     get_archive_draft_kb,

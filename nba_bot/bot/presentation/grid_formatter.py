@@ -167,7 +167,7 @@ def format_standings_table(rows: list[dict]) -> str:
 
     lines = [headers, divider]
     for r in rows:
-        rank_str = f"{str(r['rank'])[:2]:>2}"
+        rank_str = f"{str(r['rank'] if r['rank'] is not None else '—')[:2]:>2}"
         team_str = f"{str(r['team'])[:3]:<3}"
         wl_str = f"{str(r['w_l'])[:5]:>5}"
 
@@ -546,8 +546,10 @@ def format_comparison_impact_table(compare_dto: HeadToHeadCompareDTO) -> str:
 
 def _format_accolade_pair(val1: int, val2: int) -> tuple[str, str]:
     """Format accolade pair with 🟢 for the higher count; 0 rendered as '—'."""
-    s1 = str(val1) if val1 > 0 else "—"
-    s2 = str(val2) if val2 > 0 else "—"
+    if val1 is None or val2 is None:
+        return str(val1) if val1 is not None else "—", str(val2) if val2 is not None else "—"
+    s1 = str(val1)
+    s2 = str(val2)
     if val1 > val2 and val1 > 0:
         s1 = f"{s1} 🟢"
     elif val2 > val1 and val2 > 0:
@@ -575,21 +577,16 @@ def format_comparison_accolades_table(compare_dto: HeadToHeadCompareDTO) -> str:
     p2_lbl = _get_short_label(p2.player_name)
     headers = ["НАГРАДА", p1_lbl, p2_lbl]
 
-    all_nba_1 = getattr(acc1, "all_nba_total", None)
-    if all_nba_1 is None:
-        all_nba_1 = getattr(acc1, "all_nba_1st", 0) + getattr(acc1, "all_nba_2nd", 0) + getattr(acc1, "all_nba_3rd", 0)
-
-    all_nba_2 = getattr(acc2, "all_nba_total", None)
-    if all_nba_2 is None:
-        all_nba_2 = getattr(acc2, "all_nba_1st", 0) + getattr(acc2, "all_nba_2nd", 0) + getattr(acc2, "all_nba_3rd", 0)
+    all_nba_1 = acc1.all_nba_total
+    all_nba_2 = acc2.all_nba_total
 
     rows = [
-        ["Перстни", *_format_accolade_pair(len(acc1.championships), len(acc2.championships))],
+        ["Титулы", *_format_accolade_pair(len(acc1.championships) if acc1.championships else None, len(acc2.championships) if acc2.championships else None)],
         ["MVP лиги", *_format_accolade_pair(acc1.mvp_count, acc2.mvp_count)],
         ["Finals MVP", *_format_accolade_pair(acc1.finals_mvp_count, acc2.finals_mvp_count)],
         ["DPOY", *_format_accolade_pair(acc1.dpoy_count, acc2.dpoy_count)],
         ["All-NBA", *_format_accolade_pair(all_nba_1, all_nba_2)],
-        ["All-Star", *_format_accolade_pair(acc1.all_star_appearances, acc2.all_star_appearances)],
+        ["All-Star выборы", *_format_accolade_pair(acc1.all_star_selections, acc2.all_star_selections)],
     ]
     return render_table(headers, rows, col_widths, col_align=col_align, delimiter=" ")
 
@@ -598,6 +595,8 @@ def _format_total_pair(val1: Optional[int], val2: Optional[int]) -> tuple[str, s
     """Format career totals pair with f"{val:,}" and 🟢 for the leader; None/0 rendered as '—'."""
     s1 = f"{val1:,}" if val1 is not None and val1 > 0 else "—"
     s2 = f"{val2:,}" if val2 is not None and val2 > 0 else "—"
+    if val1 is None or val2 is None:
+        return s1, s2
 
     if val1 is not None and val2 is not None and val1 > 0 and val2 > 0:
         if val1 > val2:
@@ -703,15 +702,15 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
         f"<pre>{advanced_table}</pre>",
         "",
         "📊 <b>Влияние и задействование:</b>",
-        f"<pre>{impact_table}</pre>",
+        (f"<pre>{impact_table}</pre>" if any(
+            value is not None for player in (p1, p2)
+            for value in (player.usage_pct, player.plus_minus, player.on_off_diff)
+        ) else "В архиве нет показателей влияния для этих периодов."),
         "",
         "🏆 <b>Карьерные достижения:</b>",
         f"<pre>{accolades_table}</pre>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>",
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        "<b>Статус:</b> В разработке (Спринт 6)",
-        "<i>Инференс собственной LLM-модели для глубокого скаутинга будет подключен после этапа обучения.</i>",
+        "ℹ️ Достижения подтверждены в доступных архивах; покрытие может быть неполным.",
     ])
     return "\n".join(lines)
 
@@ -1228,7 +1227,7 @@ def format_draft_page(
     per_page: int = 10,
 ) -> str:
     """Format draft table for a specific round and page within strict 28-character monospace grid."""
-    round_picks = [p for p in draft.picks if p.round_num == round_num]
+    round_picks = [p for p in draft.picks if (p.round_num or 0) == round_num]
     total_pages = max(1, (len(round_picks) + per_page - 1) // per_page)
     current_page = max(1, min(page, total_pages))
 
@@ -1236,7 +1235,9 @@ def format_draft_page(
     end_idx = start_idx + per_page
     page_picks = round_picks[start_idx:end_idx]
 
-    title = f"🎓 <b>ДРАФТ NBA {draft.draft_year} (Раунд {round_num})</b>"
+    league_label = draft.league or "NBA"
+    round_label = f"Раунд {round_num}" if round_num else "Раунд не указан"
+    title = f"🎓 <b>ДРАФТ {league_label} {draft.draft_year} ({round_label})</b>"
     if total_pages > 1:
         title += f" │ Стр. {current_page}/{total_pages}"
 
@@ -1261,9 +1262,10 @@ def format_draft_page(
                     short_name = full_name
             short_name = short_name[:12]
             team_tri = (p.team_tri or "---")[:3].upper()
-            org_str = _resolve_draft_org(p.organization)[:3]
+            org_str = _resolve_draft_org(p.organization or "")[:3]
 
-            row_line = f"│ {p.overall_pick:<2} {short_name:<12} {team_tri:<3}  {org_str:<3} │"
+            pick_label = str(p.overall_pick) if p.overall_pick is not None else "?"
+            row_line = f"│ {pick_label:<2} {short_name:<12} {team_tri:<3}  {org_str:<3} │"
             if len(row_line) > 28:
                 row_line = row_line[:27] + "│"
             table_lines.append(row_line)
@@ -1295,6 +1297,13 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
             "ℹ️ Матч Всех Звёзд не проводился: первый в истории All-Star Game состоялся в сезоне 1950–51 (2 марта 1951 г., Бостон)."
         )
 
+    if getattr(summary, "status", "") == "unavailable":
+        return (
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "ℹ️ В новой базе пока нет данных для этого сезона."
+        )
+
     if getattr(summary, "status", "") == "asg_cancelled_lockout" or summary.mvp_name == "None (Lockout)":
         return (
             f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>\n"
@@ -1318,9 +1327,9 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
         f"📋 <b>Формат:</b> {format_label}",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "🏀 <b>Итоговый счет:</b>",
-        f"<b>{summary.team_1_name}</b> {summary.team_1_score} : {summary.team_2_score} <b>{summary.team_2_name}</b>",
+        f"<b>{summary.team_1_name}</b> {summary.team_1_score if summary.team_1_score is not None else '—'} : {summary.team_2_score if summary.team_2_score is not None else '—'} <b>{summary.team_2_name}</b>",
         "",
-        f"🏆 <b>MVP Матча Звезд:</b> {summary.mvp_name}",
+        f"🏆 <b>MVP Матча Звезд:</b> {summary.mvp_name or 'Нет данных'}",
     ]
 
     # Tournament bracket block
@@ -1335,7 +1344,11 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
     if summary.rosters:
         for team_name, roster in summary.rosters.items():
             lines.append(f"\n🌟 <b>Состав {team_name}:</b>")
-            if hasattr(roster, "starters") and (roster.starters or roster.reserves or getattr(roster, "injury_replacements", None)):
+            if hasattr(roster, "starters") and (roster.starters or roster.reserves or roster.selections or getattr(roster, "injury_replacements", None)):
+                if roster.selections:
+                    lines.append('👥 <b>Выбранные участники (старт/резерв неизвестен):</b>')
+                    for p in roster.selections:
+                        lines.append(f'• <b>{p.full_name}</b>')
                 if roster.starters:
                     title = "⭐️ <b>Стартовая пятерка:</b>" if roster.reserves else "⭐️ <b>Состав:</b>"
                     lines.append(title)
@@ -1361,7 +1374,7 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
                 for p in roster:
                     lines.append(f"• {getattr(p, 'full_name', str(p))} ({getattr(p, 'team_name', '')})")
     else:
-        lines.append("\nℹ️ <i>Детальный протокол игроков матча находится в обработке.</i>")
+        lines.append("\nℹ️ <i>В новой базе нет детального протокола этого матча.</i>")
 
     if getattr(summary, "injury_notes", None):
         lines.append(f"\n🩹 <b>Примечания о травмах:</b>\n{summary.injury_notes}")

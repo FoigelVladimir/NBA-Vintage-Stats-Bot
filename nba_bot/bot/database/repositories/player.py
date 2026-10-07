@@ -8,19 +8,8 @@ from sqlalchemy.orm.attributes import set_committed_value
 from bot.database.models import Player
 from bot.database.repositories.base import BaseRepository
 
-# Explicit list of veteran / retired players whose status must be strictly False (⚪️)
-FORCED_RETIRED_PLAYER_IDS: Final[set[int]] = {
-    101108,  # Chris Paul
-    2546,    # Carmelo Anthony
-    201933,  # Blake Griffin
-    200765,  # Rajon Rondo
-    201565,  # Derrick Rose
-    202322,  # John Wall
-    202689,  # Kemba Walker
-    2730,    # Dwight Howard
-    2738,    # Andre Iguodala
-    201609,  # Goran Dragic
-}
+# Compatibility symbol; statuses are stored in the configured database.
+FORCED_RETIRED_PLAYER_IDS: Final[set[int]] = frozenset()
 
 
 class PlayerRepository(BaseRepository[Player]):

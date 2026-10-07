@@ -5,7 +5,7 @@ from bot.schemas.ml_features import AIAnalyticsPayloadDTO, PlayerFeatureVectorDT
 from bot.services.base_ai_analytics import BaseAIAnalyticsService
 from bot.services.base_stats_provider import BaseStatsProvider
 from bot.services.cache_service import CacheService
-from bot.services.nba_api_adapter import NBAApiAdapter
+from bot.services.local_stats_provider import LocalStatsProvider
 from bot.services.official_analytics_service import OfficialAnalyticsService
 from bot.services.percentile_rating_service import PercentileRatingService
 
@@ -22,7 +22,7 @@ class StubAIAnalyticsService(BaseAIAnalyticsService):
     ) -> None:
         """Initialize stub AI service with official feature store engine and percentile rating service."""
         self.stats_provider = stats_provider or (
-            official_service.stats_provider if official_service else NBAApiAdapter()
+            official_service.stats_provider if official_service else LocalStatsProvider()
         )
         self.official_service = official_service or OfficialAnalyticsService(stats_provider=self.stats_provider)
         self.cache = cache_service or CacheService()

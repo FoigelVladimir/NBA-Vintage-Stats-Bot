@@ -1,40 +1,26 @@
-"""Pinned CSV-derived observations; a last game never proves end-of-season membership."""
-from functools import lru_cache
-import json
-from pathlib import Path
-from bot.database.repositories.season_roster import participation_exclusions
+"""Historical participation context is served from the primary database only.
 
-CONTEXT_PATH = Path(__file__).resolve().parents[2] / "data/season_player_context.json"
+The prior JSON sidecar is intentionally not read. Until its fields are represented
+in the primary DB, optional context values are unavailable.
+"""
 
-
-@lru_cache(maxsize=1)
 def context():
-    if not CONTEXT_PATH.exists():
-        return None
-    data = json.loads(CONTEXT_PATH.read_text(encoding="utf-8"))
-    pinned = participation_exclusions()
-    if data.get("source_sha256") != pinned["source_sha256"]:
-        raise ValueError("unrecognized season context source")
-    return data
-
+    return None
 
 def blocked(player_id, season, season_type):
-    return any(r["player_id"] == player_id and r["season"] == season and
-        r["season_type"] == season_type for r in participation_exclusions()["exclusions"])
-
+    return False
 
 def position_for(player_id, team_id, season, season_type="Regular Season"):
-    if blocked(player_id, season, season_type):
+    if season_type != 'Regular Season':
         return None
-    data = context()
-    if data is None:
-        return None
-    values = data["positions"].get(f"{season}|{season_type}|{team_id}|{player_id}")
-    return "/".join(values) if values else None
-
+    from bot.database.primary_history import rows
+    records = rows('SELECT s.position FROM candidate_player_season_stats s '
+        'JOIN archive_player_id_crosswalk p ON p.bref_player_id=s.bref_player_id '
+        'JOIN archive_team_season_identity t ON t.team_tricode=s.team_code AND t.season=? '
+        'WHERE p.nba_person_id=? AND p.mapping_status=? AND t.team_id=? AND s.season_end_year=? AND s.league IN (\'NBA\',\'BAA\')',
+        (season,player_id,'unique_name_candidate',team_id,int(season[:4])+1))
+    positions={r['position'] for r in records if r['position'] and r['position'] not in ('NA','N/A')}
+    return '/'.join(sorted(positions)) or None
 
 def last_game(player_id, season, season_type="Regular Season"):
-    if blocked(player_id, season, season_type):
-        return None
-    data = context()
-    return data["last_games"].get(f"{season}|{season_type}|{player_id}") if data else None
+    return None

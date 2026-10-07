@@ -78,20 +78,20 @@ class AllStarPlayerPerformanceDTO(BaseModel):
     team_name: str = Field(..., description="Conference or drafted team name")
     team_abbreviation: Optional[str] = Field(default="", description="Team abbreviation (e.g. CHI, LAL)")
     position: Optional[str] = Field(default="", description="Player position (G, F, C, etc.)")
-    pts: Optional[int] = Field(default=0, description="Points scored")
-    reb: Optional[int] = Field(default=0, description="Total rebounds")
-    ast: Optional[int] = Field(default=0, description="Assists")
-    stl: Optional[int] = Field(default=0, description="Steals")
-    blk: Optional[int] = Field(default=0, description="Blocks")
-    tov: Optional[int] = Field(default=0, description="Turnovers")
-    fgm: Optional[int] = Field(default=0, description="Field goals made")
-    fga: Optional[int] = Field(default=0, description="Field goals attempted")
+    pts: Optional[int] = Field(default=None, description="Points scored")
+    reb: Optional[int] = Field(default=None, description="Total rebounds")
+    ast: Optional[int] = Field(default=None, description="Assists")
+    stl: Optional[int] = Field(default=None, description="Steals")
+    blk: Optional[int] = Field(default=None, description="Blocks")
+    tov: Optional[int] = Field(default=None, description="Turnovers")
+    fgm: Optional[int] = Field(default=None, description="Field goals made")
+    fga: Optional[int] = Field(default=None, description="Field goals attempted")
     fg_pct: Optional[float] = Field(default=None, description="Field goal percentage")
-    fg3m: Optional[int] = Field(default=0, description="3-pointers made")
-    fg3a: Optional[int] = Field(default=0, description="3-pointers attempted")
+    fg3m: Optional[int] = Field(default=None, description="3-pointers made")
+    fg3a: Optional[int] = Field(default=None, description="3-pointers attempted")
     fg3_pct: Optional[float] = Field(default=None, description="3-point percentage")
-    ftm: Optional[int] = Field(default=0, description="Free throws made")
-    fta: Optional[int] = Field(default=0, description="Free throws attempted")
+    ftm: Optional[int] = Field(default=None, description="Free throws made")
+    fta: Optional[int] = Field(default=None, description="Free throws attempted")
     ft_pct: Optional[float] = Field(default=None, description="Free throw percentage")
     plus_minus: Optional[float] = Field(default=None, description="Plus/Minus")
     minutes: Optional[str] = Field(default=None, description="Minutes played")
@@ -125,12 +125,13 @@ class AllStarConferenceRosterDTO(BaseModel):
     starters: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="Starting 5 players")
     reserves: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="Reserve players")
     injury_replacements: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="Injury replacements")
+    selections: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="Selected players whose starter/reserve status is unknown")
     injury_notes: Optional[str] = Field(default=None, description="Injury notes for this conference / roster")
 
     @property
     def all_players(self) -> list[AllStarPlayerPerformanceDTO]:
         """Flattened list of all players (starters + reserves + injury_replacements)."""
-        return self.starters + self.reserves + self.injury_replacements
+        return self.starters + self.reserves + self.injury_replacements + self.selections
 
     def __len__(self) -> int:
         return len(self.all_players)
@@ -148,9 +149,9 @@ class AllStarGameSummaryDTO(BaseModel):
 
     season: str = Field(..., description="Season label (e.g. 1995-96)")
     team_1_name: str = Field(..., description="First team name (e.g. East or Team LeBron)")
-    team_1_score: int = Field(..., description="First team total score")
+    team_1_score: Optional[int] = Field(default=None, description="First team total score")
     team_2_name: str = Field(..., description="Second team name (e.g. West or Team Giannis)")
-    team_2_score: int = Field(..., description="Second team total score")
+    team_2_score: Optional[int] = Field(default=None, description="Second team total score")
     mvp_name: str = Field(..., description="All-Star Game MVP recipient name")
     mvp_player_id: Optional[int] = Field(default=None, description="Optional Person ID of the MVP")
     format_type: AllStarGameFormat = Field(
@@ -246,6 +247,7 @@ class AllRookieTeamDTO(BaseModel):
 
     season: str = Field(..., description="Season label (e.g. 1995-96)")
     players: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list, description="5 selected rookie players")
+    second_team: list[AllStarPlayerPerformanceDTO] = Field(default_factory=list)
 
 
 class AllDefensiveTeamDTO(BaseModel):
@@ -261,14 +263,15 @@ class DraftPickDTO(BaseModel):
     """Immutable representation of an NBA Draft selection."""
     model_config = ConfigDict(frozen=True)
 
-    overall_pick: int = Field(..., description="Overall pick number (1, 2, ...)")
-    round_num: int = Field(..., description="Round number (1 or 2)")
-    team_id: int = Field(..., description="NBA Team ID")
-    team_name: str = Field(..., description="Team name")
-    team_tri: str = Field(..., description="Team tri-code (e.g. ATL, WAS)")
-    player_id: int = Field(..., description="NBA Person ID")
+    overall_pick: Optional[int] = Field(default=None, description="Known overall pick number")
+    round_num: Optional[int] = Field(default=None, description="Known round number")
+    team_id: Optional[int] = Field(default=None, description="NBA team ID when resolved")
+    team_name: Optional[str] = Field(default=None, description="Drafting team when identified")
+    team_tri: Optional[str] = Field(default=None, description="Known team tri-code")
+    player_id: Optional[int] = Field(default=None, description="NBA Person ID when resolved")
     player_name: str = Field(..., description="Selected player's full name")
-    organization: str = Field(default="", description="College, high school, or overseas club")
+    organization: Optional[str] = Field(default=None, description="College, high school, or overseas club")
+    source_league: Optional[str] = Field(default=None, description="NBA or BAA when known")
 
 
 class SeasonDraftDTO(BaseModel):
@@ -277,5 +280,6 @@ class SeasonDraftDTO(BaseModel):
 
     season: str = Field(..., description="NBA season identifier (e.g. 2024-25)")
     draft_year: int = Field(..., description="Draft calendar year (e.g. 2024)")
+    league: str = Field(default="NBA", description="Drafting league represented by the selections")
     picks: list[DraftPickDTO] = Field(default_factory=list, description="Ordered list of draft picks")
 

@@ -21,6 +21,14 @@ class TeamNavCallback(CallbackData, prefix="team"):
     team_id: Optional[int] = None
     conference: Optional[str] = None
     page: int = 1
+    season: Optional[str] = None
+
+    @classmethod
+    def unpack(cls, value: str):
+        # Messages sent before season selection had four payload fields.
+        if value.startswith('team:') and len(value.split(':'))==5:
+            value+=':'
+        return super().unpack(value)
 
 
 class TeamRatingsCallback(CallbackData, prefix="team_ratings"):
@@ -34,6 +42,7 @@ def get_teams_hub_kb() -> InlineKeyboardMarkup:
     """Build the primary Teams Hub menu keyboard."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [InlineKeyboardButton(text="🏀 Все команды", callback_data=TeamNavCallback(action="conf", conference="All").pack())],
             [
                 InlineKeyboardButton(
                     text="🏀 Восточная конференция",
@@ -145,6 +154,8 @@ def get_team_card_kb(team_id: int, conference: str = "East", is_favorite: bool =
                         conference=conference, page=1,
                     ).pack(),
                 ),
+                InlineKeyboardButton(text='📜 Сезоны команды',
+                    callback_data=TeamNavCallback(action='seasons',team_id=team_id,conference=conference).pack()),
             ],
             [
                 InlineKeyboardButton(
@@ -177,6 +188,7 @@ def get_team_roster_kb(
     page_size: int = 6,
     conference: str = "East",
     action: str = "roster",
+    season: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     """Build roster keyboard with player buttons leading to PlayerNavCallback with back_to context."""
     from bot.keyboards.player import PlayerNavCallback
@@ -192,7 +204,10 @@ def get_team_roster_kb(
     buttons: list[list[InlineKeyboardButton]] = []
 
     # Player buttons (2 per row or 1 per row for readability)
+    from bot.database.primary_history import rows
+    known={r['id'] for r in rows('SELECT id FROM players')}
     for p in page_players:
+        if action=='season_players' and p.player_id not in known: continue
         jersey_prefix = f"#{p.jersey_number} " if p.jersey_number and p.jersey_number != "N/A" else ""
         position = p.position if p.position and p.position != "N/A" else "—"
         btn_text = f"{jersey_prefix}{p.full_name} · {position}"
@@ -202,7 +217,7 @@ def get_team_roster_kb(
                 callback_data=PlayerNavCallback(
                     player_id=p.player_id,
                     action="card",
-                    back_to=f"troster_{team_id}_{conference}",
+                    back_to=f"hist_roster_{team_id}_{season.replace('-','_')}" if season else f"troster_{team_id}_{conference}",
                 ).pack(),
             )
         ])
@@ -219,6 +234,7 @@ def get_team_roster_kb(
                         team_id=team_id,
                         conference=conference,
                         page=current_page - 1,
+                        season=season,
                     ).pack(),
                 )
             )
@@ -237,6 +253,7 @@ def get_team_roster_kb(
                         team_id=team_id,
                         conference=conference,
                         page=current_page + 1,
+                        season=season,
                     ).pack(),
                 )
             )
@@ -353,11 +370,12 @@ def get_team_ratings_kb(
 
     # Row 3: Return rows
     nav_rows: list[list[InlineKeyboardButton]] = []
-    if season == "2025-26":
+    from bot.services.local_stats_provider import current_season
+    if season and season != current_season():
         nav_rows.append([
             InlineKeyboardButton(
-                text="⬅️ Назад в 2026-27",
-                callback_data=TeamRatingsCallback(metric=metric, page=1, season="2026-27").pack(),
+                text=f'⬅️ Назад в {current_season()}',
+                callback_data=TeamRatingsCallback(metric=metric, page=1, season=current_season()).pack(),
             )
         ])
 
@@ -379,12 +397,16 @@ def get_team_ratings_preseason_kb(
     metric: Literal["ortg", "drtg"] = "ortg",
 ) -> InlineKeyboardMarkup:
     """Build keyboard for 2026-27 preseason status with button to view last completed season (2025-26)."""
-    return InlineKeyboardMarkup(
+    from bot.services.local_stats_provider import current_season
+    from bot.database.primary_history import rows
+    records=rows('SELECT DISTINCT season FROM team_ratings WHERE season<? ORDER BY season DESC LIMIT 1',(current_season(),))
+    previous=records[0]['season'] if records else None
+    kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="🏆 Итоги сезона 2025-26",
-                    callback_data=TeamRatingsCallback(metric=metric, page=1, season="2025-26").pack(),
+                    text=f'🏆 Итоги сезона {previous or "—"}',
+                    callback_data=TeamRatingsCallback(metric=metric, page=1, season=previous).pack(),
                 )
             ],
             [
@@ -399,4 +421,6 @@ def get_team_ratings_preseason_kb(
             ],
         ]
     )
+    if previous is None: kb.inline_keyboard.pop(0)
+    return kb
 

@@ -4,7 +4,7 @@ from bot.analytics.rules.all_nba_history import (
     ALL_NBA_HISTORICAL_ROSTERS,
     get_historical_all_nba_roster,
 )
-from bot.database.seed_all_nba_data import build_default_all_nba
+from tests.fixtures.seed_all_nba_data import build_default_all_nba
 from bot.schemas.archive import AllNBAPlayerDTO, AllNBATeamDTO
 
 

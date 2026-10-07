@@ -1,6 +1,6 @@
 """Unit tests strictly verifying 2023-24 historical awards rectification and 2024-25 purity."""
 from bot.analytics.rules.awards_history import get_season_awards, AWARDS_HISTORICAL_REGISTRY
-from bot.database.seed_archive_data import HISTORICAL_SEASONS
+from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
 
 
 def test_awards_2023_24_defense_rookie_sixth_mip_clutch_strictly_rectified():

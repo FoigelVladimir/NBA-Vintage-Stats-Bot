@@ -16,10 +16,17 @@ from bot.services.official_analytics_service import OfficialAnalyticsService
 from tests.conftest import MockStatsProvider
 
 
+def test_unknown_total_does_not_imply_comparison_win():
+    from bot.presentation.grid_formatter import _format_total_pair
+    assert _format_total_pair(100, None) == ('100', '—')
+    assert _format_total_pair(None, 100) == ('—', '100')
+
+
 @pytest.mark.asyncio
 async def test_jokic_and_doncic_not_synthetic_hardcoded_metrics():
     """Test 1: Verify Jokic and Doncic do NOT have identical synthetic metrics (28.5%, 5.4, 11.2)."""
-    adapter = NBAApiAdapter()
+    from bot.services.local_stats_provider import LocalStatsProvider
+    adapter = LocalStatsProvider()
     analytics = OfficialAnalyticsService(stats_provider=adapter)
 
     # Jokic (203999) vs Doncic (1629029)

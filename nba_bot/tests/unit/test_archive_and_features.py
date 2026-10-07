@@ -3,7 +3,7 @@ import pytest
 from pydantic import ValidationError
 
 from bot.analytics.feature_extractor import FeatureExtractor
-from bot.database.seed_archive_data import HISTORICAL_SEASONS
+from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
 from bot.schemas.archive import (
     AllNBAPlayerDTO,
     AllNBATeamDTO,

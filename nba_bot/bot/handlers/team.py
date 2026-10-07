@@ -68,9 +68,9 @@ def format_team_card_text(
     abbreviation: str,
     conference: str,
     division: str,
-    rank: int = 1,
-    wins: int = 0,
-    losses: int = 0,
+    rank: Optional[int] = None,
+    wins: Optional[int] = None,
+    losses: Optional[int] = None,
     streak: str = "N/A",
     l10: str = "N/A",
     team_id: Optional[int] = None,
@@ -87,28 +87,32 @@ def format_team_card_text(
 
     rings = get_team_championships(team_id) if team_id else []
     if rings:
-        champ_line = f"🏆 Чемпион NBA ({len(rings)}): {', '.join(rings)}"
+        champ_line = f"🏆 Чемпион NBA · подтверждено в архиве ({len(rings)}): {', '.join(rings)}"
     else:
         champ_line = "🏆 Чемпион NBA: —"
 
     emoji = TEAM_EMOJIS.get(abbreviation, "🏀")
-    conf_ru = "Восточная" if conference.lower() == "east" else "Западная"
-    conf_prep = "Востоке" if conference.lower() == "east" else "Западе"
+    conf_ru = {"east": "Восточная", "west": "Западная"}.get(conference.lower(), "Нет данных: ")
+    conf_prep = {"east": "Востоке", "west": "Западе"}.get(conference.lower(), "—")
 
     lines = [
         f"{emoji} <b>{team_name.upper()} ({abbreviation})</b>",
         champ_line,
-        f"{conf_ru} конференция | {division} Division",
+        f"{conf_ru} конференция | {division + ' Division' if division else 'Дивизион: нет данных'}",
         "",
-        f"🏆 <b>Текущее положение:</b> #{rank} на {conf_prep} ({wins}-{losses})",
+        f"🏆 <b>Текущее положение:</b> #{rank if rank is not None else '—'} на {conf_prep} ({wins if wins is not None else '—'}-{losses if losses is not None else '—'})",
         f"🔥 <b>Серия:</b> {streak} | <b>Последние 10 матчей:</b> {l10}",
     ]
     return "\n".join(lines)
 
 
-def format_team_stats_text(team_name: str, stats: Optional[TeamAdvancedStatsDTO], season: str = "2026-27") -> str:
+def format_team_stats_text(team_name: str, stats: Optional[TeamAdvancedStatsDTO], season: Optional[str] = None) -> str:
     """Format team advanced and baseline performance metrics with preseason guard."""
-    if stats is None or getattr(stats, "is_preseason_empty", False):
+    from bot.services.local_stats_provider import current_season
+    season = season or current_season()
+    if stats is None:
+        return f'📊 <b>Статистика команды: {team_name} ({season})</b>\nНет данных для выбранного сезона.'
+    if getattr(stats, "is_preseason_empty", False):
         from bot.presentation.grid_formatter import format_team_preseason_metrics_stub
         grid_block = format_team_preseason_metrics_stub(width=28)
         return (
@@ -142,8 +146,10 @@ def format_team_stats_text(team_name: str, stats: Optional[TeamAdvancedStatsDTO]
     return "\n".join(lines)
 
 
-def format_standings_text(conference: str, standings: LeagueStandingsDTO) -> str:
+def format_standings_text(conference: str, standings: Optional[LeagueStandingsDTO]) -> str:
     """Format conference standings into strict 28-character monospace table."""
+    if standings is None:
+        return "🏆 <b>Турнирная таблица NBA</b>\n\nНет данных."
     conf_key = conference.lower()
     teams_list = standings.east if conf_key == "east" else standings.west
     conf_ru = "Восточная" if conf_key == "east" else "Западная"
@@ -215,23 +221,38 @@ async def callback_conference_teams(
     conf = callback_data.conference or "East"
     conf_ru = "Восточная" if conf.lower() == "east" else "Западная"
 
-    teams = await team_repo.get_by_conference(conf)
-    if not teams:
-        teams = await team_repo.get_all()
-        teams = [t for t in teams if t.conference.lower() == conf.lower()]
-
-    # Sort alphabetically by full_name or division
+    teams = await team_repo.get_all() if conf == "All" else await team_repo.get_by_conference(conf)
     teams = sorted(teams, key=lambda t: t.full_name)
-
-    text = (
-        f"🏀 <b>{conf_ru} конференция NBA</b>\n\n"
-        f"Выберите команду из списка (всего 15 клубов):"
-    )
+    title = "Все команды" if conf == "All" else f"{conf_ru} конференция"
+    text = f"🏀 <b>{title} NBA</b>\n\n"
+    text += f"Команд в базе: {len(teams)}. Выберите команду:" if teams else "Нет данных о составе конференции в новой базе."
     kb = get_conference_teams_kb(conference=conf, teams=teams)
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 
 # 3. Team Card
+@router.callback_query(TeamNavCallback.filter(F.action == 'seasons'))
+@screen_request
+async def callback_team_seasons(callback: CallbackQuery, callback_data: TeamNavCallback, team_repo: TeamRepository):
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from sqlalchemy import text
+    from bot.database.session import get_session
+    async with get_session() as session:
+        years = (await session.execute(text('SELECT DISTINCT season FROM team_season_appearances WHERE team_id=:team '
+            'UNION SELECT season FROM team_ratings WHERE team_id=:team ORDER BY season DESC'),{'team':callback_data.team_id})).scalars().all()
+    page=max(1,callback_data.page); selected=years[(page-1)*8:page*8]
+    buttons=[]
+    for year in selected:
+        buttons.append([InlineKeyboardButton(text=f'🏀 Игроки {year}',callback_data=callback_data.model_copy(update={'action':'season_players','season':year,'page':1}).pack()),
+                        InlineKeyboardButton(text=f'📊 {year}',callback_data=callback_data.model_copy(update={'action':'stats','season':year,'page':1}).pack())])
+    pages=[]
+    if page>1: pages.append(InlineKeyboardButton(text='◀️',callback_data=callback_data.model_copy(update={'page':page-1}).pack()))
+    if page*8<len(years): pages.append(InlineKeyboardButton(text='▶️',callback_data=callback_data.model_copy(update={'page':page+1}).pack()))
+    if pages: buttons.append(pages)
+    buttons.extend(navigation(callback_data).inline_keyboard)
+    await safe_edit_content(callback,text='📜 <b>Сезоны команды</b>\nВыберите статистику или участников сезона.' if years else '📜 Нет архивных данных команды.',reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
 @router.callback_query(TeamNavCallback.filter(F.action == "card"))
 @screen_request
 async def callback_team_card(
@@ -249,14 +270,23 @@ async def callback_team_card(
         return
 
     # Default standing stats
-    rank = 1
-    wins = 0
-    losses = 0
+    rank = None
+    wins = None
+    losses = None
     streak = "N/A"
     l10 = "N/A"
 
     try:
-        standings = await stats_provider.get_standings()
+        from bot.services.local_stats_provider import current_season
+        from bot.database.repositories.sync import SyncRepository
+        from bot.services.local_stats_provider import request_key
+        from bot.database.session import get_session
+        # The team card never waits for or schedules standings transport.
+        async with get_session() as session:
+            saved = await SyncRepository(session).latest(request_key('get_standings',{'season':current_season()}))
+        standings = LeagueStandingsDTO.model_validate(saved.payload['value']) if saved else None
+        if standings is None:
+            raise LookupError('Current standings not saved')
         all_teams = standings.east + standings.west
         entry = next((e for e in all_teams if e.team_id == team_id), None)
         if entry:
@@ -345,7 +375,7 @@ async def callback_team_roster(
 
     try:
         roster = await stats_provider.get_team_roster(team_id)
-        players = roster.players
+        players = roster.players if roster else []
     except StatsServiceUnavailableError as exc:
         await show_error(callback, callback_data)
         return
@@ -354,6 +384,10 @@ async def callback_team_roster(
         await show_error(callback, callback_data)
         return
 
+    if roster is None:
+        await safe_edit_content(callback, text=f"👥 <b>Состав: {team_name}</b>\nНет данных.",
+                                reply_markup=navigation(callback_data, retry=True))
+        return
     season_label = roster.season
     if not roster.data_available:
         await safe_edit_content(callback, text=f"👥 <b>Текущий состав: {team_name} ({season_label})</b>\nСостав пока недоступен.",
@@ -411,7 +445,8 @@ async def callback_team_season_players(
     from bot.schemas.team import RosterPlayerDTO
 
     team_id = callback_data.team_id
-    season = "2026-27"
+    from bot.services.local_stats_provider import current_season
+    season = callback_data.season or current_season()
     team = await team_repo.get_by_id(team_id)
     name = team.full_name if team else "Команда"
     conference = team.conference if team else callback_data.conference
@@ -424,6 +459,7 @@ async def callback_team_season_players(
             multi_team = await repo.get_multi_team_player_ids(
                 [row.player_id for row in appearances], season
             )
+            clubs = await repo.get_season_clubs([row.player_id for row in appearances], season)
     except Exception as exc:
         logger.error("Failed to load season players %s/%s: %s", team_id, season, exc, exc_info=True)
         await show_error(callback, callback_data)
@@ -443,13 +479,16 @@ async def callback_team_season_players(
         for row in selected:
             mark = " ↔" if row.player_id in multi_team else ""
             lines.append(f"• <b>{row.player_name}</b>{mark} · {positions.get(row.player_id, '—')} · {row.games_played} игр")
-        lines.append("\n↔ — несколько клубов, не обязательно обмен. Общ. — общая позиция.")
+            if mark:
+                lines.append("  Клубы сезона: " + ", ".join(clubs.get(row.player_id, [])))
+        lines.append("\n↔ — несколько клубов, не обязательно обмен.")
     players = [RosterPlayerDTO(player_id=row.player_id, full_name=row.player_name,
                 position=positions.get(row.player_id, "—"))
                for row in appearances]
     kb = get_team_roster_kb(
         team_id=team_id, players=players, page=page,
         conference=conference, action="season_players",
+        season=season,
     )
     await safe_edit_content(callback, text="\n".join(lines), reply_markup=kb)
 
@@ -470,7 +509,7 @@ async def callback_team_stats(
     conf = team.conference if team else callback_data.conference
 
     try:
-        stats = await stats_provider.get_team_stats(team_id)
+        stats = await stats_provider.get_team_stats(team_id, season=callback_data.season) if callback_data.season else await stats_provider.get_team_stats(team_id)
     except StatsServiceUnavailableError as exc:
         await show_error(callback, callback_data)
         return
@@ -479,7 +518,8 @@ async def callback_team_stats(
         await show_error(callback, callback_data)
         return
 
-    text = format_team_stats_text(team_name=team_name, stats=stats)
+    from bot.services.local_stats_provider import current_season
+    text = format_team_stats_text(team_name=team_name, stats=stats,season=callback_data.season or current_season())
     kb = get_team_stats_kb(team_id=team_id, conference=conf)
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
@@ -535,7 +575,8 @@ async def callback_team_ratings(
 
     # Check if empty / preseason
     if not ratings:
-        stub_text = format_team_ratings_preseason_stub(metric=metric, season=season or "2026-27")
+        from bot.services.local_stats_provider import current_season
+        stub_text = f'📊 <b>Рейтинги команд ({season or current_season()})</b>\nНет данных для выбранного сезона.'
         pre_kb = get_team_ratings_preseason_kb(metric=metric)
         await safe_edit_content(callback, text=stub_text, reply_markup=pre_kb)
         return
@@ -607,7 +648,7 @@ async def cmd_my_favorite_team(
         await message.answer("⚠️ Не удалось найти информацию о команде.")
         return
 
-    rank, wins, losses, streak, l10 = 1, 0, 0, "N/A", "N/A"
+    rank, wins, losses, streak, l10 = None, None, None, "N/A", "N/A"
     try:
         standings = await stats_provider.get_standings()
         all_teams = standings.east + standings.west

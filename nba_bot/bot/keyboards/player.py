@@ -108,23 +108,13 @@ def get_player_card_kb(
         ),
     ])
 
-    # Row 3: Official Advanced Stats & AI Lab
-    ai_season = season or ("2024-25" if is_active else "1995-96")
+    # Pilot release exposes historical statistics; AI is outside its scope.
     buttons.append([
         InlineKeyboardButton(
             text="📈 Advanced Stats",
             callback_data=PlayerNavCallback(
                 player_id=player_id,
                 action="advanced",
-                back_to=back_to,
-            ).pack()
-        ),
-        InlineKeyboardButton(
-            text="🧠 AI Аналитика",
-            callback_data=PlayerNavCallback(
-                player_id=player_id,
-                action="ai_insight",
-                sub_key=ai_season,
                 back_to=back_to,
             ).pack()
         ),
@@ -766,6 +756,8 @@ def get_compare_screen_kb(
     player1_id: int,
     player2_id: int,
     current_mode: str = "career",
+    season1: str | None = None,
+    season2: str | None = None,
 ) -> InlineKeyboardMarkup:
     """Build action buttons below the Head-to-Head comparison screen."""
     if current_mode == "career":
@@ -783,9 +775,14 @@ def get_compare_screen_kb(
             ).pack(),
         )
 
+    from bot.keyboards.glossary import GlossaryNavCallback
+    from bot.presentation.compare_context import pack_context
+    context = pack_context(player1_id, player2_id, current_mode, season1, season2)
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [mode_btn],
+            [InlineKeyboardButton(text="💡 Что означают метрики?",
+                callback_data=GlossaryNavCallback(action='list', back_to=context).pack())],
             [
                 InlineKeyboardButton(
                     text="🔄 Сменить второго игрока",

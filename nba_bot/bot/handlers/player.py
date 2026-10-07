@@ -45,6 +45,7 @@ from bot.schemas.stats import (
     PlayerSeasonSummaryDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
+import asyncio
 from bot.services.local_stats_provider import LocalStatsProvider
 
 from bot.handlers.screen_request import screen_request, is_current, show_error, edit as edit_screen
@@ -82,7 +83,7 @@ def format_bio_summary(
     from bot.analytics.feature_extractor import FeatureExtractor
 
     status_emoji = "🟢" if bio.is_active else "⚪"
-    status_text = "Активен в NBA" if bio.is_active else "Завершил карьеру"
+    status_text = "Статус неизвестен" if bio.is_active is None else ("Активен в NBA" if bio.is_active else "Завершил карьеру")
 
     team_disp = bio.team_name or "Free Agent"
     if season_stats and season_stats.is_traded:
@@ -184,26 +185,27 @@ def format_player_accolades_block(accolades: Any) -> list[str]:
     """Format career accolades and rings showcase block for player card."""
     has_any = (
         bool(getattr(accolades, "championships", None))
-        or getattr(accolades, "mvp_count", 0) > 0
-        or getattr(accolades, "finals_mvp_count", 0) > 0
-        or getattr(accolades, "dpoy_count", 0) > 0
+        or (getattr(accolades, "mvp_count", None) or 0) > 0
+        or (getattr(accolades, "finals_mvp_count", None) or 0) > 0
+        or (getattr(accolades, "dpoy_count", None) or 0) > 0
         or bool(getattr(accolades, "roty_year", None))
-        or getattr(accolades, "sixth_man_count", 0) > 0
+        or (getattr(accolades, "sixth_man_count", None) or 0) > 0
         or bool(getattr(accolades, "mip_year", None))
-        or getattr(accolades, "clutch_poy_count", 0) > 0
-        or getattr(accolades, "all_nba_1st", 0) > 0
-        or getattr(accolades, "all_nba_2nd", 0) > 0
-        or getattr(accolades, "all_nba_3rd", 0) > 0
-        or getattr(accolades, "all_def_1st", 0) > 0
-        or getattr(accolades, "all_def_2nd", 0) > 0
+        or (getattr(accolades, "clutch_poy_count", None) or 0) > 0
+        or (getattr(accolades, "all_nba_1st", None) or 0) > 0
+        or (getattr(accolades, "all_nba_2nd", None) or 0) > 0
+        or (getattr(accolades, "all_nba_3rd", None) or 0) > 0
+        or (getattr(accolades, "all_def_1st", None) or 0) > 0
+        or (getattr(accolades, "all_def_2nd", None) or 0) > 0
         or getattr(accolades, "all_rookie_1st", False)
-        or getattr(accolades, "all_star_appearances", 0) > 0
-        or getattr(accolades, "all_star_mvp_count", 0) > 0
+        or (getattr(accolades, "all_star_appearances", None) or 0) > 0
+        or (getattr(accolades, "all_star_selections", None) or 0) > 0
+        or (getattr(accolades, "all_star_mvp_count", None) or 0) > 0
     )
     if not has_any:
         return []
 
-    lines = ["🏆 <b>Карьерные достижения:</b>"]
+    lines = ["🏆 <b>Подтверждённые карьерные достижения:</b>"]
 
     # 1. Championships
     champs = getattr(accolades, "championships", [])
@@ -212,20 +214,20 @@ def format_player_accolades_block(accolades: Any) -> list[str]:
 
     # 2. MVPs
     mvp_parts = []
-    if getattr(accolades, "mvp_count", 0) > 0:
+    if (getattr(accolades, "mvp_count", None) or 0) > 0:
         mvp_parts.append(f"{accolades.mvp_count}× MVP лиги")
-    if getattr(accolades, "finals_mvp_count", 0) > 0:
+    if (getattr(accolades, "finals_mvp_count", None) or 0) > 0:
         mvp_parts.append(f"{accolades.finals_mvp_count}× MVP Финала")
     if mvp_parts:
         lines.append(f"• {' │ '.join(mvp_parts)}")
 
     # 3. Major individual awards
     other_parts = []
-    if getattr(accolades, "dpoy_count", 0) > 0:
+    if (getattr(accolades, "dpoy_count", None) or 0) > 0:
         other_parts.append(f"{accolades.dpoy_count}× DPOY")
-    if getattr(accolades, "sixth_man_count", 0) > 0:
+    if (getattr(accolades, "sixth_man_count", None) or 0) > 0:
         other_parts.append(f"{accolades.sixth_man_count}× Лучший шестой")
-    if getattr(accolades, "clutch_poy_count", 0) > 0:
+    if (getattr(accolades, "clutch_poy_count", None) or 0) > 0:
         other_parts.append(f"{accolades.clutch_poy_count}× Clutch POY")
     if getattr(accolades, "mip_year", None):
         other_parts.append(f"MIP ({accolades.mip_year})")
@@ -233,9 +235,9 @@ def format_player_accolades_block(accolades: Any) -> list[str]:
         lines.append(f"• {' │ '.join(other_parts)}")
 
     # 4. All-NBA teams
-    a1 = getattr(accolades, "all_nba_1st", 0)
-    a2 = getattr(accolades, "all_nba_2nd", 0)
-    a3 = getattr(accolades, "all_nba_3rd", 0)
+    a1 = (getattr(accolades, "all_nba_1st", None) or 0)
+    a2 = (getattr(accolades, "all_nba_2nd", None) or 0)
+    a3 = (getattr(accolades, "all_nba_3rd", None) or 0)
     tot_nba = a1 + a2 + a3
     if tot_nba > 0:
         nba_det = []
@@ -248,8 +250,8 @@ def format_player_accolades_block(accolades: Any) -> list[str]:
         lines.append(f"• {tot_nba}× All-NBA ({', '.join(nba_det)})")
 
     # 5. All-Defensive teams
-    d1 = getattr(accolades, "all_def_1st", 0)
-    d2 = getattr(accolades, "all_def_2nd", 0)
+    d1 = (getattr(accolades, "all_def_1st", None) or 0)
+    d2 = (getattr(accolades, "all_def_2nd", None) or 0)
     tot_def = d1 + d2
     if tot_def > 0:
         def_det = []
@@ -261,11 +263,15 @@ def format_player_accolades_block(accolades: Any) -> list[str]:
 
     # 6. All-Star & Rookie
     star_parts = []
-    as_apps = getattr(accolades, "all_star_appearances", 0)
-    as_mvps = getattr(accolades, "all_star_mvp_count", 0)
+    as_apps = (getattr(accolades, "all_star_appearances", None) or 0)
+    as_mvps = (getattr(accolades, "all_star_mvp_count", None) or 0)
     if as_apps > 0:
         mvp_tag = f" ({as_mvps}× MVP)" if as_mvps > 0 else ""
         star_parts.append(f"{as_apps}× All-Star{mvp_tag}")
+    elif (getattr(accolades,'all_star_selections',None) or 0)>0:
+        star_parts.append(f"{accolades.all_star_selections}× выбор в All-Star")
+    if as_mvps > 0 and as_apps == 0:
+        star_parts.append(f"{as_mvps}× MVP All-Star")
     if getattr(accolades, "roty_year", None):
         star_parts.append(f"ROTY ({accolades.roty_year})")
     elif getattr(accolades, "all_rookie_1st", False):
@@ -280,8 +286,10 @@ def format_player_accolades_block(accolades: Any) -> list[str]:
 format_player_card_text = format_bio_summary
 
 
-def format_career_view(bio: PlayerBioDTO, career: PlayerCareerStatsDTO) -> str:
+def format_career_view(bio: PlayerBioDTO, career: Optional[PlayerCareerStatsDTO]) -> str:
     """Format full career statistics summary."""
+    if career is None:
+        return f"🏆 <b>Карьера в NBA: {bio.name}</b>\n\nНет данных в новой базе."
     number = lambda value: f"{value:.1f}" if value is not None else "Нет данных"
     total = lambda value: f"{int(value):,}" if value is not None else "Нет данных"
     lines = [
@@ -310,8 +318,10 @@ def format_career_view(bio: PlayerBioDTO, career: PlayerCareerStatsDTO) -> str:
     return "\n".join(lines)
 
 
-def format_season_detail(bio: PlayerBioDTO, season: PlayerSeasonStatsDTO) -> str:
+def format_season_detail(bio: PlayerBioDTO, season: Optional[PlayerSeasonStatsDTO]) -> str:
     """Format detailed view for a single historical season."""
+    if season is None:
+        return f"🗓 <b>Статистика сезона: {bio.name}</b>\n\nНет данных в новой базе."
     team_lbl = format_traded_team_label(season.team_abbreviation, season.traded_teams)
     min_val = f"{season.min_per_game:.1f}" if season.min_per_game is not None else "—"
     reb_val = f"{season.reb_per_game:.1f}" if season.reb_per_game is not None else "—"
@@ -430,7 +440,7 @@ def format_game_log(
         slice_badge = "🏆 Матчи Плей-офф" if is_po else "🏀 Регулярный чемпионат"
 
     if not bio.is_active:
-        header_title = f"📜 <b>ЗАКЛЮЧИТЕЛЬНЫЕ МАТЧИ КАРЬЕРЫ: {bio.name}</b>"
+        header_title = f"📜 <b>ПОСЛЕДНИЕ МАТЧИ В АРХИВЕ: {bio.name}</b>"
     else:
         header_title = f"📅 <b>ПОСЛЕДНИЕ МАТЧИ: {bio.name}</b>"
 
@@ -446,10 +456,10 @@ def format_game_log(
     for e in entries:
         header_text = format_game_log_header(e.game_date, e.matchup, e.wl)
         badge = e.game_badge or ("🏆 ПО" if is_po else "🏀 РЕГ")
-        fg_str = f"{int(round(e.fg_pct * 100))}%" if e.fg_pct else "0%"
+        fg_str = f"{int(round(e.fg_pct * 100))}%" if e.fg_pct is not None else "—"
 
         lines.append(f"• <b>{header_text}</b>")
-        lines.append(f"└ {badge} | {e.pts} PTS • {e.reb} REB • {e.ast} AST │ FG {fg_str}")
+        lines.append(f"└ {badge} | {e.pts if e.pts is not None else '—'} PTS • {e.reb if e.reb is not None else '—'} REB • {e.ast if e.ast is not None else '—'} AST │ FG {fg_str}")
         if e.series_status:
             lines.append(f"  └ <i>{e.series_status}</i>")
 
@@ -458,7 +468,7 @@ def format_game_log(
 
 def format_advanced_stats(
     bio: PlayerBioDTO,
-    adv: PlayerAdvancedStatsDTO,
+    adv: Optional[PlayerAdvancedStatsDTO],
     season_stats: Optional[PlayerSeasonStatsDTO] = None,
 ) -> str:
     """Format verified official NBA and Basketball-Reference metrics with On/Off differential."""
@@ -504,8 +514,10 @@ def format_advanced_stats(
     off_court_str = f"{metrics.off_court_net_rating:.1f}" if metrics.off_court_net_rating is not None else "—"
     on_off_diff_str = format_plus_minus(metrics.on_off_differential)
 
-    season_label = season_stats.season if season_stats is not None else (adv.season or "Период неизвестен")
+    season_label = season_stats.season if season_stats is not None else (getattr(adv, "season", None) or "Период неизвестен")
     team_name = bio.team_name or "NBA"
+    if season_stats is not None:
+        team_name = season_stats.team_abbreviation
     if season_stats and season_stats.is_traded:
         team_name = format_traded_team_label(season_stats.team_abbreviation, season_stats.traded_teams)
 
@@ -537,6 +549,20 @@ def format_advanced_stats(
         "",
         METRICS_TOOLTIPS_BLOCK,
     ]
+    blocks = (
+        ("🎯 <b>Эффективность бросков:</b>",
+         (metrics.true_shooting_pct, metrics.effective_fg_pct,
+          metrics.three_point_attempt_rate, metrics.free_throw_attempt_rate)),
+        ("⚡️ <b>Продуктивность и розыгрыш:</b>",
+         (metrics.usage_pct, metrics.game_score, metrics.ast_to_tov_ratio, metrics.stocks_per_game)),
+        ("🏟 <b>Влияние на паркете (Impact & On/Off):</b>",
+         (metrics.plus_minus_per_game, metrics.on_court_net_rating,
+          metrics.off_court_net_rating, metrics.on_off_differential)),
+    )
+    for heading, values in blocks:
+        if all(value is None for value in values):
+            start = lines.index(heading)
+            lines[start + 1:start + 5] = ["В архиве нет этих показателей для данного периода."]
     return "\n".join(lines)
 
 
@@ -719,7 +745,7 @@ async def handle_player_nav_callback(
                 remote_seasons = await stats_provider.get_seasons_list(player_id)
             except Exception:
                 remote_seasons = []
-            season_map = {item.season_id: item for item in remote_seasons}
+            season_map = {item.season_id: item for item in (remote_seasons or [])}
             for season_id, local in local_seasons.items():
                 remote = season_map.get(season_id)
                 season_map[season_id] = (
@@ -772,6 +798,14 @@ async def handle_player_nav_callback(
                 adv = await stats_provider.get_advanced_stats(player_id)
             except StatsServiceUnavailableError:
                 adv = PlayerAdvancedStatsDTO()
+            if current_stats is None and isinstance(stats_provider, LocalStatsProvider):
+                from bot.database.archive_read_repository import get_player_archive_advanced
+                seasons = await stats_provider.get_seasons_list(player_id)
+                if seasons:
+                    current_stats = await stats_provider.get_season_detail(player_id, seasons[0].season_id)
+                    adv = await asyncio.to_thread(get_player_archive_advanced, player_id, seasons[0].season_id)
+                else:
+                    adv = None
             text = format_advanced_stats(bio, adv, current_stats)
             await safe_edit_content(callback, text, get_advanced_stats_kb(player_id, back_to=back_to))
 

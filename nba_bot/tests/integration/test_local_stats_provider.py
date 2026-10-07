@@ -98,8 +98,10 @@ async def test_retired_career_and_seasons_no_network_or_jobs(maker):
 async def test_archival_rules_work_without_adapter(maker):
     local = LocalStatsProvider(session_factory=maker)
     assert (await local.get_playoffs_summary("1956-57")).season == "1956-57"
-    assert await local.get_historical_all_nba("1995-96")
-    assert (await local.get_standings("2015-16")).season == "2015-16"
+    assert await local.get_historical_all_nba("1995-96") == []
+    assert await local.get_standings("2015-16") is None
+    async with maker() as session:
+        assert await session.scalar(select(func.count(SyncJob.id))) == 0
 
 
 def test_persisted_career_uses_observed_totals_no_placeholder_three_points():

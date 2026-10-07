@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from bot.analytics.rules.playoffs_history import build_playoffs_summary
-from bot.database.seed_archive_data import HISTORICAL_SEASONS
+from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
 from bot.handlers.archive import callback_archive_playoffs
 from bot.keyboards.archive import (
     ArchivePlayoffsCallback,

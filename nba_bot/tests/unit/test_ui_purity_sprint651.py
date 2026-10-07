@@ -7,7 +7,7 @@ from bot.analytics.rules.playoffs_history import (
     build_playoffs_summary,
     resolve_team_tricode,
 )
-from bot.database.seed_all_nba_data import build_default_all_nba
+from tests.fixtures.seed_all_nba_data import build_default_all_nba
 from bot.handlers.archive import (
     callback_archive_all_nba,
     callback_archive_playoffs,
@@ -37,7 +37,7 @@ from tests.conftest import create_mock_callback
 
 def test_all_nba_mock_players_completely_absent():
     """Verify that build_default_all_nba does NOT return dummy mock players and curated datasets are pure."""
-    from bot.database.seed_all_nba_data import CURATED_ALL_NBA, CURATED_ALL_STAR
+    from tests.fixtures.seed_all_nba_data import CURATED_ALL_NBA, CURATED_ALL_STAR
 
     # For a non-existent historical season, build_default_all_nba returns empty list
     res = build_default_all_nba("1920-21")

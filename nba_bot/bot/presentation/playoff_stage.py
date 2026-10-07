@@ -28,10 +28,10 @@ def describe_stage(raw: str, season: str) -> PlayoffStage:
         key, order = "tiebreaker", 0
     elif any(k in text for k in ("sem", "1/2", "cs", "2nd", "полуфинал", "раунды дивизион")):
         key, order = "semis", 2
-    elif any(k in text for k in ("r1", "round 1", "round1", "1-й раунд", "1st")):
+    elif any(k in text for k in ("r1", "round 1", "round1", "first round", "1-й раунд", "1st")):
         key, order = "round1", 1
     elif text in ("ecf", "wcf", "edf", "wdf", "cf", "df") or any(k in text for k in (
-            "conf f", "conference final", "division final", "финал конф", "финалы конф", "финалы дивизион", "дифинал")):
+            "conf f", "conf. finals", "conference final", "division final", "финал конф", "финалы конф", "финалы дивизион", "дифинал")):
         key, order = "conf_finals", 3
     elif "final" in text or "финал" in text:
         key, order = "finals", 4

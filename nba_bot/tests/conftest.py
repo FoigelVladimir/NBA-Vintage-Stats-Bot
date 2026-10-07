@@ -609,7 +609,7 @@ class MockStatsProvider(BaseStatsProvider):
 
     async def get_playoffs_summary(self, season: str) -> SeasonPlayoffsSummaryDTO:
         from bot.analytics.rules.playoffs_history import build_playoffs_summary
-        from bot.database.seed_archive_data import HISTORICAL_SEASONS
+        from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
         seasons_map = {s["season_id"]: s for s in HISTORICAL_SEASONS}
         s_info = seasons_map.get(season, {})
         champion = s_info.get("champion_name", "Chicago Bulls" if "199" in season else "Boston Celtics")
@@ -759,7 +759,7 @@ class MockStatsProvider(BaseStatsProvider):
         if summary:
             return summary
 
-        from bot.database.seed_all_nba_data import build_default_all_star
+        from tests.fixtures.seed_all_nba_data import build_default_all_star
         return build_default_all_star(clean_season)
 
     async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:

@@ -8,7 +8,7 @@ from bot.analytics.rules.all_star_history import (
     get_all_star_history_record,
     get_all_star_summary,
 )
-from bot.database.seed_all_nba_data import build_default_all_star
+from tests.fixtures.seed_all_nba_data import build_default_all_star
 from bot.keyboards.archive import get_all_star_kb
 from bot.presentation.grid_formatter import format_all_star_summary_view
 from bot.schemas.archive import AllStarConferenceRosterDTO

@@ -89,7 +89,8 @@ async def render_and_send_comparison(
             season2=season2,
         )
         text = format_head_to_head_screen(compare_payload)
-        kb = get_compare_screen_kb(player1_id=p1_id, player2_id=p2_id, current_mode=compare_mode)
+        kb = get_compare_screen_kb(player1_id=p1_id, player2_id=p2_id, current_mode=compare_mode,
+            season1=compare_payload.player_1.season, season2=compare_payload.player_2.season)
 
         if is_edit:
             await target_message.edit_text(text=text, reply_markup=kb)

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bot.analytics.rules.era_flags import EraRuleFlag
 from bot.analytics.rules.era_registry import EraRegistry
 from bot.database.repositories.league_context_repository import LeagueContextRepository
-from bot.database.seed_league_context import seed_league_context_data
+from tests.fixtures.seed_league_context import seed_league_context_data
 from bot.schemas.league_context import EraCapabilitiesDTO, SeasonLeagueContextDTO
 
 

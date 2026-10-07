@@ -202,44 +202,6 @@ def get_season_card_kb(
     except Exception:
         start_year = 2000
 
-    # Guard for active / in-progress seasons (2026-27 and later)
-    if start_year >= 2026:
-        return InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="📊 Таблица регулярки",
-                        callback_data=ArchiveStandingsCallback(
-                            season_id=season_id,
-                            conf="default",
-                            decade=decade,
-                        ).pack(),
-                    ),
-                    InlineKeyboardButton(
-                        text="⭐ All-Star Game",
-                        callback_data=ArchiveNavCallback(
-                            action="all_star",
-                            season_id=season_id,
-                            decade=decade,
-                        ).pack(),
-                    ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="⬅️ К списку сезонов",
-                        callback_data=ArchiveNavCallback(
-                            action="decade",
-                            decade=decade,
-                        ).pack(),
-                    ),
-                    InlineKeyboardButton(
-                        text="🏠 Главное меню",
-                        callback_data="arch_main_menu",
-                    ),
-                ],
-            ]
-        )
-
     buttons: list[list[InlineKeyboardButton]] = []
     
     # Historical Roster buttons for Champion & Runner-up
@@ -425,8 +387,11 @@ def get_archive_roster_kb(
     buttons: list[list[InlineKeyboardButton]] = []
     current_row: list[InlineKeyboardButton] = []
 
+    from bot.database.primary_history import rows
+    known={r['id'] for r in rows('SELECT id FROM players')}
     for p in page_players:
         p_id = getattr(p, "player_id", getattr(p, "id", 0))
+        if p_id not in known: continue
         p_name = getattr(p, "full_name", getattr(p, "name", "Игрок"))
         p_pos = getattr(p, "position", "")
         p_pos = p_pos if p_pos and p_pos != "N/A" else "—"
@@ -524,7 +489,7 @@ def get_all_nba_kb(
         team_emoji = "🥇" if team.team_number == 1 else ("🥈" if team.team_number == 2 else "🥉")
         for p in team.players:
             # Strictly filter out any mock dummy players
-            if "all-nba" in p.full_name.lower():
+            if not p.player_id or "all-nba" in p.full_name.lower():
                 continue
             player_buttons.append(
                 InlineKeyboardButton(
@@ -574,7 +539,7 @@ def get_all_star_kb(
     buttons: list[list[InlineKeyboardButton]] = []
 
     player_buttons: list[InlineKeyboardButton] = []
-    if summary and summary.rosters and getattr(summary, "status", "played") == "played":
+    if summary and summary.rosters and getattr(summary, "status", "played") in {"played", "selections_only"}:
         for conf_name, roster in summary.rosters.items():
             if hasattr(roster, "all_players"):
                 player_list = roster.all_players
@@ -592,7 +557,7 @@ def get_all_star_kb(
             for p in player_list:
                 p_id = getattr(p, "player_id", 0)
                 p_name = getattr(p, "full_name", "")
-                if not p_name or "all-star" in p_name.lower():
+                if not p_id or not p_name or "all-star" in p_name.lower():
                     continue
                 player_buttons.append(
                     InlineKeyboardButton(
@@ -641,9 +606,9 @@ def get_all_rookie_kb(
     buttons: list[list[InlineKeyboardButton]] = []
 
     player_buttons: list[InlineKeyboardButton] = []
-    if rookie_team and rookie_team.players:
-        for p in rookie_team.players:
-            if not p.full_name:
+    if rookie_team and (rookie_team.players or rookie_team.second_team):
+        for p in rookie_team.players + rookie_team.second_team:
+            if not p.full_name or not p.player_id:
                 continue
             player_buttons.append(
                 InlineKeyboardButton(
@@ -696,7 +661,7 @@ def get_all_defensive_kb(
         # 1st Team
         first_buttons: list[InlineKeyboardButton] = []
         for p in def_team.first_team:
-            if not p.full_name:
+            if not p.full_name or not p.player_id:
                 continue
             first_buttons.append(
                 InlineKeyboardButton(
@@ -717,7 +682,7 @@ def get_all_defensive_kb(
         # 2nd Team
         second_buttons: list[InlineKeyboardButton] = []
         for p in def_team.second_team:
-            if not p.full_name:
+            if not p.full_name or not p.player_id:
                 continue
             second_buttons.append(
                 InlineKeyboardButton(
@@ -926,7 +891,7 @@ def get_archive_draft_kb(
     """Build interactive navigation keyboard for Draft History Hub with round toggles, pagination, and player cards."""
     from bot.keyboards.player import PlayerNavCallback
 
-    round_picks = [p for p in draft.picks if p.round_num == round_num]
+    round_picks = [p for p in draft.picks if (p.round_num or 0) == round_num]
     total_pages = max(1, (len(round_picks) + per_page - 1) // per_page)
     current_page = max(1, min(page, total_pages))
 
@@ -949,7 +914,13 @@ def get_archive_draft_kb(
             season_id=season_id, round_num=2, page=1, decade=decade
         ).pack(),
     )
-    buttons.append([r1_btn, r2_btn])
+    unknown_btn = InlineKeyboardButton(
+        text="🔹 Без раунда" if round_num == 0 else "Без раунда",
+        callback_data="arch_noop" if round_num == 0 else ArchiveDraftCallback(
+            season_id=season_id, round_num=0, page=1, decade=decade
+        ).pack(),
+    )
+    buttons.append([r1_btn, r2_btn, unknown_btn])
 
     # Row 2: Pagination (10 picks per page)
     prev_cb = ArchiveDraftCallback(

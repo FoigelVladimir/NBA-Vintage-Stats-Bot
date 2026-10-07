@@ -4,10 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Sequence
 
-from sqlalchemy import and_, or_, func, select
-from functools import lru_cache
-import json
-from pathlib import Path
+from sqlalchemy import and_, or_, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.models import Player, TeamRosterSnapshot, TeamSeasonAppearance
@@ -24,26 +21,14 @@ def _from_sqlite_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
-@lru_cache(maxsize=1)
 def participation_exclusions():
-    path = Path(__file__).resolve().parents[2] / "analytics/rules/data/participation_trust_exclusions.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+    """No legacy JSON exclusions: the primary DB is the only evidence source."""
+    return {}
 
 
 def trusted_participation():
-    """Hide source-disputed aggregates; preserve physical rows pending verified repair.
-
-    George's 1950-51 source game identities/team IDs conflict. Ed is deliberately
-    independent and unaffected. Evidence: ОПИСАНИЕ_ПРОЕКТА.txt;
-    original reports are preserved in ../project-docs-archive/.
-    """
-    evidence = participation_exclusions()
-    return ~and_(TeamSeasonAppearance.source == evidence["source"],
-        TeamSeasonAppearance.source_version == evidence["source_version"],
-        or_(*(and_(TeamSeasonAppearance.season == row["season"],
-                   TeamSeasonAppearance.season_type == row["season_type"],
-                   TeamSeasonAppearance.player_id == row["player_id"])
-              for row in evidence["exclusions"])))
+    """Do not consult legacy sidecar evidence when filtering stored participation."""
+    return true()
 
 
 class SeasonRosterRepository:
@@ -57,7 +42,7 @@ class SeasonRosterRepository:
         records = (await self.session.execute(select(Player.id, Player.position).where(
             Player.id.in_(player_ids)))).all()
         unknown = (None, "", "N/A", "None", "—")
-        positions = {pid: f"{pos} (общ.)" if pos not in unknown else "—" for pid, pos in records}
+        positions = {pid: pos if pos not in unknown else "—" for pid, pos in records}
         saved = await self.get_latest_snapshot(team_id, season)
         if saved:
             for player in saved.players:
@@ -156,6 +141,16 @@ class SeasonRosterRepository:
             .having(func.count(func.distinct(TeamSeasonAppearance.team_id)) >= 2)
         )
         return set(result.scalars())
+
+    async def get_season_clubs(self, player_ids: Sequence[int], season: str) -> dict[int, list[str]]:
+        records = (await self.session.execute(select(TeamSeasonAppearance.player_id,
+            TeamSeasonAppearance.team_name).where(TeamSeasonAppearance.player_id.in_(player_ids),
+            TeamSeasonAppearance.season == season,
+            TeamSeasonAppearance.season_type == "Regular Season"))).all()
+        result = {}
+        for pid, name in records:
+            result.setdefault(pid, set()).add(name)
+        return {pid: sorted(names) for pid, names in result.items()}
 
     async def get_latest_snapshot(
         self, team_id: int, season: str, season_type: str = "Regular Season"

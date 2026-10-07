@@ -1,405 +1,146 @@
-NBA Stats Telegram Bot
-Техническая спецификация и эксплуатационные требования
-
-Документы проекта: README.md — описание продукта и инструкции для пользователя
-и разработчика; ОПИСАНИЕ_ПРОЕКТА.txt — архитектура, контракты, качество данных,
-эксплуатация, критерии выпуска и backlog. Номенклатура разделов 1–7 сохранена.
-Источники измерений: машинные JSON в docs/, время наблюдений — UTC.
+NBA Stats Telegram Bot — техническое состояние
+Обновлено: 2026-10-07. Единственная рабочая историческая БД: nba_bot/nba_bot_primary.sqlite.
 
 1. НАЗНАЧЕНИЕ И СОСТОЯНИЕ
---------------------------------------------------------------------------------
-Продукт предоставляет в Telegram текущую и историческую статистику NBA:
-игроки, команды, матчи, архив сезонов, карьерное сравнение и справочник метрик.
-Local sync architecture применена к рабочей БД. Сохранённые данные доступны
-приложению; полная независимая достоверность архива и автоматическое обновление
-всех наборов не подтверждены.
 
-Контрольные показатели данных (2026-10-06T12:11:49Z):
-- 5123 записи players, 549 с локальным is_active; 30 современных teams.
-- 81 карточка season_archives; 51437 выступлений за 80 сезонов.
-- 30 accepted roster snapshots текущего сезона, 616 уникальных участников.
-- Fresh bio/career/season detail/Game Log проверены для 5 игроков; Game Log
-  содержит 282 строки за явно заданный 2025–26 Regular Season.
-- 3 даты scoreboard и 5 ранее сохранённых FINAL-протоколов.
-- Accepted snapshot keys присутствуют у 7 из 19 операций. Остальные используют
-  legacy/статические реестры либо пока не загружены/не применимы.
-- 53/53 задания ограниченной API-проверки завершены, ошибок нет; общая очередь:
-  58 completed, pending/running/failed=0. PRAGMA quick_check=ok.
+Выполнен переход прототипа на новую архивную БД без объединения исторических фактов со старой БД. Пользователь разрешил первый запуск и попросил оставить бот работать. Заполнение пробелов и новая построчная сертификация не входят в этот этап. Коммиты/пуш не выполнялись.
 
-Статус эксплуатации (2026-10-06T12:18:09Z): polling и постоянный worker НЕ
-работают; CIM не обнаружил Python-процессов. Причина остановки runtime не
-установлена. API-проверка использовала один временный штатный BackgroundSyncWorker,
-без polling; он завершён. Данные сохранены, но расписание требует запуска runtime.
-Этот факт нельзя заменять успешным результатом разового API-цикла.
+Первый успешный запуск именно primary: 2026-10-07 17:26:41 Asia/Omsk. Startup сообщил полный путь к nba_bot_primary.sqlite, загрузил 5103 игроков, запустил AsyncDatabaseWriter и LiveDaemon, затем Telegram polling @nba_vintage_stats_bot. Startup prewarm нашёл 0 контекстов лиги; это ожидаемое отсутствие данных.
 
-Готовность: поиск и имеющийся архив реализованы, загрузка roster/выбранных API
-наборов подтверждена. Перед эксплуатационным выпуском необходимы согласование
-каталога, запуск и наблюдение постоянного runtime, полный суточный coverage audit,
-корректная маркировка метрик и реальный LIVE/Telegram acceptance.
+После подключения архивных разделов: успешный перезапуск 2026-10-07 18:45:36 Asia/Omsk. Подтверждены primary path, 5103 игроков, startup cache 79 контекстов при 80 строках в БД, AsyncDatabaseWriter, LiveDaemon, polling. Единственная цепочка Python: launcher PID 5648 и дочерний PID 16472. Backup перед внедрением: nba_bot/data/backups/nba_bot_primary_before_sections_20261007T122648Z.sqlite (SQLite Backup API). Повторный импорт на primary сохраняет количества, structural quick_check=ok, FK violations=0; таблицы materialized совпали с проверенным staging. 3203 unresolved issues относятся к неполному покрытию/соответствиям, а не к 3203 доказанным неверным фактам. Исторические All-Star scores/MVP вне подтверждённых games, scoring champions и некоторые ранние форматы playoff остаются неизвестными. Официальный metadata request завершился ReadTimeout; отсутствующие текущие conference/division ожидают принятого API snapshot. Live после перезапуска вручную не проверен.
+
+Начальная primary: 31701 candidate_player_season_stats; 8443 candidate_draft_pick; 71406 candidate_game_observation; 2651138 candidate_game_player_observation; 5416 B-Ref identity rows. Каталог players=5103, teams=30. Исторические разделы теперь материализуются из выбранных архивных таблиц самой primary; старые списки не используются. После запуска текущие API могут законно дополнять рабочие таблицы.
+
+Исправления по скриншотам внедрены; успешный перезапуск 2026-10-07 19:18:46 Asia/Omsk. Primary path, 5103 игроков поиска, writer, LiveDaemon и Telegram polling подтверждены; один экземпляр оставлен работать. Ручное повторное прохождение Telegram экранов ещё не выполнено.
+
+Проверки исправлений скриншотов: 85 passed/39.76s (общий целевой набор); после последних правок career advanced requests и cached bio draft — 15 passed/6.92s (connected sections). compileall и diff check пройдены. Новые тесты проверяют полный 2007–08 (8/4/2/1 серии), per-game available_fields, career metrics James/Dončić без current advanced запроса, explicit сезонный USG, несколько клубов Yabusele, archived draft при пустом cached bio. Данные БД в этом исправлении не изменялись; только чтение и отображение.
+
+Ручные негативы 2026-10-07: archive_read_repository available_fields называл totals вместо DTO per_game; исправлено. Карьерные метрики получают полные суммы по сезонам без двойного учёта TOT/stints; get_player_career_metric_inputs не усредняет сезонные проценты. get_player_archive_draft подключает candidate_draft_pick по однозначному crosswalk. get_player_archive_advanced читает explicit TS/USG для одного season aggregate; экран advanced при отсутствии current показывает последний архивный сезон, не выдавая его за текущий. Career compare больше не запрашивает current advanced. describe_stage распознаёт First Round и Conf. Finals: в 2007–08 реально 15 серий всех четырёх раундов. season_clubs выводит имена дополнительных клубов; подпись общей позиции удалена. Scoreboard exception теперь обозначается ошибкой загрузки, а не отсутствием матчей. Диагностический CDN request HTTP 403; обход ограничений не выполнялся.
+
+Остаются: team/jersey требуют accepted current API snapshot; career USG/On-Off/plus-minus не подтверждены полным покрытием; конференции известны по playoff evidence лишь части команд, официальные seed/tiebreak не импортированы; нет All-Star starter/reserve field в selections; B-Ref award shares максимум 2025 (2024–25), Finals MVP не загружен. Нужен следующий этап дополнительных источников, иначе поле остаётся неизвестным. Status активен на скриншоте присутствует; текущая команда из прошлогоднего состава не выводится.
 
 2. ПОЛЬЗОВАТЕЛЬСКИЕ ВОЗМОЖНОСТИ
---------------------------------------------------------------------------------
-Поиск: русские/английские имена, rapidfuzz, локальный индекс players.
-Карточка игрока: biography/career/сезоны/история клубов/Game Log/Advanced.
-Сравнение: карьерное сопоставление через FSM; режим конкретных сезонов ещё
-не реализован, callback сообщает об этом. Нельзя объявлять кнопку готовой функцией.
-Teams Hub: клубы/конференции, roster, игроки сезона, standings, ratings, favorite.
-Games Hub: даты, статусы, счёт, период, четверти, участники, version pagination.
-Archive Hub: десятилетия/сезоны, чемпионы/финалисты, awards, All-NBA/All-Star,
-All-Rookie/All-Defensive, draft, standings, playoff stages и исторические составы.
-Справочник/глоссарий: статические объяснения метрик. Favorite: локальные preferences.
 
-Команды: /start, /help, /teams, /games, /archive, /myteam, /glossary.
-Поиск также принимает обычное текстовое сообщение; переходы выполняются кнопками.
+Поиск и биография, карьера, сезоны, сезонная статистика, архивные последние матчи, драфты; Teams/Games/Archive Hub и навигация. При наличии данных работают таблицы, составы, награды, All-Star, плей-офф, командные показатели. При отсутствии — пустой экран/Нет данных без потери кнопок возврата. Карьерное сравнение требует доступной статистики; сезонное сравнение ещё не реализовано.
 
-Требование к UI: отсутствие, давность и частичность должны быть видимы. Нулевой
-результат допустим только при подтверждённом нуле. Последний наблюдаемый матч
-не доказывает конец сезона/карьеры или конечную заявку. TOT не является клубом;
-↔ требует подтверждённых выступлений за несколько клубов того же соревнования.
+Unknown не равен zero. Неизвестные драфт round/pick допускают None; ранние/территориальные выборы не превращаются в первый выбор. Для All-Star неизвестный счёт остаётся None. Отсутствие записей наград не является подтверждённым отсутствием достижений. Последний матч архива не называется последним матчем всей карьеры. Архивная навигация выводится из фактического покрытия таблиц без вставки фиктивных чемпионов.
+
+Команды: /start, /help, /teams, /games, /archive, /myteam, /glossary. Реальное ручное прохождение всех Telegram экранов и live-пагинации после перехода не выполнено.
 
 3. ТЕХНОЛОГИИ И АРХИТЕКТУРА
---------------------------------------------------------------------------------
-Стек: Python 3.12+, aiogram 3, SQLAlchemy 2/aiosqlite, SQLite WAL, frozen
-Pydantic 2 DTO, pydantic-settings, nba_api, rapidfuzz, pytest/pytest-asyncio.
-Зависимости в nba_bot/requirements.txt не полностью закреплены; обновление
-окружения требует проверки совместимости. Полный набор проверялся на Python3.12.6.
 
-Путь чтения:
-Telegram -> handlers/middleware -> LocalStatsProvider -> SQLite/local registries.
-Missing/stale/refresh -> SyncJob -> BackgroundSyncWorker -> NBA Stats/CDN ->
-проверка контракта/источника -> DataSnapshot -> следующий локальный просмотр.
+Python 3.12.6, aiogram, Pydantic, SQLAlchemy async/aiosqlite, SQLite WAL.
+main.configure_stats_provider: экранам выдаётся LocalStatsProvider; NBAApiAdapter принадлежит background worker. Чтение, поиск, queue и write_engine используют единую конфигурацию SQLite.
 
-main.configure_stats_provider подключает LocalStatsProvider к пяти группам
-handlers, косвенной аналитике и scheduler. NBAApiAdapter принадлежит background
-transport. Startup создаёт схему, добавляет отсутствующие season cards с
-preserve_existing и загружает поисковый индекс; не импортирует весь каталог.
+bot/config.py: environment > nba_bot/.env > repository .env > default primary URL. При запуске из корня старый .env раньше перекрывал новый путь: это выявлено первым запуском, экземпляр штатно остановлен; исправлен порядок env_file и путь в обоих локальных .env. main.on_startup теперь логирует фактический файл без секретов.
 
-Production writes: AsyncDatabaseWriter, один последовательный writer.
-Worker: два исполнителя, один резервируется для scoreboard/box score.
-Stats: один одновременный запрос, интервал >=2с; CDN <=2 одновременно.
-Circuit Breaker, bounded timeout/retry, lease/attempt fencing, dedup/priority,
-ограниченная queue capacity и retention; shutdown закрывает tasks/writer/engines.
-Cadence не является гарантией задержки при недоступном источнике.
+bot/database/archive_read_repository.py: преобразователи выбранных архивных строк в DTO карьеры, сезонов и драфтов; синхронные соединения открывают тот же primary.
+bot/database/primary_history.py: DB-only honors, awards, All-Star, historical team identity и game logs; импорты соединения и schemas ленивые, устранена циклическая зависимость.
+bot/database/repositories/archive.py: сохранённые карточки сезона имеют приоритет, иначе создаётся только транзитная навигационная карточка по покрытию.
 
-КОНТРАКТЫ ДАННЫХ
-- DataSnapshot: immutable version, data_key/kind/payload, источник/версия/SHA,
-  fetched_at/fresh_until, coverage_status, verification_status, game_status,
-  known_fields и accepted/rejection_reason. Последнее корректное наблюдение
-  сохраняется, устаревание не заменяет его вымышленными значениями.
-- SyncJob: normalized operation/arguments/key, priority/state/attempts,
-  next_attempt_at, lease_owner/lease_until, last_error. Повторное задание
-  объединяется; публикация после утраты lease запрещена.
-- SourceIssue: доказательство источникового противоречия, статус и блокировка;
-  original evidence не удаляется при ремонте.
-- Current roster snapshot отделён от TeamSeasonAppearance: заявка на дату
-  наблюдения не равна всем выступавшим в периоде игрокам.
-- Идентичность включает player/team ID, season, competition и game ID. Нельзя
-  смешивать Regular Season, Playoffs и Preseason; ведущие нули game ID сохраняются.
-- Freshness, source coverage и независимая достоверность — разные свойства.
-  Заполненный DTO и complete response не сертифицируют число независимо.
-- Nullable статистика: неизвестное остаётся null/прочерком. Средние считаются
-  только из совместимых проверенных сумм и GP того же периода.
-- Source observation получает время/SHA только от нового фактического ответа;
-  локальный fallback не становится свежим от времени просмотра.
+Источники сборки:
+- B-Ref-derived sumitrodatta/nba-aba-baa-stats: 22 CSV, NBA/BAA/ABA различаются.
+- NBA Stats-derived parquet/SportsDataverse (30 файлов) и nbadb v238.
+- Eoin game archive v515 для матчей/протоколов.
+- официальный NBA.com HTML драфта 2026: 60 выборов.
+NBA Stats/SportsDataverse/Eoin — одна источниковая семья, независимость не доказана. По каждому импортированному полю сохранены source/hash/coverage. В coverage 98240 записей source-field-season; name/season crosswalk 14236 кандидатов, 16 неоднозначных пар требуют отдельного разбора. Принимаются однозначные соответствия, неизвестные не угадываются.
 
-Основные файлы:
-nba_bot/main.py; bot/services/local_stats_provider.py, sync_sources.py,
-background_sync.py, durable_live_scheduler.py, live_daemon.py, nba_api_adapter.py;
-bot/database/models.py, writer.py, repositories/sync.py, season_roster.py;
-bot/schemas/sync.py, middlewares/data_status.py, services/screen_data_status.py.
-Пути bot/* перечислены относительно nba_bot/.
+Сборщики из корня:
+scripts/compose_nba_archive_sources.py
+scripts/build_nba_app_candidate.py
+scripts/build_nba_primary_prototype.py
+nba_bot/scripts/bootstrap_primary_player_identity.py
+Последний скрипт создаёт каталог identity из NBA API package 1.11.4 и обогащает 4575 записей метаданными B-Ref; версия/хеш сохранены. Сборщики не запускать поверх открытой рабочей primary: сначала staging/копия.
+
+Сохранённые артефакты:
+data/staging/nba-archive-composition-v2.sqlite (относительно nba_bot), 349728768 bytes, SHA256 44b5a0422621112b332e66f9089ec9f79e8fe50c6f741714483d928432be98eb.
+data/staging/nba-archive-app-candidate-v13.sqlite, 4209045504 bytes, SHA256 6a40d0982db6babbe66c0a85c31b0e784601796b1bcbe62a76c6882c9d0fc41f.
+Повторная candidate v14 сборка совпала с v13 до рабочей схемы/bootstrap. Эти хеши не являются текущим хешем изменяемой primary. Staging manifests сопровождают сборку, runtime к ним не обращается.
 
 4. ФОНОВЫЕ ОБНОВЛЕНИЯ И ПОСЛЕДНИЕ ИСПРАВЛЕНИЯ
---------------------------------------------------------------------------------
-LIVE: все живые матчи независимо от интереса, целевой интервал60с; просмотренные
-30с при бюджете. FINAL:1/3/10/30мин, daily correction уже известных finals.
-Фаза/дата TraditionalV3 при необходимости согласуются с accepted/unblocked
-scoreboard по game/team identities и счёту; phase_reference сохраняется.
-Пагинация привязана к snapshot version, refresh ставит priority job.
 
-Daily audit:09:30МСК (06:30UTC). Active bio/current/career/advanced/regular Game Log,
-30roster, standings/league ratings. Post-game обновляет участников и связанные
-наборы соответствующего турнира; preseason не загрязняет regular aggregates.
-Начального полного заполнения и catch-up пропущенного daily запуска при startup
-нет. Планирование не доказывает загрузку: необходим наблюдаемый last-success.
+LocalStatsProvider.archival_request запрещает queue/refresh для исторических периодов, карьеры, списка/подробностей сезонов, драфтов, honors, playoffs, All-Star. Архивные данные не перекрываются старым snapshot. Отставной статус берётся из players.is_active; зашитый набор retired IDs пустой. Inactive current/advanced без данных не запрашивают API.
 
-АКТУАЛЬНАЯ МАТРИЦА 19 ОПЕРАЦИЙ
-S = distinct latest accepted snapshot keys по контрольному измерению.
-Статический/legacy fallback не получает предполагаемую текущую свежесть.
+Текущие scoreboard, box score и предусмотренные текущие запросы сохраняют API-путь; sync_sources отвергает неверный сезон вместо выдачи последней архивной строки как текущей. Единственный writer и durable leases сохранены. Предсезонка остаётся для live, не включается в candidate historical archive.
 
-№  Операция                    Наличие / обновление / ограничение
-1  get_player_bio              S=5; players5123. Dailyactive/on-demand.
-                               544/549localactive без freshbio этой проверки;
-                               discovery новых roster IDs не реализован.
-2  get_current_season_stats    S=0. Daily/post-game/on-demand. Regular2026–27
-                               ещё не требуется в наблюдавшейся preseason;
-                               source validator отвергает иной current season.
-3  get_career_stats            S=5; GP>0 у4156players, payload у4657.
-                               Dailyactive/post-game, filtered retired legacy.
-                               Fresh5/549; payload count != valid-field count.
-4  get_seasons_list            S=0; local appearances80seasons.
-                               Staticretired/on-demand; полного daily sweep нет.
-5  get_season_detail           S=5 за2025–26; local historical fallback.
-                               On-demand; поля REB/AST/MIN не хранятся в
-                               appearances, отдельный полный historical loader нет.
-6  get_game_log                S=5 за2025–26,282строки. Daily Regular active,
-                               post-game competition/on-demand выбранный период.
-                               Полного old/Playoffs/Preseason archive loader нет.
-7  get_advanced_stats          S=0. Daily/post-game/on-demand; inputs career
-                               transport. Оценки/placeholder и period validation
-                               требуют улучшения, не полный official endpoint.
-8  get_team_roster             S=30 текущих команд,616IDs; complete named
-                               responses NBAStats. Daily/on-demand. Структурная
-                               полнота ответа не гарантирует полный regular roster.
-9  get_standings               S=0current; historicalJSON80/SQL1701rows.
-                               Daily/post-game/on-demand; текущие regular
-                               результаты пока not applicable.
-10 get_playoffs_summary        S=0; JSON80periods/SQL240series + reviewed overlay.
-                               Local rules/on-demand; planful upstream ingest нет.
-11 get_team_stats              S=0; SQL30ratings только2025–26,JSON81period.
-                               On-demand individual keys; отдельного daily sweep
-                               всех30keys нет, current inputs не загружены.
-12 get_league_team_ratings      S=0; SQL30 за2025–26, historicalJSON81period.
-                               Daily/post-game/on-demand; currentregular inputs
-                               пока not applicable, historic ratings precomputed.
-13 get_historical_all_nba      S=0; registry80seasons/SQL990participants.
-                               Local rules/on-demand; регулярного upstream ingest нет.
-14 get_all_star_game_summary   S=0; registry/SQL76gamecards. Local/on-demand;
-                               полнота всех участников не подтверждена.
-15 get_all_rookie_team         S=0; registry64seasons/SQL320participants.
-                               Local/on-demand; до учреждения награды not applicable.
-16 get_all_defensive_team      S=0; registry58seasons/SQL580participants.
-                               Local/on-demand; новые награды требуют managed ingest.
-17 get_draft_history           S=0; JSON8439picks/SQL8380picks (разные наборы).
-                               Local/on-demand; delta без сравнения ключей не defect.
-18 get_scoreboard              S=3даты. CDN primary/StatsV2,V3 fallback;
-                               today/yesterday планово, другие даты on-demand.
-                               Не полный schedule archive. Freshlast12:10:07Z.
-19 get_game_box_score          S=5FINAL; complete points/quarters validation.
-                               CDN/TraditionalV3,V2; LIVE/FINAL policy выше.
-                               Real LIVE->FINAL ещё не наблюдался.
+Удалено startup заполнение HISTORICAL_SEASONS, статические awards/honors/standings/playoffs/team ratings и фактологические percentile benchmark profiles. Исторические названия читаются из archive_team_identity; неизвестное не заменяется современным именем. Форматтеры career/season/advanced/game logs и обработчики учитывают None/пустые коллекции. Фиктивные PIE/paint/corner values убраны. Тестовые seed данные перенесены в tests/fixtures и не импортируются приложением.
 
-Все S>0 операции имеют saved observation. Rosterlast2026-10-06T12:11:19Z;
-bio12:10:19Z,career12:11:45Z,detail12:11:47Z,GameLog12:11:49Z той же даты.
-Отсутствие snapshot не означает отсутствие статического экрана. Awards/season
-cards/champion rosters/справочник/preferences имеют отдельные локальные пути:
-911champion roster JSON rows,81season cards; нет автоматического внешнего loader
-каждого такого набора. Registered handler, вызывающий local rules без transport
-observation, не является независимой фоновой загрузкой.
+Устаревшие runtime JSON и три генератора удалены после проверки восстановления ZIP; legacy импортирующие CLI отключены, reusable parser функции оставлены для tests. Ненужные legacy БД сохранены как источники/резервные файлы вне рабочих маршрутов. Их наличие не разрешает fallback.
 
 5. УСТАНОВКА И ЗАПУСК
---------------------------------------------------------------------------------
-Команды установки/конфигурации приведены в README.md. Эффективная runtime DB:
-nba_bot/nba_bot.db. DATABASE_URL относительного SQLite нормализуется от nba_bot.
-Settings читают nba_bot/.env, затем .env рабочего каталога; environment приоритетен.
-Secrets/.env не входят в Git/архивы. Зависимости и заполненная БД необходимы;
-clone не переносит рабочие datasets/.venv/secrets.
 
-ЭКСПЛУАТАЦИЯ
-Перед запуском убедиться, что прежний polling завершён. Запуск из корня:
-    .\.venv\Scripts\python.exe tgbot.py
-Один Telegram bot token —одна polling-цепочка. Процессы worker/daemon должны
-контролироваться вместе с приложением; отсутствие процесса значит отсутствие
-плановых обновлений, даже если SQLite/queue сохранены.
-Наблюдать queue pending/running/failed, lease/attempts/retry time, last-success,
-snapshot freshness, expected/loaded entity counts и source exceptions.
+Из корня: python -m venv .venv; затем .venv/Scripts/python.exe -m pip install -r nba_bot/requirements.txt.
+Создать nba_bot/.env: BOT_TOKEN и DATABASE_URL=sqlite+aiosqlite:///nba_bot_primary.sqlite. Секреты не документировать/публиковать. Опционально TELEGRAM_PROXY/NBA_PROXY.
+Запуск: .venv/Scripts/python.exe tgbot.py. Один polling экземпляр; в Windows venv parent/child Python — одна цепочка. Относительный путь БД разрешается от nba_bot независимо от текущего каталога.
 
-ВОССТАНОВЛЕНИЕ И ИЗМЕНЕНИЯ ДАННЫХ
-1. Проверить effective DB/config, единственный runtime и текущий queue state.
-2. До production изменения —SQLite Backup API snapshot с WAL; quick_check.
-3. Миграции/ремонт сначала на копии, затем ограниченная проверенная транзакция
-   через AsyncDatabaseWriter. Идентичность/период/preconditions обязательны.
-4. Сохранять original evidence и SourceIssue; ошибочный raw не удалять массово.
-5. После проверки запуска —один polling, наблюдение jobs и source publication.
+До работ цепочка старого бота штатно остановлена CTRL_C_EVENT с проверкой состава консоли. Новый экземпляр также штатно остановлен при выявлении env precedence, затем исправленный запуск подтверждён. Бот оставлен работать после успешного primary запуска.
 
-Существующие backups в backups/. Перед API-проверкой создан
-backups/nba-before-manual-cycle-20261006T120954Z.sqlite, quick_check=ok.
-Ранее applied additive schema/managed imports имеют свои backups/evidence;
-повторять51437appearance/4100career imports без конкретной причины нельзя.
-Старый device_transfer/nba-device-data.zip предшествует final local sync;
-он не заменяет свежий production backup. Пакеты БД этой уборкой не переносились.
+Дополнительная согласованная копия перед подключением разделов: nba_bot/data/backups/nba_bot_primary_before_sections_20261007T122648Z.sqlite (4212604928 bytes).
+
+Согласованная резервная копия SQLite Backup API с учётом WAL:
+nba_bot/data/backups/nba_bot_primary_before_integration_20261007T110033Z.sqlite, 4212604928 bytes.
+Архив удалённых источников:
+nba_bot/data/backups/retired-historical-catalogs-20261007.zip, 816789 bytes; 17 файлов, CRC и число записей проверены.
+Для передачи другу готовой БД выполнять новый SQLite backup открытой primary, не копировать один .sqlite при активном WAL. Рабочие БД/.env/backups/logs не входят в git clone.
 
 6. ПРОВЕРКИ И ОСТАВШИЕСЯ ПРОБЛЕМЫ
---------------------------------------------------------------------------------
-КАТЕГОРИИ ОТСУТСТВИЯ И КАЧЕСТВА ДАННЫХ
-A. Исторически не учитывалось: по действующему EraRegistry из80сезонов 3P
-   not applicable33сезона(1946–47…1978–79); STL/BLK/OREB/DREB27сезонов до1973–74;
-   TOV31сезон до1977–78. Это не недогруженные поля. Для прочих полей, если
-   availability не установлена, статусunknown, а не предполагаемый ноль.
-B. Существует доступный источник, загрузка/согласование не завершены:
-   freshroster30/30;127/616rosterIDs нет в players,36/616локальноinactive,
-   96localactive не встречаются в roster. Это расхождения, не автоматически
-   доказанное увольнение/retirement. Rosterdenominator может включатьcamp.
-   Freshbio/career5/549localactive;544безfreshsnapshot, не544пустыхкарточки.
-   Относительно наблюдаемого roster611/616безfreshbio этой проверки.
-   Поиск не обновляет полный каталог автоматически от публикации roster.
-C. Partial/source inaccessible:21699/51437appearances имеютpartial каталога,
-   29738complete. Это coverage source games, не независимая полнота всех полей.
-   Reference sample16sets:10source_matched,6insufficient_data; upstream
-   independence не установлена всюду. ПрежнийCDNprobe403, текущий ограниченный
-   цикл успешно использовалNBAStats; failed=0. ДоступностьAPI может изменяться.
-D. Excludedconflict:16/51437строк,8player/periodgroups по9ID/nameconflicts.
-   Они входят в complete/partial counts; их нельзя прибавлять как новый denominator.
-   Legacy28000game_history имеют fabricated marker и не являются28тысячами
-   подтверждённых недогруженных настоящих игр; trusted import запрещён.
-E. Notyetapplicable:regular2026–27/текущийplayoff/будущиенаграды и протокол
-   scheduled игры доначала. Не создавать значения ради заполненного экрана.
 
-Количество отсутствующих всех статистических полей неизвестно: нет полного
-независимого expected-field manifest на каждый сезон/игрока/турнир. Для old
-GameLog/четвертей/award rosters нельзя подставить произвольный denominator.
-REB/AST/MIN отсутствуют в схемеappearance aggregates, но часть доступна в других
-сохранённых payload/источниках; это не доказательство утраты данных всего архива.
+SQLite quick_check=ok, foreign_key_check=0; candidate_game_observation не содержит preseason rows. На реальных данных проверены Jordan (893) 15 сезонов, GP1072 карьеры и GP82 в 1995-96; Curry (201939) 17 сезонов, GP1069 карьеры и GP70 в 2024-25. Форматтеры не падают. Архивные game logs: Jordan 2002-03 и Curry 2024-25. Драфт: 1947=78 строк, 1984=228, 2026=60; номера неизвестных round/pick проходят UI без подстановки 1. Это smoke, не повторная независимая сверка этих чисел.
 
-ПОЛИТИКА ВАЛИДАЦИИ
-Whole integrity/anomaly scan + стратифицированная выборка разных эпох/разделов
-+ адресная проверка известных конфликтов. Одна верная запись не сертифицирует
-все остальные. Полная независимая построчная сверка отменена как текущийscope;
-при необходимости это отдельный проект, а не обещанный результат выборки.
-Source matched означает сравнение с публикацией/ответом, не независимость
-происхождения. Повторяющееся значение само по себе не основание ремонта.
+Целевой изолированный набор: primary_routing_contract, primary_archive_integration, primary_db_only_historical_reads, local_stats_provider, team_hub_flows, archive_flows, local_sync_pipeline, season_player_context. Предыдущий прогон 71 passed/32.10s; после добавления проверки unknown game log контракт отдельно 14 passed/2.42s. Итоговый повторный изолированный прогон 2026-10-07: 72 passed in 32.49s. Тесты выполняются scripts/run_isolated_tests.py на копии primary, а не на рабочей БД.
 
-Изменённые агрегаты сохраняют original evidence и проверенные preconditions;
-непроверенные суммы остаютсяnull, средние не используют прежнийGP. Обновление
-исторических этапов сохраняет реальный регламент, участников и неизвестныйscore.
-Частные исторические проверки и исходные строки находятся в machine evidence,
-не в коммерческом повествовании README.
+Полный suite новой версии не заявляется пройденным. Прежние 1038 passed относятся к старой версии; старые проверки статических наград/фактов ещё требуют согласования с DB-only контрактом. Новые проверки не доказывают фактологическую полноту архивов.
 
-ПРИЁМОЧНЫЕ ПРОВЕРКИ
-- Новый полный изолированный прогон перед передачей: 1038 passed за 115.98 с,
-  2026-10-06. Прежний прогон: 1038 passed за 125.04 с; список случаев в
-  docs/local-sync-final-test-nodes.json. Реальные внешние сценарии отделены от tests.
-- Реальная ограниченная API-проверка:53jobs/114.55s/0failures; max_attempts1,
-  deadline360s, обычные rate limits/CB. Roster30/30; bio/career/detail/log sample5.
-  Пять биографий согласуются с новыми roster того же upstream. Это consistency,
-  не independent validation. Queue/snapshots сохранены после backup.
-- SQLitequick_check=ok; ссылки/anchors README, archiveCRC/SHA, scopedGitindex
-  и отсутствие старых narrative ссылок проверяются без изменения функциональности.
-- RealLIVE->FINAL/ручныеTelegramclicks/полный автоматическийdailycycle не проверены.
+После запуска get_scoreboard для 2026-10-07 и 2026-10-06 получил read timeout stats.nba.com после трёх попыток; worker записал StatsServiceUnavailableError, polling/process chain остаются активны. Это внешнее ограничение текущего/live источника, историческое чтение не зависит от сети.
 
-Изолированные тесты из корня:
-    .\.venv\Scripts\python.exe scripts/run_isolated_tests.py <target paths>
-    .\.venv\Scripts\python.exe scripts/run_isolated_tests.py
-Runner копирует согласованные SQLite snapshots и исключает secrets. Проверки
-на рабочей БД запрещены; один full после завершения следующего функциональногопатча.
+Подключение разделов 2026-10-07: scripts/connect_archive_sections.py (относительно nba_bot); staging copy data/staging/nba-primary-connected-sections.sqlite, машинный manifest data/staging/nba-connected-sections-v1.json. Импорт повторяемый: 26883 appearances, 2064 honors, 1850 All-Star selections, 279 explicit award winners, 1664 ratings, 1684 standings rows, 565 playoff series, 80 season cards/context rows. Четыре основных All-Star games 2026 и их final score доступны; Rising Stars остаётся отдельным событием.
 
-КРИТЕРИИ ВЫПУСКА
-1. Постоянныйruntime запущен и подтверждён одинpolling; shutdown/recovery/leases
-   не оставляют stranded work. Расписаниеdaily реально наблюдалось.
-2. Roster30/30на дату или объяснённыйsourcefailure; active catalog согласован,
-   newplayers доступны поиску/карточкам; expected наборы имеют loaded/failed/
-   notapplicable status и lastsuccess, нет обещания несуществующего заполнения.
-3. Все экраны сохраняют local-only reads, versionpagination и trustworthy freshness.
-4. Измеренные/вычисленные/оценочные метрики различимы; unknown не маскируетсяzero.
-5. RealLIVE/watched/unwatched/partial/FINAL/refresh иTelegramnavigation проверены.
-6. Targeted/full tests проходят без снижения regression требований; backup/restore
-   и evidence воспроизводимы. Независимая archive certification не подменена тестами.
+До B2B-этапа игровой архив подтверждал 77 финалов; на B2B-этапе официальный список дополнил все 80 итогов. До B2B-этапа было 24 игрока без каталожной записи; теперь каталог дополнен, их текущий статус неизвестен. Прежнее поведение: их участие сохранено, но статус не угадывается, ссылки на неподготовленные карточки исключены. Явные series labels либо единственная терминальная пара после всех остальных матчей, contiguous game numbers и four observed wins обязательны; без подтверждённого формата ранние серии не достраиваются. Season end year игр выводится из NBA game ID при совместимости с датированным архивом: осенние матчи 2020 не относятся к 2020-21. Источниковые строки не переписываются. Team crosswalk допускает только уникальное совпадение датированного названия либо nickname + city prefix (например Ft. Wayne Zollner/Fort Wayne); не использует nickname без города. MVP берётся только из winner=TRUE; finals MVP и scoring champion не выводятся из голосований/непроверенной квалификации. Player чемпионства не выводятся из участия в регулярке. Conference/rank не угадываются; historical rank допускает NULL, неполные conference groups выводятся общей таблицей.
+
+TeamNavCallback расширен optional season с поддержкой старых кнопок без этого поля; карточка клуба открывается независимо от текущего standings transport, новая кнопка сезонов читает фактическое покрытие. position_for читает датированные позиции из primary. All-Rookie показывает обе сборные. All-Star DTO имеет selections для неизвестного starter/reserve статуса. Footer queue только после pending/running job; контекст read status сбрасывается между callback экранами. current_team_metadata_evidence хранит доказательство accepted API metadata; прежний сезон не изменяет нынешнюю классификацию команды.
+
+Итоговый изолированный прогон: 83 passed/38.29s. Он включает чтение/форматирование всех 80 сезонов, 2015-16/Brooklyn positive coverage, early epoch, unknown status, pagination, current saved standings, current metadata persistence и запрет historical network. Полный suite не заявляется пройденным.
+
+Открыто/не проверено: ручные Telegram сценарии каждого раздела, реальный LIVE/FINAL/partial box score и пагинация после перехода, устойчивость при длинном runtime/network failure. Покрытие наград/финалов/серий и идентификаторов остаётся неполным; полевая полнота указана в section_import_coverage и section_import_issues. Официальные Finals MVP дополнены на B2B-этапе; scoring champions и полный архив All-Star результатов остаются неполными; current conference/division пока зависят от недоступного API. Current rosters и API snapshots появляются только при реальном обновлении; historical archive coverage может быть неполным. Следующий приоритет: повторная ручная проверка подключённых архивных разделов и live; новые источники для оставшихся пробелов согласуются отдельно. Это ограничение предыдущего этапа заменено поручением подготовки B2B-пилота: разрешены новые источники и проверенные импорты.
+
+Критерий этапа: один работающий polling primary, поиск загружен, службы запущены, проверенное чтение/пустые экраны безопасны, старые источники не используются. Это не критерий полной исторической сертификации.
+
+
+Подготовка B2B-пилота: актуальное состояние
+
+Оформление нейтральное; PUBLIC_NAME и FEEDBACK_URL задаются конфигурацией. Сервер ещё не выбран. Файлы Linux-службы являются шаблонами для будущего переноса; служба не установлена. Сейчас проверяется локальный Windows-прототип.
+
+Проверочная БД: `nba_bot/data/staging/nba-b2b-pilot-candidate.sqlite`. Повторяемые импортеры добавляют 24 каталожные записи, 142 записи официальных наград и итоги всех 80 финалов. Для 77 финалов подтверждены 824 участия игроков победившей команды с положительным игровым временем. Это подтверждённые участники финалов, а не полный список обладателей перстней. Исходное расхождение NBA за 1951–52 сохранено: общий список даёт 4–1, официальная сезонная статья и игровой архив подтверждают 4–3; принято 4–3 с отдельным доказательством разрешения.
+
+Clippers сопоставлены по точному официальному имени, коду и датированным игровым идентификаторам: таблица 2025–26 содержит 30 команд. Конференции, официальный посев и роли All-Star старт/резерв не угадываются. Три имени победителей All-Star пока не связаны с player ID. Неизвестные значения допускают NULL.
+
+Проверки копии: 164 passed/78.77s; после правок сравнения — 25 passed/2.18s, после последней правки пустых блоков — 13 passed/0.93s. 20 одновременных исторических запросов без сети, включая форматирование четырёх типов экрана: p95 0,4358s, ошибок нет. Это не проверка доставки Telegram, полного middleware или всего набора экранов. Восстановление согласованной резервной копии проверено: integrity_check=ok, FK=0, 5127 игроков, 80 сезонов.
+
+API получает общий ограничитель запросов, паузу при 403/429 и ограниченные повторы. Live остаётся экспериментальным. `nba_bot/data/runtime-health.json` содержит состояние процесса, очереди, возраст принятых снимков и свободное место. Метрики пилота агрегированы по дню и разделу, без текстов поиска и идентификаторов пользователей. BACKUP_DIRECTORY включает ежедневные согласованные копии с хранением семи ежедневных и четырёх недельных; удалённое хранение требует отдельного диска/сервера и пока не подтверждено.
+
+До коммерческого выпуска остаются ручная приёмка всех маршрутов Telegram, дополнительные данные по конференциям/посеву и All-Star, выбор сервера, резервные копии вне рабочего диска и 72 часа наблюдения партнёрского пилота. Polling и количество тестов не означают готовность выпуска.
+
+
+
+Внедрение B2B-изменений выполнено 2026-10-07: backup `nba_bot/data/backups/before-b2b-20261007/daily-2026-10-07.sqlite`, затем штатный CTRL_C_EVENT прежней цепочке и offline-импорт в primary с сохранением пользовательских настроек. Primary quick_check=ok, FK=0, 5127 игроков, 80 официальных финалов, 30 standings rows за 2025–26. Повторная нагрузочная проверка primary: 20 запросов, p95 0,4685s, ошибок 0. Один launcher запущен 20:42:37 Asia/Omsk; polling подтверждён 20:42:43, writer/worker heartbeat healthy. Старые 18 failed API jobs сохранены, успешных текущих snapshots нет. Автоматические daily backups пока выключены (BACKUP_DIRECTORY не настроен); это открытая эксплуатационная задача. Ручная приёмка Telegram и реальные live-сценарии после запуска не проверены.
+
+Основные повторяемые инструменты (из корня репозитория, сначала на согласованной offline-копии): `scripts/audit_b2b_readiness.py`, `nba_bot/scripts/prepare_b2b_catalogue.py`, `nba_bot/scripts/connect_archive_sections.py`, `nba_bot/scripts/import_official_event_awards.py`, `nba_bot/scripts/import_official_finals.py`. Всем импортерам передаётся --database; для connect также --team-metadata nba_bot/data/staging/nbadb-v238.sqlite, для event awards --artifact nba_bot/data/staging/nba-official-history-web-20261007.txt --season-awards-artifact nba_bot/data/staging/nba-2026-awards-web.txt, для finals --artifact nba_bot/data/staging/nba-official-finals-web-20261007.txt --resolution-artifact nba_bot/data/staging/nba-1952-finals-resolution-web.txt. Исходные web artifacts — сохранённые текстовые извлечения официальных страниц, не оригинальный HTML; хеш проверяет именно сохранённое извлечение. Полевая evidence и нерешённые конфликты находятся в primary.
+
+Следующий приоритет: три нерешённых award player IDs, подтверждённые роли All-Star, датированные конференции/посев, дальнейшее прохождение экранов и API-регрессии. Полный переход исторического чтения выполнен, но весь B2B-план ещё не завершён. Linux-перенос отложен до выбора сервера; нейтральное оформление сохранено. Коммитов/пуша/покупок нет.
+
+
+
+Передача коллеге для live-разработки (2026-10-07): checkpoint кода в ветке Володя по отдельному поручению пользователя. БД в Git не включена: получить согласованный SQLite backup nba_bot_primary.sqlite отдельно и настроить DATABASE_URL. Первое воспроизводимое чтение архива требует именно этой primary, а не пустой автоматически созданной схемы. Для повторной сборки дополнительно нужны выбранные source archives и сохранённые web artifacts из data/staging; они передаются отдельно, runtime их не читает. Для разработки использовать собственный BOT_TOKEN и отдельную копию БД, не запускать два polling с одним токеном.
+
+Live-разработчику: текущий путь API → BackgroundSyncWorker/общая очередь → проверка SourceTrustGuard → accepted snapshot primary → LocalStatsProvider → scoreboard/boxscore handlers. Не обходить single writer, проверки периода/ID/полноты и не стирать принятый снимок неполным ответом. Исторические импортеры и архивные таблицы не относятся к live-зоне изменений. Предсезонные данные допустимы как временные current/live snapshots, не как исторический архив.
+
+Ночной live-сбой 07.10.2026 09:35–09:50 UTC+6: в прежнем журнале подтверждены Stats timeouts, исчерпание попыток и открытие CircuitBreaker. Причина отказа CDN не установлена: подробные CDN строки были DEBUG и не сохранены при INFO logging. Нельзя утверждать CDN 403, отсутствие матча или успешный fallback в том интервале. Текущая версия не является точной копией кода ночного запуска; live-готовность не подтверждена.
+
+В этом checkpoint начата следующая работа по восьми скриншотам: добавлены справка метрик из сравнения и компактный возврат с парой/периодами. Остальные новые изменения — исторические команды/конференции, полные ранние серии, сборные 2025–26, тренер года/scoring leader и покрытие impact — ещё не выполнены. Запущенный бот пока исполняет предыдущую проверенную версию без этой новой кнопки. Проверка checkpoint: 167 passed/79.95s и два падения (тестовый вызов callback и устаревшее ожидание пустой таблицы impact); оба сценария исправлены; повторный адресный прогон 10 passed/0.77s (ещё 4 passed/0.20s для контекста справки). Полный набор тестов не пройден: обнаружено 1069 собираемых тестов и отдельная ошибка импорта resolve_team_tricode в старом тесте; её исправление и полный прогон остаются обязательными. Шаблон Linux service не установлен, сервер не выбран.
+
 
 7. ДОКУМЕНТАЦИЯ И ИСТОРИЯ
---------------------------------------------------------------------------------
-ПРИОРИТЕТНЫЙ BACKLOG
-P1 Runtime: устранить неизвестную причину остановки, контролируемо запустить
-   единственныйbot, наблюдать scheduled jobs/lastsuccess и корректныйshutdown.
-P1 Catalog: discovery/upsert новыхroster IDs, согласованиеactive flags и search
-   index. Не ограничиватьdaily обход устаревшимPlayer.is_active без проверки.
-P1 Coverage: bootstrap/catch-up, persistent lastdaily marker, полный суточный
-   expected coverage понаборам; текущие30roster подтверждены разовым циклом,
-   но непрерывнаяактуальность и полныйactive sweep не доказаны.
-P1 Metrics: FeatureExtractor.calculate_usg_pct используетdefault pace100;
-   UI USG% не везде маркируетestimate. NBAApiAdapter.get_advanced_stats содержит
-   heuristic PIE/зоны; не все отображаются, но контракт требует очистки/маркировки.
-   Проверить latestseason inputs против currentseason key и unknown fields.
-P2 Retry UX: обычный LocalStatsProvider._read может показывать«вочереди» при
-   оставленномfailed job безforced retry. В API-проверкеfailed0; маршрут требует
-   explicit failed/retrydue state вместо неподтверждённого обещания.
-P2 Coverage policy: active seasonslist/individual teamkeys/historic gamelog,
-   новыеaward/draft/playoff/championroster/fullschedule не имеют общего внешнего
-   плановогоloader. Определить controlled ingest, не polling статическихреестров.
-P2 Real acceptance: LIVE->FINAL и Telegramclicks; Statsfallback latency не
-   превращатьв обещание30/60с при любыхошибках.
-P2 History: адресное устранениеспорных групп и6insufficient reference sets,
-   сохраняя ограниченныйscope; не повторятьмассовыйimport без новыхдоказательств.
-P3 Product: отдельная реализация seasoncomparison; сейчас явноunavailable.
 
-ДОКАЗАТЕЛЬСТВА И ИНСТРУМЕНТЫ
-В docs/ сохранены JSON: coverage_manifest, local_sync_runtime_verification
-(manual_cycle), historical_reference_facts/sources, historical_sample_audit,
-archive_structure_audit, local_archive_audit, player_season_import_plan,
-career_source_audit, source_trust_exclusions и test-node manifests.
-Они используются импортерами/тестами/аудитом и не являются пользовательскимиотчётами.
-Source/tests/requirements/.env.example/AGENTS/.gitignore/LICENSE/.git, рабочиеDB,
-runtime context/staging/backups сохранены. Изменениеdocstring только исправляет
-путьдоказательств, поведениеприложения не меняется.
+Активная пользовательская документация только README.md и этот файл. Инструкции AGENTS.md обязательны. История прежних отчётов восстановима из ../project-docs-archive/nba-project-docs-20261006T120138Z.zip (относительно корня репозитория). В ZIP archive_manifest.json с размерами/хешами; устаревшие статусы не восстанавливать как действующие.
 
-Прежние narrative отчёты, завершённые диагностическиежурналы и временныеинструменты
-сохранены в одном проверенном ZIP внеактивногопроекта:
-../project-docs-archive/nba-project-docs-20261006T120138Z.zip
-Внутри archive_manifest.json с размерами/SHA256; вложенный старыйZIP сохраняет
-historical snapshots/checkpoints. Secrets/.env/пакетыБД в архив не включены.
-В корне нет diagnosticlogs; новыеruntimeлоги могут появиться при запуске приложения.
-
-Продолжение: AGENTS.md иэтотфайл; сверитьтекущийruntime/queue/DB/датуcoverage,
-выбратьbacklog ивыполнитьегоacceptance. Не создаватьновыеsummary/checkpoint/handoff;
-актуализироватьдватекущихдокумента. Пользовательскийdiff сохранять, широкийreset
-не применять. Пользователь разрешил фиксацию согласованного патча и push в origin/Володя без force.
-
-
-ПЕРЕДАЧА РАЗРАБОТКИ ДРУГУ
-Репозиторий: https://github.com/FoigelVladimir/test.git; ветка: Володя
-(кириллическое имя; Volodya — другая ветка). Получить через git clone, затем
-переключиться на Володя. Точный commit передачи сообщается в результате push.
-Начать с AGENTS.md, README.md и разделов 1–7 этого описания.
-
-Готовность: локальные экраны, durable queue, snapshots и SWMR реализованы;
-ограниченный реальный API-цикл завершил 53/53 задания, включая 30 составов.
-Это рабочая база для продолжения разработки, а не подтверждение полной готовности
-к выпуску. Runtime остановлен; причина не установлена. Реальный LIVE -> FINAL,
-ручная навигация Telegram и полный суточный цикл не проверены. Покрытие всех
-19 операций не завершено. Catch-up и начальная загрузка остаются backlog;
-нового scheduler с приоритетом top 50 нет. Сезонное сравнение не реализовано.
-
-Первое задание — согласование каталога после обновления roster:
-127 из 616 уникальных участников отсутствуют в Player; ещё 36 существуют,
-но имеют локальную отметку inactive. Проверить NBA IDs, дубли и идентичности;
-создать недостающие Player через единственный SQLite writer (SWMR), обновить
-поисковый индекс. Не ставить всем active по preseason roster: там могут быть
-приглашённые участники. Определить отдельно семантику активности и кандидатов
-фоновой синхронизации. Приёмка: поиск -> карточка для добавленных участников,
-повторная синхронизация идемпотентна, исторические сезоны/карьеры не испорчены.
-Повторный импорт всей истории для этого дефекта не требуется.
-
-Данные и воспроизводимость:
-Git clone не переносит игнорируемые nba_bot/nba_bot.db, nba_bot/data/nba.sqlite,
-backups, staging и .env. Для воспроизведения текущего наполнения передать отдельно
-свежий согласованный пакет данных через защищённый канал, не через Git.
-Подготовка на исходном устройстве: остановить единственный runtime, выполнить
-.\.venv\Scripts\python.exe scripts/create_device_handoff.py
-Скрипт создаёт SQLite API snapshots с учётом WAL, проверяет quick_check и пишет
-SHA256/размеры в device_transfer/device_data_manifest.json внутри пакета
-и рядом с device_transfer/nba-device-data.zip. Старый пакет не считать свежим:
-пересоздать после последних изменений БД. Проверить manifest/SHA256 и quick_check
-до запуска на новом устройстве. Распаковывать в отдельный каталог, затем переносить
-проверенные БД в указанные пути при остановленном runtime; не перезаписывать
-новые локальные данные без сравнения и backup. Legacy nba.sqlite содержит
-недоверенные исторические записи: наличие файла не разрешает слепой импорт.
-
-Альтернатива без пакета: создать окружение и базовую схему по README;
-использовать versioned source manifests и адресные scripts/stage_player_seasons.py,
-scripts/import_player_seasons.py, scripts/import_verified_careers.py и
-scripts/apply_targeted_history_repairs.py на копии БД, проверяя их --help,
-источники, preconditions и контрольные суммы. Не обещать эквивалентность пустой
-базы текущему наполнению: полного автоматического initial loader пока нет.
-Для полного повторения нужны соответствующие исходные staging datasets отдельно.
-
-Секреты: .env и токен Telegram получить/создать отдельно; пакет данных их
-не включает. Установить зависимости из nba_bot/requirements.txt, проверить
-DATABASE_URL и запускать только одну polling-цепочку по README. Тесты запускать
-через scripts/run_isolated_tests.py на snapshots, затем контролируемо проверить
-startup/shutdown, очередь и актуальность данных. Не запускать tests на рабочей БД.
-Внешний ZIP истории документации тоже не передаётся git clone; он необязателен
-для запуска и передаётся отдельно при необходимости расследования.
-
-Проверки перед фиксацией: новый полный прогон 1038/1038; diff whitespace без
-ошибок; секреты проверены без вывода значений (найдены только явные тестовые
-placeholders). БД, .env, backups, логи и ZIP не входят в commit. Между снимками
-файлов параллельных изменений не обнаружено. Фиксация разрешена пользователем.
+Source archives, staging manifests, test fixtures и backups являются машинными материалами/входами сборки, а не дополнительными пользовательскими отчётами. Удалённые runtime каталоги восстанавливаются из указанного retired-historical ZIP при необходимости исследовать прежнюю версию, но не должны возвращаться в рабочие обработчики.

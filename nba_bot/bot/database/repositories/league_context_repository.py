@@ -96,45 +96,9 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
         """
         return await self.get_by_season(season_id)
 
-    async def get_or_create_default(self, season: str) -> SeasonLeagueContextDTO:
-        """Fetch existing context or create and persist default baseline context from EraRegistry.
-
-        Args:
-            season: Season identifier.
-
-        Returns:
-            SeasonLeagueContextDTO instance.
-        """
-        existing = await self.get_by_season(season)
-        if existing is not None:
-            return existing
-
-        spec = EraRegistry.get_rule_spec(season)
-        cap_dto = EraCapabilitiesDTO.from_spec(spec)
-
-        baseline = await self.get_by_season("2025-26")
-        fallback_payload: Optional[dict[str, Any]] = None
-        if baseline and baseline.advanced_payload:
-            fallback_payload = dict(baseline.advanced_payload)
-        else:
-            from bot.database.seed_league_context import calculate_season_benchmarks, RAW_HISTORICAL_LEAGUE_STATS
-            fallback_payload = {"benchmarks": calculate_season_benchmarks("2025-26", RAW_HISTORICAL_LEAGUE_STATS[0])}
-
-        default_dto = SeasonLeagueContextDTO(
-            season=season,
-            pace=None,
-            ortg=None,
-            drtg=None,
-            lg_pts=100.0,
-            lg_ts_pct=None,
-            lg_efg_pct=None,
-            lg_3par=None,
-            lg_ftr=None,
-            era_capabilities=cap_dto,
-            advanced_payload=fallback_payload,
-        )
-        await self.save_context(default_dto)
-        return default_dto
+    async def get_or_create_default(self, season: str) -> Optional[SeasonLeagueContextDTO]:
+        """Return stored context only; never synthesize missing season facts."""
+        return await self.get_by_season(season)
 
     async def get_all_contexts(self) -> list[SeasonLeagueContextDTO]:
         """Fetch all historical season league contexts ordered descending by season.

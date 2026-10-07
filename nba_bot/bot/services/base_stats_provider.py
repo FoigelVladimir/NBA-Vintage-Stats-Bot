@@ -53,7 +53,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_current_season_stats(self, player_id: int) -> PlayerSeasonStatsDTO:
+    async def get_current_season_stats(self, player_id: int) -> Optional[PlayerSeasonStatsDTO]:
         """Retrieve regular season statistics for the player's most recent active season.
 
         Args:
@@ -68,7 +68,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_career_stats(self, player_id: int) -> PlayerCareerStatsDTO:
+    async def get_career_stats(self, player_id: int) -> Optional[PlayerCareerStatsDTO]:
         """Retrieve aggregated career totals and per-game averages.
 
         Args:
@@ -98,7 +98,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_season_detail(self, player_id: int, season_id: str) -> PlayerSeasonStatsDTO:
+    async def get_season_detail(self, player_id: int, season_id: str) -> Optional[PlayerSeasonStatsDTO]:
         """Retrieve granular per-game and shooting metrics for a specific historical season.
 
         Args:
@@ -138,7 +138,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_advanced_stats(self, player_id: int) -> PlayerAdvancedStatsDTO:
+    async def get_advanced_stats(self, player_id: int) -> Optional[PlayerAdvancedStatsDTO]:
         """Retrieve advanced analytical indicators including TS%, eFG%, Net Rating, and +/-.
 
         Args:
@@ -153,7 +153,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> TeamRosterDTO:
+    async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> Optional[TeamRosterDTO]:
         """Retrieve active or historical roster of players for a specific NBA team.
 
         Args:
@@ -169,7 +169,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_standings(self, season: Optional[str] = None) -> LeagueStandingsDTO:
+    async def get_standings(self, season: Optional[str] = None) -> Optional[LeagueStandingsDTO]:
         """Retrieve league standings for Eastern and Western conferences for current or historical season.
 
         Args:
@@ -199,7 +199,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_team_stats(self, team_id: int, season: Optional[str] = None) -> TeamAdvancedStatsDTO:
+    async def get_team_stats(self, team_id: int, season: Optional[str] = None) -> Optional[TeamAdvancedStatsDTO]:
         """Retrieve advanced and baseline team metrics (Pace, ORTG, DRTG, Net Rating, ranks).
 
         Args:
@@ -279,7 +279,7 @@ class BaseStatsProvider(ABC):
         from bot.analytics.rules.all_defensive_history import get_all_defensive_team
         return get_all_defensive_team(season)
 
-    async def get_draft_history(self, season: str) -> SeasonDraftDTO:
+    async def get_draft_history(self, season: str) -> Optional[SeasonDraftDTO]:
         """Retrieve historical NBA Draft selections for a specific season.
 
         Args:

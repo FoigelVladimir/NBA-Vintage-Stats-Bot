@@ -117,9 +117,10 @@ async def test_e2e_select_career_mode_renders_table_with_impact_metrics(fsm_cont
 
     # Verify Block 3 (Impact & Usage)
     assert "📊 <b>Влияние и задействование:</b>" in rendered_text
-    assert "USG%" in rendered_text
-    assert "+/-" in rendered_text
-    assert "On/Off" in rendered_text
+    # This fixture has no career impact observations. Absence must not create
+    # a table of invented values or reuse a season's usage percentage.
+    assert "В архиве нет показателей влияния для этих периодов." in rendered_text
+    assert "USG%" not in rendered_text
 
     # Verify line widths <= 30 chars
     for pre_block in rendered_text.split("<pre>")[1:]:
@@ -131,6 +132,7 @@ async def test_e2e_select_career_mode_renders_table_with_impact_metrics(fsm_cont
     # Verify keyboard has switch to seasons button
     all_btn_texts = [btn.text for row in kb.inline_keyboard for btn in row]
     assert any("Сравнить по сезонам" in t for t in all_btn_texts)
+    assert any("Что означают метрики" in t for t in all_btn_texts)
 
 
 @pytest.mark.asyncio

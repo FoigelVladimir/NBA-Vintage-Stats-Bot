@@ -1,6 +1,6 @@
 """Archive repository for interacting with historical season data."""
 from typing import Any, Optional, Sequence
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, text
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,13 +23,55 @@ class ArchiveRepository(BaseRepository[SeasonArchive]):
         Returns:
             Sequence of SeasonArchive records ordered descending.
         """
+        decades = ('1940s', '1950s') if decade == '1950s & 40s' else (decade,)
         stmt = (
             select(SeasonArchive)
-            .where(SeasonArchive.decade == decade)
+            .where(SeasonArchive.decade.in_(decades))
             .order_by(desc(SeasonArchive.season_id))
         )
         result = await self.session.execute(stmt)
-        return result.scalars().all()
+        stored = {row.season_id: row for row in result.scalars().all()}
+        for season_id in await self._covered_seasons():
+            if self._decade(season_id) in decades and season_id not in stored:
+                stored[season_id] = self._empty_card(season_id)
+        return [await self._with_official_final(row) for row in sorted(stored.values(), key=lambda row: row.season_id, reverse=True)]
+
+    async def _with_official_final(self,row):
+        tables=set((await self.session.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))).scalars())
+        if 'archive_official_finals' not in tables or 'archive_official_finals_resolution' not in tables:
+            return row
+        final=(await self.session.execute(text("SELECT f.*,COALESCE(r.score,f.score) AS accepted_score FROM archive_official_finals f LEFT JOIN archive_official_finals_resolution r USING(season) WHERE f.season=:season AND (f.status='accepted' OR r.season IS NOT NULL)"),dict(season=row.season_id))).mappings().first()
+        if not final:
+            return row
+        values={column.name:getattr(row,column.name) for column in SeasonArchive.__table__.columns}
+        values.update(champion_name=final['champion_name'],runner_up_name=final['runner_up_name'],
+                      champion_team_id=final['champion_team_id'],finals_score=final['accepted_score'])
+        return SeasonArchive(**values)
+
+    @staticmethod
+    def _decade(season_id):
+        return f"{int(season_id[:4]) // 10 * 10}s"
+
+    @classmethod
+    def _empty_card(cls, season_id):
+        return SeasonArchive(season_id=season_id, decade=cls._decade(season_id),
+                             champion_name="", runner_up_name="", finals_score="")
+
+    async def _covered_seasons(self):
+        tables = set((await self.session.execute(text(
+            "SELECT name FROM sqlite_master WHERE type='table'"))).scalars())
+        periods = set()
+        if "candidate_player_season_stats" in tables:
+            years = (await self.session.execute(text(
+                "SELECT DISTINCT season_end_year FROM candidate_player_season_stats "
+                "WHERE league IN ('NBA','BAA')"))).scalars()
+            periods.update(f"{year-1}-{year%100:02d}" for year in years)
+        if "candidate_draft_pick" in tables:
+            years = (await self.session.execute(text(
+                "SELECT DISTINCT season_end_year FROM candidate_draft_pick "
+                "WHERE league IN ('NBA','BAA')"))).scalars()
+            periods.update(f"{year}-{(year+1)%100:02d}" for year in years)
+        return periods
 
     async def get_season(self, season_id: str) -> Optional[SeasonArchive]:
         """Fetch full details for a specific NBA season.
@@ -42,7 +84,10 @@ class ArchiveRepository(BaseRepository[SeasonArchive]):
         """
         stmt = select(SeasonArchive).where(SeasonArchive.season_id == season_id)
         result = await self.session.execute(stmt)
-        return result.scalar_one_or_none()
+        row = result.scalar_one_or_none()
+        if row is not None:
+            return await self._with_official_final(row)
+        return self._empty_card(season_id) if season_id in await self._covered_seasons() else None
 
     async def bulk_upsert(self, seasons_data: list[dict[str, Any]], *, preserve_existing: bool = False) -> int:
         """Insert or update historical season records using SQLite ON CONFLICT DO UPDATE.

@@ -289,7 +289,7 @@ def test_status_never_invents_observation_time():
     from bot.services.screen_data_status import note_read
     token = screen_reads.set(())
     try:
-        note_read(unavailable=True)
+        note_read(unavailable=True,queued=True)
         text = append_data_status("Статистика")
         assert "очереди" in text and "UTC" not in text
     finally:

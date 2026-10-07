@@ -29,6 +29,14 @@ engine = create_async_engine(
     future=True
 )
 
+
+def get_database_file_path() -> Path | None:
+    """Return the one configured application database file, or None for memory DBs."""
+    database = engine.url.database
+    if database in (None, "", ":memory:"):
+        return None
+    return Path(database)
+
 @event.listens_for(engine.sync_engine, "connect")
 def configure_sqlite_pragmas(dbapi_connection, connection_record):
     """Configure high-concurrency SQLite pragmas (WAL mode, busy timeout, memory cache)."""
@@ -121,3 +129,5 @@ async def init_db():
                         )
 
         await conn.run_sync(_migrate_columns)
+        from bot.database.schema_migrations import migrate_unknown_values
+        await conn.run_sync(lambda sync_conn: migrate_unknown_values(sync_conn.exec_driver_sql))

@@ -52,9 +52,9 @@ def main() -> int:
             }]
             database_files.extend(
                 Path(directory) / name for name in files
-                if Path(name).suffix in {".db", ".sqlite", ".sqlite3"}
+                if name == "nba_bot_primary.sqlite"
             )
-        working_database = source / "nba_bot" / "nba_bot.db"
+        working_database = source / "nba_bot" / "nba_bot_primary.sqlite"
         if options.database_copy is not None:
             database_files = [path for path in database_files if path != working_database]
             database_files.append(working_database)
@@ -79,7 +79,7 @@ def main() -> int:
         environment.pop("PYTHONPATH", None)
         environment["BOT_TOKEN"] = "123456789:AA_PLACEHOLDER_TOKEN_SET_YOUR_KEY_IN_ENV"
         environment["DATABASE_URL"] = "sqlite+aiosqlite:///" + (
-            checkout / "nba_bot" / "nba_bot.db"
+            checkout / "nba_bot" / "nba_bot_primary.sqlite"
         ).as_posix()
         command = [
             sys.executable, "-m", "pytest", "-q", "--tb=short",

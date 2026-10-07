@@ -90,9 +90,8 @@ async def test_e2e_team_card_view(test_session_maker):
         sent_text = call_mock.call_args.kwargs.get("text") or call_mock.call_args.kwargs.get("caption") or ""
         assert "BOSTON CELTICS" in sent_text
         assert "Atlantic Division" in sent_text
-        assert "#1 на Востоке" in sent_text
-        assert "52-14" in sent_text
-        assert "W5" in sent_text
+        assert "#— на Востоке" in sent_text  # No saved current standings: card remains usable.
+        assert '52-14' not in sent_text and 'W5' not in sent_text
 
 
 @pytest.mark.asyncio
@@ -169,7 +168,7 @@ async def test_e2e_western_conference_to_lal_flow(test_session_maker):
         sent_lal_text = call_mock_lal.call_args.kwargs.get("text") or call_mock_lal.call_args.kwargs.get("caption") or ""
         assert "LOS ANGELES LAKERS" in sent_lal_text
         assert "Pacific Division" in sent_lal_text
-        assert "#3 на Западе" in sent_lal_text
+        assert "#— на Западе" in sent_lal_text
 
 
 @pytest.mark.asyncio

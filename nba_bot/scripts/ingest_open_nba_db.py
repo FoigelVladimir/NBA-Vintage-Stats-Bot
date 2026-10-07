@@ -576,4 +576,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit("Legacy import is retired. Use the approved primary archive builders.")

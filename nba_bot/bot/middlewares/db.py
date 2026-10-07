@@ -41,6 +41,14 @@ class DatabaseSessionMiddleware(BaseMiddleware):
             data["user_pref_repo"] = user_pref_repo
             data["user_preference_repo"] = user_pref_repo
             try:
+                from bot.services.pilot_metrics import note
+                module = getattr(handler, '__module__', '')
+                # Aiogram wrappers expose the original registered handler in data.
+                registered = data.get('handler')
+                if registered is not None:
+                    module = getattr(getattr(registered,'callback',None), '__module__', module)
+                section = module.rsplit('.',1)[-1]
+                note(section)
                 token = screen_reads.set(())
                 try:
                     result = await handler(event, data)
@@ -50,5 +58,6 @@ class DatabaseSessionMiddleware(BaseMiddleware):
                 await session.rollback()
                 return result
             except Exception:
+                note(section, failed=True)
                 await session.rollback()
                 raise

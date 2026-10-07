@@ -641,4 +641,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit("Legacy import is retired. Use the approved primary archive builders.")

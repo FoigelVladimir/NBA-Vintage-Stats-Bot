@@ -52,6 +52,7 @@ from bot.schemas.archive import (
     AllStarGameFormat,
     AllStarGameSummaryDTO,
     SeasonAwardsDTO,
+    SeasonDraftDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.local_stats_provider import LocalStatsProvider
@@ -123,9 +124,9 @@ def format_season_card_text(
     lines = [
         f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"🥇 <b>Чемпион:</b> {champion_name}",
-        f"🥈 <b>Финалист:</b> {runner_up_name}",
-        f"⚔️ <b>Счет финальной серии:</b> {finals_score}",
+        f"🥇 <b>Чемпион:</b> {champion_name or 'Нет данных'}",
+        f"🥈 <b>Финалист:</b> {runner_up_name or 'Нет данных'}",
+        f"⚔️ <b>Счет финальной серии:</b> {finals_score or 'Нет данных'}",
         "",
     ]
 
@@ -168,7 +169,7 @@ def format_season_card_text(
 async def cmd_archive_menu(message: Message) -> None:
     """Open the Historical Archive decades selector."""
     text = (
-        "📦 <b>Архив исторических сезонов NBA (1946–2024)</b>\n\n"
+        "📦 <b>Архив исторических сезонов NBA (1946–2026)</b>\n\n"
         "Исследуйте богатую историю ассоциации: чемпионы, финальные серии, MVP "
         "и символические сборные величайших эпох баскетбола.\n\n"
         "<i>Выберите интересующую вас эпоху:</i>"
@@ -181,7 +182,7 @@ async def callback_archive_menu(callback: CallbackQuery) -> None:
     """Return to the primary decades selector screen."""
     await callback.answer()
     text = (
-        "📦 <b>Архив исторических сезонов NBA (1946–2024)</b>\n\n"
+        "📦 <b>Архив исторических сезонов NBA (1946–2026)</b>\n\n"
         "<i>Выберите интересующую вас эпоху:</i>"
     )
     await safe_edit_content(callback, text=text, reply_markup=get_decades_kb())
@@ -225,7 +226,7 @@ async def callback_archive_season_card(
         await callback.message.answer(f"⚠️ Сезон {season_id} не найден в архиве.")
         return
 
-    champ_id = FranchiseLineageRegistry.get_team_id_by_name(season.champion_name)
+    champ_id = season.champion_team_id or FranchiseLineageRegistry.get_team_id_by_name(season.champion_name)
     runner_id = FranchiseLineageRegistry.get_team_id_by_name(season.runner_up_name)
 
     text = format_season_card_text(
@@ -277,11 +278,15 @@ async def callback_archive_roster(
             multi_team = await repo.get_multi_team_player_ids(
                 [item.player_id for item in appearances], season_id
             )
+            clubs = await repo.get_season_clubs([row.player_id for row in appearances], season_id)
     except Exception as exc:
         logger.error(f"Failed to load season players for {team_id} ({season_id}): {exc}", exc_info=True)
         await callback.message.answer("⚠️ Ошибка при загрузке игроков сезона.")
         return
 
+    if appearances and identity.team_name == "Нет данных":
+        identity = identity.model_copy(update={"team_name": appearances[0].team_name,
+                                               "abbreviation": appearances[0].team_tri})
     team_badge = "🟢" if identity.abbreviation == "SEA" else ("🔴" if identity.abbreviation == "CHI" else "🏀")
 
     lines = [
@@ -302,7 +307,9 @@ async def callback_archive_roster(
         for row in selected:
             mark = " ↔" if row.player_id in multi_team else ""
             lines.append(f"• <b>{row.player_name}</b>{mark} · {positions.get(row.player_id, '—')} · {row.games_played} игр")
-        lines.append("\n↔ — несколько клубов, не обязательно обмен. Общ. — общая позиция.")
+            if mark:
+                lines.append("  Клубы сезона: " + ", ".join(clubs.get(row.player_id, [])))
+        lines.append("\n↔ — несколько клубов, не обязательно обмен.")
 
     text = "\n".join(lines)
     player_links = [RosterPlayerDTO(player_id=row.player_id, full_name=row.player_name,
@@ -363,7 +370,7 @@ async def callback_archive_all_nba(
         lines = [
             f"🎖 <b>Символические сборные All-NBA ({season_id})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n",
-            "ℹ️ Составы символических сборных для данного сезона находятся в обработке.",
+            "ℹ️ В новой базе нет записей символических сборных для этого сезона.",
         ]
         text = "\n".join(lines)
         kb = get_all_nba_kb(season_id=season_id, teams=[], decade=decade)
@@ -419,7 +426,7 @@ async def callback_archive_all_rookie(
         lines = [
             f"👶 <b>1-я Сборная новичков NBA ({season_id})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "ℹ️ Сборная новичков NBA не вручалась до сезона 1962–63.",
+            "ℹ️ В новой базе нет записей сборной новичков для этого сезона.",
         ]
         text = "\n".join(lines)
         kb = get_all_rookie_kb(season_id=season_id, rookie_team=None, decade=decade)
@@ -455,6 +462,10 @@ async def callback_archive_all_rookie(
         tm = getattr(p, "team_abbreviation", None) or getattr(p, "team_name", "")
         team_str = f", {tm}" if tm else ""
         lines.append(f"• <b>{p.full_name}</b> ({p.position}{team_str})")
+    if rookie_team.second_team:
+        lines.append('\n<b>🥈 2-я сборная новичков:</b>')
+        for p in rookie_team.second_team:
+            lines.append(f'• <b>{p.full_name}</b> ({p.position}, {p.team_abbreviation})')
 
     lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
     text = "\n".join(lines)
@@ -637,6 +648,14 @@ async def callback_archive_standings(
         await callback.message.answer("⚠️ Ошибка при загрузке турнирной таблицы сезона.")
         return
 
+    if standings is None:
+        await safe_edit_content(
+            callback, text=f"📊 <b>Таблица сезона {season_id}</b>\n\nНет данных в новой базе.",
+            reply_markup=get_archive_standings_kb(season_id, conf="East", decade=decade,
+                                                 east_count=0, west_count=0),
+        )
+        return
+
     # If default conference, prefer champion's conference, fallback to East
     if conf == "default":
         conf = "East"
@@ -652,7 +671,11 @@ async def callback_archive_standings(
     east_count = len(standings.east)
     west_count = len(standings.west)
 
-    if conf == "West":
+    if standings.unclassified:
+        raw_teams = standings.east + standings.west + standings.unclassified
+        conf_title = 'Все команды · разделение по конференциям неполное'
+        conf_badge = '📋'
+    elif conf == "West":
         raw_teams = standings.west
         conf_title = "Западная конференция"
         conf_badge = "🔸"
@@ -664,11 +687,11 @@ async def callback_archive_standings(
 
     # Ensure deduplicated and strictly renumbered ranks 1..N
     sorted_teams = sorted(raw_teams, key=lambda x: (-x.win_pct, -x.wins, x.losses))
-    conf_teams = [tm.model_copy(update={"rank": idx}) for idx, tm in enumerate(sorted_teams, start=1)]
+    conf_teams = sorted_teams
 
     lines = [
         f"📊 <b>ТУРНИРНАЯ ТАБЛИЦА РЕГУЛЯРКИ ({season_id})</b>",
-        f"{conf_badge} <b>{conf_title} (1–{len(conf_teams)}):</b>\n",
+        f"{conf_badge} <b>{conf_title} · {len(conf_teams)} команд:</b>\n",
     ]
     if conf_teams:
         lines.append(f"<pre>{format_standings_grid(conf_teams)}</pre>")
@@ -745,7 +768,7 @@ async def callback_archive_draft(
     """Display NBA Draft selections for historical season with round toggle and pagination."""
     await callback.answer()
     season_id = callback_data.season_id or "2024-25"
-    round_num = callback_data.round_num or 1
+    round_num = callback_data.round_num if callback_data.round_num is not None else 1
     page = callback_data.page or 1
     decade = callback_data.decade or "2020s"
 
@@ -753,13 +776,6 @@ async def callback_archive_draft(
         start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
     except Exception:
         start_year = 2024
-
-    if start_year >= 2026:
-        await callback.answer(
-            f"⏳ Драфт {season_id} еще не состоялся.",
-            show_alert=True,
-        )
-        return
 
     try:
         draft = await stats_provider.get_draft_history(season_id)
@@ -771,6 +787,8 @@ async def callback_archive_draft(
         await callback.message.answer("⚠️ Ошибка при загрузке драфта.")
         return
 
+    if draft is None:
+        draft = SeasonDraftDTO(season=season_id, draft_year=start_year, picks=[])
     text = format_draft_page(draft, round_num=round_num, page=page)
     kb = get_archive_draft_kb(
         season_id=season_id,

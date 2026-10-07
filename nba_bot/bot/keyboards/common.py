@@ -9,9 +9,7 @@ from bot.schemas.player import PlayerSearchResult
 def _resolve_tri_by_team_id(team_id: int) -> Optional[str]:
     """Resolve 3-letter team abbreviation by team ID using domain registries."""
     try:
-        from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry, MODERN_FRANCHISE_IDENTITIES
-        if team_id in MODERN_FRANCHISE_IDENTITIES:
-            return MODERN_FRANCHISE_IDENTITIES[team_id][1]
+        from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
         ident = FranchiseLineageRegistry.get_team_identity(team_id)
         if ident and ident.abbreviation:
             return ident.abbreviation

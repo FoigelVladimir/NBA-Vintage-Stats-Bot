@@ -20,7 +20,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from bot.config import config
 from bot.database import db_writer
 from bot.database.repositories.player import PlayerRepository
-from bot.database.session import async_session_maker, engine, get_session, init_db, write_engine
+from bot.database.session import async_session_maker, engine, get_database_file_path, get_session, init_db, write_engine
 from bot.handlers.common import player_search_service, router as common_router
 from bot.loader import bot, dp
 from bot.middlewares.db import DatabaseSessionMiddleware
@@ -36,7 +36,6 @@ from bot.services.durable_live_scheduler import DurableLiveScheduler
 
 from bot.database.repositories.archive import ArchiveRepository
 from bot.database.repositories.league_context_repository import LeagueContextRepository
-from bot.database.seed_archive_data import HISTORICAL_SEASONS
 
 
 def configure_stats_provider(provider: NBAApiAdapter) -> BackgroundSyncWorker:
@@ -63,17 +62,12 @@ def configure_stats_provider(provider: NBAApiAdapter) -> BackgroundSyncWorker:
 async def on_startup() -> None:
     """Execute startup procedures: initialize DB schema and pre-populate search cache."""
     logging.info("Initializing database schema...")
+    logging.info("Application database: %s", get_database_file_path())
     await init_db()
 
     # Start the single-writer queue BEFORE any writes happen
     db_writer.start()
     logging.info("AsyncDatabaseWriter started.")
-
-    logging.info("Checking and seeding historical NBA seasons archive...")
-    async with get_session() as session:
-        archive_repo = ArchiveRepository(session)
-        await archive_repo.bulk_upsert(HISTORICAL_SEASONS, preserve_existing=True)
-        logging.info(f"Historical seasons archive synchronized: {len(HISTORICAL_SEASONS)} records present.")
 
     logging.info("Pre-warming league context cache...")
     async with get_session() as session:
@@ -128,6 +122,7 @@ async def main() -> None:
     dp.include_router(common_router)
 
     sync_worker = None
+    monitor = None
     bot.session.middleware(DataStatusMiddleware())
     try:
         # Include startup in the cleanup boundary: a failed preload must not leak workers.
@@ -135,10 +130,13 @@ async def main() -> None:
         sync_worker = configure_stats_provider(NBAApiAdapter())
         sync_worker.start()
         live_daemon.start()
+        from bot.services.operational_monitor import OperationalMonitor
+        monitor = OperationalMonitor(sync_worker)
+        monitor.start()
 
         for attempt in range(1, 6):
             try:
-                await bot.delete_webhook(drop_pending_updates=True)
+                await bot.delete_webhook(drop_pending_updates=False)
                 break
             except Exception as e:
                 if "Unauthorized" in str(e) or "Token is invalid" in str(e):
@@ -167,6 +165,8 @@ async def main() -> None:
             raise
     finally:
         try:
+            if monitor is not None:
+                await monitor.shutdown()
             await live_daemon.shutdown()
             if sync_worker is not None:
                 await sync_worker.shutdown()

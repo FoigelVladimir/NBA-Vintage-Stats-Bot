@@ -49,7 +49,9 @@ def get_glossary_overview_kb(
 
     # Contextual bottom navigation
     bottom_row: list[InlineKeyboardButton] = []
-    if back_player_id > 0:
+    if back_to.startswith('c.'):
+        bottom_row.append(InlineKeyboardButton(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
+    elif back_player_id > 0:
         from bot.keyboards.player import PlayerNavCallback
         if back_to.startswith("ai_season_"):
             parts = back_to.split("_")
@@ -115,7 +117,9 @@ def get_metric_detail_kb(
     ]
 
     bottom_row: list[InlineKeyboardButton] = []
-    if back_player_id > 0:
+    if back_to.startswith('c.'):
+        bottom_row.append(InlineKeyboardButton(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
+    elif back_player_id > 0:
         from bot.keyboards.player import PlayerNavCallback
         if back_to.startswith("ai_season_"):
             parts = back_to.split("_")

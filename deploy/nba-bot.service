@@ -1,0 +1,28 @@
+[Unit]
+Description=Historical NBA pilot bot
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=nba-bot
+Group=nba-bot
+WorkingDirectory=/opt/nba-bot/nba_bot
+EnvironmentFile=/etc/nba-bot/environment
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/nba-bot/.venv/bin/python /opt/nba-bot/nba_bot/main.py
+Restart=on-failure
+RestartSec=15
+KillSignal=SIGINT
+TimeoutStopSec=120
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/nba-bot/nba_bot/data /var/lib/nba-bot /mnt/nba-backups
+
+[Install]
+WantedBy=multi-user.target

@@ -214,7 +214,7 @@ class FeatureExtractor:
         else:
             if advanced_stats and getattr(advanced_stats, "usg_pct", None) is not None:
                 usg_pct = float(advanced_stats.usg_pct)
-            elif advanced_stats and getattr(advanced_stats, "true_usage", 0.0) > 0:
+            elif advanced_stats and (getattr(advanced_stats, "true_usage", None) or 0) > 0:
                 usg_pct = float(advanced_stats.true_usage)
             else:
                 min_pg = float(getattr(season_stats, "min_per_game", 0.0) or 0.0)

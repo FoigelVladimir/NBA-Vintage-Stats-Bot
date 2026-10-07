@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.repositories.archive import ArchiveRepository
-from bot.database.seed_archive_data import HISTORICAL_SEASONS
+from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
 from bot.services.cache_service import CacheService
 from tests.conftest import SAMPLE_SEASONS_DATA
 

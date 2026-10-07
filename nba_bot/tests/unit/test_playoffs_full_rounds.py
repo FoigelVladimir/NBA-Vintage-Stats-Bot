@@ -129,7 +129,7 @@ def test_playoffs_vintage_pre_1984_era_preserves_finals_and_notice_for_unrecorde
 )
 def test_playoffs_series_completeness_all_eras(season_id: str):
     """Parametric test verifying completeness of playoff series across all eras (1947–2024)."""
-    from bot.database.seed_archive_data import HISTORICAL_SEASONS
+    from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
     s_info = next((s for s in HISTORICAL_SEASONS if s["season_id"] == season_id), None)
     assert s_info is not None, f"Season {season_id} not found in HISTORICAL_SEASONS"
 

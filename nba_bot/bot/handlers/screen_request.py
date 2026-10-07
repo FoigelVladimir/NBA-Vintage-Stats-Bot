@@ -107,6 +107,8 @@ def screen_request(handler: Callable[..., Awaitable[Any]]) -> Callable[..., Awai
         state["generation"] += 1
         state["active"].add(signature)
         token = _current.set((key, state["generation"]))
+        from bot.services.screen_data_status import screen_reads
+        evidence_token = screen_reads.set(())
         loader = None
         try:
             await callback.answer()
@@ -130,6 +132,7 @@ def screen_request(handler: Callable[..., Awaitable[Any]]) -> Callable[..., Awai
                 await asyncio.gather(loader, return_exceptions=True)
             state["active"].discard(signature)
             _current.reset(token)
+            screen_reads.reset(evidence_token)
             # Keep active screens; discard idle history to bound process memory.
             if len(_screens) > 512:
                 for old_key in list(_screens):

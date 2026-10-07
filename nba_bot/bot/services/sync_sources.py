@@ -131,7 +131,7 @@ def source_handlers(transport, *, session_factory=None):
                     "get_current_season_stats", "get_advanced_stats", "get_career_stats", "get_game_log"):
                 if operation == "get_player_bio" and value.player_id != arguments["player_id"]:
                     raise ValueError("player identity mismatch")
-                if operation == "get_current_season_stats" and value.season != current_season():
+                if operation in ("get_current_season_stats", "get_advanced_stats") and (value is None or value.season != current_season()):
                     raise ValueError("current season mismatch")
             if operation == "get_season_detail" and value.season != arguments["season_id"]:
                 raise ValueError("historical season mismatch")

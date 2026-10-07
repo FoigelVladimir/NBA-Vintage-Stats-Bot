@@ -70,6 +70,12 @@ class BackgroundSyncWorker:
                     max_attempts=1 if reason == "source_disputed" else self.max_attempts)
                 # Apply storage limits continuously, including rejected observations.
                 await SyncRepository(session).cleanup()
+                if accepted and job.operation == 'get_standings':
+                    from bot.database.team_metadata import publish_standings_metadata
+                    try:
+                        await publish_standings_metadata(session,observation)
+                    except Exception as exc:
+                        logger.warning('Accepted standings metadata update failed: %s',type(exc).__name__)
             if accepted and self.invalidate:
                 # Publication already committed: an optional cache error cannot retry source writes.
                 try:
@@ -82,11 +88,12 @@ class BackgroundSyncWorker:
             raise
         except Exception as exc:
             # Raw request errors can contain URLs/credentials; persist only the class name.
+            from bot.services.source_policy import SourceBackpressure
             logger.warning("Refresh failed (%s): %s", job.operation, type(exc).__name__)
             async with self.session_factory() as session:
                 await SyncRepository(session).finish(job, error_code=type(exc).__name__,
-                    retry_seconds=int(60 * 2 ** min(job.attempts - 1, 5) + random.uniform(0, 5)),
-                    max_attempts=self.max_attempts)
+                    retry_seconds=exc.retry_seconds if isinstance(exc, SourceBackpressure) else int(60 * 2 ** min(job.attempts - 1, 5) + random.uniform(0, 5)),
+                    max_attempts=1 if isinstance(exc, SourceBackpressure) and exc.status == 403 else self.max_attempts)
         return True
 
     async def _run(self, worker_id: str) -> None:

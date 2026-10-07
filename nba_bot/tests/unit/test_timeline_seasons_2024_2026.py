@@ -31,7 +31,7 @@ from bot.analytics.rules.playoffs_history import (
     CURATED_PLAYOFFS_SERIES,
     build_playoffs_summary,
 )
-from bot.database.seed_archive_data import HISTORICAL_SEASONS
+from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
 from bot.handlers.archive import format_season_card_text
 from bot.keyboards.archive import get_season_card_kb
 

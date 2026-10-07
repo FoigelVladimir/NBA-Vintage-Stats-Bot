@@ -13,9 +13,9 @@ class PlayerCompareItemDTO(BaseModel):
     team_abbreviation: str = "TOT"
     position: str = "N/A"
     season: str = "2024-25"
-    pts: float = 0.0
-    reb: float = 0.0
-    ast: float = 0.0
+    pts: Optional[float] = None
+    reb: Optional[float] = None
+    ast: Optional[float] = None
     stl: Optional[float] = None
     blk: Optional[float] = None
     tov: Optional[float] = None

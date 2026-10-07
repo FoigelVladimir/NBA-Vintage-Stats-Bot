@@ -80,140 +80,7 @@ class AwaitablePlayerRatingDTO(PlayerRatingDTO):
         return _resolve().__await__()
 
 
-CANONICAL_BENCHMARK_PROFILES: dict[tuple[int, str], dict[str, Any]] = {
-    # 1. Michael Jordan 1995-96
-    (893, "1995-96"): {
-        "name": "Michael Jordan",
-        "position": "G",
-        "stats": PlayerSeasonStatsDTO(
-            season="1995-96",
-            gp=82,
-            pts_per_game=30.4,
-            reb_per_game=6.6,
-            ast_per_game=4.3,
-            stl_per_game=2.2,
-            blk_per_game=0.5,
-            tov_per_game=2.4,
-            fg_pct=0.495,
-            ft_pct=0.834,
-            min_per_game=37.7,
-            ts_pct=0.582,
-            game_score=23.4,
-        ),
-    },
-    # 2. Stephen Curry 2015-16
-    (201939, "2015-16"): {
-        "name": "Stephen Curry",
-        "position": "G",
-        "stats": PlayerSeasonStatsDTO(
-            season="2015-16",
-            gp=79,
-            pts_per_game=30.1,
-            reb_per_game=5.4,
-            ast_per_game=6.7,
-            stl_per_game=2.1,
-            blk_per_game=0.2,
-            tov_per_game=3.3,
-            fg_pct=0.504,
-            ft_pct=0.908,
-            fg3_pct=0.454,
-            min_per_game=34.2,
-            ts_pct=0.669,
-            game_score=22.0,
-        ),
-    },
-    # 3. Shaquille O'Neal 1999-00
-    (406, "1999-00"): {
-        "name": "Shaquille O'Neal",
-        "position": "C",
-        "stats": PlayerSeasonStatsDTO(
-            season="1999-00",
-            gp=79,
-            pts_per_game=29.7,
-            reb_per_game=13.6,
-            ast_per_game=3.8,
-            stl_per_game=0.5,
-            blk_per_game=3.03,
-            tov_per_game=2.8,
-            fg_pct=0.574,
-            ft_pct=0.524,
-            min_per_game=40.0,
-            ts_pct=0.578,
-            game_score=24.5,
-        ),
-    },
-    # 4. Larry Bird 1985-86
-    (1449, "1985-86"): {
-        "name": "Larry Bird",
-        "position": "F",
-        "stats": PlayerSeasonStatsDTO(
-            season="1985-86",
-            gp=82,
-            pts_per_game=25.8,
-            reb_per_game=9.8,
-            ast_per_game=6.8,
-            stl_per_game=2.0,
-            blk_per_game=0.6,
-            tov_per_game=2.8,
-            fg_pct=0.496,
-            ft_pct=0.896,
-            fg3_pct=0.423,
-            min_per_game=38.0,
-            ts_pct=0.580,
-            game_score=21.0,
-        ),
-    },
-    # 5. Wilt Chamberlain 1961-62
-    (76375, "1961-62"): {
-        "name": "Wilt Chamberlain",
-        "position": "C",
-        "stats": PlayerSeasonStatsDTO(
-            season="1961-62",
-            gp=80,
-            pts_per_game=50.4,
-            reb_per_game=25.7,
-            ast_per_game=2.4,
-            fg_pct=0.506,
-            ft_pct=0.613,
-            game_score=35.0,
-        ),
-    },
-    # 6. George Mikan 1948-49
-    (77598, "1948-49"): {
-        "name": "George Mikan",
-        "position": "C",
-        "stats": PlayerSeasonStatsDTO(
-            season="1948-49",
-            gp=60,
-            pts_per_game=28.3,
-            ast_per_game=2.7,
-            fg_pct=0.416,
-            ft_pct=0.772,
-            game_score=16.0,
-        ),
-    },
-    # 7. Nikola Jokic 2023-24
-    (203999, "2023-24"): {
-        "name": "Nikola Jokic",
-        "position": "C",
-        "stats": PlayerSeasonStatsDTO(
-            season="2023-24",
-            gp=79,
-            pts_per_game=26.4,
-            reb_per_game=12.4,
-            oreb_per_game=2.9,
-            dreb_per_game=9.5,
-            ast_per_game=9.0,
-            stl_per_game=1.4,
-            blk_per_game=0.9,
-            tov_per_game=3.0,
-            fg_pct=0.583,
-            ft_pct=0.817,
-            ts_pct=0.650,
-            game_score=24.5,
-        ),
-    },
-}
+CANONICAL_BENCHMARK_PROFILES = {}
 
 
 class PercentileRatingService:
@@ -689,7 +556,7 @@ class PercentileRatingService:
         stats: PlayerSeasonStatsDTO,
         context: Optional[SeasonLeagueContextDTO] = None,
         games_played: Optional[int] = None,
-    ) -> PlayerRatingDTO:
+    ) -> Optional[PlayerRatingDTO]:
         """Pure, synchronous calculation of PlayerRatingDTO from stats and league context.
 
         Args:
@@ -704,6 +571,8 @@ class PercentileRatingService:
         Returns:
             Constructed and frozen PlayerRatingDTO.
         """
+        if context is None or not context.advanced_payload:
+            return None
         gp = games_played if games_played is not None else (stats.gp or 0)
         min_pg = stats.min_per_game or 0.0
         spec = EraRegistry.get_rule_spec(season)
@@ -713,16 +582,9 @@ class PercentileRatingService:
             min_per_game=min_pg,
         )
 
-        benchmarks: dict[str, dict[str, float]] = {}
-        if context and context.advanced_payload and "benchmarks" in context.advanced_payload:
-            benchmarks = context.advanced_payload["benchmarks"]  # type: ignore[assignment]
-        else:
-            from bot.database.seed_league_context import calculate_season_benchmarks, RAW_HISTORICAL_LEAGUE_STATS
-            raw_match = next(
-                (item for item in RAW_HISTORICAL_LEAGUE_STATS if str(item.get("season_id")) == season),
-                RAW_HISTORICAL_LEAGUE_STATS[0],
-            )
-            benchmarks = calculate_season_benchmarks(season, raw_match)
+        benchmarks: dict[str, dict[str, float]] = context.advanced_payload.get("benchmarks", {})
+        if not benchmarks:
+            return None
 
         metrics = cls.calculate_sub_metrics(
             stats=stats,
@@ -773,7 +635,7 @@ class PercentileRatingService:
         position: str,
         stats: PlayerSeasonStatsDTO,
         context: Optional[SeasonLeagueContextDTO] = None,
-    ) -> PlayerRatingDTO:
+    ) -> Optional[PlayerRatingDTO]:
         """Fetch cached rating or compute, persist in CacheService, and return PlayerRatingDTO.
 
         Cache Policy:
@@ -811,6 +673,9 @@ class PercentileRatingService:
             context=context,
         )
 
+        if dto is None:
+            return None
+
         # Determine TTL according to architectural specification
         ttl = 43200 if season == "2026-27" else None
         await self.cache.set(cache_key, dto, ttl=ttl)
@@ -825,7 +690,7 @@ class PercentileRatingService:
         bio: Optional[PlayerBioDTO] = None,
         stats: Optional[PlayerSeasonStatsDTO] = None,
         context: Optional[SeasonLeagueContextDTO] = None,
-    ) -> AwaitablePlayerRatingDTO:
+    ) -> Optional[AwaitablePlayerRatingDTO]:
         """Resolve player bio, stats, and league benchmarks synchronously or asynchronously, then compute rating.
 
         Supports both:
@@ -843,20 +708,6 @@ class PercentileRatingService:
         Returns:
             Computed and cached PlayerRatingDTO / AwaitablePlayerRatingDTO.
         """
-        # 1. Attempt rapid local resolution for zero-network execution
-        canon = CANONICAL_BENCHMARK_PROFILES.get((player_id, season))
-        if canon:
-            if bio is None:
-                bio = PlayerBioDTO(
-                    player_id=player_id,
-                    name=canon["name"],
-                    position=canon["position"],
-                    photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png",
-                    is_active=bool(canon.get("is_active", False)),
-                )
-            if stats is None:
-                stats = canon["stats"]
-
         if bio is None:
             from bot.services.nba_api_adapter import NBAApiAdapter
             local_p = NBAApiAdapter._get_local_player_row(player_id)
@@ -870,47 +721,11 @@ class PercentileRatingService:
                 )
 
         if stats is None:
-            from bot.services.nba_api_adapter import NBAApiAdapter
-            local_p = NBAApiAdapter._get_local_player_row(player_id)
-            if local_p and local_p.get("career_payload"):
-                try:
-                    import json
-                    raw_payload = local_p["career_payload"]
-                    payload = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
-                    if isinstance(payload, str):
-                        payload = json.loads(payload)
-                    if isinstance(payload, dict):
-                        rs = next((r for r in payload.get("resultSets", []) if r.get("name") == "SeasonTotalsRegularSeason"), None)
-                        if rs and rs.get("rowSet"):
-                            headers = rs.get("headers", [])
-                            raw_rows = [dict(zip(headers, r)) for r in rs["rowSet"]]
-                            resolved_rows = NBAApiAdapter._resolve_career_totals(raw_rows)
-                            target_row = next((r for r in resolved_rows if str(r.get("SEASON_ID")) == season), None)
-                            if target_row:
-                                stats = NBAApiAdapter._build_season_stats_dto(target_row)
-                            elif len(resolved_rows) > 0:
-                                stats = NBAApiAdapter._build_season_stats_dto(resolved_rows[0])
-                except Exception:
-                    pass
+            from bot.database.archive_read_repository import get_player_season_detail
+            stats = get_player_season_detail(player_id, season)
 
-        if context is None:
-            if self.context_repo is not None:
-                context = getattr(self.context_repo, "_cache", {}).get(season)
-            if context is None:
-                from bot.database.seed_league_context import RAW_HISTORICAL_LEAGUE_STATS, calculate_season_benchmarks
-                from bot.schemas.league_context import EraCapabilitiesDTO
-                raw_item = next((it for it in RAW_HISTORICAL_LEAGUE_STATS if str(it["season_id"]) == season), None)
-                if raw_item:
-                    benchmarks = calculate_season_benchmarks(season, raw_item)
-                    spec = EraRegistry.get_rule_spec(season)
-                    context = SeasonLeagueContextDTO(
-                        season=season,
-                        lg_pts=float(raw_item.get("ppg_per_team") or 100.0),
-                        lg_ts_pct=raw_item.get("ts_pct"),
-                        lg_efg_pct=raw_item.get("efg_pct"),
-                        era_capabilities=EraCapabilitiesDTO.from_flags(season=season, rule_flags=spec.rule_flags),
-                        advanced_payload={"benchmarks": benchmarks},
-                    )
+        if context is None and self.context_repo is not None:
+            context = getattr(self.context_repo, "_cache", {}).get(season)
 
         # If bio, stats, and context are successfully resolved locally:
         if bio is not None and stats is not None and context is not None:
@@ -918,10 +733,12 @@ class PercentileRatingService:
                 player_id=player_id,
                 player_name=bio.name,
                 season=season,
-                position=bio.position or "F",
+                position=bio.position or "—",
                 stats=stats,
                 context=context,
             )
+            if dto is None:
+                return None
             cache_key = f"stats:player:{player_id}:rating:{season}"
             self.cache._cache[cache_key] = dto
             return AwaitablePlayerRatingDTO(**dto.model_dump())
@@ -931,8 +748,8 @@ class PercentileRatingService:
             nonlocal bio, stats, context
             provider = stats_provider or self.stats_provider
             if provider is None:
-                from bot.services.nba_api_adapter import NBAApiAdapter
-                provider = NBAApiAdapter()
+                from bot.services.local_stats_provider import LocalStatsProvider
+                provider = LocalStatsProvider()
 
             if bio is None:
                 bio = await provider.get_player_bio(player_id)
@@ -943,31 +760,8 @@ class PercentileRatingService:
                 except Exception:
                     stats = None
 
-                if not stats or (stats.gp or 0) == 0:
-                    if bio.is_active:
-                        try:
-                            stats = await provider.get_current_season_stats(player_id)
-                        except Exception:
-                            pass
-
-                if not stats:
-                    try:
-                        career = await provider.get_career_stats(player_id)
-                    except Exception:
-                        career = None
-                    pts = career.pts_per_game if career else (getattr(bio, "pts_career", None) or 15.0)
-                    reb = career.reb_per_game if career else (getattr(bio, "reb_career", None) or 5.0)
-                    ast = career.ast_per_game if career else (getattr(bio, "ast_career", None) or 3.0)
-                    gp = career.gp_total if career else (getattr(bio, "gp_career", None) or 82)
-                    stats = PlayerSeasonStatsDTO(
-                        season=season,
-                        gp=gp,
-                        pts_per_game=pts,
-                        reb_per_game=reb,
-                        ast_per_game=ast,
-                        fg_pct=career.fg_pct if career else 0.45,
-                        ft_pct=career.ft_pct if career else 0.75,
-                    )
+                if stats is None:
+                    return None
 
             if context is None:
                 if self.context_repo is not None:
@@ -992,11 +786,11 @@ class PercentileRatingService:
                 player_id=player_id,
                 player_name=bio.name,
                 season=season,
-                position=bio.position or "F",
+                position=bio.position or "—",
                 stats=stats,
                 context=context,
             )
-            return AwaitablePlayerRatingDTO(**dto_res.model_dump())
+            return AwaitablePlayerRatingDTO(**dto_res.model_dump()) if dto_res is not None else None
 
         try:
             import asyncio

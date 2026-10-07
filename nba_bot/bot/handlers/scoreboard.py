@@ -91,7 +91,7 @@ async def cmd_scoreboard(message: Message) -> None:
         fallback_grid = (
             "│ 📅 МАТЧИ НА СЕГОДНЯ (МСК) │\n"
             "──────────────────────────\n"
-            "Матчи еще не начались либо расписание формируется ассоциацией."
+            "Не удалось загрузить расписание NBA. Отсутствие матчей не подтверждено."
         )
         text = f"<pre>{fallback_grid}</pre>"
     else:
@@ -148,7 +148,7 @@ async def callback_scoreboard_nav(
         fallback_grid = (
             "│ 📅 МАТЧИ НА СЕГОДНЯ (МСК) │\n"
             "──────────────────────────\n"
-            "Матчи еще не начались либо расписание формируется ассоциацией."
+            "Не удалось загрузить расписание NBA. Отсутствие матчей не подтверждено."
         )
         text = f"<pre>{fallback_grid}</pre>"
     else:
@@ -311,7 +311,7 @@ async def callback_scoreboard_team_jump(
         await callback.message.answer("⚠️ Команда не найдена.")
         return
 
-    rank, wins, losses, streak, l10 = 1, 0, 0, "N/A", "N/A"
+    rank, wins, losses, streak, l10 = None, None, None, "N/A", "N/A"
     try:
         standings = await stats_provider.get_standings()
         all_teams = standings.east + standings.west

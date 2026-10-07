@@ -140,3 +140,17 @@ async def handle_glossary_raw_callback(callback: CallbackQuery) -> None:
     kb = get_metric_detail_kb(code=code)
     if callback.message:
         await callback.message.edit_text(text=text, reply_markup=kb)
+
+
+@router.callback_query(F.data.startswith('cmpback:'))
+async def handle_compare_glossary_return(callback: CallbackQuery) -> None:
+    from bot.presentation.compare_context import unpack_context
+    from bot.handlers.compare import render_and_send_comparison
+    try:
+        context = unpack_context((callback.data or '').split(':', 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer('Не удалось восстановить сравнение. Откройте его заново.', show_alert=True)
+        return
+    await callback.answer()
+    if callback.message:
+        await render_and_send_comparison(callback.message, **context, is_edit=True)

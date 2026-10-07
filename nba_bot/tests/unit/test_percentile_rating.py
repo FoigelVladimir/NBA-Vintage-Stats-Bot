@@ -1,7 +1,7 @@
 """Unit tests for deterministic percentile rating model and visual card presentation."""
 import pytest
 
-from bot.database.seed_league_context import RAW_HISTORICAL_LEAGUE_STATS, calculate_season_benchmarks
+from tests.fixtures.seed_league_context import RAW_HISTORICAL_LEAGUE_STATS, calculate_season_benchmarks
 from bot.presentation.grid_formatter import format_player_rating_card
 from bot.schemas.league_context import EraCapabilitiesDTO, SeasonLeagueContextDTO
 from bot.schemas.rating import PlayerRatingDTO, SubMetricsDTO

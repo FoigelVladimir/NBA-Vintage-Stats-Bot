@@ -25,165 +25,33 @@ class OfficialAnalyticsService:
 
     @classmethod
     def get_player_career_accolades(cls, player_id: int) -> PlayerAccoladesDTO:
-        """Scan historical registries in memory (Zero I/O, O(1)) to aggregate player career accolades."""
-        from bot.analytics.rules.all_defensive_history import ALL_DEFENSIVE_HISTORICAL_REGISTRY
-        from bot.analytics.rules.all_nba_history import ALL_NBA_HISTORICAL_ROSTERS
-        from bot.analytics.rules.all_rookie_history import ALL_ROOKIE_HISTORICAL_REGISTRY
-        from bot.analytics.rules.all_star_history import ALL_STAR_HISTORICAL_REGISTRY
-        from bot.analytics.rules.awards_history import AWARDS_HISTORICAL_REGISTRY
+        """Return accolades held in the primary DB; uncovered archive fields stay empty."""
         from bot.analytics.rules.championships_history import get_player_championships
-        from bot.utils.transliteration import normalize_diacritics
 
-        # 1. Championships
-        championships = get_player_championships(player_id)
-
-        # 2. All-NBA teams
-        all_nba_1st = 0
-        all_nba_2nd = 0
-        all_nba_3rd = 0
-        for teams in ALL_NBA_HISTORICAL_ROSTERS.values():
-            for team in teams:
-                if any(p.player_id == player_id for p in team.players):
-                    if team.team_number == 1:
-                        all_nba_1st += 1
-                    elif team.team_number == 2:
-                        all_nba_2nd += 1
-                    elif team.team_number == 3:
-                        all_nba_3rd += 1
-
-        # 3. All-Defensive teams
-        all_def_1st = 0
-        all_def_2nd = 0
-        for def_team in ALL_DEFENSIVE_HISTORICAL_REGISTRY.values():
-            if any(p.player_id == player_id for p in def_team.first_team):
-                all_def_1st += 1
-            if any(p.player_id == player_id for p in def_team.second_team):
-                all_def_2nd += 1
-
-        # 4. All-Rookie 1st team
-        all_rookie_1st = any(
-            any(p.player_id == player_id for p in rt.players)
-            for rt in ALL_ROOKIE_HISTORICAL_REGISTRY.values()
-        )
-
-        # 5. All-Star Game appearances & ASG MVPs
-        all_star_appearances = 0
-        all_star_mvp_count = 0
-        for asg in ALL_STAR_HISTORICAL_REGISTRY.values():
-            in_asg = False
-            if asg.rosters:
-                for conf in asg.rosters.values():
-                    if hasattr(conf, "all_players"):
-                        p_list = conf.all_players
-                    elif hasattr(conf, "starters"):
-                        p_list = (conf.starters or []) + (conf.reserves or []) + (getattr(conf, "injury_replacements", None) or [])
-                    elif isinstance(conf, list):
-                        p_list = conf
-                    else:
-                        p_list = []
-                    if any(getattr(p, "player_id", 0) == player_id for p in p_list):
-                        in_asg = True
-                        break
-            if in_asg:
-                all_star_appearances += 1
-                summary = asg.to_summary_dto()
-                if summary.mvp_player_id == player_id:
-                    all_star_mvp_count += 1
-
-        # 6. Individual Awards from AWARDS_HISTORICAL_REGISTRY
-        player_names: set[str] = set()
-        try:
-            from nba_api.stats.static import players as nba_players
-            info = nba_players.find_player_by_id(player_id)
-            if info:
-                fn = info["full_name"].strip()
-                player_names.add(normalize_diacritics(fn.lower()))
-                player_names.add(fn.lower())
-        except Exception:
-            pass
-
-        # Check in memory registries if name not found yet
-        if not player_names:
-            for teams in ALL_NBA_HISTORICAL_ROSTERS.values():
-                for team in teams:
-                    for p in team.players:
-                        if p.player_id == player_id and p.full_name:
-                            player_names.add(normalize_diacritics(p.full_name.strip().lower()))
-        if not player_names:
-            for def_team in ALL_DEFENSIVE_HISTORICAL_REGISTRY.values():
-                for p in def_team.first_team + def_team.second_team:
-                    if p.player_id == player_id and p.full_name:
-                        player_names.add(normalize_diacritics(p.full_name.strip().lower()))
-        if not player_names:
-            for rt in ALL_ROOKIE_HISTORICAL_REGISTRY.values():
-                for p in rt.players:
-                    if p.player_id == player_id and p.full_name:
-                        player_names.add(normalize_diacritics(p.full_name.strip().lower()))
-
-        mvp_count = 0
-        finals_mvp_count = 0
-        dpoy_count = 0
-        roty_year = None
-        sixth_man_count = 0
-        mip_year = None
-        clutch_poy_count = 0
-
-        def _name_matches(award_val: Optional[str]) -> bool:
-            if not award_val:
-                return False
-            clean_award = normalize_diacritics(award_val.strip().lower())
-            recipients = [p.strip() for p in clean_award.replace("&", ",").replace("/", ",").split(",")]
-            for r in recipients:
-                for name in player_names:
-                    if r == name or r.startswith(name + " ") or r.startswith(name + "("):
-                        return True
-            return False
-
-        if player_names:
-            for season, aw in AWARDS_HISTORICAL_REGISTRY.items():
-                if _name_matches(aw.mvp):
-                    mvp_count += 1
-                if _name_matches(aw.finals_mvp):
-                    finals_mvp_count += 1
-                if _name_matches(aw.dpoy):
-                    dpoy_count += 1
-                if _name_matches(aw.roty):
-                    if "-" in season:
-                        y2 = season.split("-")[1]
-                        prefix = season.split("-")[0][:2]
-                        roty_year = prefix + y2 if len(y2) == 2 else y2
-                    else:
-                        roty_year = season
-                if _name_matches(aw.sixth_man):
-                    sixth_man_count += 1
-                if _name_matches(aw.mip):
-                    if "-" in season:
-                        y2 = season.split("-")[1]
-                        prefix = season.split("-")[0][:2]
-                        mip_year = prefix + y2 if len(y2) == 2 else y2
-                    else:
-                        mip_year = season
-                if _name_matches(aw.clutch_poy):
-                    clutch_poy_count += 1
-
-        return PlayerAccoladesDTO(
-            championships=championships,
-            mvp_count=mvp_count,
-            finals_mvp_count=finals_mvp_count,
-            dpoy_count=dpoy_count,
-            roty_year=roty_year,
-            sixth_man_count=sixth_man_count,
-            mip_year=mip_year,
-            clutch_poy_count=clutch_poy_count,
-            all_nba_1st=all_nba_1st,
-            all_nba_2nd=all_nba_2nd,
-            all_nba_3rd=all_nba_3rd,
-            all_def_1st=all_def_1st,
-            all_def_2nd=all_def_2nd,
-            all_rookie_1st=all_rookie_1st,
-            all_star_appearances=all_star_appearances,
-            all_star_mvp_count=all_star_mvp_count,
-        )
+        from bot.database.primary_history import rows
+        honors=rows('SELECT award_type,team_num FROM historical_honors_rosters WHERE player_id=?',(player_id,))
+        awards=rows('SELECT award,season FROM historical_season_awards WHERE player_id=?',(player_id,))
+        awards += rows("SELECT event AS award,season FROM archive_event_awards WHERE player_id=? AND event IN ('mvp','dpoy','roy','smoy','mip','clutch_poy')",(player_id,))
+        awards=[dict(award=award,season=season) for award,season in {(r['award'],r['season']) for r in awards}]
+        values={'championships':get_player_championships(player_id)}
+        finals=rows("SELECT season FROM archive_event_awards WHERE event='finals_mvp' AND player_id=?",(player_id,))
+        if finals: values['finals_mvp_count']=len(finals)
+        star_awards=rows("SELECT DISTINCT season FROM archive_event_awards WHERE event='all_star_mvp' AND player_id=?",(player_id,))
+        if star_awards: values['all_star_mvp_count']=len(star_awards)
+        selections=rows('SELECT DISTINCT season FROM archive_all_star_selections WHERE player_id=?',(player_id,))
+        if selections: values['all_star_selections']=len(selections)
+        for name,award in [('mvp_count','mvp'),('dpoy_count','dpoy'),('sixth_man_count','smoy'),('clutch_poy_count','clutch_poy')]:
+            count=sum(r['award']==award for r in awards)
+            if count: values[name]=count
+        for name,award in [('roty_year','roy'),('mip_year','mip')]:
+            periods=[r['season'] for r in awards if r['award']==award]
+            if periods: values[name]='/'.join(periods)
+        for prefix,award,teams in [('all_nba','all_nba',[1,2,3]),('all_def','all_defensive',[1,2])]:
+            for number in teams:
+                count=sum(r['award_type']==award and r['team_num']==number for r in honors)
+                if count: values[f'{prefix}_{number}'+{1:'st',2:'nd',3:'rd'}[number]]=count
+        if any(r['award_type']=='all_rookie' and r['team_num']==1 for r in honors): values['all_rookie_1st']=True
+        return PlayerAccoladesDTO(**values)
 
     async def calculate_official_metrics(
         self,
@@ -191,9 +59,13 @@ class OfficialAnalyticsService:
         season: Optional[str] = None,
     ) -> OfficialMetricsDTO:
         """Calculate official NBA metrics (Game Score, TS%, eFG%, AST/TOV, 3PAr, FTr, Stocks)."""
-        season_stats = await self.stats_provider.get_current_season_stats(player_id)
+        season_stats = await self.stats_provider.get_season_detail(player_id,season) if season else await self.stats_provider.get_current_season_stats(player_id)
         try:
-            advanced_stats = await self.stats_provider.get_advanced_stats(player_id)
+            if season:
+                from bot.database.archive_read_repository import get_player_archive_advanced
+                advanced_stats = get_player_archive_advanced(player_id,season)
+            else:
+                advanced_stats = await self.stats_provider.get_advanced_stats(player_id)
         except Exception:
             advanced_stats = None
 
@@ -250,18 +122,12 @@ class OfficialAnalyticsService:
             bio = await self.stats_provider.get_player_bio(pid)
             p_name = getattr(bio, "full_name", getattr(bio, "name", f"Player #{pid}"))
 
-            try:
-                adv = await self.stats_provider.get_advanced_stats(pid)
-            except Exception:
-                adv = None
-
-            team_name_map = {
-                "Warriors": "GSW",
-                "Lakers": "LAL",
-                "Mavericks": "DAL",
-                "Bulls": "CHI",
-                "Pistons": "DET",
-            }
+            adv = None
+            if actual_mode != "career":
+                try:
+                    adv = await self.stats_provider.get_advanced_stats(pid)
+                except Exception:
+                    pass
 
             c_gp: Optional[int] = None
             c_pts: Optional[int] = None
@@ -270,6 +136,8 @@ class OfficialAnalyticsService:
 
             if actual_mode == "career":
                 career = await self.stats_provider.get_career_stats(pid)
+                if career is None:
+                    raise StatsServiceUnavailableError("Нет данных о карьере игрока в новой базе.")
                 pts = float(getattr(career, "pts_per_game", 0.0))
                 reb = float(getattr(career, "reb_per_game", 0.0))
                 ast = float(getattr(career, "ast_per_game", 0.0))
@@ -283,7 +151,7 @@ class OfficialAnalyticsService:
                 adv = adv if adv is not None and adv.season == "Career" else None
                 season_label = "Career"
                 raw_team = getattr(bio, "team_name", "NBA") or "NBA"
-                team_abbr = team_name_map.get(raw_team, raw_team)
+                team_abbr = raw_team
 
                 # Career Totals extraction
                 c_gp = int(getattr(career, "gp_total", 0) or 0) or None
@@ -293,30 +161,6 @@ class OfficialAnalyticsService:
                 c_reb = int(round(float(c_reb_raw))) if c_reb_raw is not None and float(c_reb_raw) > 0 else None
                 c_ast_raw = getattr(career, "ast_total", None)
                 c_ast = int(round(float(c_ast_raw))) if c_ast_raw is not None and float(c_ast_raw) > 0 else None
-
-                # Fallback to local SQLite player table if career totals are missing or 0
-                if not c_gp:
-                    local_p = None
-                    if hasattr(self.stats_provider, "_get_local_player_row"):
-                        local_p = self.stats_provider._get_local_player_row(pid)
-                    if not local_p:
-                        try:
-                            from bot.database.connection import get_db_connection
-                            conn = get_db_connection()
-                            row = conn.execute(
-                                "SELECT gp_career, pts_career, reb_career, ast_career FROM players WHERE player_id = ?",
-                                (pid,),
-                            ).fetchone()
-                            if row:
-                                local_p = dict(row)
-                            conn.close()
-                        except Exception:
-                            pass
-                    if local_p:
-                        c_gp = int(local_p.get("gp_career") or 0) or c_gp
-                        c_pts = int(round(float(local_p.get("pts_career") or 0))) or c_pts
-                        c_reb = int(round(float(local_p.get("reb_career") or 0))) or c_reb
-                        c_ast = int(round(float(local_p.get("ast_career") or 0))) or c_ast
 
                 dummy_stats = PlayerSeasonStatsDTO(
                     season="Career",
@@ -333,10 +177,12 @@ class OfficialAnalyticsService:
                     ft_pct=ft_pct,
                 )
 
-                metrics = FeatureExtractor.extract_available_metrics(
-                    season_stats=dummy_stats,
-                    advanced_stats=adv,
-                )
+                metric_inputs = dummy_stats
+                if isinstance(self.stats_provider, LocalStatsProvider):
+                    from bot.database.archive_read_repository import get_player_career_metric_inputs
+                    metric_inputs = await asyncio.to_thread(get_player_career_metric_inputs, pid)
+                    tov = metric_inputs.tov_per_game if metric_inputs else None
+                metrics = FeatureExtractor.extract_available_metrics(metric_inputs, adv)
 
                 # EraGuard: check if historical career (draft year before 1996)
                 draft_str = getattr(bio, "draft", "") or ""
@@ -358,19 +204,24 @@ class OfficialAnalyticsService:
                 s_label = target_season or season
                 if s_label:
                     stats = await self.stats_provider.get_season_detail(pid, s_label)
-                    if stats.season != s_label:
+                    if stats is None or stats.season != s_label:
                         raise StatsServiceUnavailableError("Данные выбранного сезона недоступны.")
                 else:
                     stats = await self.stats_provider.get_current_season_stats(pid)
+                if isinstance(self.stats_provider, LocalStatsProvider) and stats is not None:
+                    from bot.database.archive_read_repository import get_player_archive_advanced
+                    archived_adv = await asyncio.to_thread(get_player_archive_advanced, pid, stats.season)
+                    if archived_adv is not None:
+                        adv = archived_adv
 
                 metrics = FeatureExtractor.extract_available_metrics(
                     season_stats=stats,
                     advanced_stats=adv,
                 )
 
-                pts = float(getattr(stats, "pts_per_game", 0.0))
-                reb = float(getattr(stats, "reb_per_game", 0.0))
-                ast = float(getattr(stats, "ast_per_game", 0.0))
+                pts = stats.pts_per_game
+                reb = stats.reb_per_game
+                ast = stats.ast_per_game
                 stl = stats.stl_per_game
                 blk = stats.blk_per_game
                 tov = stats.tov_per_game
