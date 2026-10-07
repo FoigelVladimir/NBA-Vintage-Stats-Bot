@@ -1,4 +1,5 @@
 """Persistent observations and a leased refresh queue, using the single writer."""
+from bot.security.admission import AdmissionDenied, request_admission
 from bot.security.validation import CONTRACTS, job_arguments
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -158,14 +159,22 @@ class SyncRepository:
         arguments = json.loads(encoded)
         current = utc_naive(at or now_utc())
         result = []
+        # Capture the caller before crossing the independent writer task boundary.
+        admission = request_admission.get()
 
         async def mutation(session):
-            existing = await session.scalar(select(SyncJob.state).where(SyncJob.data_key == data_key))
-            if existing is None or existing == "completed" or (existing == "failed" and retry_failed):
+            existing = (await session.execute(select(SyncJob).where(
+                SyncJob.data_key == data_key).execution_options(populate_existing=True))).scalar_one_or_none()
+            if existing is not None and (existing.operation != operation or existing.arguments != arguments):
+                raise ValueError("job key reused for different operation or arguments")
+            if existing is None or existing.state == "completed" or (existing.state == "failed" and retry_failed):
                 active = await session.scalar(select(func.count()).select_from(SyncJob).where(
                     SyncJob.state.in_(("pending", "running"))))
-                if active >= self.max_pending_jobs:
-                    raise ValueError("refresh queue is at capacity")
+                capacity = (self.max_pending_jobs * 9 // 10) if admission else self.max_pending_jobs
+                if active >= capacity:
+                    raise AdmissionDenied("refresh queue is at capacity")
+                if admission is not None:
+                    admission.take_job()
             await session.execute(insert(SyncJob).values(
                 data_key=data_key, operation=operation, arguments=arguments,
                 state="pending", priority=priority, attempts=0, created_at=current,

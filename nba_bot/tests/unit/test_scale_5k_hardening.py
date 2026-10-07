@@ -110,12 +110,13 @@ async def test_throttling_middleware_isolates_users():
 
 
 @pytest.mark.asyncio
-async def test_throttling_middleware_bypasses_non_callback_events():
-    """Non-callback events (e.g. Message) bypass inline throttling."""
+async def test_throttling_middleware_admits_normal_messages():
+    """Messages use the same admission path and remain usable at normal rate."""
     middleware = ThrottlingMiddleware(max_clicks=3, window_seconds=1.0)
     handler = AsyncMock(return_value="MSG_OK")
 
     msg_event = MagicMock(spec=Message)
+    msg_event.from_user = User(id=12345, is_bot=False, first_name="Test")
     res = await middleware(handler, msg_event, {})
     assert res == "MSG_OK"
     assert handler.call_count == 1

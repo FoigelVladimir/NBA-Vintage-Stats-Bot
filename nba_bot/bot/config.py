@@ -12,6 +12,13 @@ class Settings(BaseSettings):
     telegram_proxy: str | None = Field(default=None, validation_alias="TELEGRAM_PROXY")
     nba_proxy: str | None = Field(default=None, validation_alias="NBA_PROXY")
 
+    requests_per_second: int = Field(default=3, ge=1, validation_alias="REQUESTS_PER_SECOND")
+    requests_per_minute: int = Field(default=30, ge=1, validation_alias="REQUESTS_PER_MINUTE")
+    handlers_per_user: int = Field(default=2, ge=1, validation_alias="HANDLERS_PER_USER")
+    handlers_per_process: int = Field(default=32, ge=1, validation_alias="HANDLERS_PER_PROCESS")
+    user_jobs_per_minute: int = Field(default=10, ge=1, validation_alias="USER_JOBS_PER_MINUTE")
+    rate_limit_max_keys: int = Field(default=10000, ge=1, validation_alias="RATE_LIMIT_MAX_KEYS")
+
     model_config = SettingsConfigDict(
         env_file=(str(BASE_DIR / ".env"), ".env"),
         env_file_encoding="utf-8",

@@ -102,8 +102,13 @@ async def main() -> None:
     if "PLACEHOLDER" in config.bot_token or not config.bot_token:
         logging.warning("⚠️ BOT_TOKEN is not configured. Set your real token in .env")
 
-    # Register Throttling Middleware (rate-limiting callback clicks)
-    dp.callback_query.outer_middleware(ThrottlingMiddleware(max_clicks=3, window_seconds=1.0))
+    # One admission window shared by messages/buttons, outside database middleware.
+    throttle = ThrottlingMiddleware(max_clicks=config.requests_per_second,
+        per_minute=config.requests_per_minute, per_user_concurrency=config.handlers_per_user,
+        global_concurrency=config.handlers_per_process, jobs_per_minute=config.user_jobs_per_minute,
+        max_keys=config.rate_limit_max_keys)
+    dp.message.outer_middleware(throttle)
+    dp.callback_query.outer_middleware(throttle)
 
     dp.callback_query.outer_middleware(InputValidationMiddleware())
 

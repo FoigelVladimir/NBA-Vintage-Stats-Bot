@@ -2,6 +2,7 @@
 
 Missing/stale reads enqueue one durable job. Background transport is wired separately.
 """
+from bot.security.admission import AdmissionDenied
 from bot.security.validation import validated_request, job_arguments, integer
 from collections.abc import Callable
 import asyncio
@@ -86,10 +87,12 @@ class LocalStatsProvider(BaseStatsProvider):
                         priority=100 if operation in ("get_scoreboard", "get_game_box_score") else 20,
                         retry_failed=force)
                 except ValueError as exc:
-                    if snapshot is None:
+                    note_read(refresh_denied=True)
+                    if snapshot is None and legacy is None:
                         raise StatsServiceUnavailableError("Очередь обновления занята. Повторите чуть позже.") from exc
-                if self.notify:
-                    self.notify()
+                else:
+                    if self.notify:
+                        self.notify()
             if snapshot is not None:
                 note_read(snapshot, stale=stale)
                 result = TypeAdapter(RESULT_TYPES[operation]).validate_python(snapshot.payload["value"])
@@ -206,11 +209,16 @@ class LocalStatsProvider(BaseStatsProvider):
     async def refresh(self, operation: str, arguments: dict, *, priority=50, retry_failed=False):
         """A UI refresh schedules work without waiting for a source or requiring a snapshot."""
         arguments = job_arguments(operation, arguments)
-        async with self.session_factory() as session:
-            await SyncRepository(session).enqueue(request_key(operation, arguments), operation,
-                arguments, priority=priority, retry_failed=retry_failed)
+        try:
+            async with self.session_factory() as session:
+                await SyncRepository(session).enqueue(request_key(operation, arguments), operation,
+                    arguments, priority=priority, retry_failed=retry_failed)
+        except AdmissionDenied:
+            note_read(refresh_denied=True)
+            return False
         if self.notify:
             self.notify()
+        return True
 
     @validated_request
     async def get_player_bio(self, player_id):

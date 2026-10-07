@@ -448,7 +448,7 @@ async def callback_scoreboard_box_score(
         text = f"<pre>{escape(str(table_view))}</pre>"
     if box_score.is_stale and box_score.fetched_at:
         stamp = box_score.fetched_at.astimezone(timezone.utc).strftime("%H:%M UTC")
-        text += f"\n⚠️ Снимок на {stamp}; обновление поставлено в очередь."
+        text += f"\n⚠️ Снимок на {stamp}."
     if (isinstance(stats_provider, LocalStatsProvider) and callback_data.snapshot_id
             and callback_data.snapshot_id != box_score.snapshot_id):
         text += "\nℹ️ Предыдущий снимок уже удалён; показана последняя сохранённая версия."
