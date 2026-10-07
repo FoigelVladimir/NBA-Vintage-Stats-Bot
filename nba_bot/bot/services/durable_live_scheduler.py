@@ -8,6 +8,7 @@ from sqlalchemy import select
 from bot.database.models import DataSnapshot, Player, Team
 from bot.database.repositories.sync import SyncRepository
 from bot.services.local_stats_provider import current_season, request_key
+from bot.services.refresh_rules import allows_participant_refresh, participant_ids, watched_games, player_requests, league_requests
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 
 
@@ -17,10 +18,7 @@ class DurableLiveScheduler:
         self.daemon = daemon
 
     async def tick(self):
-        cutoff = time.time() - 180
-        self.daemon.active_watched_games = {
-            key: stamp for key, stamp in self.daemon.active_watched_games.items() if stamp >= cutoff
-        }
+        self.daemon.active_watched_games = watched_games(self.daemon.active_watched_games, time.time())
         day = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
         # Across midnight ET, yesterday can still have LIVE or unreconciled FINAL games.
         previous = (datetime.fromisoformat(day) - timedelta(days=1)).strftime("%Y-%m-%d")
@@ -66,7 +64,7 @@ class DurableLiveScheduler:
                 if due:
                     await self.local.refresh("get_game_box_score", args,
                         priority=100 if self.daemon.is_game_watched(game.game_id) else 90)
-                if phase == "final" and snap is not None and snap.game_status == "final" and not game.game_id.startswith("001"):
+                if phase == "final" and snap is not None and snap.game_status == "final" and allows_participant_refresh(game.game_id):
                     await self._enqueue_participants(snap)
             if date == previous and any(g.status.value == "live" for g in board.games):
                 await self.local.refresh("get_scoreboard", {"game_date": previous}, priority=100)
@@ -79,16 +77,12 @@ class DurableLiveScheduler:
             if previous is not None and previous.payload["snapshot_id"] == snapshot.snapshot_id:
                 return
         value = snapshot.payload["value"]
-        player_ids = {p["player_id"] for team in (value["home_team"], value["away_team"])
-            for p in team.get("all_players", []) if not p.get("is_dnp")}
-        for pid in player_ids:
-            for operation in ("get_career_stats", "get_current_season_stats", "get_advanced_stats"):
-                await self.local.refresh(operation, {"player_id": pid}, priority=30)
-            await self.local.refresh("get_game_log", {"player_id": pid, "limit": 100,
-                "season": current_season(), "season_type": "Playoffs" if value["game_id"].startswith("004") else "Regular Season"}, priority=30)
-        await self.local.refresh("get_standings", {"season": current_season()}, priority=30)
-        await self.local.refresh("get_league_team_ratings", {"season": current_season(),
-            "force_refresh": False}, priority=30)
+        for pid in participant_ids(value):
+            for operation, arguments in player_requests(pid, game_id=value["game_id"],
+                    operations=("get_career_stats", "get_current_season_stats", "get_advanced_stats")):
+                await self.local.refresh(operation, arguments, priority=30)
+        for operation, arguments in league_requests():
+            await self.local.refresh(operation, arguments, priority=30)
         from bot.schemas.sync import SnapshotInput
         async with self.local.session_factory() as session:
             await SyncRepository(session).publish(SnapshotInput(data_key=marker, kind="scheduler",
@@ -110,11 +104,10 @@ class DurableLiveScheduler:
             arguments = json.loads(key.split(":", 2)[2])
             await self.local.refresh("get_game_box_score", arguments, priority=20, retry_failed=True)
         for pid in player_ids:
-            for operation in ("get_player_bio", "get_current_season_stats", "get_career_stats", "get_advanced_stats"):
-                await self.local.refresh(operation, {"player_id": pid}, priority=10, retry_failed=True)
-            await self.local.refresh("get_game_log", {"player_id": pid, "limit": 100,
-                "season": season, "season_type": "Regular Season"}, priority=10, retry_failed=True)
+            for operation, arguments in player_requests(pid, game_id="",
+                    operations=("get_player_bio", "get_current_season_stats", "get_career_stats", "get_advanced_stats")):
+                await self.local.refresh(operation, arguments, priority=10, retry_failed=True)
         for tid in team_ids:
             await self.local.refresh("get_team_roster", {"team_id": tid, "season": season}, priority=10, retry_failed=True)
-        await self.local.refresh("get_standings", {"season": season}, priority=20, retry_failed=True)
-        await self.local.refresh("get_league_team_ratings", {"season": season, "force_refresh": False}, priority=20, retry_failed=True)
+        for operation, arguments in league_requests():
+            await self.local.refresh(operation, arguments, priority=20, retry_failed=True)

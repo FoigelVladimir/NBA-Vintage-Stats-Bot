@@ -1,3 +1,4 @@
+from bot.services.nba_transport import NBATransport, CircuitBreaker, CircuitState, safe_extract_result_set, result_rows
 import asyncio
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -165,56 +166,6 @@ TTL_STANDINGS: Final[int] = 7200  # 2 hours for league standings
 TTL_STATIC: Final[Optional[int]] = None  # Permanent in-memory for completed history
 
 
-class CircuitState(str, Enum):
-    """States for external network Circuit Breaker state machine."""
-    CLOSED = "CLOSED"
-    OPEN = "OPEN"
-    HALF_OPEN = "HALF_OPEN"
-
-
-class CircuitBreaker:
-    """Circuit Breaker pattern implementation protecting worker pool from cascading failures."""
-
-    def __init__(
-        self,
-        failure_threshold: int = 5,
-        recovery_timeout: float = 120.0,
-    ) -> None:
-        """Initialize circuit breaker with failure threshold and recovery timeout in seconds."""
-        self.failure_threshold = failure_threshold
-        self.recovery_timeout = recovery_timeout
-        self.state = CircuitState.CLOSED
-        self.failure_count = 0
-        self.last_failure_time: float = 0.0
-
-    def can_execute(self) -> bool:
-        """Check whether request execution is permitted by circuit breaker state."""
-        now = time.time()
-        if self.state == CircuitState.OPEN:
-            if now - self.last_failure_time >= self.recovery_timeout:
-                self.state = CircuitState.HALF_OPEN
-                return True
-            return False
-        return True
-
-    def record_success(self) -> None:
-        """Record successful invocation, resetting failures and closing circuit."""
-        self.failure_count = 0
-        self.state = CircuitState.CLOSED
-
-    def record_failure(self) -> None:
-        """Record failed invocation. Opens circuit when failure threshold reached."""
-        self.failure_count += 1
-        self.last_failure_time = time.time()
-        if self.failure_count >= self.failure_threshold:
-            self.state = CircuitState.OPEN
-
-    def reset(self) -> None:
-        """Reset circuit breaker back to initial CLOSED state."""
-        self.failure_count = 0
-        self.state = CircuitState.CLOSED
-        self.last_failure_time = 0.0
-
 TEAM_ID_TO_ABBR: Final[dict[int, str]] = {
     1610612737: "ATL", 1610612738: "BOS", 1610612739: "CLE", 1610612740: "NOP",
     1610612741: "CHI", 1610612742: "DAL", 1610612743: "DEN", 1610612744: "GSW",
@@ -286,97 +237,25 @@ NBA_HEADERS: Final[dict[str, str]] = {
 }
 
 
-def safe_extract_result_set(raw_data: dict, target_name: Optional[str] = None) -> dict:
-    """Safely extract target result set from heterogeneous NBA API responses (resultSet vs resultSets)."""
-    if not isinstance(raw_data, dict):
-        raise StatsServiceUnavailableError("Неизвестная структура ответа NBA API")
-    if "resultSet" in raw_data:
-        rs = raw_data["resultSet"]
-        return rs if isinstance(rs, dict) else {}
-    if "resultSets" in raw_data:
-        sets = raw_data["resultSets"]
-        if not isinstance(sets, list):
-            return {}
-        if target_name:
-            for s in sets:
-                if isinstance(s, dict) and s.get("name") == target_name:
-                    return s
-            if len(sets) == 1 and isinstance(sets[0], dict):
-                return sets[0]
-            return {}
-        return sets[0] if (sets and isinstance(sets[0], dict)) else {}
-    raise StatsServiceUnavailableError("Неизвестная структура ответа NBA API")
-
-
-
 class NBAApiAdapter(BaseStatsProvider):
     """Resilient statistics provider adapter integrating nba_api with rate-limiting and caching."""
 
-    def __init__(self, cache_service: Optional[CacheService] = None, proxy: Optional[str] = None) -> None:
+    def __init__(self, cache_service: Optional[CacheService] = None, proxy: Optional[str] = None,
+                 *, transport=None, local_player_reader=None, prefer_local: bool = True) -> None:
         """Initialize adapter with optional caching service, proxy, circuit breaker and rate limiter."""
         self.cache = cache_service or CacheService()
         self._proxy = proxy or getattr(config, "nba_proxy", None)
-        self._semaphore = asyncio.Semaphore(1)
-        self._last_request_time: float = 0.0
-        self._min_request_interval: float = 2.0  # bounded NBA Stats request budget
-        self._cdn_semaphore = asyncio.Semaphore(2)
-        self.circuit_breaker = CircuitBreaker()
+        self.transport = transport or NBATransport(proxy=self._proxy, headers=NBA_HEADERS)
+        self.circuit_breaker = self.transport.circuit_breaker
+        self.prefer_local = prefer_local
+        if local_player_reader is not None:
+            self._get_local_player_row = local_player_reader
         self.last_ratings_sync_time: Optional[str] = None
         self.is_ratings_fallback: bool = False
         self.persist_legacy = True
 
     async def _execute_with_resilience(self, sync_func, *args, **kwargs) -> Any:
-        """Execute a blocking nba_api callable in a worker thread with backoff, rate limiting and circuit breaker."""
-        if not self.circuit_breaker.can_execute():
-            logger.warning("[CircuitBreaker OPEN] Rejecting request immediately to protect worker thread pool.")
-            raise StatsServiceUnavailableError("Предохранитель сети разомкнут (stats.nba.com временно недоступен)")
-
-        async with self._semaphore:
-            # Respect rate limiter interval
-            now = time.time()
-            elapsed = now - self._last_request_time
-            if elapsed < self._min_request_interval:
-                await asyncio.sleep(self._min_request_interval - elapsed)
-
-            max_attempts = 3
-            backoff_base = 1.5
-
-            for attempt in range(1, max_attempts + 1):
-                try:
-                    self._last_request_time = time.time()
-                    # Execute synchronous requests call in worker thread
-                    request_task = asyncio.create_task(asyncio.to_thread(sync_func, *args, **kwargs))
-                    try:
-                        result = await asyncio.shield(request_task)
-                    except asyncio.CancelledError:
-                        # Do not release the request budget while a synchronous request still runs.
-                        await asyncio.gather(request_task, return_exceptions=True)
-                        raise
-                    from bot.services.source_observation import observe_response
-                    observe_response("nba_stats", result)
-                    self.circuit_breaker.record_success()
-                    return result
-                except (requests.exceptions.RequestException, TimeoutError) as exc:
-                    logger.warning(
-                        f"[NBA API Attempt {attempt}/{max_attempts}] Request failed: {exc}. "
-                        f"Retrying..."
-                    )
-                    if attempt == max_attempts:
-                        self.circuit_breaker.record_failure()
-                        logger.error(f"[NBA API Error] All {max_attempts} attempts failed.")
-                        raise StatsServiceUnavailableError() from exc
-
-                    jitter = random.uniform(0.1, 0.5)
-                    delay = (backoff_base ** attempt) + jitter
-                    await asyncio.sleep(delay)
-                except Exception as exc:
-                    # Malformed/empty response parsing errors will not improve by
-                    # repeating the same request; return control to the fallback.
-                    self.circuit_breaker.record_failure()
-                    logger.error("[NBA API Error] Non-retryable response failure: %s", exc)
-                    raise StatsServiceUnavailableError(
-                        "NBA API вернул ответ, который не удалось обработать"
-                    ) from exc
+        return await self.transport.execute(sync_func, *args, **kwargs)
 
     @staticmethod
     def _resolve_career_totals(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -595,51 +474,18 @@ class NBAApiAdapter(BaseStatsProvider):
     @staticmethod
     def _get_local_player_row(player_id: int) -> Optional[dict[str, Any]]:
         """Fetch local player data from SQLite database without network I/O."""
-        try:
-            from bot.config import BASE_DIR
-            import sqlite3
-            from pathlib import Path
-            from bot.database.session import engine
-            db_path = Path(engine.url.database or ":memory:")
-            if db_path.exists():
-                with sqlite3.connect(str(db_path)) as conn:
-                    conn.row_factory = sqlite3.Row
-                    row = conn.execute(
-                        "SELECT id, full_name, first_name, last_name, is_active, team_id, position, jersey, "
-                        "height, weight, draft_info, college, pts_career, reb_career, ast_career, gp_career, "
-                        "fg_pct, fg3_pct, ft_pct, career_payload "
-                        "FROM players WHERE id = ?",
-                        (player_id,)
-                    ).fetchone()
-                    if row:
-                        from bot.database.career_integrity import clean_career_record
-                        return clean_career_record(dict(row))
-        except Exception:
-            pass
-        return None
+        from bot.database.historical_reads import read_rows
+        from bot.database.career_integrity import clean_career_record
+        rows = read_rows("SELECT * FROM players WHERE id = ?", (player_id,))
+        return clean_career_record(rows[0]) if rows else None
 
     @staticmethod
     def _get_local_player_draft_info(player_id: int) -> Optional[str]:
         """Fetch draft info from historical_draft_picks table in SQLite."""
-        try:
-            from bot.config import BASE_DIR
-            import sqlite3
-            from pathlib import Path
-            from bot.database.session import engine
-            db_path = Path(engine.url.database or ":memory:")
-            if db_path.exists():
-                with sqlite3.connect(str(db_path)) as conn:
-                    conn.row_factory = sqlite3.Row
-                    row = conn.execute(
-                        "SELECT draft_year, round_num, overall_pick, organization "
-                        "FROM historical_draft_picks WHERE player_id = ? ORDER BY draft_year ASC LIMIT 1",
-                        (player_id,)
-                    ).fetchone()
-                    if row:
-                        return f"{row['draft_year']} г., Раунд {row['round_num']}, Пик {row['overall_pick']}"
-        except Exception:
-            pass
-        return None
+        from bot.database.historical_reads import read_rows
+        rows = read_rows("SELECT draft_year, round_num, overall_pick FROM historical_draft_picks "
+                         "WHERE player_id = ? ORDER BY draft_year ASC LIMIT 1", (player_id,))
+        return format_draft(rows[0]["draft_year"], rows[0]["round_num"], rows[0]["overall_pick"]) if rows else None
 
     @staticmethod
     def _get_static_player_name(player_id: int) -> Optional[str]:
@@ -756,8 +602,6 @@ class NBAApiAdapter(BaseStatsProvider):
             return dto
 
         # Zero-Network I/O check for retired/historical players
-        from unittest.mock import Mock
-        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(commonplayerinfo.CommonPlayerInfo, Mock)
 
         local_p = self._get_local_player_row(player_id)
         from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
@@ -769,7 +613,7 @@ class NBAApiAdapter(BaseStatsProvider):
         elif self._is_player_retired_static(player_id):
             is_retired = True
 
-        if is_retired and not is_custom_mock:
+        if is_retired and self.prefer_local:
             h = local_p.get("height") if local_p else None
             w = local_p.get("weight") if local_p else None
             pos = local_p.get("position") if local_p else None
@@ -855,8 +699,6 @@ class NBAApiAdapter(BaseStatsProvider):
         if cached:
             return cached
 
-        from unittest.mock import Mock
-        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(playercareerstats.PlayerCareerStats, Mock)
 
         local_p = self._get_local_player_row(player_id)
         from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
@@ -866,7 +708,7 @@ class NBAApiAdapter(BaseStatsProvider):
             or self._is_player_retired_static(player_id)
         )
 
-        if is_retired and not is_custom_mock:
+        if is_retired and self.prefer_local:
             local_gp = local_p.get("gp_career") if local_p else None
             fg_pct = local_p.get("fg_pct") if local_p else None
             fg3_pct = local_p.get("fg3_pct") if local_p else None
@@ -1008,8 +850,7 @@ class NBAApiAdapter(BaseStatsProvider):
             await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
             return dto
 
-        headers = seasons_rs["headers"]
-        raw_rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
+        raw_rows = result_rows(seasons_rs)
         resolved_rows = self._resolve_career_totals(raw_rows)
         latest_row = resolved_rows[-1]
 
@@ -1031,10 +872,8 @@ class NBAApiAdapter(BaseStatsProvider):
             or (local_p is not None and not bool(local_p.get("is_active", True)))
             or self._is_player_retired_static(player_id)
         )
-        from unittest.mock import Mock
-        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(playercareerstats.PlayerCareerStats, Mock)
 
-        local_career = local_p.get("career_payload") if local_p and is_retired and not is_custom_mock else None
+        local_career = local_p.get("career_payload") if local_p and is_retired and self.prefer_local else None
         local_totals = safe_extract_result_set(local_career, target_name="CareerTotalsRegularSeason") if isinstance(local_career, dict) else None
         if not local_totals or not local_totals.get("rowSet"):
             local_career = None
@@ -1047,7 +886,7 @@ class NBAApiAdapter(BaseStatsProvider):
                                 for field in ("FGA", "FG_PCT", "MIN"))):
                 local_career = None
 
-        if is_retired and not is_custom_mock and local_p and local_career is None:
+        if is_retired and self.prefer_local and local_p and local_career is None:
             gp = int(local_p.get("gp_career") or 0)
             pts = float(local_p.get("pts_career") or 0.0)
             reb = float(local_p.get("reb_career") or 0.0)
@@ -1193,8 +1032,7 @@ class NBAApiAdapter(BaseStatsProvider):
         if not seasons_rs or not seasons_rs.get("rowSet"):
             return []
 
-        headers = seasons_rs["headers"]
-        raw_rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
+        raw_rows = result_rows(seasons_rs)
         resolved_rows = self._resolve_career_totals(raw_rows)
 
         summaries: list[PlayerSeasonSummaryDTO] = []
@@ -1248,8 +1086,7 @@ class NBAApiAdapter(BaseStatsProvider):
         if not seasons_rs or not seasons_rs.get("rowSet"):
             return PlayerSeasonStatsDTO(season=season_id)
 
-        headers = seasons_rs["headers"]
-        raw_rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
+        raw_rows = result_rows(seasons_rs)
         resolved_rows = self._resolve_career_totals(raw_rows)
 
         target_row = next((r for r in resolved_rows if str(r.get("SEASON_ID")) == season_id), None)
@@ -1296,9 +1133,7 @@ class NBAApiAdapter(BaseStatsProvider):
             or (local_p is not None and not bool(local_p.get("is_active", True)))
             or self._is_player_retired_static(player_id)
         )
-        from unittest.mock import Mock
-        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(playergamelog.PlayerGameLog, Mock)
-        if is_retired and not is_custom_mock and season is None:
+        if is_retired and self.prefer_local and season is None:
             return []
 
         def _fetch(target_season: Optional[str] = None):
@@ -1409,8 +1244,7 @@ class NBAApiAdapter(BaseStatsProvider):
             return dto
 
         # Use latest season metrics for advanced calculations
-        headers = seasons_rs["headers"]
-        raw_rows = [dict(zip(headers, r)) for r in seasons_rs["rowSet"]]
+        raw_rows = result_rows(seasons_rs)
         resolved_rows = self._resolve_career_totals(raw_rows)
         latest_row = resolved_rows[-1]
 
@@ -1645,22 +1479,7 @@ class NBAApiAdapter(BaseStatsProvider):
             except Exception:
                 pass
 
-        # Check if running in a test environment with active mocks
-        from unittest.mock import Mock
-        is_custom_mock = False
-        if isinstance(self._execute_with_resilience, Mock):
-            is_custom_mock = True
-        elif isinstance(leaguestandingsv3.LeagueStandingsV3, Mock):
-            try:
-                ret = leaguestandingsv3.LeagueStandingsV3.return_value
-                if hasattr(ret, "get_dict"):
-                    val = ret.get_dict.return_value
-                    if isinstance(val, dict) and ("resultSets" in val or "resultSet" in val):
-                        is_custom_mock = True
-            except Exception:
-                pass
-
-        if not is_custom_mock and start_year is not None and start_year < 2026:
+        if self.prefer_local and start_year is not None and start_year < 2026:
             # Prefer the corrected local season registry to legacy SQL imports.
             from bot.analytics.rules.standings_history import get_historical_standings
             local_dto = get_historical_standings(season)
@@ -2199,20 +2018,9 @@ class NBAApiAdapter(BaseStatsProvider):
             start_yr = 2024
         draft_year = str(start_yr)
 
-        from unittest.mock import Mock
         from nba_api.stats.endpoints import drafthistory
-        is_custom_mock = False
-        if isinstance(drafthistory.DraftHistory, Mock):
-            try:
-                ret = drafthistory.DraftHistory.return_value
-                if hasattr(ret, "get_dict"):
-                    val = ret.get_dict.return_value
-                    if isinstance(val, dict) and ("resultSets" in val or "resultSet" in val):
-                        is_custom_mock = True
-            except Exception:
-                pass
 
-        if not is_custom_mock and start_yr < 2026:
+        if self.prefer_local and start_yr < 2026:
             # 1. Try local SQLite repository
             try:
                 from bot.database.session import get_session
@@ -2385,22 +2193,8 @@ class NBAApiAdapter(BaseStatsProvider):
         URL: https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json
         Returns mapping: game_id -> {home_score, away_score, game_clock, period, status_id, status_text, home_periods, away_periods, home_ot, away_ot}
         """
-        def _get():
-            url = "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json"
-            headers = {
-                "User-Agent": NBA_HEADERS.get("User-Agent", "Mozilla/5.0"),
-                "Accept": "application/json, text/plain, */*",
-                "Origin": "https://www.nba.com",
-                "Referer": "https://www.nba.com/",
-            }
-            resp = requests.get(url, headers=headers, timeout=5)
-            if resp.status_code == 200:
-                return resp.json()
-            return None
-
         try:
-            async with self._cdn_semaphore:
-                data = await asyncio.to_thread(_get)
+            data = await self.transport.live()
             if not data:
                 return {}
             from bot.services.source_observation import observe_response
@@ -2978,27 +2772,8 @@ class NBAApiAdapter(BaseStatsProvider):
 
         URL: https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json
         """
-        def _get():
-            url = f"https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json"
-            headers = {
-                "Accept": "application/json, text/plain, */*",
-                "Origin": "https://www.nba.com",
-                "Referer": "https://www.nba.com/",
-                "User-Agent": NBA_HEADERS.get("User-Agent", "Mozilla/5.0"),
-            }
-            resp = requests.get(url, headers=headers, timeout=5)
-            if resp.status_code == 200:
-                return resp.json()
-            elif resp.status_code == 404:
-                logger.debug(f"[BOXSCORE CDN] Game {game_id} returned HTTP 404 on CDN.")
-                return None
-            else:
-                logger.debug(f"[BOXSCORE CDN] Game {game_id} returned HTTP {resp.status_code} on CDN.")
-                return None
-
         try:
-            async with self._cdn_semaphore:
-                data = await asyncio.to_thread(_get)
+            data = await self.transport.live(game_id)
             if not data:
                 return None
             game_data = data.get("game")

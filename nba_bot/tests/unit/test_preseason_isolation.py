@@ -127,7 +127,7 @@ async def test_player_career_stats_strictly_uses_regular_season():
 @pytest.mark.asyncio
 async def test_gamelog_excludes_preseason_from_regular_season():
     """Verify that get_game_log excludes preseason matches from regular season cut and badges them PRE."""
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(prefer_local=False)
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
 

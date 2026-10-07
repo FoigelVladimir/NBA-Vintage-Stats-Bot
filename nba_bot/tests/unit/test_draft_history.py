@@ -253,7 +253,7 @@ def test_draft_history_for_key_seasons_1976_1978_1984_2003_2024():
 @pytest.mark.asyncio
 async def test_nba_api_adapter_universal_draft_resolver():
     """Verify adapter computes 4-digit draft year, extracts with safe_extract_result_set, and falls back gracefully."""
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(prefer_local=False)
     adapter.cache = AsyncMock()
     adapter.cache.get.return_value = None
 

@@ -149,7 +149,7 @@ async def test_strict_isolation_east_and_west_teams():
         {"TeamID": 4, "TeamCity": "Golden State", "TeamName": "Warriors", "Division": "Western", "WinPCT": 0.55},
     ]
 
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(prefer_local=False)
     adapter.cache = AsyncMock()
     adapter.cache.get.return_value = None
 

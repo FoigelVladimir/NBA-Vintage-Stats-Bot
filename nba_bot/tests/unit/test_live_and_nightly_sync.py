@@ -187,7 +187,7 @@ async def test_post_game_sync_filters_dnp_and_updates_players():
         synced_count = await daemon.post_game_sync("00224001")
 
     assert synced_count == 2
-    called_ids = [call.args[0] for call in provider.get_career_stats.call_args_list]
+    called_ids = [call.kwargs["player_id"] for call in provider.get_career_stats.call_args_list]
     assert 2544 in called_ids
     assert 1628369 in called_ids
     assert 999999 not in called_ids

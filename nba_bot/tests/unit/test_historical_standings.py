@@ -74,7 +74,7 @@ def test_franchise_lineage_modern_era_identity():
 @pytest.mark.asyncio
 async def test_nba_api_adapter_standings_historical_cache_key_permanent():
     """Verify historical standings (e.g. 1997-98) use key stats:standings:{season} with ttl=None."""
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(prefer_local=False)
     adapter.cache = AsyncMock()
     adapter.cache.get.return_value = None
     adapter.cache.set = AsyncMock()

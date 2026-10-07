@@ -110,7 +110,7 @@ async def test_execute_with_resilience_fast_fail_when_circuit_open():
 async def test_execute_with_resilience_does_not_retry_non_transient_parse_error():
     """A malformed endpoint response fails over immediately instead of repeating three times."""
     adapter = NBAApiAdapter()
-    adapter._min_request_interval = 0
+    adapter.transport._min_request_interval = 0
     attempts = 0
 
     def malformed_response():

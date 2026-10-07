@@ -16,6 +16,7 @@ from typing import Optional
 from bot.schemas.scoreboard import GameStatus, ScoreboardDTO
 from bot.services.base_stats_provider import BaseStatsProvider
 from bot.services.cache_service import CacheService
+from bot.services.refresh_rules import allows_participant_refresh, participant_ids, watched_games, player_requests
 
 logger = logging.getLogger(__name__)
 
@@ -153,11 +154,7 @@ class LiveDaemon:
             if self._scoreboard_date != sb.date_str:
                 self._scoreboard_date = sb.date_str
                 self._synced_games.clear()
-            cutoff = time_module.time() - 180.0
-            self.active_watched_games = {
-                game_id: viewed for game_id, viewed in self.active_watched_games.items()
-                if viewed >= cutoff
-            }
+            self.active_watched_games = watched_games(self.active_watched_games, time_module.time())
             new_state = self.compute_next_state(sb)
             self.state = new_state
             if new_state == LiveFSMState.FINAL_BURST:
@@ -178,7 +175,7 @@ class LiveDaemon:
                     if (status_val == "final" and g.game_id not in self._synced_games
                             and g.game_id not in self._sync_tasks):
                         # Zero data pollution guard: Preseason games (prefix '001') do NOT trigger post_game_sync of career regular season stats
-                        if not g.game_id.startswith("001"):
+                        if allows_participant_refresh(g.game_id):
                             task = asyncio.create_task(self._sync_finished_game(g.game_id))
                             self._sync_tasks[g.game_id] = task
                             task.add_done_callback(
@@ -200,11 +197,12 @@ class LiveDaemon:
         cache = getattr(self.stats_provider, "cache", None)
         if isinstance(cache, CacheService):
             await cache.invalidate_prefix(f"stats:{player_id}:")
-        await self.stats_provider.get_career_stats(player_id)
+        for operation, arguments in player_requests(player_id):
+            await getattr(self.stats_provider, operation)(**arguments)
 
     async def post_game_sync(self, game_id: str) -> int:
         """Post-game sync: background update of player career stats for participants."""
-        if not game_id or game_id.startswith("001"):
+        if not allows_participant_refresh(game_id):
             logger.info(f"Skipping post_game_sync for preseason game {game_id}")
             return 0
 
@@ -220,13 +218,7 @@ class LiveDaemon:
                 await cache.delete(f"stats:game:{game_id}:boxscore")
             box = await self.stats_provider.get_game_box_score(game_id)
             if box:
-                player_ids: set[int] = set()
-                for team_box in (box.away_team, box.home_team):
-                    for p in team_box.all_players:
-                        p_min = getattr(p, "minutes", "0")
-                        p_dnp = getattr(p, "is_dnp", False) or str(p_min).upper() == "DNP"
-                        if not p_dnp and p.player_id:
-                            player_ids.add(p.player_id)
+                player_ids = participant_ids(box)
 
                 for pid in player_ids:
                     try:
