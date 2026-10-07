@@ -1,4 +1,5 @@
 """Handler router for Head-to-Head player comparison flow and FSM state machine."""
+from html import escape
 import logging
 from typing import Optional
 
@@ -96,7 +97,7 @@ async def render_and_send_comparison(
         else:
             await target_message.answer(text=text, reply_markup=kb)
     except StatsServiceUnavailableError as exc:
-        err_text = f"⚠️ {exc.user_friendly_message}"
+        err_text = "⚠️ Данные временно недоступны. Попробуйте позже."
         kb = get_compare_cancel_kb(player1_id=p1_id)
         if is_edit:
             await target_message.edit_text(text=err_text, reply_markup=kb)
@@ -129,7 +130,7 @@ async def prompt_compare_mode(
         p2_name = f"Игрок #{p2_id}"
 
     text = (
-        f"⚖️ <b>Сравнение игроков: {p1_name} vs {p2_name}</b>\n\n"
+        f"⚖️ <b>Сравнение игроков: {escape(str(p1_name))} vs {escape(str(p2_name))}</b>\n\n"
         "Выберите режим сравнения:\n"
         "• <b>🏆 За всю карьеру</b> — сопоставление средних показателей за карьеру\n"
         "• <b>🗓 По сезонам</b> — сопоставление показателей в регулярном сезоне"
@@ -268,6 +269,9 @@ async def handle_second_player_input(
     player_repo: Optional[PlayerRepository] = None,
 ) -> None:
     """Process user text input with RapidFuzz and resolve candidates or direct comparison."""
+    if len(message.text or "") > 128:
+        await message.answer("Поисковый запрос слишком длинный. Максимум — 128 символов.")
+        return
     query = (message.text or "").strip()
     if not query:
         return
@@ -332,7 +336,7 @@ async def handle_second_player_input(
 
     if not results:
         await message.answer(
-            text=f"❌ Игрок по запросу «<b>{query}</b>» не найден в базе данных.\n"
+            text=f"❌ Игрок по запросу «<b>{escape(str(query))}</b>» не найден в базе данных.\n"
                  "Попробуйте ввести другое имя или фамилию:",
             reply_markup=get_compare_cancel_kb(player1_id=p1_id),
         )

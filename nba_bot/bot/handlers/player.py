@@ -1,4 +1,5 @@
 """Handlers and visual formatting for interactive player cards and statistics branches."""
+from html import escape
 import logging
 from typing import Any, Optional
 
@@ -97,19 +98,19 @@ def format_bio_summary(
     jersey_disp = f"  |  #{clean_jersey}" if has_valid_jersey else ""
 
     lines = [
-        f"👤 <b>{bio.name}</b>{jersey_disp}",
-        f"🏀 <b>Команда:</b> {team_disp}  |  {bio.position}",
-        f"📏 <b>Рост:</b> {bio.height}  |  <b>Вес:</b> {bio.weight}",
-        f"🎓 <b>Драфт:</b> {bio.draft}",
-        f"{status_emoji} <b>Статус:</b> {status_text}",
+        f"👤 <b>{escape(str(bio.name))}</b>{escape(str(jersey_disp))}",
+        f"🏀 <b>Команда:</b> {escape(str(team_disp))}  |  {escape(str(bio.position))}",
+        f"📏 <b>Рост:</b> {escape(str(bio.height))}  |  <b>Вес:</b> {escape(str(bio.weight))}",
+        f"🎓 <b>Драфт:</b> {escape(str(bio.draft))}",
+        f"{escape(str(status_emoji))} <b>Статус:</b> {escape(str(status_text))}",
         "",
     ]
 
     if bio.is_active and season_stats and season_stats.gp > 0:
-        season_header = f"📊 <b>Текущий сезон ({season_stats.season}):</b>"
+        season_header = f"📊 <b>Текущий сезон ({escape(str(season_stats.season))}):</b>"
         if season_stats.is_traded and season_stats.traded_teams:
             traded_str = "/".join(season_stats.traded_teams)
-            season_header = f"📊 <b>Текущий сезон ({season_stats.season} - {traded_str}):</b>"
+            season_header = f"📊 <b>Текущий сезон ({escape(str(season_stats.season))} - {escape(str(traded_str))}):</b>"
 
         min_val = f"{season_stats.min_per_game:.1f}" if season_stats.min_per_game is not None else "—"
         reb_val = f"{season_stats.reb_per_game:.1f}" if season_stats.reb_per_game is not None else "—"
@@ -126,10 +127,10 @@ def format_bio_summary(
 
         lines.extend([
             season_header,
-            f"• Игры (GP): <b>{season_stats.gp}</b>  |  Минуты (MIN): <b>{min_val}</b>",
-            f"• Очки (PTS): <b>{season_stats.pts_per_game:.1f}</b>  |  Подборы: <b>{reb_val}</b>  |  Передачи: <b>{season_stats.ast_per_game:.1f}</b>",
-            f"• Перехваты (STL): <b>{stl_val}</b>  |  Блоки: <b>{blk_val}</b>",
-            f"• Броски: FG <b>{fg_str}</b>  |  3PT <b>{fg3_str}</b>  |  FT <b>{ft_str}</b>",
+            f"• Игры (GP): <b>{escape(str(season_stats.gp))}</b>  |  Минуты (MIN): <b>{escape(str(min_val))}</b>",
+            f"• Очки (PTS): <b>{season_stats.pts_per_game:.1f}</b>  |  Подборы: <b>{escape(str(reb_val))}</b>  |  Передачи: <b>{season_stats.ast_per_game:.1f}</b>",
+            f"• Перехваты (STL): <b>{escape(str(stl_val))}</b>  |  Блоки: <b>{escape(str(blk_val))}</b>",
+            f"• Броски: FG <b>{escape(str(fg_str))}</b>  |  3PT <b>{escape(str(fg3_str))}</b>  |  FT <b>{escape(str(ft_str))}</b>",
         ])
 
         # Sprint 6.6 Consolidated Advanced Stats Block:
@@ -146,8 +147,8 @@ def format_bio_summary(
 
         lines.extend([
             "",
-            f"⏱ <b>{min_val} MIN</b> │ +/- <b>{pm_str}</b> │ USG% <b>{usg_str}</b>",
-            f"🎯 TS% <b>{ts_str}</b> │ eFG% <b>{efg_str}</b> │ GmSc <b>{gmsc_str}</b> │ AST/TOV <b>{ast_tov_str}</b>",
+            f"⏱ <b>{escape(str(min_val))} MIN</b> │ +/- <b>{escape(str(pm_str))}</b> │ USG% <b>{escape(str(usg_str))}</b>",
+            f"🎯 TS% <b>{escape(str(ts_str))}</b> │ eFG% <b>{escape(str(efg_str))}</b> │ GmSc <b>{escape(str(gmsc_str))}</b> │ AST/TOV <b>{escape(str(ast_tov_str))}</b>",
             "",
             METRICS_TOOLTIPS_BLOCK,
         ])
@@ -157,10 +158,10 @@ def format_bio_summary(
         c_fg3 = format_pct_val(career_stats.fg3_pct, allow_zero_without_attempts=False).strip()
         c_ft = format_pct_val(career_stats.ft_pct, allow_zero_without_attempts=False).strip()
         lines.extend([
-            f"🏆 <b>Итоги карьеры в NBA ({career_stats.gp_total} матчей):</b>",
+            f"🏆 <b>Итоги карьеры в NBA ({escape(str(career_stats.gp_total))} матчей):</b>",
             f"• Очки (PTS): <b>{career_stats.pts_per_game:.1f}</b> в среднем (всего: {int(career_stats.pts_total):,})",
             f"• Подборы (REB): <b>{career_stats.reb_per_game:.1f}</b>  |  Передачи (AST): <b>{career_stats.ast_per_game:.1f}</b>",
-            f"• Броски: FG <b>{c_fg}</b>  |  3PT <b>{c_fg3}</b>  |  FT <b>{c_ft}</b>",
+            f"• Броски: FG <b>{escape(str(c_fg))}</b>  |  3PT <b>{escape(str(c_fg3))}</b>  |  FT <b>{escape(str(c_ft))}</b>",
         ])
     else:
         lines.append("<i>Подробная статистика загружается через меню ниже.</i>")
@@ -208,7 +209,7 @@ def format_player_accolades_block(accolades: Any) -> list[str]:
     # 1. Championships
     champs = getattr(accolades, "championships", [])
     if champs:
-        lines.append(f"• {len(champs)}× Чемпион NBA ({', '.join(champs)})")
+        lines.append(f"• {len(champs)}× Чемпион NBA ({escape(', '.join(champs))})")
 
     # 2. MVPs
     mvp_parts = []
@@ -230,7 +231,7 @@ def format_player_accolades_block(accolades: Any) -> list[str]:
     if getattr(accolades, "mip_year", None):
         other_parts.append(f"MIP ({accolades.mip_year})")
     if other_parts:
-        lines.append(f"• {' │ '.join(other_parts)}")
+        lines.append(f"• {escape(' │ '.join(other_parts))}")
 
     # 4. All-NBA teams
     a1 = getattr(accolades, "all_nba_1st", 0)
@@ -271,7 +272,7 @@ def format_player_accolades_block(accolades: Any) -> list[str]:
     elif getattr(accolades, "all_rookie_1st", False):
         star_parts.append("All-Rookie 1st")
     if star_parts:
-        lines.append(f"• {' │ '.join(star_parts)}")
+        lines.append(f"• {escape(' │ '.join(star_parts))}")
 
     return lines
 
@@ -285,27 +286,27 @@ def format_career_view(bio: PlayerBioDTO, career: PlayerCareerStatsDTO) -> str:
     number = lambda value: f"{value:.1f}" if value is not None else "Нет данных"
     total = lambda value: f"{int(value):,}" if value is not None else "Нет данных"
     lines = [
-        f"🏆 <b>Карьера в NBA: {bio.name}</b>",
-        f"Всего матчей (GP): <b>{career.gp_total}</b>",
-        f"Всего игрового времени (MIN): <b>{total(career.min_total)} мин.</b>",
+        f"🏆 <b>Карьера в NBA: {escape(str(bio.name))}</b>",
+        f"Всего матчей (GP): <b>{escape(str(career.gp_total))}</b>",
+        f"Всего игрового времени (MIN): <b>{escape(str(total(career.min_total)))} мин.</b>",
         "",
         "📈 <b>Средние показатели за карьеру (Per Game):</b>",
         f"• Очки (PTS): <b>{career.pts_per_game:.1f}</b>",
         f"• Подборы (REB): <b>{career.reb_per_game:.1f}</b>",
         f"• Передачи (AST): <b>{career.ast_per_game:.1f}</b>",
-        f"• Перехваты (STL): <b>{number(career.stl_per_game)}</b>",
-        f"• Блок-шоты (BLK): <b>{number(career.blk_per_game)}</b>",
-        f"• Минуты (MIN): <b>{number(career.min_per_game)}</b>",
-        f"• Точность бросков (FG%): <b>{format_pct_val(career.fg_pct, allow_zero_without_attempts=True).strip()}</b>",
-        f"• 3-очковые броски (3PT%): <b>{format_pct_val(career.fg3_pct, allow_zero_without_attempts=True).strip()}</b>",
-        f"• Штрафные броски (FT%): <b>{format_pct_val(career.ft_pct, allow_zero_without_attempts=True).strip()}</b>",
+        f"• Перехваты (STL): <b>{escape(str(number(career.stl_per_game)))}</b>",
+        f"• Блок-шоты (BLK): <b>{escape(str(number(career.blk_per_game)))}</b>",
+        f"• Минуты (MIN): <b>{escape(str(number(career.min_per_game)))}</b>",
+        f"• Точность бросков (FG%): <b>{escape(str(format_pct_val(career.fg_pct, allow_zero_without_attempts=True).strip()))}</b>",
+        f"• 3-очковые броски (3PT%): <b>{escape(str(format_pct_val(career.fg3_pct, allow_zero_without_attempts=True).strip()))}</b>",
+        f"• Штрафные броски (FT%): <b>{escape(str(format_pct_val(career.ft_pct, allow_zero_without_attempts=True).strip()))}</b>",
         "",
         "📊 <b>Суммарные показатели (Career Totals):</b>",
         f"• Очки: <b>{int(career.pts_total):,}</b>",
         f"• Подборы: <b>{int(career.reb_total):,}</b>",
         f"• Передачи: <b>{int(career.ast_total):,}</b>",
-        f"• Перехваты: <b>{total(career.stl_total)}</b>",
-        f"• Блок-шоты: <b>{total(career.blk_total)}</b>",
+        f"• Перехваты: <b>{escape(str(total(career.stl_total)))}</b>",
+        f"• Блок-шоты: <b>{escape(str(total(career.blk_total)))}</b>",
     ]
     return "\n".join(lines)
 
@@ -328,22 +329,22 @@ def format_season_detail(bio: PlayerBioDTO, season: PlayerSeasonStatsDTO) -> str
     gp_val = str(season.gp) if season.gp is not None else "—"
 
     lines = [
-        f"🗓 <b>Сезон {season.season}: {bio.name} ({team_lbl})</b>",
-        f"Матчей сыграно (GP): <b>{gp_val}</b>",
+        f"🗓 <b>Сезон {escape(str(season.season))}: {escape(str(bio.name))} ({escape(str(team_lbl))})</b>",
+        f"Матчей сыграно (GP): <b>{escape(str(gp_val))}</b>",
         "",
         "📈 <b>Средняя статистика за матч:</b>",
-        f"• Очки (PTS): <b>{pts_val}</b>",
-        f"• Подборы (REB): <b>{reb_val}</b>",
-        f"• Передачи (AST): <b>{ast_val}</b>",
-        f"• Перехваты (STL): <b>{stl_val}</b>",
-        f"• Блок-шоты (BLK): <b>{blk_val}</b>",
-        f"• Потери (TOV): <b>{tov_val}</b>",
-        f"• Игровые минуты (MIN): <b>{min_val}</b>",
+        f"• Очки (PTS): <b>{escape(str(pts_val))}</b>",
+        f"• Подборы (REB): <b>{escape(str(reb_val))}</b>",
+        f"• Передачи (AST): <b>{escape(str(ast_val))}</b>",
+        f"• Перехваты (STL): <b>{escape(str(stl_val))}</b>",
+        f"• Блок-шоты (BLK): <b>{escape(str(blk_val))}</b>",
+        f"• Потери (TOV): <b>{escape(str(tov_val))}</b>",
+        f"• Игровые минуты (MIN): <b>{escape(str(min_val))}</b>",
         "",
         "🎯 <b>Процент попаданий:</b>",
-        f"• С игры (FG%): <b>{fg_str}</b>",
-        f"• 3-очковые (3PT%): <b>{fg3_str}</b>",
-        f"• Штрафные (FT%): <b>{ft_str}</b>",
+        f"• С игры (FG%): <b>{escape(str(fg_str))}</b>",
+        f"• 3-очковые (3PT%): <b>{escape(str(fg3_str))}</b>",
+        f"• Штрафные (FT%): <b>{escape(str(ft_str))}</b>",
     ]
 
     if season.is_traded and season.splits:
@@ -351,7 +352,7 @@ def format_season_detail(bio: PlayerBioDTO, season: PlayerSeasonStatsDTO) -> str
         lines.append("🔄 <b>Выступления по клубам (Trade Splits):</b>")
         for sp in season.splits:
             pm_split = f" | +/- {format_plus_minus(sp.plus_minus)}" if sp.plus_minus is not None else ""
-            lines.append(f"• <b>{sp.team_abbreviation}</b>: {sp.games_played} игр | {sp.pts:.1f} PTS • {sp.ast:.1f} AST{pm_split}")
+            lines.append(f"• <b>{escape(str(sp.team_abbreviation))}</b>: {escape(str(sp.games_played))} игр | {sp.pts:.1f} PTS • {sp.ast:.1f} AST{escape(str(pm_split))}")
 
     return "\n".join(lines)
 
@@ -374,11 +375,11 @@ def format_local_season_appearances(name: str, season_id: str, rows) -> str:
     teams = ", ".join(row.team_tri for row in rows)
     status = "частичное" if any(row.coverage_status == "partial" for row in rows) else "по каталогу матчей полное"
     lines = [
-        f"🗓 <b>Сезон {season_id}: {name} ({teams})</b>",
-        f"Регулярный сезон · матчей: <b>{gp}</b>",
+        f"🗓 <b>Сезон {escape(str(season_id))}: {escape(str(name))} ({escape(str(teams))})</b>",
+        f"Регулярный сезон · матчей: <b>{escape(str(gp))}</b>",
         f"Очки: <b>{points_total:,}</b> ({points_total / gp:.1f} за матч)" if points_total is not None and gp else "Очки: <b>—</b>",
-        f"FG: <b>{fgm if fgm is not None else '—'}/{fga if fga is not None else '—'}</b> · {pct(fgm, fga)}",
-        f"FT: <b>{ftm if ftm is not None else '—'}/{fta if fta is not None else '—'}</b> · {pct(ftm, fta)}",
+        f"FG: <b>{escape(str(fgm if fgm is not None else '—'))}/{escape(str(fga if fga is not None else '—'))}</b> · {escape(str(pct(fgm, fga)))}",
+        f"FT: <b>{escape(str(ftm if ftm is not None else '—'))}/{escape(str(fta if fta is not None else '—'))}</b> · {escape(str(pct(ftm, fta)))}",
         f"Покрытие каталога матчей: {status}. Неизвестные поля показаны прочерком.",
         "",
         "<b>По командам:</b>",
@@ -387,13 +388,13 @@ def format_local_season_appearances(name: str, season_id: str, rows) -> str:
         row_points = f"{row.points:,}" if row.points is not None else "—"
         row_fg = pct(row.fgm, row.fga)
         row_ft = pct(row.ftm, row.fta)
-        lines.append(f"• {row.team_tri}: {row.games_played} игр · {row_points} очков · FG {row_fg} · FT {row_ft}")
+        lines.append(f"• {escape(row.team_tri)}: {row.games_played} игр · {row_points} очков · FG {row_fg} · FT {row_ft}")
     if len({row.team_id for row in rows}) > 1:
         from bot.database.season_player_context import last_game
         observed = last_game(rows[0].player_id, season_id)
         lines.append("↔ Выступал за несколько клубов; конечная команда сезона не подтверждена.")
         if observed:
-            lines.append(f"Последний зафиксированный матч: {observed['team_tri']} · {observed['date'][:10]}")
+            lines.append(f"Последний зафиксированный матч: {escape(observed['team_tri'])} · {escape(observed['date'][:10])}")
     return "\n".join(lines)
 
 
@@ -430,13 +431,13 @@ def format_game_log(
         slice_badge = "🏆 Матчи Плей-офф" if is_po else "🏀 Регулярный чемпионат"
 
     if not bio.is_active:
-        header_title = f"📜 <b>ЗАКЛЮЧИТЕЛЬНЫЕ МАТЧИ КАРЬЕРЫ: {bio.name}</b>"
+        header_title = f"📜 <b>ЗАКЛЮЧИТЕЛЬНЫЕ МАТЧИ КАРЬЕРЫ: {escape(str(bio.name))}</b>"
     else:
-        header_title = f"📅 <b>ПОСЛЕДНИЕ МАТЧИ: {bio.name}</b>"
+        header_title = f"📅 <b>ПОСЛЕДНИЕ МАТЧИ: {escape(str(bio.name))}</b>"
 
     lines = [
         header_title,
-        f"Срез: <b>{slice_badge}</b>",
+        f"Срез: <b>{escape(str(slice_badge))}</b>",
         "",
     ]
     if not entries:
@@ -448,10 +449,10 @@ def format_game_log(
         badge = e.game_badge or ("🏆 ПО" if is_po else "🏀 РЕГ")
         fg_str = f"{int(round(e.fg_pct * 100))}%" if e.fg_pct else "0%"
 
-        lines.append(f"• <b>{header_text}</b>")
+        lines.append(f"• <b>{escape(str(header_text))}</b>")
         lines.append(f"└ {badge} | {e.pts} PTS • {e.reb} REB • {e.ast} AST │ FG {fg_str}")
         if e.series_status:
-            lines.append(f"  └ <i>{e.series_status}</i>")
+            lines.append(f"  └ <i>{escape(str(e.series_status))}</i>")
 
     return "\n".join(lines)
 
@@ -513,27 +514,27 @@ def format_advanced_stats(
     usg_str = format_pct_val(usg_val)
 
     lines = [
-        f"📈 <b>ОФИЦИАЛЬНАЯ РАСШИРЕННАЯ СТАТИСТИКА: {bio.name}</b>",
-        f"Период: {season_label} | {team_name}",
+        f"📈 <b>ОФИЦИАЛЬНАЯ РАСШИРЕННАЯ СТАТИСТИКА: {escape(str(bio.name))}</b>",
+        f"Период: {escape(season_label)} | {escape(team_name)}",
         "— = нет данных для этого периода.",
         "",
         "🎯 <b>Эффективность бросков:</b>",
-        f"├ True Shooting (TS%):      <b>{ts_pct_str}</b>",
-        f"├ Effective FG (eFG%):      <b>{efg_pct_str}</b>",
-        f"├ 3P Attempt Rate (3PAr):   <b>{threepar_str}</b>",
-        f"└ FT Attempt Rate (FTr):    <b>{ftr_str}</b>",
+        f"├ True Shooting (TS%):      <b>{escape(str(ts_pct_str))}</b>",
+        f"├ Effective FG (eFG%):      <b>{escape(str(efg_pct_str))}</b>",
+        f"├ 3P Attempt Rate (3PAr):   <b>{escape(str(threepar_str))}</b>",
+        f"└ FT Attempt Rate (FTr):    <b>{escape(str(ftr_str))}</b>",
         "",
         "⚡️ <b>Продуктивность и розыгрыш:</b>",
-        f"├ USG% (Usage Rate):        <b>{usg_str}</b>",
-        f"├ Game Score (Hollinger):   <b>{gm_sc_str}</b>",
-        f"├ AST/TOV Ratio:            <b>{ast_tov_str}</b>",
-        f"└ Stocks (STL + BLK):       <b>{stocks_str}</b> за игру",
+        f"├ USG% (Usage Rate):        <b>{escape(str(usg_str))}</b>",
+        f"├ Game Score (Hollinger):   <b>{escape(str(gm_sc_str))}</b>",
+        f"├ AST/TOV Ratio:            <b>{escape(str(ast_tov_str))}</b>",
+        f"└ Stocks (STL + BLK):       <b>{escape(str(stocks_str))}</b> за игру",
         "",
         "🏟 <b>Влияние на паркете (Impact & On/Off):</b>",
-        f"├ +/- за матч:              <b>{pm_str}</b>",
-        f"├ On-Court Net Rating:      <b>{on_court_str}</b>",
-        f"├ Off-Court Net Rating:     <b>{off_court_str}</b>",
-        f"└ On/Off Differential:      <b>{on_off_diff_str}</b>",
+        f"├ +/- за матч:              <b>{escape(str(pm_str))}</b>",
+        f"├ On-Court Net Rating:      <b>{escape(str(on_court_str))}</b>",
+        f"├ Off-Court Net Rating:     <b>{escape(str(off_court_str))}</b>",
+        f"└ On/Off Differential:      <b>{escape(str(on_off_diff_str))}</b>",
         "",
         METRICS_TOOLTIPS_BLOCK,
     ]
@@ -665,7 +666,7 @@ async def handle_legacy_player_select(
     try:
         await send_player_card(callback.message, player_id=player_id, is_edit=False)
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
 
 
 # Primary typed navigation handler
@@ -732,7 +733,7 @@ async def handle_player_nav_callback(
                     if remote else local
                 )
             seasons = sorted(season_map.values(), key=lambda item: item.season_id, reverse=True)
-            text = f"🗓 <b>Карьерные сезоны: {bio.name}</b>\nВыберите сезон для подробностей:"
+            text = f"🗓 <b>Карьерные сезоны: {escape(str(bio.name))}</b>\nВыберите сезон для подробностей:"
             if not seasons:
                 text += "\n\nЛокальные данные сезонов пока не найдены."
             kb = get_seasons_paginator_kb(player_id, seasons, page=callback_data.page, back_to=back_to)
@@ -814,8 +815,8 @@ async def handle_player_nav_callback(
 
             text = (
                 f"🧠 <b>AI LAB: ВЫБОР СЕЗОНА</b>\n"
-                + (f"Выберите сезон для расчета аналитического профиля <b>{bio.name}</b>:"
-                   if seasons else f"Подтверждённые сезоны <b>{bio.name}</b> пока недоступны.")
+                + (f"Выберите сезон для расчета аналитического профиля <b>{escape(str(bio.name))}</b>:"
+                   if seasons else f"Подтверждённые сезоны <b>{escape(str(bio.name))}</b> пока недоступны.")
             )
             kb = get_ai_seasons_paginator_kb(
                 player_id=player_id,

@@ -1,4 +1,5 @@
 """Handlers for the Teams Hub, rosters, standings, and team statistics."""
+from html import escape
 from bot.utils.season import current_season
 
 import logging
@@ -89,7 +90,7 @@ def format_team_card_text(
 
     rings = get_team_championships(team_id) if team_id else []
     if rings:
-        champ_line = f"🏆 Чемпион NBA ({len(rings)}): {', '.join(rings)}"
+        champ_line = f"🏆 Чемпион NBA ({len(rings)}): {escape(', '.join(rings))}"
     else:
         champ_line = "🏆 Чемпион NBA: —"
 
@@ -98,12 +99,12 @@ def format_team_card_text(
     conf_prep = "Востоке" if conference.lower() == "east" else "Западе"
 
     lines = [
-        f"{emoji} <b>{team_name.upper()} ({abbreviation})</b>",
+        f"{escape(str(emoji))} <b>{escape(str(team_name.upper()))} ({escape(str(abbreviation))})</b>",
         champ_line,
-        f"{conf_ru} конференция | {division} Division",
+        f"{conf_ru} конференция | {escape(division)} Division",
         "",
-        f"🏆 <b>Текущее положение:</b> #{rank} на {conf_prep} ({wins}-{losses})",
-        f"🔥 <b>Серия:</b> {streak} | <b>Последние 10 матчей:</b> {l10}",
+        f"🏆 <b>Текущее положение:</b> #{escape(str(rank))} на {escape(str(conf_prep))} ({escape(str(wins))}-{escape(str(losses))})",
+        f"🔥 <b>Серия:</b> {escape(str(streak))} | <b>Последние 10 матчей:</b> {escape(str(l10))}",
     ]
     return "\n".join(lines)
 
@@ -115,9 +116,9 @@ def format_team_stats_text(team_name: str, stats: Optional[TeamAdvancedStatsDTO]
         from bot.presentation.grid_formatter import format_team_preseason_metrics_stub
         grid_block = format_team_preseason_metrics_stub(width=28)
         return (
-            f"📊 <b>Статистика команды: {team_name}</b>\n"
-            f"🏀 <i>Сезон NBA {season} (Предсезонка)</i>\n\n"
-            f"<pre>\n{grid_block}\n</pre>\n\n"
+            f"📊 <b>Статистика команды: {escape(str(team_name))}</b>\n"
+            f"🏀 <i>Сезон NBA {escape(str(season))} (Предсезонка)</i>\n\n"
+            f"<pre>\n{escape(str(grid_block))}\n</pre>\n\n"
             f"⏳ <i>Официальные расширенные рейтинги эффективности лиги "
             f"будут рассчитаны после старта регулярного чемпионата.</i>"
         )
@@ -129,16 +130,16 @@ def format_team_stats_text(team_name: str, stats: Optional[TeamAdvancedStatsDTO]
     drtg_rank = f" (#{stats.drtg_rank})" if stats.drtg_rank else ""
 
     lines = [
-        f"📊 <b>Статистика команды: {team_name}</b> (Срез: Сезон {effective_season})",
+        f"📊 <b>Статистика команды: {escape(str(team_name))}</b> (Срез: Сезон {escape(str(effective_season))})",
         "",
-        f"⚡️ <b>Темп игры (Pace):</b> <b>{stats.pace}</b> влад/48мин{pace_rank}",
-        f"🎯 <b>Offensive Rating (ORTG):</b> <b>{stats.ortg}</b>{ortg_rank}",
-        f"🛡 <b>Defensive Rating (DRTG):</b> <b>{stats.drtg}</b>{drtg_rank}",
-        f"⚖️ <b>Net Rating:</b> <b>{net_prefix}{stats.net_rating}</b>",
+        f"⚡️ <b>Темп игры (Pace):</b> <b>{escape(str(stats.pace))}</b> влад/48мин{escape(str(pace_rank))}",
+        f"🎯 <b>Offensive Rating (ORTG):</b> <b>{escape(str(stats.ortg))}</b>{escape(str(ortg_rank))}",
+        f"🛡 <b>Defensive Rating (DRTG):</b> <b>{escape(str(stats.drtg))}</b>{escape(str(drtg_rank))}",
+        f"⚖️ <b>Net Rating:</b> <b>{escape(str(net_prefix))}{escape(str(stats.net_rating))}</b>",
         "",
         "🏀 <b>Результативность:</b>",
-        f"• Забивают в среднем: <b>{stats.pts_per_game}</b> очков",
-        f"• Пропускают в среднем: <b>{stats.opp_pts_per_game}</b> очков",
+        f"• Забивают в среднем: <b>{escape(str(stats.pts_per_game))}</b> очков",
+        f"• Пропускают в среднем: <b>{escape(str(stats.opp_pts_per_game))}</b> очков",
         "",
         "💡 <i>ORTG / DRTG — количество набранных / пропущенных очков в пересчете на 100 владений.</i>",
     ]
@@ -153,8 +154,8 @@ def format_standings_text(conference: str, standings: LeagueStandingsDTO) -> str
 
     if not teams_list:
         return (
-            f"🏆 <b>Турнирная таблица NBA ({conf_ru} конференция)</b>\n\n"
-            f"Турнирная таблица за сезон {standings.season} пока недоступна."
+            f"🏆 <b>Турнирная таблица NBA ({escape(str(conf_ru))} конференция)</b>\n\n"
+            f"Турнирная таблица за сезон {escape(str(standings.season))} пока недоступна."
         )
 
     from bot.presentation.grid_formatter import format_standings_table
@@ -172,9 +173,9 @@ def format_standings_text(conference: str, standings: LeagueStandingsDTO) -> str
     grid_str = format_standings_table(standings_data)
 
     lines = [
-        f"🏆 <b>Турнирная таблица NBA ({conf_ru} конференция)</b>",
+        f"🏆 <b>Турнирная таблица NBA ({escape(str(conf_ru))} конференция)</b>",
         "",
-        f"<pre>{grid_str}</pre>",
+        f"<pre>{escape(str(grid_str))}</pre>",
         "",
         "💡 <i>GB — отставание, STRK — текущая победная/проигрышная серия. "
         "Срез L10 доступен в индивидуальной карточке команды.</i>",
@@ -227,7 +228,7 @@ async def callback_conference_teams(
     teams = sorted(teams, key=lambda t: t.full_name)
 
     text = (
-        f"🏀 <b>{conf_ru} конференция NBA</b>\n\n"
+        f"🏀 <b>{escape(str(conf_ru))} конференция NBA</b>\n\n"
         f"Выберите команду из списка (всего 15 клубов):"
     )
     kb = get_conference_teams_kb(conference=conf, teams=teams)
@@ -359,7 +360,7 @@ async def callback_team_roster(
 
     season_label = roster.season
     if not roster.data_available:
-        await safe_edit_content(callback, text=f"👥 <b>Текущий состав: {team_name} ({season_label})</b>\nСостав пока недоступен.",
+        await safe_edit_content(callback, text=f"👥 <b>Текущий состав: {escape(str(team_name))} ({escape(str(season_label))})</b>\nСостав пока недоступен.",
                                 reply_markup=navigation(callback_data, retry=True))
         return
     page_size = 6
@@ -379,15 +380,15 @@ async def callback_team_roster(
         if getattr(p, "weight", None) and p.weight != "N/A":
             hw_parts.append(format_weight(p.weight))
         hw_str = f" │ {' │ '.join(hw_parts)}" if hw_parts else ""
-        player_items.append(f"• {jersey}<b>{p.full_name}</b> {pos_str}{hw_str}".rstrip())
+        player_items.append(f"• {escape(str(jersey))}<b>{escape(str(p.full_name))}</b> {escape(str(pos_str))}{escape(str(hw_str))}".rstrip())
 
     players_block = "\n".join(player_items) if player_items else "<i>Нет данных</i>"
 
     text = (
-        f"👥 <b>Текущий состав: {team_name} ({season_label})</b>\n"
+        f"👥 <b>Текущий состав: {escape(str(team_name))} ({escape(str(season_label))})</b>\n"
         + ("⚠️ Резервный снимок: свежие данные недоступны.\n" if roster.is_stale else "")
         +
-        f"Всего игроков в заявке: <b>{total_players}</b> (Стр. {curr_page}/{total_pages})\n\n"
+        f"Всего игроков в заявке: <b>{escape(str(total_players))}</b> (Стр. {escape(str(curr_page))}/{escape(str(total_pages))})\n\n"
         f"{players_block}\n\n"
         + (f"Источник: NBA API · получено {roster.fetched_at:%d.%m.%Y %H:%M} UTC\n" if roster.fetched_at else "")
         + f"<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>"
@@ -435,7 +436,7 @@ async def callback_team_season_players(
     pages = max(1, (len(appearances) + 5) // 6)
     page = max(1, min(callback_data.page, pages))
     selected = appearances[(page - 1) * 6:page * 6]
-    lines = [f"🏀 <b>Игроки сезона: {name} ({season})</b>",
+    lines = [f"🏀 <b>Игроки сезона: {escape(str(name))} ({escape(str(season))})</b>",
              "Игроки, выходившие на площадку · регулярный сезон"]
     if not appearances:
         lines.append("Данные об участниках регулярного сезона пока недоступны.")
@@ -445,7 +446,7 @@ async def callback_team_season_players(
         lines.append("")
         for row in selected:
             mark = " ↔" if row.player_id in multi_team else ""
-            lines.append(f"• <b>{row.player_name}</b>{mark} · {positions.get(row.player_id, '—')} · {row.games_played} игр")
+            lines.append(f"• <b>{escape(str(row.player_name))}</b>{escape(str(mark))} · {escape(str(positions.get(row.player_id, '—')))} · {escape(str(row.games_played))} игр")
         lines.append("\n↔ — несколько клубов, не обязательно обмен. Общ. — общая позиция.")
     players = [RosterPlayerDTO(player_id=row.player_id, full_name=row.player_name,
                 position=positions.get(row.player_id, "—"))
@@ -528,7 +529,7 @@ async def callback_team_ratings(
         ratings = await stats_provider.get_league_team_ratings(season=season)
     except StatsServiceUnavailableError as exc:
         if callback.message:
-            await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+            await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
         return
     except Exception as exc:
         logger.error(f"Failed to fetch team ratings: {exc}", exc_info=True)

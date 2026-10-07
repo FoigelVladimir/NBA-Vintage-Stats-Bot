@@ -1,4 +1,5 @@
 """Handlers for the Historical Seasons Archive Hub, All-NBA teams, and All-Star games."""
+from html import escape
 import logging
 from bot.utils.season import current_season
 from typing import Optional, Union
@@ -115,18 +116,18 @@ def format_season_card_text(
 
     if (start_year is not None and start_year >= int(current_season()[:4])) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
         lines = [
-            f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
+            f"🏆 <b>ИТОГИ СЕЗОНА NBA {escape(str(season_id))}</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
             f"🏀 Сезон NBA {season_id} находится в процессе (предсезонка). Итоговые награды, чемпион и сетка плей-офф будут сформированы по завершении чемпионата.",
         ]
         return "\n".join(lines)
 
     lines = [
-        f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
+        f"🏆 <b>ИТОГИ СЕЗОНА NBA {escape(str(season_id))}</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"🥇 <b>Чемпион:</b> {champion_name}",
-        f"🥈 <b>Финалист:</b> {runner_up_name}",
-        f"⚔️ <b>Счет финальной серии:</b> {finals_score}",
+        f"🥇 <b>Чемпион:</b> {escape(str(champion_name))}",
+        f"🥈 <b>Финалист:</b> {escape(str(runner_up_name))}",
+        f"⚔️ <b>Счет финальной серии:</b> {escape(str(finals_score))}",
         "",
     ]
 
@@ -135,30 +136,30 @@ def format_season_card_text(
 
     if awards is not None:
         if awards.mvp:
-            lines.append(f"👑 <b>MVP регулярного сезона:</b> {awards.mvp}")
+            lines.append(f"👑 <b>MVP регулярного сезона:</b> {escape(str(awards.mvp))}")
         if awards.finals_mvp:
-            lines.append(f"🎖 <b>MVP Финала:</b> {awards.finals_mvp}")
+            lines.append(f"🎖 <b>MVP Финала:</b> {escape(str(awards.finals_mvp))}")
         if awards.dpoy:
-            lines.append(f"🛡 <b>DPOY:</b> {awards.dpoy}")
+            lines.append(f"🛡 <b>DPOY:</b> {escape(str(awards.dpoy))}")
         if awards.roty:
-            lines.append(f"🌟 <b>ROTY:</b> {awards.roty}")
+            lines.append(f"🌟 <b>ROTY:</b> {escape(str(awards.roty))}")
         if awards.sixth_man:
-            lines.append(f"⚡️ <b>6th Man:</b> {awards.sixth_man}")
+            lines.append(f"⚡️ <b>6th Man:</b> {escape(str(awards.sixth_man))}")
         if awards.mip:
-            lines.append(f"📈 <b>MIP:</b> {awards.mip}")
+            lines.append(f"📈 <b>MIP:</b> {escape(str(awards.mip))}")
         if awards.clutch_poy:
-            lines.append(f"❄️ <b>Clutch POY:</b> {awards.clutch_poy}")
+            lines.append(f"❄️ <b>Clutch POY:</b> {escape(str(awards.clutch_poy))}")
         if awards.coty:
-            lines.append(f"👔 <b>Тренер года:</b> {awards.coty}")
+            lines.append(f"👔 <b>Тренер года:</b> {escape(str(awards.coty))}")
         if awards.scoring_leader:
-            lines.append(f"🎯 <b>Лидер по очкам:</b> {awards.scoring_leader}")
+            lines.append(f"🎯 <b>Лидер по очкам:</b> {escape(str(awards.scoring_leader))}")
     else:
         if season_mvp and season_mvp != "Не вручался":
-            lines.append(f"👑 <b>MVP регулярного сезона:</b> {season_mvp}")
+            lines.append(f"👑 <b>MVP регулярного сезона:</b> {escape(str(season_mvp))}")
         if finals_mvp and finals_mvp != "Не вручался":
-            lines.append(f"🎖 <b>MVP Финала:</b> {finals_mvp}")
+            lines.append(f"🎖 <b>MVP Финала:</b> {escape(str(finals_mvp))}")
         if scoring_leader and scoring_leader != "N/A":
-            lines.append(f"🎯 <b>Лидер по очкам:</b> {scoring_leader}")
+            lines.append(f"🎯 <b>Лидер по очкам:</b> {escape(str(scoring_leader))}")
 
     return "\n".join(lines)
 
@@ -201,8 +202,8 @@ async def callback_archive_decade_seasons(
     seasons = await archive_repo.get_by_decade(decade)
 
     text = (
-        f"📜 <b>Сезоны эпохи {decade}</b>\n\n"
-        f"Найдено исторических сезонов в базе: <b>{len(seasons)}</b>\n"
+        f"📜 <b>Сезоны эпохи {escape(str(decade))}</b>\n\n"
+        f"Найдено исторических сезонов в базе: <b>{escape(str(len(seasons)))}</b>\n"
         f"Выберите сезон для просмотра итогов финала, MVP и символических сборных:"
     )
     kb = get_decade_seasons_kb(decade=decade, seasons=seasons)
@@ -286,8 +287,8 @@ async def callback_archive_roster(
     team_badge = "🟢" if identity.abbreviation == "SEA" else ("🔴" if identity.abbreviation == "CHI" else "🏀")
 
     lines = [
-        f"{team_badge} <b>{identity.team_name} ({identity.abbreviation})</b>",
-        f"📅 <b>Игроки сезона {season_id}</b>",
+        f"{escape(str(team_badge))} <b>{escape(str(identity.team_name))} ({escape(str(identity.abbreviation))})</b>",
+        f"📅 <b>Игроки сезона {escape(str(season_id))}</b>",
         "Игроки, выходившие на площадку · регулярный сезон",
         "",
     ]
@@ -296,13 +297,13 @@ async def callback_archive_roster(
     else:
         current_page = max(1, min(page, (len(appearances) + 7) // 8))
         selected = appearances[(current_page - 1) * 8:current_page * 8]
-        lines.append(f"👥 Подтверждено игроков: <b>{len(appearances)}</b> · стр. {current_page}")
+        lines.append(f"👥 Подтверждено игроков: <b>{escape(str(len(appearances)))}</b> · стр. {escape(str(current_page))}")
         if excluded or any(row.coverage_status != "complete" for row in appearances):
             lines.append("⚠️ Список может быть неполным.")
         lines.append("")
         for row in selected:
             mark = " ↔" if row.player_id in multi_team else ""
-            lines.append(f"• <b>{row.player_name}</b>{mark} · {positions.get(row.player_id, '—')} · {row.games_played} игр")
+            lines.append(f"• <b>{escape(str(row.player_name))}</b>{escape(str(mark))} · {escape(str(positions.get(row.player_id, '—')))} · {escape(str(row.games_played))} игр")
         lines.append("\n↔ — несколько клубов, не обязательно обмен. Общ. — общая позиция.")
 
     text = "\n".join(lines)
@@ -344,7 +345,7 @@ async def callback_archive_all_nba(
     try:
         teams = await stats_provider.get_historical_all_nba(season_id)
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
         return
     except Exception as exc:
         logger.error(f"Failed to load All-NBA teams for {season_id}: {exc}", exc_info=True)
@@ -362,7 +363,7 @@ async def callback_archive_all_nba(
 
     if total_valid_players == 0:
         lines = [
-            f"🎖 <b>Символические сборные All-NBA ({season_id})</b>",
+            f"🎖 <b>Символические сборные All-NBA ({escape(str(season_id))})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n",
             "ℹ️ Составы символических сборных для данного сезона находятся в обработке.",
         ]
@@ -372,7 +373,7 @@ async def callback_archive_all_nba(
         return
 
     lines = [
-        f"🎖 <b>Символические сборные All-NBA ({season_id})</b>",
+        f"🎖 <b>Символические сборные All-NBA ({escape(str(season_id))})</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
     ]
     for team in valid_teams:
@@ -382,9 +383,9 @@ async def callback_archive_all_nba(
             team_title = "🥈 2-я сборная All-NBA:"
         else:
             team_title = "🥉 3-я сборная All-NBA:"
-        lines.append(f"\n<b>{team_title}</b>")
+        lines.append(f"\n<b>{escape(str(team_title))}</b>")
         for p in team.players:
-            lines.append(f"• <b>{p.full_name}</b> ({p.position}, {p.team_abbreviation})")
+            lines.append(f"• <b>{escape(str(p.full_name))}</b> ({escape(str(p.position))}, {escape(str(p.team_abbreviation))})")
 
     lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
     text = "\n".join(lines)
@@ -418,7 +419,7 @@ async def callback_archive_all_rookie(
 
     if start_year < 1962:
         lines = [
-            f"👶 <b>1-я Сборная новичков NBA ({season_id})</b>",
+            f"👶 <b>1-я Сборная новичков NBA ({escape(str(season_id))})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
             "ℹ️ Сборная новичков NBA не вручалась до сезона 1962–63.",
         ]
@@ -430,7 +431,7 @@ async def callback_archive_all_rookie(
     try:
         rookie_team = await stats_provider.get_all_rookie_team(season_id)
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
         return
     except Exception as exc:
         logger.error(f"Failed to load All-Rookie team for {season_id}: {exc}", exc_info=True)
@@ -438,7 +439,7 @@ async def callback_archive_all_rookie(
 
     if not rookie_team or not rookie_team.players:
         lines = [
-            f"👶 <b>1-я Сборная новичков NBA ({season_id})</b>",
+            f"👶 <b>1-я Сборная новичков NBA ({escape(str(season_id))})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
             "ℹ️ Сборная новичков NBA не вручалась до сезона 1962–63.",
         ]
@@ -448,14 +449,14 @@ async def callback_archive_all_rookie(
         return
 
     lines = [
-        f"👶 <b>1-я Сборная новичков NBA ({season_id})</b>",
+        f"👶 <b>1-я Сборная новичков NBA ({escape(str(season_id))})</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "<b>🥇 1-я сборная новичков:</b>",
     ]
     for p in rookie_team.players:
         tm = getattr(p, "team_abbreviation", None) or getattr(p, "team_name", "")
         team_str = f", {tm}" if tm else ""
-        lines.append(f"• <b>{p.full_name}</b> ({p.position}{team_str})")
+        lines.append(f"• <b>{escape(str(p.full_name))}</b> ({escape(str(p.position))}{escape(str(team_str))})")
 
     lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
     text = "\n".join(lines)
@@ -489,7 +490,7 @@ async def callback_archive_all_defensive(
 
     if start_year < 1968:
         lines = [
-            f"🛡 <b>Сборные лучших защитников NBA ({season_id})</b>",
+            f"🛡 <b>Сборные лучших защитников NBA ({escape(str(season_id))})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
             "ℹ️ Сборные лучших защитников NBA не вручались до сезона 1968–69.",
         ]
@@ -501,7 +502,7 @@ async def callback_archive_all_defensive(
     try:
         def_team = await stats_provider.get_all_defensive_team(season_id)
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
         return
     except Exception as exc:
         logger.error(f"Failed to load All-Defensive team for {season_id}: {exc}", exc_info=True)
@@ -509,7 +510,7 @@ async def callback_archive_all_defensive(
 
     if not def_team or (not def_team.first_team and not def_team.second_team):
         lines = [
-            f"🛡 <b>Сборные лучших защитников NBA ({season_id})</b>",
+            f"🛡 <b>Сборные лучших защитников NBA ({escape(str(season_id))})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
             "ℹ️ Сборные лучших защитников NBA не вручались до сезона 1968–69.",
         ]
@@ -519,20 +520,20 @@ async def callback_archive_all_defensive(
         return
 
     lines = [
-        f"🛡 <b>Сборные лучших защитников NBA ({season_id})</b>",
+        f"🛡 <b>Сборные лучших защитников NBA ({escape(str(season_id))})</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "<b>🥇 1-я сборная All-Defensive:</b>",
     ]
     for p in def_team.first_team:
         tm = getattr(p, "team_abbreviation", None) or getattr(p, "team_name", "")
         team_str = f", {tm}" if tm else ""
-        lines.append(f"• <b>{p.full_name}</b> ({p.position}{team_str})")
+        lines.append(f"• <b>{escape(str(p.full_name))}</b> ({escape(str(p.position))}{escape(str(team_str))})")
 
     lines.append("\n<b>🥈 2-я сборная All-Defensive:</b>")
     for p in def_team.second_team:
         tm = getattr(p, "team_abbreviation", None) or getattr(p, "team_name", "")
         team_str = f", {tm}" if tm else ""
-        lines.append(f"• <b>{p.full_name}</b> ({p.position}{team_str})")
+        lines.append(f"• <b>{escape(str(p.full_name))}</b> ({escape(str(p.position))}{escape(str(team_str))})")
 
     lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
     text = "\n".join(lines)
@@ -560,7 +561,7 @@ async def callback_archive_all_star(
 
     if start_year is not None and start_year < 1950:
         lines = [
-            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {escape(str(season_id))})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
             "ℹ️ <b>Исторический регламент NBA:</b>",
             "ℹ️ Матч Всех Звёзд не проводился: первый в истории All-Star Game состоялся в сезоне 1950–51 (2 марта 1951 г., Бостон).",
@@ -573,7 +574,7 @@ async def callback_archive_all_star(
     # Active / future season check: ASG not yet held (2026-27 and later)
     if start_year is not None and start_year >= int(current_season()[:4]):
         lines = [
-            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {escape(str(season_id))})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
             f"⏳ Матч Всех Звёзд сезона {season_id} ещё не состоялся. Составы будут объявлены лигой.",
         ]
@@ -585,7 +586,7 @@ async def callback_archive_all_star(
     # 1998-99 NBA Lockout season check: All-Star Game in Philadelphia was officially cancelled
     if season_id == "1998-99":
         lines = [
-            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {escape(str(season_id))})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
             "ℹ️ <b>Исторический регламент NBA:</b>",
             "⚠️ Матч Всех Звёзд сезона 1998–99 был отменен ассоциацией из-за локаута НБА.",
@@ -598,7 +599,7 @@ async def callback_archive_all_star(
     try:
         summary = await stats_provider.get_all_star_game_summary(season_id)
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
         return
     except Exception as exc:
         logger.error(f"Failed to load All-Star summary for {season_id}: {exc}", exc_info=True)
@@ -631,7 +632,7 @@ async def callback_archive_standings(
     try:
         standings = await stats_provider.get_standings(season_id)
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
         return
     except Exception as exc:
         logger.error(f"Failed to load historical standings for {season_id}: {exc}", exc_info=True)
@@ -668,11 +669,11 @@ async def callback_archive_standings(
     conf_teams = [tm.model_copy(update={"rank": idx}) for idx, tm in enumerate(sorted_teams, start=1)]
 
     lines = [
-        f"📊 <b>ТУРНИРНАЯ ТАБЛИЦА РЕГУЛЯРКИ ({season_id})</b>",
-        f"{conf_badge} <b>{conf_title} (1–{len(conf_teams)}):</b>\n",
+        f"📊 <b>ТУРНИРНАЯ ТАБЛИЦА РЕГУЛЯРКИ ({escape(str(season_id))})</b>",
+        f"{escape(str(conf_badge))} <b>{escape(str(conf_title))} (1–{escape(str(len(conf_teams)))}):</b>\n",
     ]
     if conf_teams:
-        lines.append(f"<pre>{format_standings_grid(conf_teams)}</pre>")
+        lines.append(f"<pre>{escape(str(format_standings_grid(conf_teams)))}</pre>")
     else:
         lines.append("<i>Турнирная таблица для выбранной конференции формируется.</i>")
 
@@ -720,7 +721,7 @@ async def callback_archive_playoffs(
     try:
         summary = await stats_provider.get_playoffs_summary(season_id)
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
         return
     except Exception as exc:
         logger.error(f"Failed to load playoffs summary for {season_id}: {exc}", exc_info=True)
@@ -765,7 +766,7 @@ async def callback_archive_draft(
     try:
         draft = await stats_provider.get_draft_history(season_id)
     except StatsServiceUnavailableError as exc:
-        await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+        await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
         return
     except Exception as exc:
         logger.error(f"Failed to load draft for {season_id}: {exc}", exc_info=True)
@@ -800,7 +801,7 @@ async def callback_archive_ratings(
         ratings = await stats_provider.get_league_team_ratings(season=season_id)
     except StatsServiceUnavailableError as exc:
         if callback.message:
-            await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
+            await callback.message.answer("⚠️ Данные временно недоступны. Попробуйте позже.")
         return
     except Exception as exc:
         logger.error(f"Failed to load ratings for {season_id}: {exc}", exc_info=True)

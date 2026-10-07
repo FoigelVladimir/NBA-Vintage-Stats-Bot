@@ -1,4 +1,5 @@
 """Handlers for NBA daily scoreboard, game schedules, and live matches."""
+from html import escape
 from datetime import datetime, timezone
 import logging
 from typing import Optional
@@ -93,7 +94,7 @@ async def cmd_scoreboard(message: Message) -> None:
             "──────────────────────────\n"
             "Матчи еще не начались либо расписание формируется ассоциацией."
         )
-        text = f"<pre>{fallback_grid}</pre>"
+        text = f"<pre>{escape(str(fallback_grid))}</pre>"
     else:
         table_view = format_scoreboard_view(scoreboard)
         has_live = any(
@@ -104,9 +105,9 @@ async def cmd_scoreboard(message: Message) -> None:
         if has_live:
             from bot.presentation.grid_formatter import format_live_scoreboard_header
             hdr = format_live_scoreboard_header()
-            live_header = f"<code>{hdr}</code>\n"
+            live_header = f"<code>{escape(str(hdr))}</code>\n"
 
-        text = f"{live_header}<pre>{table_view}</pre>"
+        text = f"{live_header}<pre>{escape(str(table_view))}</pre>"
 
     kb = get_scoreboard_kb(scoreboard)
     await message.answer(text, reply_markup=kb)
@@ -150,7 +151,7 @@ async def callback_scoreboard_nav(
             "──────────────────────────\n"
             "Матчи еще не начались либо расписание формируется ассоциацией."
         )
-        text = f"<pre>{fallback_grid}</pre>"
+        text = f"<pre>{escape(str(fallback_grid))}</pre>"
     else:
         table_view = format_scoreboard_view(scoreboard)
         has_live = any(
@@ -161,9 +162,9 @@ async def callback_scoreboard_nav(
         if has_live:
             from bot.presentation.grid_formatter import format_live_scoreboard_header
             hdr = format_live_scoreboard_header()
-            live_header = f"<code>{hdr}</code>\n"
+            live_header = f"<code>{escape(str(hdr))}</code>\n"
 
-        text = f"{live_header}<pre>{table_view}</pre>"
+        text = f"{live_header}<pre>{escape(str(table_view))}</pre>"
 
     kb = get_scoreboard_kb(scoreboard)
 
@@ -273,24 +274,24 @@ def format_game_detail(game: GameScoreEntryDTO, date_str: str) -> str:
         status_str = f"🏁 Завершен{ot}"
 
     lines = [
-        f"🏀 <b>МАТЧ NBA — {date_str}</b>",
+        f"🏀 <b>МАТЧ NBA — {escape(str(date_str))}</b>",
         "────────────────────────────",
-        f"{away_emoji} <b>{game.away_team_name}</b> vs <b>{game.home_team_name}</b> {home_emoji}",
+        f"{escape(str(away_emoji))} <b>{escape(str(game.away_team_name))}</b> vs <b>{escape(str(game.home_team_name))}</b> {escape(str(home_emoji))}",
         "",
-        f"<b>Статус:</b> {status_str}",
+        f"<b>Статус:</b> {escape(str(status_str))}",
     ]
     if game.away_score is not None and game.home_score is not None:
-        lines.append(f"<b>Счет:</b> {away_tri} {game.away_score} — {game.home_score} {home_tri}")
+        lines.append(f"<b>Счет:</b> {escape(str(away_tri))} {escape(str(game.away_score))} — {escape(str(game.home_score))} {escape(str(home_tri))}")
         linescore_table = format_game_linescore_table(game)
         if linescore_table:
             lines.append(f"\n{linescore_table}\n")
     elif game.start_time_msk:
-        lines.append(f"<b>Начало:</b> {game.start_time_msk}")
+        lines.append(f"<b>Начало:</b> {escape(str(game.start_time_msk))}")
 
     if game.arena:
-        lines.append(f"<b>Арена:</b> {game.arena}")
+        lines.append(f"<b>Арена:</b> {escape(str(game.arena))}")
     if game.series_note:
-        lines.append(f"<b>Серия:</b> {game.series_note}")
+        lines.append(f"<b>Серия:</b> {escape(str(game.series_note))}")
 
     return "\n".join(lines).strip()
 
@@ -383,7 +384,7 @@ async def callback_scoreboard_box_score(
         else:
             box_score = await stats_provider.get_game_box_score(game_id)
     except StatsServiceUnavailableError as exc:
-        await safe_edit_content(callback, f"⚠️ {exc}", reply_markup=retry_kb)
+        await safe_edit_content(callback, "⚠️ Данные временно недоступны. Попробуйте позже.", reply_markup=retry_kb)
         return
     except Exception as exc:
         logger.error(f"Error fetching box score for game {game_id}: {exc}", exc_info=True)
@@ -444,7 +445,7 @@ async def callback_scoreboard_box_score(
             text = "Статистика игроков пока недоступна. Обновите протокол позднее."
     else:
         table_view = format_box_score_page(team_box, page=current_page, per_page=per_page, width=28)
-        text = f"<pre>{table_view}</pre>"
+        text = f"<pre>{escape(str(table_view))}</pre>"
     if box_score.is_stale and box_score.fetched_at:
         stamp = box_score.fetched_at.astimezone(timezone.utc).strftime("%H:%M UTC")
         text += f"\n⚠️ Снимок на {stamp}; обновление поставлено в очередь."

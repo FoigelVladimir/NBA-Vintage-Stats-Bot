@@ -1,4 +1,5 @@
 """Handlers for the NBA Metrics Knowledge Hub and Glossary."""
+from html import escape
 import html
 import logging
 from typing import Optional
@@ -37,19 +38,19 @@ def format_glossary_hub() -> str:
 def format_metric_detail(metric: MetricExplanationDTO) -> str:
     """Format single metric detailed card."""
     lines = [
-        f"📖 <b>{metric.title}</b>",
-        f"Код метрики: <code>{metric.code}</code>",
+        f"📖 <b>{escape(str(metric.title))}</b>",
+        f"Код метрики: <code>{escape(str(metric.code))}</code>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"📝 <b>Что показывает:</b>\n{metric.short_desc}",
+        f"📝 <b>Что показывает:</b>\n{escape(str(metric.short_desc))}",
         "",
-        f"📐 <b>Формула расчета:</b>\n<code>{metric.formula}</code>",
+        f"📐 <b>Формула расчета:</b>\n<code>{escape(str(metric.formula))}</code>",
         "",
-        f"🎯 <b>Ориентиры и бенчмарки лиги:</b>\n{metric.benchmark}",
+        f"🎯 <b>Ориентиры и бенчмарки лиги:</b>\n{escape(str(metric.benchmark))}",
     ]
     if metric.era_note:
         lines.extend([
             "",
-            f"⏳ <b>Исторический контекст и эры:</b>\n<i>{metric.era_note}</i>",
+            f"⏳ <b>Исторический контекст и эры:</b>\n<i>{escape(str(metric.era_note))}</i>",
         ])
     return "\n".join(lines)
 

@@ -1,4 +1,5 @@
 """Common command and message handlers for user interaction."""
+from html import escape
 from typing import Optional
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
@@ -137,24 +138,25 @@ async def handle_player_search_message(
         message: Incoming aiogram Message object containing search query.
         player_repo: Injected PlayerRepository from middleware (optional).
     """
-    # Lazy load players if cache is empty
-    if not player_search_service.players and player_repo:
-        await player_search_service.load_from_repository(player_repo)
-
     query = (message.text or "").strip()
+    if len(message.text or "") > 128:
+        await message.answer("Поисковый запрос слишком длинный. Максимум — 128 символов.")
+        return
     if not query:
         return
+    if not player_search_service.players and player_repo:
+        await player_search_service.load_from_repository(player_repo)
 
     results = player_search_service.search(query, limit=5)
 
     if not results:
         await message.answer(
-            f"😕 По запросу «<b>{query}</b>» ничего не найдено.\n"
+            f"😕 По запросу «<b>{escape(str(query))}</b>» ничего не найдено.\n"
             "Попробуйте уточнить фамилию или написать на английском языке."
         )
         return
 
-    reply_text = f"🔍 <b>Результаты поиска для «{query}»:</b>\nВыберите игрока:"
+    reply_text = f"🔍 <b>Результаты поиска для «{escape(str(query))}»:</b>\nВыберите игрока:"
     await message.answer(
         reply_text,
         reply_markup=get_players_inline_keyboard(results)

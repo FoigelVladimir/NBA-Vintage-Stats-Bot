@@ -1,3 +1,4 @@
+from html import escape
 from bot.utils.season import current_season
 from datetime import datetime, timedelta, timezone
 import math
@@ -664,9 +665,9 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
     mode_badge = "🏆 За всю карьеру" if mode == "career" else "🗓 По сезонам"
 
     lines = [
-        f"⚖️ <b>СРАВНЕНИЕ ИГРОКОВ ({season_header})</b>",
-        f"<b>{p1.player_name}</b> vs <b>{p2.player_name}</b>",
-        f"<i>Режим: {mode_badge}</i>",
+        f"⚖️ <b>СРАВНЕНИЕ ИГРОКОВ ({escape(str(season_header))})</b>",
+        f"<b>{escape(str(p1.player_name))}</b> vs <b>{escape(str(p2.player_name))}</b>",
+        f"<i>Режим: {escape(str(mode_badge))}</i>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
     ]
 
@@ -674,22 +675,22 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
         totals_table = format_comparison_totals_table(compare_dto)
         lines.extend([
             "📦 <b>Тоталы за карьеру:</b>",
-            f"<pre>{totals_table}</pre>",
+            f"<pre>{escape(str(totals_table))}</pre>",
             "",
         ])
 
     lines.extend([
         "📊 <b>Базовая статистика:</b>",
-        f"<pre>{basic_table}</pre>",
+        f"<pre>{escape(str(basic_table))}</pre>",
         "",
         "🎯 <b>Официальная эффективность:</b>",
-        f"<pre>{advanced_table}</pre>",
+        f"<pre>{escape(str(advanced_table))}</pre>",
         "",
         "📊 <b>Влияние и задействование:</b>",
-        f"<pre>{impact_table}</pre>",
+        f"<pre>{escape(str(impact_table))}</pre>",
         "",
         "🏆 <b>Карьерные достижения:</b>",
-        f"<pre>{accolades_table}</pre>",
+        f"<pre>{escape(str(accolades_table))}</pre>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -944,7 +945,7 @@ def format_game_linescore_table(game: Any, width: int = 28) -> str:
         if len(line) > 29:
             lines[idx] = line[:29]
 
-    return f"<pre>{chr(10).join(lines)}</pre>"
+    return f"<pre>{escape(str(chr(10).join(lines)))}</pre>"
 
 
 def format_box_score_page(team_box: Any, page: int = 1, per_page: int = 5, width: int = 28) -> str:
@@ -1103,13 +1104,13 @@ def format_playoffs_summary_view(
     round_label = stage_title(round_filter, playoffs_summary.season)
 
     header_parts = [
-        f"🏆 <b>СЕТКА ПЛЕЙ-ОФФ: СЕЗОН {playoffs_summary.season}</b>",
-        f"📍 Раунд: <b>{round_label}</b>",
+        f"🏆 <b>СЕТКА ПЛЕЙ-ОФФ: СЕЗОН {escape(str(playoffs_summary.season))}</b>",
+        f"📍 Раунд: <b>{escape(str(round_label))}</b>",
     ]
     if playoffs_summary.champion and playoffs_summary.champion != "TBD":
-        champ = f"🥇 Чемпион: <b>{playoffs_summary.champion}</b>"
+        champ = f"🥇 Чемпион: <b>{escape(str(playoffs_summary.champion))}</b>"
         if playoffs_summary.finals_score and playoffs_summary.finals_score != "TBD":
-            champ += f" (Финал: {playoffs_summary.finals_score})"
+            champ += f" (Финал: {escape(playoffs_summary.finals_score)})"
         header_parts.append(champ)
 
     def _resolve_tri(team_str: str) -> str:
@@ -1130,9 +1131,9 @@ def format_playoffs_summary_view(
         return descriptor.title, descriptor.group, descriptor.order
 
     if not filtered_series:
-        header_parts.append(f"\nℹ️ Данные официального протокола за сезон {playoffs_summary.season} находятся в архиве лиги.")
+        header_parts.append(f"\nℹ️ Данные официального протокола за сезон {escape(playoffs_summary.season)} находятся в архиве лиги.")
         table = ["┌────────────────────────────┐", f"│ {'Нет данных для раунда':^26} │", "└────────────────────────────┘"]
-        return "\n".join(header_parts) + "\n\n<pre>\n" + "\n".join(table) + "\n</pre>"
+        return "\n".join(header_parts) + "\n\n<pre>\n" + escape("\n".join(table)) + "\n</pre>"
 
     stage_groups = OrderedDict()
     for original_index, entry in enumerate(filtered_series):
@@ -1141,10 +1142,10 @@ def format_playoffs_summary_view(
 
     sections = []
     for (rank, stage), groups in sorted(stage_groups.items(), key=lambda item: item[0][0]):
-        sections.append(f"<b>{stage}</b>")
+        sections.append(f"<b>{escape(str(stage))}</b>")
         for group, entries in groups.items():
             if group:
-                sections.append(f"<i>{group}</i>")
+                sections.append(f"<i>{escape(str(group))}</i>")
             table_lines = ["┌────────────────────────────┐"]
             for _, entry in entries:
                 t1 = _resolve_tri(entry.team_1)
@@ -1153,7 +1154,7 @@ def format_playoffs_summary_view(
                 series_text = f"{t1} (Bye)" if t2 == "BYE" or score.lower() == "bye" else f"{t1}  {score}  {t2}"
                 table_lines.append(f"│ {series_text:^26} │"[:30])
             table_lines.append("└────────────────────────────┘")
-            sections.append("<pre>\n" + "\n".join(table_lines) + "\n</pre>")
+            sections.append("<pre>\n" + escape("\n".join(table_lines)) + "\n</pre>")
 
     return "\n".join(header_parts) + "\n\n" + "\n".join(sections)
 
@@ -1219,7 +1220,7 @@ def format_draft_page(
     end_idx = start_idx + per_page
     page_picks = round_picks[start_idx:end_idx]
 
-    title = f"🎓 <b>ДРАФТ NBA {draft.draft_year} (Раунд {round_num})</b>"
+    title = f"🎓 <b>ДРАФТ NBA {escape(str(draft.draft_year))} (Раунд {escape(str(round_num))})</b>"
     if total_pages > 1:
         title += f" │ Стр. {current_page}/{total_pages}"
 
@@ -1253,7 +1254,7 @@ def format_draft_page(
 
     table_lines.append("└──────────────────────────┘")
 
-    return f"{title}\n\n<pre>\n" + "\n".join(table_lines) + "\n</pre>"
+    return f"{title}\n\n<pre>\n" + escape("\n".join(table_lines)) + "\n</pre>"
 
 
 def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str) -> str:
@@ -1265,14 +1266,14 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
     """
     if getattr(summary, "status", "") == "asg_upcoming":
         return (
-            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>\n"
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {escape(str(season_id))})</b>\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"⏳ Матч Всех Звёзд сезона {season_id} ещё не состоялся. Составы будут объявлены лигой."
+            f"⏳ Матч Всех Звёзд сезона {escape(str(season_id))} ещё не состоялся. Составы будут объявлены лигой."
         )
 
     if getattr(summary, "status", "") == "asg_not_established":
         return (
-            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>\n"
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {escape(str(season_id))})</b>\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             "ℹ️ <b>Исторический регламент NBA:</b>\n"
             "ℹ️ Матч Всех Звёзд не проводился: первый в истории All-Star Game состоялся в сезоне 1950–51 (2 марта 1951 г., Бостон)."
@@ -1280,7 +1281,7 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
 
     if getattr(summary, "status", "") == "asg_cancelled_lockout" or summary.mvp_name == "None (Lockout)":
         return (
-            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>\n"
+            f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {escape(str(season_id))})</b>\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             "ℹ️ <b>Исторический регламент NBA:</b>\n"
             "⚠️ Матч Всех Звёзд сезона 1998–99 был отменен ассоциацией из-за локаута НБА."
@@ -1297,27 +1298,27 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
         format_label = "Мини-турнир 4 команд на выбывание до 40 очков"
 
     lines = [
-        f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
-        f"📋 <b>Формат:</b> {format_label}",
+        f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {escape(str(season_id))})</b>",
+        f"📋 <b>Формат:</b> {escape(str(format_label))}",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "🏀 <b>Итоговый счет:</b>",
-        f"<b>{summary.team_1_name}</b> {summary.team_1_score} : {summary.team_2_score} <b>{summary.team_2_name}</b>",
+        f"<b>{escape(str(summary.team_1_name))}</b> {escape(str(summary.team_1_score))} : {escape(str(summary.team_2_score))} <b>{escape(str(summary.team_2_name))}</b>",
         "",
-        f"🏆 <b>MVP Матча Звезд:</b> {summary.mvp_name}",
+        f"🏆 <b>MVP Матча Звезд:</b> {escape(str(summary.mvp_name))}",
     ]
 
     # Tournament bracket block
     if getattr(summary, "tournament_bracket", None):
-        lines.append(f"\n📊 <b>Сетка турнира:</b>\n{summary.tournament_bracket}")
+        lines.append(f"\n📊 <b>Сетка турнира:</b>\n{escape(str(summary.tournament_bracket))}")
 
     # Weekend contests block
     if getattr(summary, "contest_winners", None):
-        lines.append(f"\n🏆 <b>Конкурсы уикенда:</b>\n{summary.contest_winners}")
+        lines.append(f"\n🏆 <b>Конкурсы уикенда:</b>\n{escape(str(summary.contest_winners))}")
 
     # Rosters: loop through all teams in rosters (whether 2, 3, or more)
     if summary.rosters:
         for team_name, roster in summary.rosters.items():
-            lines.append(f"\n🌟 <b>Состав {team_name}:</b>")
+            lines.append(f"\n🌟 <b>Состав {escape(str(team_name))}:</b>")
             if hasattr(roster, "starters") and (roster.starters or roster.reserves or getattr(roster, "injury_replacements", None)):
                 if roster.starters:
                     title = "⭐️ <b>Стартовая пятерка:</b>" if roster.reserves else "⭐️ <b>Состав:</b>"
@@ -1325,35 +1326,35 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
                     for p in roster.starters:
                         pos_str = f" ({p.position})" if p.position else ""
                         pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
-                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
+                        lines.append(f"• <b>{escape(str(p.full_name))}</b>{escape(str(pos_str))}{escape(str(pts_str))}")
                 if roster.reserves:
                     lines.append("🔄 <b>Резервисты:</b>")
                     for p in roster.reserves:
                         pos_str = f" ({p.position})" if p.position else ""
                         pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
-                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
+                        lines.append(f"• <b>{escape(str(p.full_name))}</b>{escape(str(pos_str))}{escape(str(pts_str))}")
                 if getattr(roster, "injury_replacements", None):
                     lines.append("🚑 <b>Замена по травме:</b>")
                     for p in roster.injury_replacements:
                         pos_str = f" ({p.position})" if p.position else ""
                         pts_str = f" — {p.pts} PTS" if (p.pts is not None and p.pts > 0) else ""
-                        lines.append(f"• <b>{p.full_name}</b>{pos_str}{pts_str}")
+                        lines.append(f"• <b>{escape(str(p.full_name))}</b>{escape(str(pos_str))}{escape(str(pts_str))}")
                 if getattr(roster, "injury_notes", None):
-                    lines.append(f"ℹ️ <i>{roster.injury_notes}</i>")
+                    lines.append(f"ℹ️ <i>{escape(str(roster.injury_notes))}</i>")
             elif isinstance(roster, list):
                 for p in roster:
-                    lines.append(f"• {getattr(p, 'full_name', str(p))} ({getattr(p, 'team_name', '')})")
+                    lines.append(f"• {escape(str(getattr(p, 'full_name', str(p))))} ({escape(str(getattr(p, 'team_name', '')))})")
     else:
         lines.append("\nℹ️ <i>Детальный протокол игроков матча находится в обработке.</i>")
 
     if getattr(summary, "injury_notes", None):
-        lines.append(f"\n🩹 <b>Примечания о травмах:</b>\n{summary.injury_notes}")
+        lines.append(f"\n🩹 <b>Примечания о травмах:</b>\n{escape(str(summary.injury_notes))}")
 
     if summary.box_score:
         lines.append("\n📊 <b>Протокол матча (Box Score):</b>")
         for p in summary.box_score:
             three_pt_str = f" | {p.fg3m} 3PM" if (p.fg3m and p.fg3m > 0) else ""
-            lines.append(f"• <b>{p.full_name}</b> ({p.team_name}): {p.pts} PTS • {p.reb} REB • {p.ast} AST{three_pt_str}")
+            lines.append(f"• <b>{escape(str(p.full_name))}</b> ({escape(str(p.team_name))}): {escape(str(p.pts))} PTS • {escape(str(p.reb))} REB • {escape(str(p.ast))} AST{escape(str(three_pt_str))}")
 
     return "\n".join(lines)
 
@@ -1369,9 +1370,9 @@ def format_team_ratings_preseason_stub(
     season = season or current_season()
     season_label = f" • {season}" if season else ""
     title = (
-        f"🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG){season_label}</b>"
+        f"🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG){escape(str(season_label))}</b>"
         if metric == "drtg"
-        else f"🎯 <b>РЕЙТИНГ АТАКИ (ORTG){season_label}</b>"
+        else f"🎯 <b>РЕЙТИНГ АТАКИ (ORTG){escape(str(season_label))}</b>"
     )
     content = (
         "┌──────────────────────────┐\n"
@@ -1387,7 +1388,7 @@ def format_team_ratings_preseason_stub(
         "💡 <i>В предсезонных матчах официальный расчет ORTG/DRTG не ведется. "
         "Рейтинги станут доступны после первого тура регулярного сезона.</i>"
     )
-    return f"{title}\n\n<pre>{content}</pre>\n\n{footer}"
+    return f"{title}\n\n<pre>{escape(str(content))}</pre>\n\n{footer}"
 
 
 def format_team_ratings_table(
@@ -1423,7 +1424,7 @@ def format_team_ratings_table(
             teams,
             key=lambda t: (t.drtg if t.drtg is not None else 999.0),
         )
-        title = f"🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG){season_badge}</b>"
+        title = f"🛡 <b>РЕЙТИНГ ЗАЩИТЫ (DRTG){escape(str(season_badge))}</b>"
         footer = "💡 DRTG — пропущенные очки на 100 владений (меньше = лучше)"
     else:
         # Sort descending (higher is better for offense: #1 with highest ORTG)
@@ -1431,7 +1432,7 @@ def format_team_ratings_table(
             teams,
             key=lambda t: -(t.ortg if t.ortg is not None else -999.0),
         )
-        title = f"🎯 <b>РЕЙТИНГ АТАКИ (ORTG){season_badge}</b>"
+        title = f"🎯 <b>РЕЙТИНГ АТАКИ (ORTG){escape(str(season_badge))}</b>"
         footer = "💡 ORTG — набранные очки на 100 владений (норма ~115.0)"
 
     total_teams = len(sorted_teams)
@@ -1467,15 +1468,15 @@ def format_team_ratings_table(
 
     badge = ""
     if is_fallback and sync_time:
-        badge = f"\n⚠️ <i>Офлайн-снимок: {sync_time}</i>"
+        badge = f"\n⚠️ <i>Офлайн-снимок: {escape(str(sync_time))}</i>"
     elif sync_time:
-        badge = f"\n🕒 <i>Обновлено: {sync_time}</i>"
+        badge = f"\n🕒 <i>Обновлено: {escape(str(sync_time))}</i>"
 
     table_content = "\n".join(lines)
     return (
         f"{title}{badge}\n\n"
-        f"<pre>{table_content}</pre>\n\n"
-        f"📄 <b>Страница {page} из {total_pages}</b>\n"
+        f"<pre>{escape(str(table_content))}</pre>\n\n"
+        f"📄 <b>Страница {escape(str(page))} из {escape(str(total_pages))}</b>\n"
         f"{footer}"
     )
 
@@ -1532,7 +1533,7 @@ def format_player_rating_card(dto: PlayerRatingDTO) -> str:
     ]
 
     pre_content = "\n".join(pre_lines)
-    return f"👤 <b>{dto.player_name}</b>\n\n<pre>\n{pre_content}\n</pre>"
+    return f"👤 <b>{escape(str(dto.player_name))}</b>\n\n<pre>\n{escape(str(pre_content))}\n</pre>"
 
 
 RATING_METRICS_TOOLTIPS = (
@@ -1604,20 +1605,20 @@ def format_ai_analytics_screen(
             divider,
             f"Матчей в базе: {r.games_played}",
         ]
-        pre_block = "<pre>\n" + "\n".join(pre_lines) + "\n</pre>"
+        pre_block = "<pre>\n" + escape("\n".join(pre_lines)) + "\n</pre>"
     else:
         pre_block = ""
 
     parts = [
         "🧠 <b>AI LAB: АНАЛИТИЧЕСКИЙ ПРОФИЛЬ</b>",
-        f"Игрок: <b>{pname}</b> (Сезон {payload.season})",
+        f"Игрок: <b>{escape(str(pname))}</b> (Сезон {escape(str(payload.season))})",
     ]
     if pre_block:
         parts.extend(["", pre_block, "", RATING_METRICS_TOOLTIPS])
     parts.extend([
         "",
         "🤖 <b>AI Scouting Report:</b>",
-        f"<i>{payload.ai_tactical_summary}</i>",
+        f"<i>{escape(str(payload.ai_tactical_summary))}</i>",
     ])
     return "\n".join(parts).strip()
 
