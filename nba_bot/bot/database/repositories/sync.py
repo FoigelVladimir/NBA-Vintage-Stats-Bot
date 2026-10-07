@@ -1,4 +1,5 @@
 """Persistent observations and a leased refresh queue, using the single writer."""
+from bot.security.validation import CONTRACTS, job_arguments
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -145,6 +146,8 @@ class SyncRepository:
     async def enqueue(self, data_key: str, operation: str, arguments: dict, *,
                       priority: int = 10, at: datetime | None = None,
                       retry_failed: bool = False) -> int:
+        if operation in CONTRACTS:
+            arguments = job_arguments(operation, arguments)
         if not data_key or len(data_key) > 300 or not operation or len(operation) > 80:
             raise ValueError("invalid job key or operation")
         if not 0 <= priority <= 100:

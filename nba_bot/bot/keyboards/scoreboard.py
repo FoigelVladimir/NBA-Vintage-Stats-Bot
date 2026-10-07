@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Any, Optional
-from aiogram.filters.callback_data import CallbackData
+from bot.security.callbacks import ValidatedCallbackData as CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.keyboards.team import TEAM_EMOJIS

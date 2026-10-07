@@ -1,6 +1,6 @@
 """Inline keyboards and callback data for NBA Metrics Knowledge Hub & Glossary."""
 from typing import Optional
-from aiogram.filters.callback_data import CallbackData
+from bot.security.callbacks import ValidatedCallbackData as CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.analytics.glossary import get_all_explanations

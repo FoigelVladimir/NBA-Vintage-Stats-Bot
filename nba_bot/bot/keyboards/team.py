@@ -1,6 +1,6 @@
 """Keyboard builders and typed CallbackData for Teams Hub navigation."""
 from typing import Any, Final, Literal, Optional, Sequence
-from aiogram.filters.callback_data import CallbackData
+from bot.security.callbacks import ValidatedCallbackData as CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.schemas.team import RosterPlayerDTO

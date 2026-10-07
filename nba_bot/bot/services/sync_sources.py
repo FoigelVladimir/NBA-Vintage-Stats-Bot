@@ -1,4 +1,5 @@
 """Explicit source catalog for the durable worker; UI never imports this module."""
+from bot.security.validation import job_arguments
 from datetime import datetime, timedelta, timezone
 import re
 import json
@@ -84,6 +85,7 @@ def source_handlers(transport, *, session_factory=None):
     transport.persist_legacy = False  # Publication happens only after DTO/key/source validation.
     def handler(operation):
         async def fetch(arguments):
+            arguments = job_arguments(operation, arguments)
             # One worker owns this transport; bypass its process cache for a real refresh.
             await transport.cache.invalidate_prefix("stats:")
             evidence = TransportEvidence()

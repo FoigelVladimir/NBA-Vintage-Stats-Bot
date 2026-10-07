@@ -1,4 +1,5 @@
 from bot.services.nba_transport import NBATransport, CircuitBreaker, CircuitState, safe_extract_result_set, result_rows
+from bot.security.validation import validated_request
 import asyncio
 from datetime import datetime, timedelta, timezone
 import logging
@@ -599,6 +600,7 @@ class NBAApiAdapter(BaseStatsProvider):
         except Exception as exc:
             logger.debug(f"Failed to upsert bio for player {player_id}: {exc}")
 
+    @validated_request
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO:
         """Fetch biographical data for player from cache, local SQLite WAL, or CommonPlayerInfo endpoint."""
         cache_key = self.cache.build_key(player_id, "bio")
@@ -832,6 +834,7 @@ class NBAApiAdapter(BaseStatsProvider):
             await self.cache.set(cache_key, data, ttl=TTL_STATIC if is_retired else TTL_DYNAMIC)
             return data
 
+    @validated_request
     async def get_current_season_stats(self, player_id: int) -> PlayerSeasonStatsDTO:
         """Fetch current season statistics or fallback to most recent season."""
         cache_key = self.cache.build_key(player_id, "current_v2")
@@ -855,6 +858,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
         return dto
 
+    @validated_request
     async def get_career_stats(self, player_id: int) -> PlayerCareerStatsDTO:
         """Fetch career totals and averages for a player."""
         cache_key = self.cache.build_key(player_id, "career_v2")
@@ -963,6 +967,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
         return dto
 
+    @validated_request
     async def get_seasons_list(self, player_id: int) -> list[PlayerSeasonSummaryDTO]:
         """Fetch career seasons list for pagination and selection."""
         cache_key = self.cache.build_key(player_id, "seasons")
@@ -1051,6 +1056,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, [s.model_dump() for s in summaries], ttl=TTL_DYNAMIC)
         return summaries
 
+    @validated_request
     async def get_season_detail(self, player_id: int, season_id: str) -> PlayerSeasonStatsDTO:
         """Fetch granular stats for a specific historical season."""
         cache_key = self.cache.build_key(player_id, "season_detail", season_id)
@@ -1075,6 +1081,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_STATIC)
         return dto
 
+    @validated_request
     async def get_game_log(
         self,
         player_id: int,
@@ -1201,6 +1208,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, [e.model_dump() for e in entries], ttl=ttl)
         return entries
 
+    @validated_request
     async def get_advanced_stats(self, player_id: int) -> PlayerAdvancedStatsDTO:
         """Calculate and compile advanced analytical metrics (TS%, eFG%, PIE, True USG, etc.)."""
         cache_key = self.cache.build_key(player_id, "advanced")
@@ -1303,6 +1311,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, dto.model_dump(), ttl=TTL_DYNAMIC)
         return dto
 
+    @validated_request
     async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> TeamRosterDTO:
         """Fetch active or historical roster of players for an NBA team."""
         target_season = season or current_season()
@@ -1434,6 +1443,7 @@ class NBAApiAdapter(BaseStatsProvider):
                 logger.warning("Unable to persist confirmed roster %s/%s: %s", team_id, target_season, exc)
         return dto
 
+    @validated_request
     async def get_standings(self, season: Optional[str] = None) -> LeagueStandingsDTO:
         """Fetch conference standings for Eastern and Western conferences for current or historical season."""
         active_season = current_season()
@@ -1563,6 +1573,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
         return dto
 
+    @validated_request
     async def get_playoffs_summary(self, season: str) -> SeasonPlayoffsSummaryDTO:
         """Fetch playoffs summary and bracket series for a specific season."""
         clean_season = str(season).strip()
@@ -1597,6 +1608,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
         return dto
 
+    @validated_request
     async def get_team_stats(self, team_id: int, season: Optional[str] = None) -> TeamAdvancedStatsDTO:
         """Fetch advanced metrics (Pace, ORTG, DRTG, Net Rating, ranks) for a team with preseason isolation."""
         target_season = season or current_season()
@@ -1842,6 +1854,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, [d.model_dump() for d in results], ttl=ttl)
         return results
 
+    @validated_request
     async def get_league_team_ratings(
         self,
         season: Optional[str] = None,
@@ -1905,11 +1918,13 @@ class NBAApiAdapter(BaseStatsProvider):
         # 5. Preseason isolation for 2026-27: 0 regular season games played
         return []
 
+    @validated_request
     async def refresh_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
         """Force refresh league team ratings from API, persist to SQLite and warm cache."""
         target_season = season or current_season()
         return await self.get_league_team_ratings(season=target_season, force_refresh=True)
 
+    @validated_request
     async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
         """Fetch All-NBA 1st and 2nd teams for a specific historical season."""
         cache_key = f"stats:archive:all_nba:{season}"
@@ -1924,6 +1939,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, [t.model_dump() for t in teams], ttl=TTL_STATIC)
         return teams
 
+    @validated_request
     async def get_all_star_game_summary(self, season: str) -> AllStarGameSummaryDTO:
         """Fetch All-Star Game boxscore summary, MVP, and rosters."""
         cache_key = f"stats:archive:all_star:{season}"
@@ -1938,6 +1954,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, summary.model_dump(), ttl=None)
         return summary
 
+    @validated_request
     async def get_draft_history(self, season: str) -> SeasonDraftDTO:
         """Fetch NBA Draft history for a specific season with permanent caching."""
         cache_key = f"stats:draft:{season}"
@@ -2209,6 +2226,7 @@ class NBAApiAdapter(BaseStatsProvider):
             logger.warning(f"[SCOREBOARD V3] Failed to fetch ScoreboardV3 for {game_date}: {exc}")
             return {}
 
+    @validated_request
     async def fetch_scoreboard_cdn(self, game_date: str) -> Optional[ScoreboardDTO]:
         """Background primary for today's tabloid, independent of stats.nba.com."""
         from zoneinfo import ZoneInfo
@@ -2234,6 +2252,7 @@ class NBAApiAdapter(BaseStatsProvider):
                 home_ot=row["home_ot"], away_ot=row["away_ot"]))
         return ScoreboardDTO(date_str=game_date, games=games)
 
+    @validated_request
     async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:
         """Fetch daily games scoreboard with dynamic adaptive TTL caching."""
         if not game_date:
@@ -2602,6 +2621,7 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, scoreboard, ttl=ttl)
         return scoreboard
 
+    @validated_request
     async def invalidate_scoreboard_cache(self, date_str: Optional[str] = None) -> None:
         """Evict cached scoreboard for a given date."""
         if not date_str:
@@ -3305,6 +3325,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
         return await self._parse_v2_boxscore_data(raw_data, game_id)
 
+    @validated_request
     async def get_game_box_score(self, game_id: str) -> GameBoxScoreDTO:
         """Fetch detailed traditional box score for a specific game with adaptive TTL caching.
 

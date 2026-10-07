@@ -1,6 +1,6 @@
 """Keyboard builders and typed CallbackData for player card navigation."""
 from typing import Any, Optional, Sequence
-from aiogram.filters.callback_data import CallbackData
+from bot.security.callbacks import ValidatedCallbackData as CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from pydantic import model_validator
 

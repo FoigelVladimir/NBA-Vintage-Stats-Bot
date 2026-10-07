@@ -2,6 +2,7 @@
 
 Missing/stale reads enqueue one durable job. Background transport is wired separately.
 """
+from bot.security.validation import validated_request, job_arguments, integer
 from collections.abc import Callable
 import asyncio
 from datetime import datetime, timezone
@@ -64,6 +65,8 @@ class LocalStatsProvider(BaseStatsProvider):
         self.notify = notify
 
     async def _read(self, operation, arguments, *, force=False, snapshot_id=None):
+        arguments = job_arguments(operation, arguments)
+        snapshot_id = (integer(snapshot_id, minimum=0) or None) if snapshot_id is not None else None
         key = request_key(operation, arguments)
         async with self.session_factory() as session:
             repo = SyncRepository(session)
@@ -202,27 +205,34 @@ class LocalStatsProvider(BaseStatsProvider):
 
     async def refresh(self, operation: str, arguments: dict, *, priority=50, retry_failed=False):
         """A UI refresh schedules work without waiting for a source or requiring a snapshot."""
+        arguments = job_arguments(operation, arguments)
         async with self.session_factory() as session:
             await SyncRepository(session).enqueue(request_key(operation, arguments), operation,
                 arguments, priority=priority, retry_failed=retry_failed)
         if self.notify:
             self.notify()
 
+    @validated_request
     async def get_player_bio(self, player_id):
         return await self._read("get_player_bio", {"player_id": player_id})
 
+    @validated_request
     async def get_current_season_stats(self, player_id):
         return await self._read("get_current_season_stats", {"player_id": player_id})
 
+    @validated_request
     async def get_career_stats(self, player_id):
         return await self._read("get_career_stats", {"player_id": player_id})
 
+    @validated_request
     async def get_seasons_list(self, player_id):
         return await self._read("get_seasons_list", {"player_id": player_id})
 
+    @validated_request
     async def get_season_detail(self, player_id, season_id):
         return await self._read("get_season_detail", {"player_id": player_id, "season_id": season_id})
 
+    @validated_request
     async def get_game_log(self, player_id, limit=5, season=None, season_type="Regular Season"):
         # All pages/users share the same input set; display limits never create extra jobs.
         if season is None:
@@ -237,49 +247,63 @@ class LocalStatsProvider(BaseStatsProvider):
             "season": season, "season_type": season_type})
         return result[:max(0, min(limit, 100))]
 
+    @validated_request
     async def get_advanced_stats(self, player_id):
         return await self._read("get_advanced_stats", {"player_id": player_id})
 
+    @validated_request
     async def get_team_roster(self, team_id, season=None):
         return await self._read("get_team_roster", {"team_id": team_id, "season": season or current_season()})
 
+    @validated_request
     async def get_standings(self, season=None):
         return await self._read("get_standings", {"season": season or current_season()})
 
+    @validated_request
     async def get_playoffs_summary(self, season):
         return await self._read("get_playoffs_summary", {"season": season})
 
+    @validated_request
     async def get_team_stats(self, team_id, season=None):
         return await self._read("get_team_stats", {"team_id": team_id, "season": season or current_season()})
 
+    @validated_request
     async def get_league_team_ratings(self, season=None, force_refresh=False):
         return await self._read("get_league_team_ratings", {"season": season or current_season(),
             "force_refresh": False}, force=force_refresh)
 
+    @validated_request
     async def get_historical_all_nba(self, season):
         return await self._read("get_historical_all_nba", {"season": season})
 
+    @validated_request
     async def get_all_star_game_summary(self, season):
         return await self._read("get_all_star_game_summary", {"season": season})
 
+    @validated_request
     async def get_all_rookie_team(self, season):
         return await self._read("get_all_rookie_team", {"season": season})
 
+    @validated_request
     async def get_all_defensive_team(self, season):
         return await self._read("get_all_defensive_team", {"season": season})
 
+    @validated_request
     async def get_draft_history(self, season):
         return await self._read("get_draft_history", {"season": season})
 
+    @validated_request
     async def get_scoreboard(self, game_date=None):
         day = game_date or datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
         return await self._read("get_scoreboard", {"game_date": day})
 
+    @validated_request
     async def get_game_box_score(self, game_id, *, snapshot_id=None):
         if not isinstance(game_id, str) or len(game_id) != 10 or not game_id.isdigit():
             raise StatsServiceUnavailableError("Некорректный идентификатор матча.")
         return await self._read("get_game_box_score", {"game_id": game_id}, snapshot_id=snapshot_id)
 
+    @validated_request
     async def invalidate_scoreboard_cache(self, date_str=None):
         day = date_str or datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
         try:

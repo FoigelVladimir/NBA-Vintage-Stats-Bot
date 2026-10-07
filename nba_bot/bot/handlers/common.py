@@ -1,5 +1,6 @@
 """Common command and message handlers for user interaction."""
 from html import escape
+from bot.security.validation import integer
 from typing import Optional
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
@@ -117,7 +118,7 @@ async def handle_player_callback(
         return
 
     try:
-        player_id = int(callback.data.split("_")[1])
+        player_id = integer(callback.data.removeprefix("player_"))
     except (IndexError, ValueError):
         await callback.answer("Некорректный ID игрока.", show_alert=True)
         return

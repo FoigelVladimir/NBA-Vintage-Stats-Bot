@@ -24,6 +24,7 @@ from bot.database.session import async_session_maker, engine, get_session, init_
 from bot.handlers.common import player_search_service, router as common_router
 from bot.loader import bot, dp
 from bot.middlewares.db import DatabaseSessionMiddleware
+from bot.middlewares.validation import InputValidationMiddleware
 from bot.middlewares.throttling import ThrottlingMiddleware
 from bot.middlewares.data_status import DataStatusMiddleware
 from bot.services.live_daemon import live_daemon
@@ -103,6 +104,8 @@ async def main() -> None:
 
     # Register Throttling Middleware (rate-limiting callback clicks)
     dp.callback_query.outer_middleware(ThrottlingMiddleware(max_clicks=3, window_seconds=1.0))
+
+    dp.callback_query.outer_middleware(InputValidationMiddleware())
 
     # Register Middlewares (Dependency Injection)
     db_middleware = DatabaseSessionMiddleware(async_session_maker)

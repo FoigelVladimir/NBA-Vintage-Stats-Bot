@@ -1,4 +1,5 @@
 """Bounded worker for durable refresh jobs. Only explicit registered handlers run."""
+from bot.security.validation import InvalidRequest, CONTRACTS, job_arguments
 import asyncio
 from collections.abc import Awaitable, Callable
 import logging
@@ -58,6 +59,8 @@ class BackgroundSyncWorker:
                 async with self.session_factory() as session:
                     await SyncRepository(session).finish(job, error_code="attempt_limit", max_attempts=1)
                 return True
+            if job.operation in CONTRACTS:
+                job_arguments(job.operation, job.arguments)
             observation = await asyncio.wait_for(handler(job.arguments), timeout=self.request_timeout)
             if not isinstance(observation, SnapshotInput) or observation.data_key != job.data_key:
                 raise ValueError("handler returned wrong snapshot contract/key")
@@ -86,7 +89,7 @@ class BackgroundSyncWorker:
             async with self.session_factory() as session:
                 await SyncRepository(session).finish(job, error_code=type(exc).__name__,
                     retry_seconds=int(60 * 2 ** min(job.attempts - 1, 5) + random.uniform(0, 5)),
-                    max_attempts=self.max_attempts)
+                    max_attempts=1 if isinstance(exc, InvalidRequest) else self.max_attempts)
         return True
 
     async def _run(self, worker_id: str) -> None:

@@ -48,7 +48,7 @@ def test_true_shooting_percentage_calculation():
 def test_seasons_pagination_single_page():
     """Verify pagination keyboard with 5 seasons fits on a single page without next/prev buttons."""
     seasons = [
-        PlayerSeasonSummaryDTO(season_id=f"202{i}-{i+1}", team_abbreviation="LAL", gp=70, pts_per_game=25.0, reb_per_game=6.0, ast_per_game=7.0)
+        PlayerSeasonSummaryDTO(season_id=f"{2020+i}-{(2021+i)%100:02d}", team_abbreviation="LAL", gp=70, pts_per_game=25.0, reb_per_game=6.0, ast_per_game=7.0)
         for i in range(5)
     ]
     kb = get_seasons_paginator_kb(player_id=2544, seasons=seasons, page=1, page_size=8)
@@ -64,7 +64,7 @@ def test_seasons_pagination_single_page():
 def test_seasons_pagination_multi_page():
     """Verify pagination keyboard with 20 seasons generates correct pages and navigation."""
     seasons = [
-        PlayerSeasonSummaryDTO(season_id=f"Season-{i}", team_abbreviation="NBA", gp=60, pts_per_game=20.0, reb_per_game=5.0, ast_per_game=5.0)
+        PlayerSeasonSummaryDTO(season_id=f"{2000+i}-{(2001+i)%100:02d}", team_abbreviation="NBA", gp=60, pts_per_game=20.0, reb_per_game=5.0, ast_per_game=5.0)
         for i in range(20)
     ]
     # Page 1 (items 0 to 7)

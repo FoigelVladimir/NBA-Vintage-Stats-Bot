@@ -1,5 +1,6 @@
 """Handlers and visual formatting for interactive player cards and statistics branches."""
 from html import escape
+from bot.security.validation import integer
 import logging
 from typing import Any, Optional
 
@@ -657,7 +658,7 @@ async def handle_legacy_player_select(
 ) -> None:
     """Handle click on search result player button."""
     try:
-        player_id = int(callback.data.split("_")[1])
+        player_id = integer(callback.data.removeprefix("player_"))
     except (IndexError, ValueError):
         await callback.answer("Некорректный ID игрока.", show_alert=True)
         return

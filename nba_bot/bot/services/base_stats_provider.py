@@ -1,4 +1,5 @@
 """Abstract interface defining the contract for sports statistics providers."""
+from bot.security.validation import validated_request
 from abc import ABC, abstractmethod
 from typing import Optional
 
@@ -26,18 +27,14 @@ from bot.schemas.team import (
 )
 
 
-class StatsServiceUnavailableError(Exception):
-    """Exception raised when stats provider fails due to rate-limiting, network timeout, or server error."""
-
-    def __init__(self, message: str = "Сервер статистики NBA временно перегружен, попробуйте через пару минут.") -> None:
-        super().__init__(message)
-        self.user_friendly_message = message
+from bot.security.errors import StatsServiceUnavailableError
 
 
 class BaseStatsProvider(ABC):
     """Abstract base class establishing the async API contract for statistics providers (Adapter Pattern)."""
 
     @abstractmethod
+    @validated_request
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO:
         """Retrieve biographical and physical attributes for a player.
 
@@ -53,6 +50,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_current_season_stats(self, player_id: int) -> PlayerSeasonStatsDTO:
         """Retrieve regular season statistics for the player's most recent active season.
 
@@ -68,6 +66,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_career_stats(self, player_id: int) -> PlayerCareerStatsDTO:
         """Retrieve aggregated career totals and per-game averages.
 
@@ -83,6 +82,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_seasons_list(self, player_id: int) -> list[PlayerSeasonSummaryDTO]:
         """Retrieve list of all distinct career seasons played by the athlete.
 
@@ -98,6 +98,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_season_detail(self, player_id: int, season_id: str) -> PlayerSeasonStatsDTO:
         """Retrieve granular per-game and shooting metrics for a specific historical season.
 
@@ -114,6 +115,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_game_log(
         self,
         player_id: int,
@@ -138,6 +140,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_advanced_stats(self, player_id: int) -> PlayerAdvancedStatsDTO:
         """Retrieve advanced analytical indicators including TS%, eFG%, Net Rating, and +/-.
 
@@ -153,6 +156,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> TeamRosterDTO:
         """Retrieve active or historical roster of players for a specific NBA team.
 
@@ -169,6 +173,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_standings(self, season: Optional[str] = None) -> LeagueStandingsDTO:
         """Retrieve league standings for Eastern and Western conferences for current or historical season.
 
@@ -184,6 +189,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_playoffs_summary(self, season: str) -> SeasonPlayoffsSummaryDTO:
         """Retrieve playoffs summary and bracket series for a specific season.
 
@@ -199,6 +205,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_team_stats(self, team_id: int, season: Optional[str] = None) -> TeamAdvancedStatsDTO:
         """Retrieve advanced and baseline team metrics (Pace, ORTG, DRTG, Net Rating, ranks).
 
@@ -215,6 +222,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_league_team_ratings(
         self,
         season: Optional[str] = None,
@@ -234,12 +242,14 @@ class BaseStatsProvider(ABC):
         """
         pass
 
+    @validated_request
     async def refresh_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
         """Force fetch fresh team estimated metrics, persist to SQLite, and update cache."""
         return await self.get_league_team_ratings(season=season, force_refresh=True)
 
 
     @abstractmethod
+    @validated_request
     async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:
         """Retrieve All-NBA 1st, 2nd, and 3rd symbolic teams for a specific historical season.
 
@@ -255,6 +265,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_all_star_game_summary(self, season: str) -> AllStarGameSummaryDTO:
         """Retrieve All-Star Game boxscore summary, MVP, and rosters.
 
@@ -269,16 +280,19 @@ class BaseStatsProvider(ABC):
         """
         pass
 
+    @validated_request
     async def get_all_rookie_team(self, season: str) -> Optional[AllRookieTeamDTO]:
         """Retrieve All-Rookie 1st team for a specific season."""
         from bot.analytics.rules.all_rookie_history import get_all_rookie_team
         return get_all_rookie_team(season)
 
+    @validated_request
     async def get_all_defensive_team(self, season: str) -> Optional[AllDefensiveTeamDTO]:
         """Retrieve All-Defensive 1st and 2nd teams for a specific season."""
         from bot.analytics.rules.all_defensive_history import get_all_defensive_team
         return get_all_defensive_team(season)
 
+    @validated_request
     async def get_draft_history(self, season: str) -> SeasonDraftDTO:
         """Retrieve historical NBA Draft selections for a specific season.
 
@@ -303,6 +317,7 @@ class BaseStatsProvider(ABC):
 
 
     @abstractmethod
+    @validated_request
     async def get_scoreboard(self, game_date: Optional[str] = None) -> ScoreboardDTO:
         """Retrieve daily games scoreboard, schedules, and live/final scores.
 
@@ -318,6 +333,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
+    @validated_request
     async def get_game_box_score(self, game_id: str) -> GameBoxScoreDTO:
         """Retrieve detailed traditional box score for a specific game.
 
@@ -332,6 +348,7 @@ class BaseStatsProvider(ABC):
         """
         pass
 
+    @validated_request
     async def invalidate_scoreboard_cache(self, date_str: Optional[str] = None) -> None:
         """Evict cached scoreboard for a given date.
 
