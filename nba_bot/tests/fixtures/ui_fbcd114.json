@@ -1,0 +1,829 @@
+{
+  "player": "👤 <b>Michael Jordan</b>\n🏀 <b>Команда:</b> Free Agent / Retired  |  G\n📏 <b>Рост:</b> N/A  |  <b>Вес:</b> N/A\n🎓 <b>Драфт:</b> Undrafted\n⚪ <b>Статус:</b> Завершил карьеру\n\n🏆 <b>Итоги карьеры в NBA (1072 матчей):</b>\n• Очки (PTS): <b>30.1</b> в среднем (всего: 32,292)\n• Подборы (REB): <b>0.0</b>  |  Передачи (AST): <b>0.0</b>\n• Броски: FG <b>49.7%</b>  |  3PT <b>—</b>  |  FT <b>83.5%</b>\n\n🏆 <b>Карьерные достижения:</b>\n• 6× Чемпион NBA (1991, 1992, 1993, 1996, 1997, 1998)\n• 5× MVP лиги │ 6× MVP Финала\n• 1× DPOY\n• 11× All-NBA (10× 1st, 1× 2nd)\n• 8× All-Defensive (8× 1st)\n• 13× All-Star (3× MVP) │ ROTY (1985)",
+  "rating": "👤 <b>Michael Jordan</b>\n\n<pre>\n⭐ OVR: 99 [СУПЕРЗВЕЗДА]\nСезон: 1995-96 │ 🏀 СОВРЕМ.\n────────────────────────────\nSCO 99 [██████████]\nPLM 98 [██████████]\nDEF 99 [██████████]\nREB 98 [██████████]\nIMP 99 [██████████]\n────────────────────────────\nПозиция: G │ База: 82 матча\n</pre>",
+  "standings": " # KOM   W-L  WIN%   GB STRK\n────────────────────────────\n 1 CLE 64-18 78.0%    -   W4\n 2 BOS 61-21 74.4%  3.0   W3\n 3 IND 53-29 64.6% 11.0   W2\n 4 NYK 51-31 62.2% 13.0   L1\n 5 MIL 48-34 58.5% 16.0   W1\n 6 ORL 46-36 56.1% 18.0   W2\n 7 PHI 44-38 53.7% 20.0   L2\n 8 MIA 42-40 51.2% 22.0   L1\n 9 ATL 38-44 46.3% 26.0   W1\n10 CHI 36-46 43.9% 28.0   L3\n11 TOR 31-51 37.8% 33.0   L2\n12 BKN 28-54 34.1% 36.0   L1\n13 DET 25-57 30.5% 39.0   W1\n14 CHA 23-59 28.0% 41.0   L4\n15 WAS 17-65 20.7% 47.0   L6",
+  "comparison": [
+    "МЕТРИКА       ONE       TWO\n───────────────────────────\nPTS        0.0      21.0 🟢\nREB        0.0       0.0   \nAST        0.0       0.0   \nSTL          —         —   \nBLK          —         —   \nTOV          —         —   \nFG%          —         —   \n3P%          —         —   \nFT%          —         —   ",
+    "МЕТРИКА       ONE       TWO\n───────────────────────────\nTS%          —         —   \neFG%         —         —   \nGmSc         —         —   \nAST/TO       —         —   \n3PAr         —         —   \nFTr          —         —   \nStocks       —         —   "
+  ],
+  "scoreboard": "📅 МАТЧИ 07.10 (МСК)\n────────────────────────────\n🏁 FINAL\nBOS   76  │  CHI   78\n────────────────────────────",
+  "playoffs": "🏆 <b>СЕТКА ПЛЕЙ-ОФФ: СЕЗОН 1995-96</b>\n📍 Раунд: <b>Финал NBA</b>\n🥇 Чемпион: <b>Chicago Bulls</b> (Финал: 4-2)\n\n<b>Финал NBA</b>\n<pre>\n┌────────────────────────────┐\n│       CHI  4-2  SEA        │\n└────────────────────────────┘\n</pre>",
+  "draft1": "🎓 <b>ДРАФТ NBA 2024 (Раунд 1)</b> │ Стр. 1/3\n\n<pre>\n┌──────────────────────────┐\n│ #  ИГРОК        KOM  КОЛ │\n├──────────────────────────┤\n│ 1  Z.Risacher   ATL  FRA │\n│ 2  A.Sarr       WAS  AUS │\n│ 3  R.Sheppard   HOU  UK  │\n│ 4  S.Castle     SAS  UCN │\n│ 5  R.II         DET  IGN │\n│ 6  T.Salaun     CHA  CHO │\n│ 7  D.Clingan    POR  UCN │\n│ 8  R.Dillingham MIN  UK  │\n│ 9  Z.Edey       MEM  PUR │\n│ 10 C.Williams   UTA  COL │\n└──────────────────────────┘\n</pre>",
+  "box1": "🏀 Bulls (CHI) — 78\nСостав: 12 игр. │ Стр. 1/3\n┌──────────────────────────┐\n│ ИГРОК    MIN PTS REB AST │\n├──────────────────────────┤\n│ P.1       12   1   0   0 │\n│ P.2       12   2   0   0 │\n│ P.3       12   3   0   0 │\n│ P.4       12   4   0   0 │\n│ P.5       12   5   0   0 │\n└──────────────────────────┘",
+  "draft2": "🎓 <b>ДРАФТ NBA 2024 (Раунд 1)</b> │ Стр. 2/3\n\n<pre>\n┌──────────────────────────┐\n│ #  ИГРОК        KOM  КОЛ │\n├──────────────────────────┤\n│ 11 M.Buzelis    CHI  IGN │\n│ 12 N.Topic      OKC  MEG │\n│ 13 D.Carter     SAC  PRO │\n│ 14 B.Carrington WAS  PIT │\n│ 15 K.Ware       MIA  IND │\n│ 16 J.McCain     PHI  DUK │\n│ 17 D.Knecht     LAL  TEN │\n│ 18 T.Silva      ORL  COL │\n│ 19 J.Walter     TOR  BAY │\n│ 20 J.Tyson      CLE  CAL │\n└──────────────────────────┘\n</pre>",
+  "box2": "🏀 Bulls (CHI) — 78\nСостав: 12 игр. │ Стр. 2/3\n┌──────────────────────────┐\n│ ИГРОК    MIN PTS REB AST │\n├──────────────────────────┤\n│ P.12      12  12   0   0 │\n│ P.11      12  11   0   0 │\n│ P.10      12  10   0   0 │\n│ P.9       12   9   0   0 │\n│ P.8       12   8   0   0 │\n└──────────────────────────┘",
+  "draft3": "🎓 <b>ДРАФТ NBA 2024 (Раунд 1)</b> │ Стр. 3/3\n\n<pre>\n┌──────────────────────────┐\n│ #  ИГРОК        KOM  КОЛ │\n├──────────────────────────┤\n│ 21 Y.Missi      NOP  BAY │\n│ 22 D.II         DEN  DAY │\n│ 23 A.Johnson    MIL  ILL │\n│ 24 K.George     WAS  MIA │\n│ 25 P.Dadiet     NYK  RAT │\n│ 26 D.Jones      OKC  WEB │\n│ 27 T.Jr.        MIN  ILL │\n│ 28 R.Dunn       PHX  VIR │\n│ 29 I.Collier    UTA  USC │\n│ 30 B.Scheierman BOS  CRE │\n└──────────────────────────┘\n</pre>",
+  "box3": "🏀 Bulls (CHI) — 78\nСостав: 12 игр. │ Стр. 3/3\n┌──────────────────────────┐\n│ ИГРОК    MIN PTS REB AST │\n├──────────────────────────┤\n│ P.7       12   7   0   0 │\n│ P.6       12   6   0   0 │\n└──────────────────────────┘",
+  "keyboards": {
+    "player": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🏆 Карьера",
+            "callback_data": "pnav:893:career::1:search"
+          }
+        ],
+        [
+          {
+            "text": "🗓 Сезоны",
+            "callback_data": "pnav:893:seasons::1:search"
+          },
+          {
+            "text": "📅 Game Log",
+            "callback_data": "pnav:893:gamelog::1:search"
+          }
+        ],
+        [
+          {
+            "text": "📈 Advanced Stats",
+            "callback_data": "pnav:893:advanced::1:search"
+          },
+          {
+            "text": "🧠 AI Аналитика",
+            "callback_data": "pnav:893:ai_insight:1995-96:1:search"
+          }
+        ],
+        [
+          {
+            "text": "⚖️ Сравнить с другим игроком",
+            "callback_data": "pnav:893:compare::1:search"
+          }
+        ],
+        [
+          {
+            "text": "💡 Справка по статам",
+            "callback_data": "pnav:893:glossary::1:search"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ Назад к поиску",
+            "callback_data": "pnav:893:back_search::1:search"
+          },
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "pnav:893:menu::1:"
+          }
+        ]
+      ]
+    },
+    "teams": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🏀 Восточная конференция",
+            "callback_data": "team:conf::East:1"
+          }
+        ],
+        [
+          {
+            "text": "🏀 Западная конференция",
+            "callback_data": "team:conf::West:1"
+          }
+        ],
+        [
+          {
+            "text": "📊 Общая турнирная таблица",
+            "callback_data": "team:standings::East:1"
+          }
+        ],
+        [
+          {
+            "text": "📈 Рейтинги лиги (ORTG / DRTG)",
+            "callback_data": "team_ratings:ortg:1:"
+          }
+        ],
+        [
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "team:menu:::1"
+          }
+        ]
+      ]
+    },
+    "ratings": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🔹 🎯 Атака (ORTG)",
+            "callback_data": "team_ratings:ortg:1:2024-25"
+          },
+          {
+            "text": "🛡 Защита (DRTG)",
+            "callback_data": "team_ratings:drtg:1:2024-25"
+          }
+        ],
+        [
+          {
+            "text": "◀️ Пред",
+            "callback_data": "noop"
+          },
+          {
+            "text": "Стр. 1/3",
+            "callback_data": "noop"
+          },
+          {
+            "text": "След ▶️",
+            "callback_data": "team_ratings:ortg:2:2024-25"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ В меню команд",
+            "callback_data": "team:hub:::1"
+          },
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "team:menu:::1"
+          }
+        ]
+      ]
+    },
+    "scoreboard": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "◀️ Вчера",
+            "callback_data": "sb_nav:date:2026-10-06:"
+          },
+          {
+            "text": "🔄 Обновить",
+            "callback_data": "sb_nav:refresh:2026-10-07:"
+          },
+          {
+            "text": "Завтра ▶️",
+            "callback_data": "sb_nav:date:2026-10-08:"
+          }
+        ],
+        [
+          {
+            "text": "☘️ BOS 76 - 78 CHI 🐂",
+            "callback_data": "sb_nav:game:2026-10-07:0022600001"
+          }
+        ],
+        [
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "nav:main_menu"
+          }
+        ]
+      ]
+    },
+    "playoffs": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "Первый раунд",
+            "callback_data": "arch_po:1995-96:round1:2020s"
+          },
+          {
+            "text": "Полуфиналы конференций",
+            "callback_data": "arch_po:1995-96:semis:2020s"
+          }
+        ],
+        [
+          {
+            "text": "Финалы конференций",
+            "callback_data": "arch_po:1995-96:conf_finals:2020s"
+          },
+          {
+            "text": "🔹 🏆 Финал NBA",
+            "callback_data": "arch_po:1995-96:finals:2020s"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ В карточку сезона 1995-96",
+            "callback_data": "arch:season:2020s:1995-96"
+          }
+        ],
+        [
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "arch_main_menu"
+          }
+        ]
+      ]
+    },
+    "draft1": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🔹 Раунд 1",
+            "callback_data": "arch_noop"
+          },
+          {
+            "text": "Раунд 2",
+            "callback_data": "arch_draft:2024-25:2:1:2020s"
+          }
+        ],
+        [
+          {
+            "text": "◀️ Пред",
+            "callback_data": "arch_noop"
+          },
+          {
+            "text": "Стр. 1/3",
+            "callback_data": "arch_noop"
+          },
+          {
+            "text": "След ▶️",
+            "callback_data": "arch_draft:2024-25:1:2:2020s"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Zaccharie Risacher",
+            "callback_data": "pnav:1642258:card::1:draft_2024_25_1_1"
+          },
+          {
+            "text": "🎓 Alex Sarr",
+            "callback_data": "pnav:1642259:card::1:draft_2024_25_1_1"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Reed Sheppard",
+            "callback_data": "pnav:1642263:card::1:draft_2024_25_1_1"
+          },
+          {
+            "text": "🎓 Stephon Castle",
+            "callback_data": "pnav:1642264:card::1:draft_2024_25_1_1"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Ronald Holland II",
+            "callback_data": "pnav:1641842:card::1:draft_2024_25_1_1"
+          },
+          {
+            "text": "🎓 Tidjane Salaun",
+            "callback_data": "pnav:1642260:card::1:draft_2024_25_1_1"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Donovan Clingan",
+            "callback_data": "pnav:1642270:card::1:draft_2024_25_1_1"
+          },
+          {
+            "text": "🎓 Rob Dillingham",
+            "callback_data": "pnav:1642265:card::1:draft_2024_25_1_1"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Zach Edey",
+            "callback_data": "pnav:1641744:card::1:draft_2024_25_1_1"
+          },
+          {
+            "text": "🎓 Cody Williams",
+            "callback_data": "pnav:1642266:card::1:draft_2024_25_1_1"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ В карточку сезона",
+            "callback_data": "arch:season:2020s:2024-25"
+          },
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "arch_main_menu"
+          }
+        ]
+      ]
+    },
+    "box1": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🔹 CHI (Хозяева)",
+            "callback_data": "boxscore:0022600001:home:1:0:page"
+          },
+          {
+            "text": "BOS (Гости)",
+            "callback_data": "boxscore:0022600001:away:1:0:page"
+          }
+        ],
+        [
+          {
+            "text": "◀️ Пред",
+            "callback_data": "boxscore:0022600001:home:1:0:page"
+          },
+          {
+            "text": "🔄 1/3",
+            "callback_data": "boxscore:0022600001:home:1:0:refresh"
+          },
+          {
+            "text": "След ▶️",
+            "callback_data": "boxscore:0022600001:home:2:0:page"
+          }
+        ],
+        [
+          {
+            "text": "👤 P.1",
+            "callback_data": "pnav:1:card::1:boxscore_0022600001_home_1"
+          },
+          {
+            "text": "👤 P.2",
+            "callback_data": "pnav:2:card::1:boxscore_0022600001_home_1"
+          }
+        ],
+        [
+          {
+            "text": "👤 P.3",
+            "callback_data": "pnav:3:card::1:boxscore_0022600001_home_1"
+          },
+          {
+            "text": "👤 P.4",
+            "callback_data": "pnav:4:card::1:boxscore_0022600001_home_1"
+          }
+        ],
+        [
+          {
+            "text": "👤 P.5",
+            "callback_data": "pnav:5:card::1:boxscore_0022600001_home_1"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ В карточку матча",
+            "callback_data": "sb_nav:game:2026-10-07:0022600001"
+          },
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "nav:main_menu"
+          }
+        ]
+      ]
+    },
+    "seasons1": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "1984-85 (CHI)",
+            "callback_data": "pnav:893:season_detail:1984-85:1:"
+          },
+          {
+            "text": "1985-86 (CHI)",
+            "callback_data": "pnav:893:season_detail:1985-86:1:"
+          }
+        ],
+        [
+          {
+            "text": "1986-87 (CHI)",
+            "callback_data": "pnav:893:season_detail:1986-87:1:"
+          },
+          {
+            "text": "1987-88 (CHI)",
+            "callback_data": "pnav:893:season_detail:1987-88:1:"
+          }
+        ],
+        [
+          {
+            "text": "1988-89 (CHI)",
+            "callback_data": "pnav:893:season_detail:1988-89:1:"
+          },
+          {
+            "text": "1989-90 (CHI)",
+            "callback_data": "pnav:893:season_detail:1989-90:1:"
+          }
+        ],
+        [
+          {
+            "text": "1990-91 (CHI)",
+            "callback_data": "pnav:893:season_detail:1990-91:1:"
+          },
+          {
+            "text": "1991-92 (CHI)",
+            "callback_data": "pnav:893:season_detail:1991-92:1:"
+          }
+        ],
+        [
+          {
+            "text": "Стр. 1/2",
+            "callback_data": "pnav:893:seasons::1:"
+          },
+          {
+            "text": "След. ▶️",
+            "callback_data": "pnav:893:seasons::2:"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ Назад в карточку игрока",
+            "callback_data": "pnav:893:card::1:"
+          }
+        ]
+      ]
+    },
+    "draft2": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🔹 Раунд 1",
+            "callback_data": "arch_noop"
+          },
+          {
+            "text": "Раунд 2",
+            "callback_data": "arch_draft:2024-25:2:1:2020s"
+          }
+        ],
+        [
+          {
+            "text": "◀️ Пред",
+            "callback_data": "arch_draft:2024-25:1:1:2020s"
+          },
+          {
+            "text": "Стр. 2/3",
+            "callback_data": "arch_noop"
+          },
+          {
+            "text": "След ▶️",
+            "callback_data": "arch_draft:2024-25:1:3:2020s"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Matas Buzelis",
+            "callback_data": "pnav:1641824:card::1:draft_2024_25_1_2"
+          },
+          {
+            "text": "🎓 Nikola Topic",
+            "callback_data": "pnav:1642268:card::1:draft_2024_25_1_2"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Devin Carter",
+            "callback_data": "pnav:1642267:card::1:draft_2024_25_1_2"
+          },
+          {
+            "text": "🎓 Bub Carrington",
+            "callback_data": "pnav:1642269:card::1:draft_2024_25_1_2"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Kel'el Ware",
+            "callback_data": "pnav:1642276:card::1:draft_2024_25_1_2"
+          },
+          {
+            "text": "🎓 Jared McCain",
+            "callback_data": "pnav:1642272:card::1:draft_2024_25_1_2"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Dalton Knecht",
+            "callback_data": "pnav:1642261:card::1:draft_2024_25_1_2"
+          },
+          {
+            "text": "🎓 Tristan da Silva",
+            "callback_data": "pnav:1642280:card::1:draft_2024_25_1_2"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Ja'Kobe Walter",
+            "callback_data": "pnav:1642271:card::1:draft_2024_25_1_2"
+          },
+          {
+            "text": "🎓 Jaylon Tyson",
+            "callback_data": "pnav:1642281:card::1:draft_2024_25_1_2"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ В карточку сезона",
+            "callback_data": "arch:season:2020s:2024-25"
+          },
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "arch_main_menu"
+          }
+        ]
+      ]
+    },
+    "box2": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🔹 CHI (Хозяева)",
+            "callback_data": "boxscore:0022600001:home:1:0:page"
+          },
+          {
+            "text": "BOS (Гости)",
+            "callback_data": "boxscore:0022600001:away:1:0:page"
+          }
+        ],
+        [
+          {
+            "text": "◀️ Пред",
+            "callback_data": "boxscore:0022600001:home:1:0:page"
+          },
+          {
+            "text": "🔄 2/3",
+            "callback_data": "boxscore:0022600001:home:2:0:refresh"
+          },
+          {
+            "text": "След ▶️",
+            "callback_data": "boxscore:0022600001:home:3:0:page"
+          }
+        ],
+        [
+          {
+            "text": "👤 P.6",
+            "callback_data": "pnav:6:card::1:boxscore_0022600001_home_2"
+          },
+          {
+            "text": "👤 P.7",
+            "callback_data": "pnav:7:card::1:boxscore_0022600001_home_2"
+          }
+        ],
+        [
+          {
+            "text": "👤 P.8",
+            "callback_data": "pnav:8:card::1:boxscore_0022600001_home_2"
+          },
+          {
+            "text": "👤 P.9",
+            "callback_data": "pnav:9:card::1:boxscore_0022600001_home_2"
+          }
+        ],
+        [
+          {
+            "text": "👤 P.10",
+            "callback_data": "pnav:10:card::1:boxscore_0022600001_home_2"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ В карточку матча",
+            "callback_data": "sb_nav:game:2026-10-07:0022600001"
+          },
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "nav:main_menu"
+          }
+        ]
+      ]
+    },
+    "seasons2": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "1992-93 (CHI)",
+            "callback_data": "pnav:893:season_detail:1992-93:2:"
+          },
+          {
+            "text": "1993-94 (CHI)",
+            "callback_data": "pnav:893:season_detail:1993-94:2:"
+          }
+        ],
+        [
+          {
+            "text": "1994-95 (CHI)",
+            "callback_data": "pnav:893:season_detail:1994-95:2:"
+          },
+          {
+            "text": "1995-96 (CHI)",
+            "callback_data": "pnav:893:season_detail:1995-96:2:"
+          }
+        ],
+        [
+          {
+            "text": "1996-97 (CHI)",
+            "callback_data": "pnav:893:season_detail:1996-97:2:"
+          },
+          {
+            "text": "1997-98 (CHI)",
+            "callback_data": "pnav:893:season_detail:1997-98:2:"
+          }
+        ],
+        [
+          {
+            "text": "1998-99 (CHI)",
+            "callback_data": "pnav:893:season_detail:1998-99:2:"
+          },
+          {
+            "text": "1999-00 (CHI)",
+            "callback_data": "pnav:893:season_detail:1999-00:2:"
+          }
+        ],
+        [
+          {
+            "text": "◀️ Пред.",
+            "callback_data": "pnav:893:seasons::1:"
+          },
+          {
+            "text": "Стр. 2/2",
+            "callback_data": "pnav:893:seasons::2:"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ Назад в карточку игрока",
+            "callback_data": "pnav:893:card::1:"
+          }
+        ]
+      ]
+    },
+    "draft3": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🔹 Раунд 1",
+            "callback_data": "arch_noop"
+          },
+          {
+            "text": "Раунд 2",
+            "callback_data": "arch_draft:2024-25:2:1:2020s"
+          }
+        ],
+        [
+          {
+            "text": "◀️ Пред",
+            "callback_data": "arch_draft:2024-25:1:2:2020s"
+          },
+          {
+            "text": "Стр. 3/3",
+            "callback_data": "arch_noop"
+          },
+          {
+            "text": "След ▶️",
+            "callback_data": "arch_noop"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Yves Missi",
+            "callback_data": "pnav:1642274:card::1:draft_2024_25_1_3"
+          },
+          {
+            "text": "🎓 DaRon Holmes II",
+            "callback_data": "pnav:1642273:card::1:draft_2024_25_1_3"
+          }
+        ],
+        [
+          {
+            "text": "🎓 AJ Johnson",
+            "callback_data": "pnav:1642277:card::1:draft_2024_25_1_3"
+          },
+          {
+            "text": "🎓 Kyshawn George",
+            "callback_data": "pnav:1642278:card::1:draft_2024_25_1_3"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Pacome Dadiet",
+            "callback_data": "pnav:1642279:card::1:draft_2024_25_1_3"
+          },
+          {
+            "text": "🎓 Dillon Jones",
+            "callback_data": "pnav:1642282:card::1:draft_2024_25_1_3"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Terrence Shannon Jr.",
+            "callback_data": "pnav:1642283:card::1:draft_2024_25_1_3"
+          },
+          {
+            "text": "🎓 Ryan Dunn",
+            "callback_data": "pnav:1642284:card::1:draft_2024_25_1_3"
+          }
+        ],
+        [
+          {
+            "text": "🎓 Isaiah Collier",
+            "callback_data": "pnav:1642285:card::1:draft_2024_25_1_3"
+          },
+          {
+            "text": "🎓 Baylor Scheierman",
+            "callback_data": "pnav:1642286:card::1:draft_2024_25_1_3"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ В карточку сезона",
+            "callback_data": "arch:season:2020s:2024-25"
+          },
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "arch_main_menu"
+          }
+        ]
+      ]
+    },
+    "box3": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "🔹 CHI (Хозяева)",
+            "callback_data": "boxscore:0022600001:home:1:0:page"
+          },
+          {
+            "text": "BOS (Гости)",
+            "callback_data": "boxscore:0022600001:away:1:0:page"
+          }
+        ],
+        [
+          {
+            "text": "◀️ Пред",
+            "callback_data": "boxscore:0022600001:home:2:0:page"
+          },
+          {
+            "text": "🔄 3/3",
+            "callback_data": "boxscore:0022600001:home:3:0:refresh"
+          },
+          {
+            "text": "След ▶️",
+            "callback_data": "boxscore:0022600001:home:3:0:page"
+          }
+        ],
+        [
+          {
+            "text": "👤 P.11",
+            "callback_data": "pnav:11:card::1:boxscore_0022600001_home_3"
+          },
+          {
+            "text": "👤 P.12",
+            "callback_data": "pnav:12:card::1:boxscore_0022600001_home_3"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ В карточку матча",
+            "callback_data": "sb_nav:game:2026-10-07:0022600001"
+          },
+          {
+            "text": "🏠 Главное меню",
+            "callback_data": "nav:main_menu"
+          }
+        ]
+      ]
+    },
+    "seasons3": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "1992-93 (CHI)",
+            "callback_data": "pnav:893:season_detail:1992-93:2:"
+          },
+          {
+            "text": "1993-94 (CHI)",
+            "callback_data": "pnav:893:season_detail:1993-94:2:"
+          }
+        ],
+        [
+          {
+            "text": "1994-95 (CHI)",
+            "callback_data": "pnav:893:season_detail:1994-95:2:"
+          },
+          {
+            "text": "1995-96 (CHI)",
+            "callback_data": "pnav:893:season_detail:1995-96:2:"
+          }
+        ],
+        [
+          {
+            "text": "1996-97 (CHI)",
+            "callback_data": "pnav:893:season_detail:1996-97:2:"
+          },
+          {
+            "text": "1997-98 (CHI)",
+            "callback_data": "pnav:893:season_detail:1997-98:2:"
+          }
+        ],
+        [
+          {
+            "text": "1998-99 (CHI)",
+            "callback_data": "pnav:893:season_detail:1998-99:2:"
+          },
+          {
+            "text": "1999-00 (CHI)",
+            "callback_data": "pnav:893:season_detail:1999-00:2:"
+          }
+        ],
+        [
+          {
+            "text": "◀️ Пред.",
+            "callback_data": "pnav:893:seasons::1:"
+          },
+          {
+            "text": "Стр. 2/2",
+            "callback_data": "pnav:893:seasons::2:"
+          }
+        ],
+        [
+          {
+            "text": "⬅️ Назад в карточку игрока",
+            "callback_data": "pnav:893:card::1:"
+          }
+        ]
+      ]
+    }
+  }
+}
