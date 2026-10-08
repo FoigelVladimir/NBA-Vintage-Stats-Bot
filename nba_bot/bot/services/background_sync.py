@@ -17,8 +17,9 @@ class BackgroundSyncWorker:
                  concurrency: int = 1, request_timeout: float = 90,
                  idle_seconds: float = 3, max_attempts: int = 3,
                  live_operations: frozenset[str] | None = None,
+                 fallback_operations: frozenset[str] | None = None,
                  invalidate: Callable[[str], Awaitable[None]] | None = None):
-        if not 1 <= concurrency <= 2 or request_timeout <= 0 or idle_seconds <= 0 or max_attempts < 1:
+        if not 1 <= concurrency <= 3 or request_timeout <= 0 or idle_seconds <= 0 or max_attempts < 1:
             raise ValueError("invalid bounded worker settings")
         if session_factory is None:
             from bot.database.session import get_session
@@ -30,8 +31,11 @@ class BackgroundSyncWorker:
         self.idle_seconds = idle_seconds
         self.max_attempts = max_attempts
         self.live_operations = live_operations
-        if live_operations is not None and concurrency != 2:
-            raise ValueError("reserved live worker requires concurrency=2")
+        self.fallback_operations = fallback_operations
+        if live_operations is not None and concurrency < 2:
+            raise ValueError("reserved live worker requires concurrency >= 2")
+        if fallback_operations is not None and (concurrency != 3 or live_operations is None):
+            raise ValueError("reserved fallback worker requires three lanes")
         self.invalidate = invalidate
         self.owner = uuid4().hex
         self._tasks: list[asyncio.Task] = []
@@ -42,10 +46,14 @@ class BackgroundSyncWorker:
         self._wake.set()
 
     async def run_once(self, worker_id: str = "0") -> bool:
+        operations = self.live_operations if worker_id == "1" else (
+            self.fallback_operations if worker_id == "2" else None)
+        excluded = ((self.live_operations or frozenset()) | self.fallback_operations
+                    if worker_id == "0" and self.fallback_operations is not None else frozenset())
         async with self.session_factory() as session:
             job = await SyncRepository(session).claim(
                 f"{self.owner}:{worker_id}", lease_seconds=int(self.request_timeout) + 30,
-                operations=self.live_operations if worker_id == "1" else None)
+                operations=operations, excluded_operations=excluded)
         if job is None:
             return False
         try:

@@ -136,7 +136,8 @@ class LiveDaemon:
         """Return poll interval in seconds for the given FSM state."""
         target = state or self.state
         if target == LiveFSMState.LIVE_ACTION:
-            return 25
+            from bot.services.live_policy import configured_live_policy
+            return configured_live_policy().scoreboard_seconds
         elif target == LiveFSMState.PRE_GAME:
             return 180
         elif target == LiveFSMState.FINAL_BURST:

@@ -21,11 +21,13 @@ from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
 from bot.schemas.leaders import LeagueLeadersDTO
 from bot.schemas.stats import (GameLogEntryDTO, PlayerAdvancedStatsDTO, PlayerBioDTO,
     PlayerCareerStatsDTO, PlayerSeasonStatsDTO, PlayerSeasonSummaryDTO)
-from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO
+from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO, TeamMetadataDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.screen_data_status import note_read
+from bot.services.live_refresh_router import LiveRefreshRouter
 
 RESULT_TYPES = {
+    "get_team_metadata": TeamMetadataDTO,
     "get_active_player_stats": dict[int, PlayerSeasonStatsDTO],
     "get_league_leaders": LeagueLeadersDTO,
     "get_player_bio": PlayerBioDTO, "get_current_season_stats": PlayerSeasonStatsDTO | None,
@@ -70,6 +72,9 @@ def request_key(operation: str, arguments: dict) -> str:
 
 
 class LocalStatsProvider(BaseStatsProvider):
+    async def get_team_metadata(self, team_id):
+        return await self._read("get_team_metadata", {"team_id": team_id, "season": current_season()})
+
     async def get_league_leaders(self, season=None):
         return await self._read("get_league_leaders", {"season": season or current_season()})
 
@@ -79,10 +84,13 @@ class LocalStatsProvider(BaseStatsProvider):
             session_factory = get_session
         self.session_factory = session_factory
         self.notify = notify
+        self.refresh_router = LiveRefreshRouter()
 
     async def _read(self, operation, arguments, *, force=False, snapshot_id=None):
         from sqlalchemy import select
         queued = False
+        refresh_state = None
+        next_retry_at = None
         key = request_key(operation, arguments)
         async with self.session_factory() as session:
             # Historical screens are direct database reads, including negative results.
@@ -110,18 +118,23 @@ class LocalStatsProvider(BaseStatsProvider):
                     return legacy
             if snapshot is None or stale or force:
                 try:
-                    job_id = await repo.enqueue(key, operation, arguments,
+                    job_id = await self.refresh_router.enqueue(repo, operation, arguments,
                         priority=100 if operation in ("get_scoreboard", "get_game_box_score") else 20,
                         retry_failed=True, respect_retry_at=not force)
-                    state = await session.scalar(select(SyncJob.state).where(SyncJob.id == job_id))
-                    queued = state in ('pending','running')
+                    job = await session.scalar(select(SyncJob).where(SyncJob.id == job_id))
+                    if job is not None:
+                        next_retry_at = job.next_attempt_at.replace(tzinfo=timezone.utc)
+                        refresh_state = ("backoff" if job.state in ("pending", "failed")
+                            and next_retry_at > datetime.now(timezone.utc) else job.state)
+                        queued = refresh_state in ("pending", "running")
                 except ValueError as exc:
                     if snapshot is None:
                         raise StatsServiceUnavailableError("Очередь обновления занята. Повторите чуть позже.") from exc
                 if self.notify:
                     self.notify()
             if snapshot is not None:
-                note_read(snapshot, stale=stale, queued=queued)
+                note_read(snapshot, stale=stale, queued=queued,
+                          refresh_state=refresh_state, next_retry_at=next_retry_at)
                 result = TypeAdapter(RESULT_TYPES[operation]).validate_python(snapshot.payload["value"])
                 if hasattr(type(result), "model_fields"):
                     metadata = {"fetched_at": snapshot.fetched_at, "is_stale": stale,
@@ -130,9 +143,9 @@ class LocalStatsProvider(BaseStatsProvider):
                         if k in type(result).model_fields})
                 return result
             if legacy is not None:
-                note_read(stale=True, queued=queued)
+                note_read(stale=True, queued=queued, refresh_state=refresh_state, next_retry_at=next_retry_at)
                 return legacy
-        note_read(unavailable=True, queued=queued)
+        note_read(unavailable=True, queued=queued, refresh_state=refresh_state, next_retry_at=next_retry_at)
         if not queued:
             raise StatsServiceUnavailableError('Источник текущих данных недоступен. Повторите обновление позже.')
         raise StatsServiceUnavailableError(
@@ -140,6 +153,14 @@ class LocalStatsProvider(BaseStatsProvider):
 
     async def _legacy(self, session, operation, args):
         """Only explicit persistent datasets, never the transport's network fallback."""
+        if operation == "get_team_metadata":
+            from bot.database.models import Team
+            team = await session.get(Team, args["team_id"])
+            if team and team.conference in ("East", "West") and team.division:
+                try:
+                    return TeamMetadataDTO(team_id=team.id, conference=team.conference, division=team.division)
+                except ValueError:
+                    return None
         if operation == "get_current_season_stats":
             from bot.database.models import LivePlayerSeason
             row = await session.get(LivePlayerSeason, (args["player_id"], current_season(), "Regular Season"))
@@ -271,6 +292,8 @@ class LocalStatsProvider(BaseStatsProvider):
         return None
 
     async def _static_local(self, session, operation, args):
+        if operation == "get_team_metadata":
+            return True  # _legacy only returns an existing, classified team.
         if operation in ("get_player_bio", "get_career_stats", "get_seasons_list"):
             row = await session.get(Player, args["player_id"])
             return row is not None and (not row.is_active or row.id in FORCED_RETIRED_PLAYER_IDS)
@@ -287,8 +310,8 @@ class LocalStatsProvider(BaseStatsProvider):
                 player = await session.get(Player, arguments["player_id"])
                 if player is not None and not player.is_active:
                     return
-            await SyncRepository(session).enqueue(request_key(operation, arguments), operation,
-                arguments, priority=priority, retry_failed=retry_failed, respect_retry_at=respect_retry_at)
+            await self.refresh_router.enqueue(SyncRepository(session), operation, arguments,
+                priority=priority, retry_failed=retry_failed, respect_retry_at=respect_retry_at)
         if self.notify:
             self.notify()
 

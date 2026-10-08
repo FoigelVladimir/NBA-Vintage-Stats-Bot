@@ -85,7 +85,8 @@ class DurableLiveScheduler:
                     origin = await repo.latest("final-origin:" + game.game_id)
                 due = snap is None or snap.game_status != phase
                 if phase == "live" and snap:
-                    due = due or (now - snap.fetched_at).total_seconds() >= 15
+                    from bot.services.live_policy import configured_live_policy
+                    due = due or (now - snap.fetched_at).total_seconds() >= configured_live_policy().boxscore_seconds
                 if phase == "final" and snap and snap.game_status == "final":
                     if origin is None:
                         await self._marker("final-origin:" + game.game_id,

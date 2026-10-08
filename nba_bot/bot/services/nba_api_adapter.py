@@ -10,7 +10,6 @@ from typing import Any, Final, Optional, Union
 import requests
 from nba_api.stats.endpoints import (
     boxscoretraditionalv2,
-    boxscoretraditionalv3,
     commonplayerinfo,
     commonteamroster,
     drafthistory,
@@ -325,6 +324,7 @@ class NBAApiAdapter(BaseStatsProvider):
         self._min_request_interval: float = 2.0  # bounded NBA Stats request budget
         self._cdn_semaphore = asyncio.Semaphore(1)
         self._cdn_blocked_until = 0.0
+        self._cdn_blocked_status = 429
         self._cdn_last_request = 0.0
         self.circuit_breaker = CircuitBreaker()
         self.last_ratings_sync_time: Optional[str] = None
@@ -399,11 +399,19 @@ class NBAApiAdapter(BaseStatsProvider):
                         "NBA API вернул ответ, который не удалось обработать"
                     ) from exc
 
+    def cdn_backpressure(self):
+        """Expose the remaining transport pause without attempting another request."""
+        from bot.services.source_policy import SourceBackpressure
+        import math
+        remaining = math.ceil(self._cdn_blocked_until - time.time())
+        return SourceBackpressure(self._cdn_blocked_status, remaining) if remaining > 0 else None
+
     async def _execute_cdn(self, callable_):
         from bot.services.source_policy import SourceBackpressure
         async with self._cdn_semaphore:
-            if time.time() < self._cdn_blocked_until:
-                raise SourceBackpressure(429, max(1,int(self._cdn_blocked_until-time.time())))
+            pressure = self.cdn_backpressure()
+            if pressure is not None:
+                raise pressure
             wait = .5-(time.time()-self._cdn_last_request)
             if wait > 0:
                 await asyncio.sleep(wait)
@@ -418,6 +426,7 @@ class NBAApiAdapter(BaseStatsProvider):
                 raise
             except SourceBackpressure as exc:
                 self._cdn_blocked_until=time.time()+exc.retry_seconds
+                self._cdn_blocked_status = exc.status
                 raise
 
     @staticmethod
@@ -2851,8 +2860,8 @@ class NBAApiAdapter(BaseStatsProvider):
         h_starters, h_bench, h_all = _split_and_sort(home_players)
         a_starters, a_bench, a_all = _split_and_sort(away_players)
 
-        h_score_raw = home_team_raw.get("score") if home_team_raw.get("score") is not None else home_team_raw.get("statistics", {}).get("points")
-        a_score_raw = away_team_raw.get("score") if away_team_raw.get("score") is not None else away_team_raw.get("statistics", {}).get("points")
+        h_score_raw = home_team_raw.get("score") if home_team_raw.get("score") is not None else (home_team_raw.get("statistics") or {}).get("points")
+        a_score_raw = away_team_raw.get("score") if away_team_raw.get("score") is not None else (away_team_raw.get("statistics") or {}).get("points")
 
         h_score = int(h_score_raw or 0) if h_score_raw is not None else sum(p.pts for p in h_all)
         a_score = int(a_score_raw or 0) if a_score_raw is not None else sum(p.pts for p in a_all)
@@ -3228,23 +3237,29 @@ class NBAApiAdapter(BaseStatsProvider):
     async def _fetch_traditional_box_score(self, game_id: str) -> GameBoxScoreDTO:
         """Fetch traditional box score via BoxScoreTraditionalV3 or BoxScoreTraditionalV2."""
         # 1. Attempt BoxScoreTraditionalV3 (modern 2025-26 format with player stats)
+        raw_v3 = None
         try:
+            from bot.services.raw_boxscore import RawBoxScoreClient
+            client = RawBoxScoreClient()
+
             def _fetch_v3():
-                return boxscoretraditionalv3.BoxScoreTraditionalV3(
-                proxy=self._proxy,
-                    game_id=game_id,
-                    headers=NBA_HEADERS,
-                    timeout=10,
-                ).get_dict()
+                return client.fetch(game_id, proxy=self._proxy, headers=NBA_HEADERS)
 
             raw_v3 = await self._execute_with_resilience(_fetch_v3)
-            box_v3 = raw_v3.get("boxScoreTraditional")
+            box_v3 = client.game(raw_v3, game_id)
             if box_v3 and (box_v3.get("homeTeam", {}).get("players") or box_v3.get("awayTeam", {}).get("players")):
                 res_dto = await self._parse_cdn_or_v3_boxscore_data(box_v3, game_id)
                 if res_dto and (len(res_dto.home_team.all_players) > 0 or len(res_dto.away_team.all_players) > 0):
                     return res_dto
-        except Exception as e:
-            logger.debug(f"[BOXSCORE V3] Fallback failed for {game_id}: {e}")
+        except Exception as exc:
+            import traceback
+            frames = traceback.extract_tb(exc.__traceback__)
+            safe_trace = " > ".join(f"{frame.name}:{frame.lineno}" for frame in frames)
+            import hashlib
+            import json
+            digest = hashlib.sha256(json.dumps(raw_v3, sort_keys=True, default=str).encode()).hexdigest() if raw_v3 is not None else "unavailable"
+            logger.warning("[BOXSCORE V3] game=%s endpoint=boxscoretraditionalv3 error=%s sha256=%s frames=%s",
+                           game_id, type(exc).__name__, digest, safe_trace)
 
         # 2. Legacy BoxScoreTraditionalV2 (archive games and fallback)
         def _fetch_v2():

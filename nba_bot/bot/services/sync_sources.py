@@ -9,6 +9,7 @@ from bot.schemas.sync import SnapshotInput
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.local_stats_provider import RESULT_TYPES, request_key, current_season
 from bot.services.source_observation import TransportEvidence, transport_evidence
+from bot.services.source_policy import SourceBackpressure
 
 
 def observed_fields(value, path="value") -> frozenset[str]:
@@ -34,6 +35,11 @@ def validate_box(box):
         raise ValueError("invalid game phase")
     if box.home_team.team_id == box.away_team.team_id:
         raise ValueError("duplicate game teams")
+    if box.status in ("live", "final") and not (
+        box.home_team.all_players or box.away_team.all_players
+    ):
+        from bot.services.raw_boxscore import IncompleteBoxScoreError
+        raise IncompleteBoxScoreError("Player statistics are unavailable for a started game")
     identities = [p.player_id for t in (box.home_team, box.away_team) for p in t.all_players]
     if len(identities) != len(set(identities)) or any(pid <= 0 for pid in identities):
         raise ValueError("invalid game player identities")
@@ -145,19 +151,37 @@ def source_handlers(transport, *, session_factory=None):
                 if operation == "get_league_team_ratings":
                     args["force_refresh"] = True
                 value = None
-                if operation == "get_scoreboard" and hasattr(transport, "fetch_scoreboard_cdn"):
-                    value = await transport.fetch_scoreboard_cdn(args["game_date"])
-                if operation == "get_game_box_score" and session_factory is not None and hasattr(transport, "_fetch_cdn_live_box_score"):
-                    value = await transport._fetch_cdn_live_box_score(args["game_id"])
                 cdn_lane = session_factory is not None and (
                     (operation == "get_scoreboard" and hasattr(transport, "fetch_scoreboard_cdn")) or
                     (operation == "get_game_box_score" and hasattr(transport, "_fetch_cdn_live_box_score")))
+                pressure = None
+                try:
+                    if cdn_lane and callable(getattr(transport, "cdn_backpressure", None)):
+                        candidate = transport.cdn_backpressure()
+                        pressure = candidate if isinstance(candidate, SourceBackpressure) else None
+                    if pressure is None:
+                        if operation == "get_scoreboard" and hasattr(transport, "fetch_scoreboard_cdn"):
+                            value = await transport.fetch_scoreboard_cdn(args["game_date"])
+                        if operation == "get_game_box_score" and cdn_lane:
+                            value = await transport._fetch_cdn_live_box_score(args["game_id"])
+                except SourceBackpressure as exc:
+                    pressure = exc
+                if cdn_lane and value is None and pressure is None and callable(getattr(transport, "cdn_backpressure", None)):
+                    candidate = transport.cdn_backpressure()
+                    pressure = candidate if isinstance(candidate, SourceBackpressure) else None
                 if cdn_lane and value is None:
                     fallback = operation + "_fallback"
                     from bot.database.repositories.sync import SyncRepository
+                    from bot.database.models import SyncJob
+                    from sqlalchemy import select
                     async with session_factory() as session:
+                        priority = await session.scalar(select(SyncJob.priority).where(
+                            SyncJob.data_key == request_key(operation, arguments)))
                         await SyncRepository(session).enqueue(request_key(fallback, arguments), fallback,
-                            arguments, priority=10, retry_failed=True, respect_retry_at=True)
+                            arguments, priority=priority if priority is not None else 100,
+                            retry_failed=True, respect_retry_at=True)
+                    if pressure is not None:
+                        raise pressure
                     raise StatsServiceUnavailableError("CDN не дал свежих данных; резервная загрузка в очереди.")
                 if operation == "get_league_leaders":
                     from bot.services.league_leaders import LeagueLeadersService
@@ -165,6 +189,9 @@ def source_handlers(transport, *, session_factory=None):
                 if operation == "get_active_player_stats":
                     from bot.services.active_player_batch import fetch_active_season_batch
                     value = await fetch_active_season_batch(transport, args["season"])
+                if operation == "get_team_metadata":
+                    from bot.services.team_metadata_source import TeamMetadataSource
+                    value = await TeamMetadataSource().fetch(transport, args["team_id"], args["season"])
                 if value is None:
                     value = await getattr(transport, base_operation)(**args)
             finally:
@@ -190,7 +217,8 @@ def source_handlers(transport, *, session_factory=None):
                         source_date_verified=any(r["source"] == "nba_cdn_boxscore" for r in evidence.responses))
                 validate_box(value)
                 phase = value.status
-                ttl = 15 if phase == "live" else 180 if phase == "scheduled" else 86400
+                from bot.services.live_policy import configured_live_policy
+                ttl = configured_live_policy().boxscore_seconds if phase == "live" else 180 if phase == "scheduled" else 86400
                 if phase != "scheduled" and all(t.all_players and sum(p.pts for p in t.all_players) == t.total_score
                        for t in (value.home_team, value.away_team)):
                     coverage = "complete"
@@ -199,6 +227,11 @@ def source_handlers(transport, *, session_factory=None):
                     raise ValueError("scoreboard date mismatch")
                 from bot.services.live_daemon import LiveDaemon
                 ttl = LiveDaemon().get_poll_interval(LiveDaemon().compute_next_state(value))
+            elif base_operation == "get_team_metadata":
+                if value.team_id != arguments["team_id"] or arguments["season"] != current_season():
+                    raise ValueError("current team metadata identity or season mismatch")
+                coverage = "complete"
+                ttl = 30 * 86400
             elif base_operation.startswith("get_player") or base_operation in (
                     "get_current_season_stats", "get_advanced_stats", "get_career_stats", "get_game_log"):
                 if base_operation == "get_player_bio" and value.player_id != arguments["player_id"]:

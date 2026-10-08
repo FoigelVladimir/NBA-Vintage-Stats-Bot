@@ -224,7 +224,8 @@ def calculate_boxscore_ttl(box_score: Any) -> int:
         status_val = str(status or "").lower()
 
     if status_val == "live":
-        return 15
+        from bot.services.live_policy import configured_live_policy
+        return configured_live_policy().boxscore_seconds
     elif status_val == "scheduled":
         return 30
     elif status_val == "final":

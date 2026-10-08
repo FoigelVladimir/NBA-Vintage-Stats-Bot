@@ -141,6 +141,8 @@ class SyncRepository:
             session.add(row)
             await session.flush()
             if row.accepted:
+                from bot.database.team_metadata import apply_team_metadata
+                await apply_team_metadata(session, observation)
                 from bot.services.player_stats_sync import PlayerStatsIncrementalUpdater
                 await PlayerStatsIncrementalUpdater.batch_upsert_game_performance(session, observation, row.id)
                 await PlayerStatsIncrementalUpdater.publish_official_batch(session, observation)
@@ -223,7 +225,8 @@ class SyncRepository:
 
     async def claim(self, owner: str, *, at: datetime | None = None,
                     lease_seconds: int = 120,
-                    operations: frozenset[str] | None = None) -> ClaimedJob | None:
+                    operations: frozenset[str] | None = None,
+                    excluded_operations: frozenset[str] = frozenset()) -> ClaimedJob | None:
         if not owner or len(owner) > 100 or lease_seconds < 1:
             raise ValueError("valid owner and positive lease required")
         current = utc_naive(at or now_utc())
@@ -233,6 +236,8 @@ class SyncRepository:
         )
         if operations is not None:
             eligible = and_(eligible, SyncJob.operation.in_(operations))
+        if excluded_operations:
+            eligible = and_(eligible, SyncJob.operation.not_in(excluded_operations))
         result = []
 
         async def mutation(session):

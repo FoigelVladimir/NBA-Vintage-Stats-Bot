@@ -102,9 +102,16 @@ def format_team_card_text(
         champ_line,
         f"{conf_ru} конференция | {division + ' Division' if division else 'Дивизион: нет данных'}",
         "",
-        f"🏆 <b>Текущее положение:</b> #{rank if rank is not None else '—'} на {conf_prep} ({wins if wins is not None else '—'}-{losses if losses is not None else '—'})",
-        f"🔥 <b>Серия:</b> {streak} | <b>Последние 10 матчей:</b> {l10}",
     ]
+    if wins == 0 and losses == 0:
+        lines.append("🏀 В регулярном сезоне команда ещё не сыграла матчей.")
+    elif wins is None or losses is None:
+        lines.append("ℹ️ Текущее положение команды пока недоступно.")
+    else:
+        lines.extend([
+            f"🏆 <b>Текущее положение:</b> #{rank if rank is not None else '—'} на {conf_prep} ({wins}-{losses})",
+            f"🔥 <b>Серия:</b> {streak} | <b>Последние 10 матчей:</b> {l10}",
+        ])
     return "\n".join(lines)
 
 
@@ -299,6 +306,14 @@ async def callback_team_card(
         return
 
     # Default standing stats
+    if isinstance(stats_provider, LocalStatsProvider):
+        try:
+            metadata = await stats_provider.get_team_metadata(team_id)
+            conference, division = metadata.conference, metadata.division
+        except StatsServiceUnavailableError:
+            conference, division = team.conference, team.division
+    else:
+        conference, division = team.conference, team.division
     rank = None
     wins = None
     losses = None
@@ -306,14 +321,7 @@ async def callback_team_card(
     l10 = "N/A"
 
     try:
-        from bot.services.local_stats_provider import current_season
-        from bot.database.repositories.sync import SyncRepository
-        from bot.services.local_stats_provider import request_key
-        from bot.database.session import get_session
-        # The team card never waits for or schedules standings transport.
-        async with get_session() as session:
-            saved = await SyncRepository(session).latest(request_key('get_standings',{'season':current_season()}))
-        standings = LeagueStandingsDTO.model_validate(saved.payload['value']) if saved else None
+        standings = await stats_provider.get_standings()
         if standings is None:
             raise LookupError('Current standings not saved')
         all_teams = standings.east + standings.west
@@ -336,8 +344,8 @@ async def callback_team_card(
     text = format_team_card_text(
         team_name=team.full_name,
         abbreviation=team.abbreviation,
-        conference=team.conference,
-        division=team.division,
+        conference=conference,
+        division=division,
         rank=rank,
         wins=wins,
         losses=losses,

@@ -161,7 +161,7 @@ async def test_scheduler_only_polls_watched_live_games(storage):
     await scheduler.tick()
     async with storage() as session:
         assert await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score")) is not None
-    assert scheduler.next_delay == 25
+    assert scheduler.next_delay == 10
 
 
 @pytest.mark.asyncio
@@ -214,7 +214,7 @@ def test_valid_standings_and_refresh_budget(monkeypatch):
 
 def test_new_fsm_and_moscow_cron():
     daemon = LiveDaemon()
-    assert [daemon.get_poll_interval(s) for s in LiveFSMState] == [1800, 180, 25, 60]
+    assert [daemon.get_poll_interval(s) for s in LiveFSMState] == [1800, 180, 10, 60]
     assert daemon.seconds_until_nightly_audit(datetime(2026, 10, 8, 4, 29, tzinfo=timezone.utc)) == 60
 
 

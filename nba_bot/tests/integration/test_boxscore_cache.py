@@ -21,9 +21,9 @@ def _make_game_box(game_id: str, status: str) -> GameBoxScoreDTO:
 
 
 def test_boxscore_cache_ttl_live_is_15_seconds():
-    """Verify LIVE box scores use ultra-short TTL of 15 seconds."""
+    """Verify LIVE box scores use ultra-short TTL of 10 seconds."""
     box = _make_game_box("01", "live")
-    assert calculate_boxscore_ttl(box) == 15
+    assert calculate_boxscore_ttl(box) == 10
 
 
 def test_boxscore_cache_ttl_scheduled_is_30_seconds():

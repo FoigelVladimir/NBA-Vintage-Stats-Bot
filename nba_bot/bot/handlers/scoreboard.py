@@ -28,6 +28,7 @@ from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.local_stats_provider import LocalStatsProvider
 from bot.services.refresh_cooldown import RefreshCooldown
+from bot.services.live_screen_updates import LiveView, RenderedLiveView, live_screen_updates
 
 refresh_cooldown = RefreshCooldown()
 
@@ -106,13 +107,16 @@ async def cmd_scoreboard(message: Message) -> None:
         live_header = ""
         if has_live:
             from bot.presentation.grid_formatter import format_live_scoreboard_header
-            hdr = format_live_scoreboard_header()
+            hdr = format_live_scoreboard_header(scoreboard.fetched_at)
             live_header = f"<code>{hdr}</code>\n"
 
         text = f"{live_header}<pre>{table_view}</pre>"
 
     kb = get_scoreboard_kb(scoreboard)
-    await message.answer(text, reply_markup=kb)
+    sent = await message.answer(text, reply_markup=kb)
+    if scoreboard and any(game.status == GameStatus.LIVE for game in scoreboard.games):
+        live_screen_updates.register(sent.chat.id, sent.message_id,
+                                     LiveView("scoreboard", scoreboard.date_str))
 
 
 @router.callback_query(ScoreboardNavCallback.filter(F.action.in_({"date", "refresh"})))
@@ -166,13 +170,16 @@ async def callback_scoreboard_nav(
         live_header = ""
         if has_live:
             from bot.presentation.grid_formatter import format_live_scoreboard_header
-            hdr = format_live_scoreboard_header()
+            hdr = format_live_scoreboard_header(scoreboard.fetched_at)
             live_header = f"<code>{hdr}</code>\n"
 
         text = f"{live_header}<pre>{table_view}</pre>"
 
     kb = get_scoreboard_kb(scoreboard)
 
+    if callback.message and any(game.status == GameStatus.LIVE for game in scoreboard.games):
+        live_screen_updates.register(callback.message.chat.id, callback.message.message_id,
+            LiveView("scoreboard", scoreboard.date_str), caption=bool(callback.message.photo))
     try:
         if callback.message:
             if callback.message.photo:
@@ -180,13 +187,13 @@ async def callback_scoreboard_nav(
             else:
                 await callback.message.edit_text(text=text, reply_markup=kb)
         if is_refresh:
-            await callback.answer("⚡️ Счет обновлен", show_alert=False)
+            await callback.answer("Запрошено обновление; показан доступный срез.", show_alert=False)
         else:
             await callback.answer()
     except TelegramBadRequest as e:
         if "message is not modified" in str(e).lower():
             if is_refresh:
-                await callback.answer("⚡️ Счет обновлен", show_alert=False)
+                await callback.answer("Запрошено обновление; показан доступный срез.", show_alert=False)
             else:
                 await callback.answer()
         else:
@@ -260,6 +267,9 @@ async def callback_scoreboard_game_detail(
     cur_date_str = scoreboard.date_str if (scoreboard and scoreboard.date_str) else target_date
     text = format_game_detail(game, date_str=cur_date_str)
     kb = get_game_detail_kb(game, date_str=target_date)
+    if callback.message and game.status == GameStatus.LIVE:
+        live_screen_updates.register(callback.message.chat.id, callback.message.message_id,
+            LiveView("game", cur_date_str, game.game_id), caption=bool(callback.message.photo))
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 
@@ -318,6 +328,13 @@ async def callback_scoreboard_team_jump(
         return
 
     rank, wins, losses, streak, l10 = None, None, None, "N/A", "N/A"
+    conference, division = team.conference, team.division
+    if isinstance(stats_provider, LocalStatsProvider):
+        try:
+            metadata = await stats_provider.get_team_metadata(team_id)
+            conference, division = metadata.conference, metadata.division
+        except StatsServiceUnavailableError:
+            pass
     try:
         standings = await stats_provider.get_standings()
         all_teams = standings.east + standings.west
@@ -341,8 +358,8 @@ async def callback_scoreboard_team_jump(
     text = format_team_card_text(
         team_name=team.full_name,
         abbreviation=team.abbreviation,
-        conference=team.conference,
-        division=team.division,
+        conference=conference,
+        division=division,
         rank=rank,
         wins=wins,
         losses=losses,
@@ -434,6 +451,17 @@ async def callback_scoreboard_box_score(
     if box_score.status == "scheduled":
         box_score = box_score.model_copy(update={"status": "live"})
 
+    rendered = render_box_view(box_score, team_side, page)
+    text = rendered.text
+    if callback.message and rendered.live:
+        live_screen_updates.register(callback.message.chat.id, callback.message.message_id,
+            LiveView("box", box_score.game_date, game_id, team_side, page),
+            caption=bool(callback.message.photo))
+    await safe_edit_content(callback, text=text, reply_markup=rendered.reply_markup)
+
+
+def render_box_view(box_score, team_side: str, page: int) -> RenderedLiveView:
+    """Render the same player table for navigation and automatic screen updates."""
     team_box = box_score.home_team if team_side == "home" else box_score.away_team
     per_page = 5
     total_players = len(team_box.all_players)
@@ -444,9 +472,9 @@ async def callback_scoreboard_box_score(
     end_idx = start_idx + per_page
     current_players = team_box.all_players[start_idx:end_idx]
 
-    if not (box_score.home_team.all_players or box_score.away_team.all_players):
+    if not team_box.all_players:
         if box_score.status == "live":
-            text = "⏳ Матч идёт, но статистика игроков пока недоступна. Обновите протокол позднее."
+            text = "⏳ Матч идёт, но статистика игроков выбранной команды пока не получена от источника."
         elif box_score.status == "final":
             text = "🏁 Матч завершён, статистика игроков пока недоступна. Обновите протокол позднее."
         else:
@@ -454,12 +482,6 @@ async def callback_scoreboard_box_score(
     else:
         table_view = format_box_score_page(team_box, page=current_page, per_page=per_page, width=28)
         text = f"<pre>{table_view}</pre>"
-    if box_score.is_stale and box_score.fetched_at:
-        stamp = box_score.fetched_at.astimezone(timezone.utc).strftime("%H:%M UTC")
-        text += f"\n⚠️ Снимок на {stamp}; обновление поставлено в очередь."
-    if (isinstance(stats_provider, LocalStatsProvider) and callback_data.snapshot_id
-            and callback_data.snapshot_id != box_score.snapshot_id):
-        text += "\nℹ️ Предыдущий снимок уже удалён; показана последняя сохранённая версия."
     kb = get_box_score_kb(
         game_box=box_score,
         current_side=team_side,
@@ -467,4 +489,27 @@ async def callback_scoreboard_box_score(
         total_pages=total_pages,
         current_players=current_players,
     )
-    await safe_edit_content(callback, text=text, reply_markup=kb)
+    return RenderedLiveView(text, kb, box_score.status == "live")
+
+
+async def render_live_view(view: LiveView) -> RenderedLiveView:
+    """Only local reads: transport work remains in the durable background queue."""
+    from bot.presentation.grid_formatter import format_live_scoreboard_header
+    from bot.services.live_daemon import live_daemon
+
+    if view.game_id:
+        live_daemon.mark_game_watched(view.game_id)
+    if view.kind == "box":
+        box = await stats_provider.get_game_box_score(view.game_id)
+        return render_box_view(box, view.side, view.page)
+    board = await stats_provider.get_scoreboard(view.game_date)
+    if view.kind == "scoreboard":
+        live = any(game.status == GameStatus.LIVE for game in board.games)
+        header = f"<code>{format_live_scoreboard_header(board.fetched_at)}</code>\n" if live else ""
+        return RenderedLiveView(f"{header}<pre>{format_scoreboard_view(board)}</pre>",
+                                get_scoreboard_kb(board), live)
+    game = next((game for game in board.games if game.game_id == view.game_id), None)
+    if game is None:
+        return RenderedLiveView("Матч отсутствует в доступном табло.", get_scoreboard_kb(board), False)
+    return RenderedLiveView(format_game_detail(game, date_str=board.date_str),
+                            get_game_detail_kb(game, date_str=board.date_str), game.status == GameStatus.LIVE)
