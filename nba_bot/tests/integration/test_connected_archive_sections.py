@@ -58,8 +58,10 @@ async def test_all_2008_rounds_are_visible_and_clubs_named():
 async def test_career_comparison_has_metrics_without_current_advanced_request(monkeypatch):
     from bot.services.official_analytics_service import OfficialAnalyticsService
     provider = LocalStatsProvider()
+    read_advanced = provider.get_advanced_stats
     async def denied(*args, **kwargs):
-        raise AssertionError('Career comparison requested current advanced data')
+        assert kwargs.get('season') == 'Career', 'Career comparison requested current advanced data'
+        return await read_advanced(*args, **kwargs)
     monkeypatch.setattr(provider, 'get_advanced_stats', denied)
     result = await OfficialAnalyticsService(provider).build_compare_payload(2544,1629029,compare_mode='career')
     for item in (result.player_1, result.player_2):
@@ -131,8 +133,8 @@ async def test_2016_sections_and_brooklyn_history_are_present():
 def test_unknown_all_star_starter_status_is_not_reserve_status():
     from bot.database.primary_history import all_star
     star=all_star('2015-16')
-    assert star.status=='selections_only'
-    assert star.team_1_score is None
+    assert star.status=='played'  # Official guide now supplies the match result.
+    assert (star.team_1_score, star.team_2_score) == (196, 173)
     assert sum(len(r.selections) for r in star.rosters.values())>20
     assert all(not r.reserves and not r.starters for r in star.rosters.values())
 

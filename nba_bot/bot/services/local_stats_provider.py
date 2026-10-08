@@ -81,6 +81,7 @@ class LocalStatsProvider(BaseStatsProvider):
             # Historical screens are direct database reads, including negative results.
             # Do not enqueue transport work or let an older snapshot override the archive.
             archival = archival_request(operation, arguments)
+            archival = archival or arguments.get('team_id', 1) <= 0
             if operation in ("get_current_season_stats", "get_advanced_stats"):
                 player = await session.get(Player, arguments["player_id"])
                 archival = archival or bool(player is not None and not player.is_active)
@@ -240,6 +241,18 @@ class LocalStatsProvider(BaseStatsProvider):
         if operation == "get_standings" and args["season"] < current_season():
             from bot.analytics.rules.standings_history import get_historical_standings
             return await asyncio.to_thread(get_historical_standings, args["season"])
+        if operation == "get_standings":
+            from bot.database.primary_history import rows
+            from bot.schemas.team import TeamStandingEntryDTO
+            members = await asyncio.to_thread(rows,
+                'SELECT * FROM archive_current_team_membership WHERE season=?', (args['season'],))
+            if members:
+                entries = [TeamStandingEntryDTO(team_id=r['team_id'], team_name=r['team_name'],
+                    abbreviation=r['abbreviation'], conference=r['conference'],
+                    games_back='—', streak='—', l10='—') for r in members]
+                return LeagueStandingsDTO(season=args['season'], results_available=False,
+                    east=[r for r in entries if r.conference == 'East'],
+                    west=[r for r in entries if r.conference == 'West'])
         if operation == "get_playoffs_summary":
             from bot.analytics.rules.playoffs_history import build_playoffs_summary
             return await asyncio.to_thread(build_playoffs_summary, args["season"])
@@ -263,7 +276,7 @@ class LocalStatsProvider(BaseStatsProvider):
 
     async def refresh(self, operation: str, arguments: dict, *, priority=50, retry_failed=False):
         """A UI refresh schedules work without waiting for a source or requiring a snapshot."""
-        if archival_request(operation, arguments):
+        if archival_request(operation, arguments) or arguments.get('team_id', 1) <= 0:
             return
         async with self.session_factory() as session:
             if operation in ("get_player_bio", "get_current_season_stats", "get_advanced_stats"):
@@ -314,7 +327,10 @@ class LocalStatsProvider(BaseStatsProvider):
             "season": season, "season_type": season_type})
         return (result or [])[:max(0, min(limit, 100))]
 
-    async def get_advanced_stats(self, player_id):
+    async def get_advanced_stats(self, player_id, season=None):
+        if season:
+            from bot.database.archive_read_repository import get_player_archive_advanced
+            return await asyncio.to_thread(get_player_archive_advanced, player_id, season)
         return await self._read("get_advanced_stats", {"player_id": player_id})
 
     async def get_team_roster(self, team_id, season=None):

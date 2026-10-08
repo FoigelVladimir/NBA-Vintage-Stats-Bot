@@ -13,11 +13,14 @@ from tests.conftest import (
 
 
 @pytest.fixture(autouse=True)
-def inject_mock_stats_provider():
+def inject_mock_stats_provider(monkeypatch):
     """Inject predictable MockStatsProvider into player handler for E2E tests."""
     original_provider = player_module.stats_provider
     mock_prov = MockStatsProvider()
     player_module.stats_provider = mock_prov
+    from bot.loader import ai_analytics_service
+    from tests.fixtures.rating_view import install_rating_view
+    install_rating_view(monkeypatch, ai_analytics_service, mock_prov)
     yield mock_prov
     player_module.stats_provider = original_provider
 
@@ -43,8 +46,11 @@ async def test_e2e_player_rating_flow_and_navigation():
                 ai_btn = btn
 
     assert rating_btn is None, "Button [ ⭐ Рейтинг OVR ] must NOT be present on player card keyboard"
-    assert ai_btn is not None, "Button [ 🧠 AI Аналитика ] must be present on player card keyboard"
-
+    assert ai_btn is None, "AI is not exposed in the first release"
+    # Previously sent AI callbacks remain navigable with an explicit view fixture.
+    from aiogram.types import InlineKeyboardButton
+    ai_btn = InlineKeyboardButton(text='Legacy AI', callback_data=PlayerNavCallback(
+        player_id=2544, action='ai_insight', back_to='search').pack())
     ai_cb = PlayerNavCallback.unpack(ai_btn.callback_data)
     assert ai_cb.action == "ai_insight"
     assert ai_cb.player_id == 2544

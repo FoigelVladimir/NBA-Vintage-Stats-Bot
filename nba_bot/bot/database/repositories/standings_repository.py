@@ -19,14 +19,16 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
         stmt = (
             select(HistoricalStanding)
             .where(HistoricalStanding.season == season)
-            .order_by(HistoricalStanding.conference, HistoricalStanding.rank)
+            .order_by(HistoricalStanding.conference, HistoricalStanding.rank.is_(None),
+                      HistoricalStanding.rank, HistoricalStanding.win_pct.desc(),
+                      HistoricalStanding.wins.desc(), HistoricalStanding.team_name)
         )
         result = await self.session.execute(stmt)
         rows = result.scalars().all()
         seen = set()
         deduped = []
         for r in rows:
-            key = (r.conference, r.rank)
+            key = r.team_id
             if key not in seen:
                 seen.add(key)
                 deduped.append(r)
@@ -40,15 +42,17 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
                 HistoricalStanding.season == season,
                 HistoricalStanding.conference == conference,
             )
-            .order_by(HistoricalStanding.rank.asc())
+            .order_by(HistoricalStanding.rank.is_(None), HistoricalStanding.rank.asc(),
+                      HistoricalStanding.win_pct.desc(), HistoricalStanding.wins.desc(),
+                      HistoricalStanding.team_name)
         )
         result = await self.session.execute(stmt)
         rows = result.scalars().all()
         seen = set()
         deduped = []
         for r in rows:
-            if r.rank not in seen:
-                seen.add(r.rank)
+            if r.team_id not in seen:
+                seen.add(r.team_id)
                 deduped.append(r)
         return deduped
 

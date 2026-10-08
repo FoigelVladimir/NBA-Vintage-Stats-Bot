@@ -138,7 +138,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_advanced_stats(self, player_id: int) -> Optional[PlayerAdvancedStatsDTO]:
+    async def get_advanced_stats(self, player_id: int, season: Optional[str] = None) -> Optional[PlayerAdvancedStatsDTO]:
         """Retrieve advanced analytical indicators including TS%, eFG%, Net Rating, and +/-.
 
         Args:

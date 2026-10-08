@@ -80,10 +80,10 @@ async def test_standings_1951_52_rank_deduplication():
     east_ranks = [t.rank for t in standings.east]
     west_ranks = [t.rank for t in standings.west]
 
-    assert east_ranks == [1, 2, 3, 4, 5]
-    assert west_ranks == [1, 2, 3, 4, 5]
-    assert len(set(east_ranks)) == len(east_ranks)
-    assert len(set(west_ranks)) == len(west_ranks)
+    assert east_ranks == [None] * 5
+    assert west_ranks == [None] * 5
+    assert len({team.team_id for team in standings.east}) == len(standings.east)
+    assert len({team.team_id for team in standings.west}) == len(standings.west)
 
 
 @pytest.mark.asyncio
@@ -116,8 +116,8 @@ async def test_standings_1961_62_rank_deduplication():
     assert len(standings.east) == 4
     assert len(standings.west) == 5
 
-    assert [t.rank for t in standings.east] == [1, 2, 3, 4]
-    assert [t.rank for t in standings.west] == [1, 2, 3, 4, 5]
+    assert [t.rank for t in standings.east] == [None] * 4
+    assert [t.rank for t in standings.west] == [None] * 5
 
 
 def test_division_normalization_eastern_western():
@@ -162,8 +162,9 @@ async def test_strict_isolation_east_and_west_teams():
     east_ids = {t.team_id for t in standings.east}
     west_ids = {t.team_id for t in standings.west}
 
-    assert east_ids == {1, 2}
-    assert west_ids == {3, 4}
+    assert len(east_ids) == 8
+    assert len(west_ids) == 9
+    assert 1610612752 in east_ids and 1610612747 in west_ids
     assert len(east_ids.intersection(west_ids)) == 0
 
 
@@ -199,7 +200,7 @@ def test_standings_deterministic_sorting():
 
 
 def test_dynamic_conference_buttons_count_1951_52():
-    """Verify get_archive_standings_kb displays real count [Восток (1-5)] instead of hardcoded 1-15."""
+    """Verify get_archive_standings_kb displays real count [Восток (5 команд)] instead of hardcoded 1-15."""
     kb = get_archive_standings_kb(
         season_id="1951-52",
         conf="East",
@@ -209,13 +210,13 @@ def test_dynamic_conference_buttons_count_1951_52():
     )
     buttons = [btn.text for row in kb.inline_keyboard for btn in row]
 
-    assert any("Восток (1-5)" in b for b in buttons)
-    assert any("Запад (1-5)" in b for b in buttons)
+    assert any("Восток (5 команд)" in b for b in buttons)
+    assert any("Запад (5 команд)" in b for b in buttons)
     assert not any("1-15" in b for b in buttons)
 
 
 def test_dynamic_conference_buttons_count_1961_62():
-    """Verify get_archive_standings_kb displays real asymmetric counts [Восток (1-4)] and [Запад (1-5)]."""
+    """Verify get_archive_standings_kb displays real asymmetric counts [Восток (4 команд)] and [Запад (5 команд)]."""
     kb = get_archive_standings_kb(
         season_id="1961-62",
         conf="West",
@@ -225,8 +226,8 @@ def test_dynamic_conference_buttons_count_1961_62():
     )
     buttons = [btn.text for row in kb.inline_keyboard for btn in row]
 
-    assert any("Восток (1-4)" in b for b in buttons)
-    assert any("Запад (1-5)" in b for b in buttons)
+    assert any("Восток (4 команд)" in b for b in buttons)
+    assert any("Запад (5 команд)" in b for b in buttons)
 
 
 @pytest.mark.asyncio
@@ -261,5 +262,5 @@ async def test_archive_standings_callback_renumbers_and_passes_counts():
 
     assert "#1" in text or " 1 " in text
     buttons = [btn.text for row in kb.inline_keyboard for btn in row]
-    assert any("Восток (1-2)" in b for b in buttons)
-    assert any("Запад (1-2)" in b for b in buttons)
+    assert any("Восток (2 команд)" in b for b in buttons)
+    assert any("Запад (2 команд)" in b for b in buttons)

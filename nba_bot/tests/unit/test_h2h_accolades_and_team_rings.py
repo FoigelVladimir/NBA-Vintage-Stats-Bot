@@ -60,7 +60,7 @@ def test_h2h_accolades_fourth_block_presence(lebron_and_curry_dto: HeadToHeadCom
     rendered = format_head_to_head_screen(lebron_and_curry_dto)
 
     assert "🏆 <b>Карьерные достижения:</b>" in rendered
-    assert "Перстни" in rendered
+    assert "Титулы" in rendered
     assert "MVP лиги" in rendered
     assert "Finals MVP" in rendered
     assert "DPOY" in rendered
@@ -82,7 +82,7 @@ def test_h2h_accolades_green_indicator_logic():
 
     # 0 DPOY vs 1 DPOY -> 1st is dash, 2nd is 1 🟢
     v1, v2 = _format_accolade_pair(0, 1)
-    assert v1 == "—"
+    assert v1 == "0"
     assert "1 🟢" in v2
 
 
@@ -93,7 +93,9 @@ def test_h2h_accolades_equal_metrics_no_green_indicator():
     assert v1 == "4" and v2 == "4"
 
     v0_1, v0_2 = _format_accolade_pair(0, 0)
-    assert v0_1 == "—" and v0_2 == "—"
+    assert v0_1 == "0" and v0_2 == "0"
+    unknown1, unknown2 = _format_accolade_pair(None, None)
+    assert unknown1 == "—" and unknown2 == "—"
     assert "🟢" not in v0_1 and "🟢" not in v0_2
 
 
@@ -106,36 +108,30 @@ def test_h2h_accolades_table_strict_30_chars(lebron_and_curry_dto: HeadToHeadCom
 
 
 @pytest.mark.asyncio
-async def test_h2h_season_mode_stub_alert():
-    """Verify clicking season comparison mode triggers the service alert stub."""
+async def test_h2h_season_mode_opens_independent_selector(monkeypatch):
+    """Changing modes clears the prior FSM and preserves the selected pair."""
+    from bot.handlers import compare
+    selector = AsyncMock()
+    monkeypatch.setattr(compare, 'show_compare_seasons', selector)
     callback = MagicMock()
     callback.answer = AsyncMock()
-    callback.message = MagicMock()
-    state = MagicMock()
-
-    cb_data = CompareNavCallback(action="season", p1=2544, p2=201939, mode="season")
-    await handle_compare_mode_choice(callback, cb_data, state)
-
-    callback.answer.assert_called_once_with(
-        "⚙️ Сравнение по конкретным сезонам находится в разработке. Доступно детальное сравнение за всю карьеру.",
-        show_alert=True,
-    )
-    # Message must not be edited
-    callback.message.edit_text.assert_not_called()
+    state = AsyncMock()
+    data = CompareNavCallback(action='season', p1=2544, p2=201939, mode='season')
+    await handle_compare_mode_choice(callback, data, state)
+    state.clear.assert_awaited_once()
+    selector.assert_awaited_once()
+    selected = selector.call_args.args[1]
+    assert (selected.p1, selected.p2, selected.step) == (2544, 201939, 1)
 
 
 @pytest.mark.asyncio
-async def test_h2h_season_mode_does_not_clear_fsm():
-    """Verify that season mode alert stub does not prematurely clear FSM state."""
-    callback = MagicMock()
+async def test_h2h_season_mode_without_message_still_clears_fsm():
+    callback = MagicMock(message=None)
     callback.answer = AsyncMock()
-    state = MagicMock()
-    state.clear = AsyncMock()
-
-    cb_data = CompareNavCallback(action="season", p1=2544, p2=201939, mode="season")
-    await handle_compare_mode_choice(callback, cb_data, state)
-
-    state.clear.assert_not_called()
+    state = AsyncMock()
+    data = CompareNavCallback(action='season', p1=2544, p2=201939, mode='season')
+    await handle_compare_mode_choice(callback, data, state)
+    state.clear.assert_awaited_once()
 
 
 def test_team_championships_boston_celtics_18():
@@ -156,10 +152,11 @@ def test_team_championships_la_lakers_17():
     assert "2020" in rings
 
 
-def test_team_championships_new_york_knicks_2():
-    """Verify New York Knicks (1610612752) has 2 titles: 1970 and 1973."""
+def test_team_championships_new_york_knicks_3():
+    """Verify New York Knicks (1610612752) has 3 confirmed titles: 1970, 1973, 2026."""
     rings = get_team_championships(1610612752)
-    assert len(rings) == 2
+    assert len(rings) == 3
+    assert "2026" in rings
     assert "1970" in rings
     assert "1973" in rings
 
@@ -179,7 +176,7 @@ def test_format_team_card_text_championships_rendering():
         l10="8-2",
         team_id=1610612738,
     )
-    assert "🏆 Чемпион NBA (18):" in bos_card
+    assert "🏆 Чемпион NBA · подтверждено в архиве (18):" in bos_card
     assert "2024" in bos_card
 
     # Team with 0 titles (e.g. Phoenix Suns 1610612756)

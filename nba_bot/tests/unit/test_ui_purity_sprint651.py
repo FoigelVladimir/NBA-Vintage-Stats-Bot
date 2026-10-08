@@ -50,7 +50,8 @@ def test_all_nba_mock_players_completely_absent():
         assert len(team.players) == 5
         for p in team.players:
             assert "all-nba" not in p.full_name.lower()
-            assert p.player_id > 0
+            assert p.player_id >= 0
+            # Unresolved source identities stay visible; their ID is not invented.
 
     # Verify curated All-NBA teams have real players without mock strings
     for season_id, teams in CURATED_ALL_NBA.items():
@@ -59,7 +60,7 @@ def test_all_nba_mock_players_completely_absent():
             assert len(team.players) == 5, f"Team {team.team_number} in {season_id} should have 5 players"
             for p in team.players:
                 assert "all-nba" not in p.full_name.lower()
-                assert p.player_id > 0
+                assert p.player_id >= 0
 
     # Verify curated All-Star summaries have real rosters
     for season_id, summary in CURATED_ALL_STAR.items():
@@ -68,7 +69,7 @@ def test_all_nba_mock_players_completely_absent():
             assert len(players) >= 5, f"Conference {conf_name} in {season_id} should have at least 5 players"
             for p in players:
                 assert "all-star" not in p.full_name.lower()
-                assert p.player_id > 0
+                assert p.player_id >= 0
 
 
 def test_get_all_nba_kb_filters_mock_players_and_hides_player_buttons_when_empty():
@@ -110,7 +111,8 @@ async def test_callback_archive_all_nba_shows_notice_when_empty(monkeypatch):
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
 
-    assert "Составы символических сборных для данного сезона находятся в обработке" in sent_text
+    assert "нет записей символических сборных" in sent_text
+    assert "находятся в обработке" not in sent_text
     assert "All-NBA Guard" not in sent_text
 
     markup = edit_mock.call_args.kwargs.get("reply_markup")
@@ -153,13 +155,13 @@ def test_archive_standings_keyboard_conference_toggle():
     """Verify get_archive_standings_kb highlights selected conference."""
     kb_east = get_archive_standings_kb(season_id="1995-96", conf="East", decade="1990s")
     texts_east = [b.text for row in kb_east.inline_keyboard for b in row]
-    assert any("🔹 Восток (1-15)" in t for t in texts_east)
-    assert any(t == "Запад (1-15)" for t in texts_east)
+    assert any("🔹 Восток (15 команд)" in t for t in texts_east)
+    assert any(t == "Запад (15 команд)" for t in texts_east)
 
     kb_west = get_archive_standings_kb(season_id="1995-96", conf="West", decade="1990s")
     texts_west = [b.text for row in kb_west.inline_keyboard for b in row]
-    assert any("🔸 Запад (1-15)" in t for t in texts_west)
-    assert any(t == "Восток (1-15)" for t in texts_west)
+    assert any("🔸 Запад (15 команд)" in t for t in texts_west)
+    assert any(t == "Восток (15 команд)" for t in texts_west)
 
 
 @pytest.mark.asyncio
@@ -188,7 +190,7 @@ async def test_callback_archive_standings_full_15_teams_east(monkeypatch):
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
 
-    assert "Восточная конференция (1–15)" in sent_text
+    assert "Восточная конференция · 15 команд" in sent_text
     # Verify all 15 teams are in text (including 9-15)
     for i in range(1, 16):
         assert f"E{i:02d}" in sent_text
@@ -222,7 +224,7 @@ async def test_callback_archive_standings_full_15_teams_west(monkeypatch):
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
 
-    assert "Западная конференция (1–15)" in sent_text
+    assert "Западная конференция · 15 команд" in sent_text
     # Verify all 15 West teams are present
     for i in range(1, 16):
         assert f"W{i:02d}" in sent_text
@@ -353,16 +355,11 @@ def test_resolve_team_tricode_full_names_and_historical():
     assert resolve_team_tricode("BOS") == "BOS"
 
 
-def test_curated_playoffs_series_2017_18_all_rounds():
-    """Verify CURATED_PLAYOFFS_SERIES contains complete rounds for 2017-18 season."""
-    series = CURATED_PLAYOFFS_SERIES["2017-18"]
-    rounds = {s.round_name for s in series}
-
-    assert "Finals" in rounds
-    assert "ECF" in rounds
-    assert "WCF" in rounds
-    assert "E-Sem" in rounds
-    assert "W-Sem" in rounds
-    assert "E-R1" in rounds
-    assert "W-R1" in rounds
-    assert len(series) == 15  # 1 Final + 2 CF + 4 Semis + 8 R1
+def test_database_playoffs_series_2017_18_all_rounds():
+    """The same full-round scenario reads the accepted DB, not a retired dictionary."""
+    from bot.presentation.playoff_stage import describe_stage
+    from collections import Counter
+    summary = build_playoffs_summary('2017-18', 'Golden State Warriors', 'Cleveland Cavaliers', '4-0')
+    stages = Counter(describe_stage(entry.round_name, '2017-18').key for entry in summary.series)
+    assert len(summary.series) == 15
+    assert sorted(stages.values()) == [1, 2, 4, 8]

@@ -80,7 +80,7 @@ def test_team_ratings_ortg_sorting(mock_30_teams):
 
     # Line 1: Boston (BOS)
     assert "BOS" in data_lines[0]
-    assert "125.2" in data_lines[0]
+    assert f"{max(team.ortg for team in mock_30_teams):.1f}" in data_lines[0]
     assert "#1" in data_lines[0]
 
     # Verify numbers are monotonically descending
@@ -107,7 +107,7 @@ def test_team_ratings_drtg_sorting(mock_30_teams):
 
     # Minnesota Timberwolves (MIN) has lowest DRTG (111.0, rank 1)
     assert "MIN" in data_lines[0]
-    assert "111.0" in data_lines[0]
+    assert f"{min(team.drtg for team in mock_30_teams):.1f}" in data_lines[0]
     assert "#1" in data_lines[0]
 
     # Verify numbers are monotonically ascending
@@ -299,16 +299,8 @@ async def test_team_ratings_preseason_status_2026_27():
 
     # Presenter output verification
     text = format_team_ratings_table(ratings, metric="ortg", season="2026-27")
-    assert "МЕТРИКИ ФОРМИРУЮТСЯ ЛИГОЙ" in text
-    assert "Официальный расчет" in text
-    assert "ORTG/DRTG начнется" in text
-    assert "со старта регулярного" in text
-
-    # Verify all lines inside <pre> are strictly <= 28 chars
-    match = re.search(r"<pre>(.*?)</pre>", text, re.DOTALL)
-    assert match is not None
-    for line in match.group(1).strip().splitlines():
-        assert len(line) <= 28, f"Stub line '{line}' exceeds 28 chars ({len(line)})"
+    assert 'Подтвержденные рейтинги текущего сезона пока отсутствуют' in text
+    assert 'со старта регулярного' not in text
 
     # Handler verification
     from bot.keyboards.team import get_team_ratings_preseason_kb

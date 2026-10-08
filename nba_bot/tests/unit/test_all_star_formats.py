@@ -45,7 +45,7 @@ def test_resolve_2024_classic_return():
 def test_resolve_2025_four_team_tournament():
     """Verify 2025+ format (2024-25 season and beyond) adopts mini-tournament."""
     assert resolve_all_star_format("2024-25") == AllStarGameFormat.TOURNAMENT_4_TEAMS
-    assert resolve_all_star_format("2025-26") == AllStarGameFormat.TOURNAMENT_4_TEAMS
+    assert resolve_all_star_format("2025-26") == AllStarGameFormat.TOURNAMENT_3_TEAMS
 
 
 def test_resolve_edge_cases_and_fallbacks():

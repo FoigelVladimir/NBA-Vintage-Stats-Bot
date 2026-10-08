@@ -63,7 +63,7 @@ async def test_e2e_draft_pagination_flow():
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
     assert "🎓 <b>ДРАФТ NBA 2024 (Раунд 1)</b>" in sent_text
-    assert "│ 12 N.Topic" in sent_text
+    assert "│ 12 N.Topić" in sent_text
     assert "│ 17 D.Knecht" in sent_text
 
     markup = edit_mock.call_args.kwargs.get("reply_markup")
@@ -140,7 +140,7 @@ async def test_e2e_player_card_with_accolades_lebron():
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
     assert "LeBron James" in sent_text
-    assert "🏆 <b>Карьерные достижения:</b>" in sent_text
+    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" in sent_text
     assert "4× Чемпион NBA" in sent_text
     assert "4× MVP лиги" in sent_text
     assert "21× All-NBA" in sent_text
@@ -158,7 +158,7 @@ async def test_e2e_player_card_without_accolades_clean():
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
     assert "Role Player" in sent_text
-    assert "🏆 <b>Карьерные достижения:</b>" not in sent_text
+    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" not in sent_text
     assert "Чемпион NBA" not in sent_text
 
 
@@ -179,7 +179,7 @@ async def test_e2e_asg_2024_25_all_3_teams_and_bracket():
     assert "Team Kenny" in sent_text
     assert "Stephen Curry" in sent_text
     assert "Сетка турнира:" in sent_text
-    assert "Mac McClung" in sent_text
+    assert "Mac McClung" not in sent_text  # No accepted contest source.
 
     markup = edit_mock.call_args.kwargs.get("reply_markup")
     assert markup is not None
@@ -191,7 +191,7 @@ async def test_e2e_asg_2024_25_all_3_teams_and_bracket():
 
 @pytest.mark.asyncio
 async def test_e2e_asg_2025_26_all_3_teams_and_bracket():
-    """E2E Test 9: Season 2025-26 -> ASG view -> shows USA Stars, USA Stripes, Team World with round-robin bracket."""
+    """E2E Test 9: Season 2025-26 -> ASG view -> shows Team Stars, Team Stripes, Team World with round-robin bracket."""
     cb_data = ArchiveNavCallback(action="all_star", season_id="2025-26", decade="2020s")
     cb = create_mock_callback(cb_data.pack())
 
@@ -201,8 +201,8 @@ async def test_e2e_asg_2025_26_all_3_teams_and_bracket():
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
     assert "All-Star Game 2025-26" in sent_text
-    assert "USA Stars" in sent_text
-    assert "USA Stripes" in sent_text
+    assert "Team Stars" in sent_text
+    assert "Team Stripes" in sent_text
     assert "Team World" in sent_text
     assert "Anthony Edwards" in sent_text
     assert "Сетка турнира:" in sent_text
@@ -215,13 +215,13 @@ async def test_e2e_asg_2025_26_all_3_teams_and_bracket():
 
 
 @pytest.mark.asyncio
-async def test_e2e_season_2026_27_draft_guard():
-    """E2E Test 10: Season 2026-27 -> Attempt to open draft -> returns alert that draft has not occurred."""
-    cb_data = ArchiveDraftCallback(season_id="2026-27", round_num=1, page=1, decade="2020s")
-    cb = create_mock_callback(cb_data.pack())
-
-    await callback_archive_draft(cb, cb_data)
-    assert cb.answer.called
-    assert cb.answer.call_args.kwargs.get("show_alert") is True
-    alert_text = cb.answer.call_args.args[0] if cb.answer.call_args.args else cb.answer.call_args.kwargs.get("text", "")
-    assert "еще не состоялся" in alert_text or "не состоялся" in alert_text
+async def test_e2e_season_2026_27_draft_is_available():
+    """The 2026 draft happened before the 2026-27 regular season."""
+    data = ArchiveDraftCallback(season_id='2026-27', round_num=1, page=1, decade='2020s')
+    callback = create_mock_callback(data.pack())
+    await callback_archive_draft(callback, data)
+    assert callback.answer.called
+    edit = callback.message.edit_text if callback.message.edit_text.called else callback.message.edit_caption
+    text = edit.call_args.kwargs.get('text') or edit.call_args.kwargs.get('caption')
+    assert 'ДРАФТ NBA 2026' in text
+    assert '<pre>' in text

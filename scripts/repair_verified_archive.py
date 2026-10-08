@@ -13,8 +13,6 @@ import sqlite3
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ROSTERS = ROOT / "nba_bot/bot/analytics/rules/data/all_historical_champion_rosters.json"
-CAREERS = ROOT / "nba_bot/bot/analytics/rules/data/verified_career_repairs.json"
 VERIFIED_YEARS = {
     109: {"1994", "1995", "2000", "2001", "2002", "2005", "2007"},
     70: {"1996", "1997", "1998", "1999", "2003"},
@@ -26,14 +24,23 @@ LEGACY_WHERE = (
 )
 
 
+def verified_records(database, kind):
+    """Read explicit repair evidence from this database, never retired catalogs."""
+    with closing(sqlite3.connect(Path(database).resolve().as_uri() + '?mode=ro', uri=True)) as source:
+        if not source.execute("SELECT 1 FROM sqlite_master WHERE name='archive_verified_repairs'").fetchone():
+            raise ValueError('No source-linked repair evidence in the database; use archive importers')
+        records = source.execute('SELECT record_json,source_sha256 FROM archive_verified_repairs WHERE kind=?', (kind,)).fetchall()
+        if not records or any(not sha or len(sha) != 64 for _, sha in records):
+            raise ValueError('Repair evidence is missing or has no source hash')
+        return [json.loads(raw) for raw, _ in records]
+
+
 def repair_database(database: Path, backup_directory: Path, *, apply: bool = False) -> dict[str, object]:
     """Validate the plan, back up the complete database, then apply atomically."""
     database = database.resolve(strict=True)
-    records = [
-        row for row in json.loads(ROSTERS.read_text(encoding="utf-8"))
-        if row["player_id"] in VERIFIED_YEARS
-        and row["champion_year"] in VERIFIED_YEARS[row["player_id"]]
-    ]
+    records = [row for row in verified_records(database, 'championship')
+               if row['player_id'] in VERIFIED_YEARS
+               and row['champion_year'] in VERIFIED_YEARS[row['player_id']]]
     if len(records) != 12 or {
         (row["player_id"], row["champion_year"]) for row in records
     } != {(player, year) for player, years in VERIFIED_YEARS.items() for year in years}:
@@ -102,7 +109,7 @@ def main() -> None:
 def restore_verified_careers(database: Path, backup_directory: Path, *, apply: bool = False) -> dict[str, object]:
     """Restore only existing matching identities from the source-linked manifest."""
     database = database.resolve(strict=True)
-    records = json.loads(CAREERS.read_text(encoding="utf-8"))
+    records = verified_records(database, 'career')
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as source:
         for record in records:
             name = source.execute("SELECT full_name FROM players WHERE id=?", (record["player_id"],)).fetchone()

@@ -265,21 +265,60 @@ def get_player_archive_advanced(player_id: int, season: str):
     if connection is None:
         return None
     try:
+        impact = get_player_impact(player_id, season)
+        if season == 'Career':
+            usage = connection.execute('SELECT usage FROM archive_player_career_usage WHERE player_id=? AND complete=1', (player_id,)).fetchone() if connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_career_usage'").fetchone() else None
+            return PlayerAdvancedStatsDTO(season='Career', usg_pct=usage[0] if usage else None, **impact) if impact or usage else None
         bref_id = _bref_player_id(connection, player_id)
         year = _season_end_year(season)
         if not bref_id or year is None or not connection.execute("SELECT 1 FROM sqlite_master WHERE name='bref_advanced'").fetchone():
-            return None
+            return PlayerAdvancedStatsDTO(season=season, **impact) if impact else None
         records = connection.execute("SELECT * FROM bref_advanced WHERE player_id=? AND season=? AND lg IN ('NBA','BAA')",(bref_id,str(year))).fetchall()
         totals = [r for r in records if re.fullmatch(r'\d+TM|TOT',r['team'] or '')]
         selected = totals if totals else records
         if len(selected) != 1:
-            return None
+            return PlayerAdvancedStatsDTO(season=season, **impact) if impact else None
         def number(field, divisor=1):
             try:
                 return float(selected[0][field])/divisor
             except (TypeError, ValueError):
                 return None
-        return PlayerAdvancedStatsDTO(season=season, ts_pct=number('ts_percent'),usg_pct=number('usg_percent',100))
+        fields = {'PER':'per','ORB%':'orb_percent','DRB%':'drb_percent','TRB%':'trb_percent',
+                  'AST%':'ast_percent','STL%':'stl_percent','BLK%':'blk_percent','TOV%':'tov_percent',
+                  'OWS':'ows','DWS':'dws','WS':'ws','WS/48':'ws_48','OBPM':'obpm',
+                  'DBPM':'dbpm','BPM':'bpm','VORP':'vorp'}
+        extra = {name:value for name,column in fields.items() if (value := number(column)) is not None}
+        return PlayerAdvancedStatsDTO(season=season, ts_pct=number('ts_percent'),usg_pct=number('usg_percent',100),
+                                      archive_metrics=extra, **impact)
+    finally:
+        connection.close()
+
+
+def get_player_impact(player_id: int, season: str) -> dict:
+    """Derived +/- retains exact observed coverage, even for partial careers."""
+    connection = _connect()
+    if connection is None:
+        return {}
+    try:
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_impact'").fetchone():
+            return {}
+        records=connection.execute('SELECT * FROM archive_player_impact WHERE player_id=?' +
+            ('' if season=='Career' else ' AND season=?') + ' ORDER BY season',
+            (player_id,) if season=='Career' else (player_id,season)).fetchall()
+        if not records:
+            return {}
+        games=sum(r['games'] for r in records)
+        expected=records[0]['expected_games'] if season!='Career' else None
+        if season=='Career':
+            career=get_player_career_stats(player_id)
+            expected=career.gp_total if career else None
+        complete=all(r['complete'] for r in records) and games==expected
+        period=records[0]['season'] if len(records)==1 else records[0]['season']+' — '+records[-1]['season']
+        note=f'±: {period}; {games}' + (f' из {expected}' if expected is not None else '') + ' матчей с подтверждённой метрикой.'
+        if not complete:
+            note+=' Покрытие неполное; это среднее только по указанным матчам.'
+        return dict(plus_minus_per_game=sum(r['plus_minus']*r['games'] for r in records)/games,
+                    impact_coverage_note=note, impact_complete=complete)
     finally:
         connection.close()
 

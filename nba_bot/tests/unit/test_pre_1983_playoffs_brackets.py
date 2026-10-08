@@ -43,7 +43,9 @@ def test_playoffs_early_era_first_round_bye_format():
     summary = build_playoffs_summary("1974-75", "Golden State Warriors", "Washington Bullets", "4-0")
     r1_view = format_playoffs_summary_view(summary, round_filter="round1")
 
-    assert "Bye" in r1_view or "(Bye)" in r1_view
+    # Byes are not fabricated series. The two played first-round series remain.
+    from bot.presentation.playoff_stage import describe_stage
+    assert len([entry for entry in summary.series if describe_stage(entry.round_name, '1974-75').key == 'round1']) == 2
     # Pre-content rows must strictly satisfy <= 30 chars
     pre_content = r1_view.split("<pre>")[1].split("</pre>")[0].strip()
     for line in pre_content.splitlines():
@@ -55,11 +57,10 @@ def test_pre_1983_all_rounds_filterable_deterministically():
     summary = build_playoffs_summary("1960-61", "Boston Celtics", "St. Louis Hawks", "4-1")
 
     rounds_found = {s.round_name for s in summary.series}
-    assert "Finals" in rounds_found
-    assert "EDF" in rounds_found or "ECF" in rounds_found
-    assert "WDF" in rounds_found or "WCF" in rounds_found
-    assert "E-Sem" in rounds_found or "W-Sem" in rounds_found
-    assert "E-R1" in rounds_found or "W-R1" in rounds_found
+    from bot.presentation.playoff_stage import describe_stage
+    assert {describe_stage(raw, '1960-61').key for raw in rounds_found} == {'semis', 'conf_finals', 'finals'}
+    for key in ('semis', 'conf_finals', 'finals'):
+        assert 'Нет данных для раунда' not in format_playoffs_summary_view(summary, key)
 
 
 def test_playoffs_summary_all_seasons_1946_to_1983_have_series():

@@ -8,6 +8,11 @@ def get_player_championships(player_id):
         (player_id,))]
 
 def get_team_championships(team_id):
+    official = rows('''SELECT f.season FROM archive_official_finals f
+        LEFT JOIN archive_official_finals_resolution r USING(season)
+        WHERE f.champion_team_id=? AND (f.status='accepted' OR r.season IS NOT NULL)''', (team_id,))
+    if official:
+        return sorted({str(int(r['season'][:4])+1) for r in official})
     years = {str(r['champion_year']) for r in rows(
         'SELECT DISTINCT champion_year FROM historical_champion_rosters WHERE team_id=?', (team_id,))}
     years.update(str(int(r['season_id'][:4])+1) for r in rows(

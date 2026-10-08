@@ -137,18 +137,17 @@ async def test_e2e_select_career_mode_renders_table_with_impact_metrics(fsm_cont
 
 @pytest.mark.asyncio
 async def test_e2e_switch_to_season_mode_renders_season_table(fsm_context: FSMContext):
-    """Test 4: Switching to season mode shows alert stub and preserves career mode screen."""
+    """Selecting season mode opens the dated archive rather than an alert stub."""
     chat_msg = create_mock_message("placeholder")
     cb_data = CompareNavCallback(action="season", p1=201939, p2=2544, mode="season")
     callback = create_mock_callback(cb_data.pack(), message=chat_msg)
 
     await compare_module.handle_compare_mode_choice(callback, cb_data, fsm_context)
 
-    callback.answer.assert_called_once_with(
-        "⚙️ Сравнение по конкретным сезонам находится в разработке. Доступно детальное сравнение за всю карьеру.",
-        show_alert=True,
-    )
-    chat_msg.edit_text.assert_not_called()
+    callback.answer.assert_called_once_with()
+    chat_msg.edit_text.assert_called_once()
+    keyboard = chat_msg.edit_text.call_args.kwargs['reply_markup']
+    assert any(button.callback_data.startswith('cmps:') for row in keyboard.inline_keyboard for button in row)
 
 
 @pytest.mark.asyncio

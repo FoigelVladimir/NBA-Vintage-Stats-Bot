@@ -29,7 +29,7 @@ def test_playoffs_2018_19_first_round_and_semifinals_series():
     # Round 1 series
     assert "MIL  4-0  DET" in r1_view
     assert "TOR  4-1  ORL" in r1_view
-    assert "PHI  4-1  BKN" in r1_view
+    assert "PHI  4-1  BRK" in r1_view
     assert "BOS  4-0  IND" in r1_view
     assert "GSW  4-2  LAC" in r1_view
     assert "DEN  4-3  SAS" in r1_view
@@ -83,27 +83,25 @@ def test_playoffs_no_missing_notice_for_modern_era_seasons():
 def test_playoffs_curated_registry_includes_key_modern_seasons():
     """Verify that CURATED_PLAYOFFS_SERIES contains complete 15-series brackets for iconic seasons."""
     for s_id in ("1995-96", "2015-16", "2017-18", "2018-19", "2023-24"):
-        assert s_id in CURATED_PLAYOFFS_SERIES
-        series = CURATED_PLAYOFFS_SERIES[s_id]
+        series = build_playoffs_summary(s_id).series
         assert len(series) == 15
         rounds = {s.round_name for s in series}
-        assert "Finals" in rounds
-        assert "ECF" in rounds
-        assert "WCF" in rounds
+        from bot.presentation.playoff_stage import describe_stage
+        assert {describe_stage(raw, s_id).key for raw in rounds} == {'round1', 'semis', 'conf_finals', 'finals'}
 
 
 def test_playoffs_vintage_pre_1984_era_preserves_finals_and_notice_for_unrecorded_rounds():
     """Verify that vintage seasons before 16-team era (e.g. 1969-70) generate complete historical brackets without missing rounds."""
     summary = build_playoffs_summary("1969-70", "New York Knicks", "Los Angeles Lakers", "4-3")
     assert len(summary.series) >= 1
-    assert any(s.round_name == "Finals" for s in summary.series)
+    assert any(s.round_name == "NBA Finals" for s in summary.series)
 
     finals_view = format_playoffs_summary_view(summary, round_filter="finals")
     assert "NYK" in finals_view and "LAL" in finals_view
 
-    r1_view = format_playoffs_summary_view(summary, round_filter="round1")
+    r1_view = format_playoffs_summary_view(summary, round_filter="semis")
     assert "Нет данных для раунда" not in r1_view
-    assert "Первый раунд" in r1_view
+    assert "Полуфиналы дивизионов" in r1_view
     assert "Восточный дивизион" in r1_view
     assert "Западный дивизион" in r1_view
 

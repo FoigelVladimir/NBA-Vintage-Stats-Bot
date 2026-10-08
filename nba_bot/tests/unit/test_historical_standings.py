@@ -92,12 +92,10 @@ async def test_nba_api_adapter_standings_historical_cache_key_permanent():
     res = await adapter.get_standings(season="1997-98")
 
     assert res.season == "1997-98"
-    assert len(res.east) == 1
-    assert len(res.west) == 1
-    adapter.cache.set.assert_called_once()
-    call_args = adapter.cache.set.call_args
-    assert call_args[0][0] == "stats:standings:1997-98"
-    assert call_args.kwargs.get("ttl") is None
+    assert len(res.east) == 15
+    assert len(res.west) == 14  # Toronto/Vancouver expansion: 29 clubs in 1997-98.
+    adapter._execute_with_resilience.assert_not_awaited()
+    adapter.cache.set.assert_not_awaited()  # Direct local archive, no stale cache layer.
 
 
 @pytest.mark.asyncio

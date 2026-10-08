@@ -3,9 +3,10 @@ import logging
 from typing import Optional
 
 from aiogram import F, Router
+from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.database.repositories.player import PlayerRepository
 from bot.database.session import get_session
@@ -34,6 +35,70 @@ router = Router(name="compare_router")
 class ComparisonState(StatesGroup):
     """FSM states for interactive Head-to-Head player comparison."""
     waiting_for_second_player = State()
+
+
+class CompareSeasonCallback(CallbackData, prefix='cmps'):
+    p1: int
+    p2: int
+    step: int
+    first: int = 0
+    year: int = 0
+    page: int = 0
+
+
+async def show_compare_seasons(message, selection):
+    player_id = selection.p1 if selection.step == 1 else selection.p2
+    seasons = await _stats_provider.get_seasons_list(player_id)
+    periods = sorted({r.season_id for r in seasons}, reverse=True)
+    if not periods:
+        await message.edit_text('В архиве нет сезонов для выбранного игрока.',
+            reply_markup=get_compare_mode_kb(selection.p1, selection.p2))
+        return
+    page = max(0, min(selection.page, (len(periods) - 1) // 12))
+    buttons = [InlineKeyboardButton(text=period, callback_data=selection.model_copy(
+        update={'year': int(period[:4]), 'page': page}).pack()) for period in periods[page*12:(page+1)*12]]
+    keyboard = [buttons[i:i+3] for i in range(0, len(buttons), 3)]
+    paging = []
+    for label, target in [('◀️', page-1), ('▶️', page+1)]:
+        if 0 <= target <= (len(periods)-1)//12:
+            paging.append(InlineKeyboardButton(text=label, callback_data=selection.model_copy(
+                update={'year': 0, 'page': target}).pack()))
+    if paging:
+        keyboard.append(paging)
+    keyboard.append([InlineKeyboardButton(text='⬅️ Выбор режима', callback_data=CompareNavCallback(
+        action='modes', p1=selection.p1, p2=selection.p2).pack())])
+    await message.edit_text(f'📅 Выберите сезон {"первого" if selection.step == 1 else "второго"} игрока:',
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard))
+
+
+@router.callback_query(CompareSeasonCallback.filter())
+async def handle_compare_season_selection(callback: CallbackQuery, callback_data: CompareSeasonCallback):
+    if callback_data.step not in (1, 2) or not callback.message:
+        await callback.answer('Некорректный выбор сезона.', show_alert=True)
+        return
+    if not callback_data.year:
+        await callback.answer()
+        await show_compare_seasons(callback.message, callback_data)
+        return
+    player_id = callback_data.p1 if callback_data.step == 1 else callback_data.p2
+    seasons = await _stats_provider.get_seasons_list(player_id)
+    period = f'{callback_data.year}-{(callback_data.year+1)%100:02d}'
+    if period not in {row.season_id for row in seasons}:
+        await callback.answer('Этот сезон отсутствует в архиве игрока.', show_alert=True)
+        return
+    await callback.answer()
+    if callback_data.step == 1:
+        await show_compare_seasons(callback.message, callback_data.model_copy(
+            update={'step': 2, 'first': callback_data.year, 'year': 0, 'page': 0}))
+    else:
+        first = f'{callback_data.first}-{(callback_data.first+1)%100:02d}'
+        first_seasons = await _stats_provider.get_seasons_list(callback_data.p1)
+        if first not in {row.season_id for row in first_seasons}:
+            await show_compare_seasons(callback.message, callback_data.model_copy(
+                update={'step': 1, 'first': 0, 'year': 0, 'page': 0}))
+            return
+        await render_and_send_comparison(callback.message, callback_data.p1, callback_data.p2,
+            compare_mode='season', season1=first, season2=period, is_edit=True)
 
 
 # Injected services (defaults instantiated, overridable in tests)
@@ -198,10 +263,11 @@ async def handle_compare_mode_choice(
     mode = callback_data.action if callback_data.action in ("career", "season") else (callback_data.mode or "career")
 
     if mode == "season":
-        await callback.answer(
-            "⚙️ Сравнение по конкретным сезонам находится в разработке. Доступно детальное сравнение за всю карьеру.",
-            show_alert=True,
-        )
+        await callback.answer()
+        await state.clear()
+        if callback.message:
+            await show_compare_seasons(callback.message, CompareSeasonCallback(
+                p1=callback_data.p1, p2=callback_data.p2, step=1))
         return
 
     await callback.answer()
@@ -229,10 +295,7 @@ async def handle_compare_season_mode(
     state: FSMContext,
 ) -> None:
     """Explicit handler for season comparison mode."""
-    await callback.answer(
-        "⚙️ Сравнение по конкретным сезонам находится в разработке. Доступно детальное сравнение за всю карьеру.",
-        show_alert=True,
-    )
+    await handle_compare_mode_choice(callback, callback_data.model_copy(update={'action': 'season'}), state)
 
 
 @router.callback_query(CompareNavCallback.filter(F.action.in_({"modes", "mode_select"})))

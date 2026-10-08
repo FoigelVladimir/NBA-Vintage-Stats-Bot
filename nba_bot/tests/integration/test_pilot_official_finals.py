@@ -35,7 +35,17 @@ def test_1952_conflict_keeps_both_sources_and_reads_resolved_score():
 
 def test_titles_require_final_evidence_not_regular_season_membership():
     with sqlite3.connect(get_database_file_path()) as db:
-        assert db.execute('SELECT count(*) FROM historical_champion_rosters WHERE NOT EXISTS (SELECT 1 FROM archive_champion_evidence e WHERE e.season=historical_champion_rosters.season AND e.player_id=historical_champion_rosters.player_id)').fetchone()[0]==0
+        # Either accepted archive evidence or an explicit official-guide player
+        # photograph is required; regular-season participation proves neither.
+        assert db.execute('''SELECT count(*) FROM historical_champion_rosters r
+            WHERE NOT EXISTS (SELECT 1 FROM archive_champion_evidence e
+                WHERE e.season=r.season AND e.player_id=r.player_id)
+            AND NOT EXISTS (SELECT 1 FROM guide_import_evidence g
+                WHERE g.section='champion_roster' AND g.season=r.season
+                AND g.record_key=CAST(r.player_id AS TEXT)
+                AND g.source_sha256 IS NOT NULL
+                AND json_extract(g.values_json, '$[0]')=r.player_id
+                AND json_extract(g.values_json, '$[2]')=r.team_id)''').fetchone()[0]==0
     assert get_player_championships(2544)==['2012','2013','2016','2020']
     assert get_player_championships(893)==['1991','1992','1993','1996','1997','1998']
     assert get_player_championships(-1)==[]

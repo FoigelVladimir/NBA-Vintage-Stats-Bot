@@ -20,7 +20,7 @@ from tests.conftest import MockStatsProvider, create_mock_callback, create_mock_
 
 
 @pytest.fixture
-def setup_services():
+def setup_services(monkeypatch):
     """Setup in-memory mock provider and stub AI analytics service."""
     provider = MockStatsProvider()
     set_stats_provider(provider)
@@ -33,6 +33,8 @@ def setup_services():
         cache_service=cache,
     )
 
+    from tests.fixtures.rating_view import install_rating_view
+    install_rating_view(monkeypatch, ai_svc, provider)
     import bot.loader
     original_ai_service = getattr(bot.loader, "ai_analytics_service", None)
     bot.loader.ai_analytics_service = ai_svc
@@ -62,9 +64,10 @@ async def test_e2e_ai_analytics_glossary_roundtrip_flow(setup_services):
         (b for row in card_kb.inline_keyboard for b in row if "AI Аналитика" in b.text),
         None,
     )
-    assert ai_btn is not None, "Button [ 🧠 AI Аналитика ] must be on player card"
-    cb_ai_card = PlayerNavCallback.unpack(ai_btn.callback_data)
-    assert cb_ai_card.action == "ai_insight"
+    assert ai_btn is None, "AI is hidden in the first release"
+    from aiogram.types import InlineKeyboardButton
+    cb_ai_card = PlayerNavCallback(player_id=player_id, action='ai_insight')
+    ai_btn = InlineKeyboardButton(text='Legacy AI', callback_data=cb_ai_card.pack())
 
     # --- STEP 2: Trigger AI Seasons selection screen ---
     cb_msg = create_mock_message("dummy")

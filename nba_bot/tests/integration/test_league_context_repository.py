@@ -189,14 +189,15 @@ async def test_get_by_season_returns_none_for_missing(test_session: AsyncSession
 
 @pytest.mark.asyncio
 async def test_prewarm_cache_and_get_or_create_default(test_session: AsyncSession) -> None:
-    """Verify get_or_create_default creates baseline DTO and prewarm_cache populates cache."""
+    """Missing context stays unknown; prewarm only reads explicitly saved facts."""
     repo = LeagueContextRepository(test_session)
 
     # get_or_create_default for season not in DB
     created = await repo.get_or_create_default("1995-96")
-    assert created.season == "1995-96"
-    assert created.lg_pts == 100.0
-    assert created.era_capabilities.has_three_point is True
+    assert created is None
+    dto = SeasonLeagueContextDTO(season='1995-96', lg_pts=99.5,
+        era_capabilities=EraCapabilitiesDTO.from_spec(EraRegistry.get_rule_spec('1995-96')))
+    await repo.save_context(dto)
 
     # Clear cache and run prewarm
     LeagueContextRepository.clear_cache()

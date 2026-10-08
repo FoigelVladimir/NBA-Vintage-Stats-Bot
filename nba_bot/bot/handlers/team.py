@@ -112,6 +112,9 @@ def format_team_stats_text(team_name: str, stats: Optional[TeamAdvancedStatsDTO]
     season = season or current_season()
     if stats is None:
         return f'📊 <b>Статистика команды: {team_name} ({season})</b>\nНет данных для выбранного сезона.'
+    if getattr(stats, "is_preseason_empty", False) and season < current_season():
+        from bot.analytics.metric_availability import historical_ratings_absence
+        return f"📊 <b>Статистика команды: {team_name} ({season})</b>\n" + historical_ratings_absence(season)
     if getattr(stats, "is_preseason_empty", False):
         from bot.presentation.grid_formatter import format_team_preseason_metrics_stub
         grid_block = format_team_preseason_metrics_stub(width=28)
@@ -165,7 +168,7 @@ def format_standings_text(conference: str, standings: Optional[LeagueStandingsDT
         {
             "rank": t.rank,
             "team": t.abbreviation[:3],
-            "w_l": f"{t.wins}-{t.losses}",
+            "w_l": f"{t.wins}-{t.losses}" if t.wins is not None and t.losses is not None else "—",
             "win_pct": t.win_pct,
             "gb": str(t.games_back),
             "strk": t.streak,
@@ -182,6 +185,10 @@ def format_standings_text(conference: str, standings: Optional[LeagueStandingsDT
         "💡 <i>GB — отставание, STRK — текущая победная/проигрышная серия. "
         "Срез L10 доступен в индивидуальной карточке команды.</i>",
     ]
+    if not standings.results_available:
+        lines.append("ℹ️ Состав конференций подтверждён. Результаты текущего сезона ещё не подтверждены источником.")
+    if any(t.rank is None for t in teams_list):
+        lines.append("№ — нумерация по сортировке таблицы; официальный порядок не подтверждён.")
     return "\n".join(lines)
 
 
@@ -243,13 +250,14 @@ async def callback_team_seasons(callback: CallbackQuery, callback_data: TeamNavC
     page=max(1,callback_data.page); selected=years[(page-1)*8:page*8]
     buttons=[]
     for year in selected:
-        buttons.append([InlineKeyboardButton(text=f'🏀 Игроки {year}',callback_data=callback_data.model_copy(update={'action':'season_players','season':year,'page':1}).pack()),
-                        InlineKeyboardButton(text=f'📊 {year}',callback_data=callback_data.model_copy(update={'action':'stats','season':year,'page':1}).pack())])
+        buttons.append([InlineKeyboardButton(text=f'🏀 Игроки {year}',callback_data=callback_data.model_copy(update={'action':'season_players','season':year,'page':1,'origin_page':page}).pack()),
+                        InlineKeyboardButton(text=f'📊 {year}',callback_data=callback_data.model_copy(update={'action':'stats','season':year,'page':1,'origin_page':page}).pack())])
     pages=[]
     if page>1: pages.append(InlineKeyboardButton(text='◀️',callback_data=callback_data.model_copy(update={'page':page-1}).pack()))
     if page*8<len(years): pages.append(InlineKeyboardButton(text='▶️',callback_data=callback_data.model_copy(update={'page':page+1}).pack()))
     if pages: buttons.append(pages)
-    buttons.extend(navigation(callback_data).inline_keyboard)
+    from bot.keyboards.team import get_team_section_back_kb
+    buttons.extend(get_team_section_back_kb(callback_data.team_id, callback_data.conference).inline_keyboard)
     await safe_edit_content(callback,text='📜 <b>Сезоны команды</b>\nВыберите статистику или участников сезона.' if years else '📜 Нет архивных данных команды.',reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
 
 
@@ -489,6 +497,7 @@ async def callback_team_season_players(
         team_id=team_id, players=players, page=page,
         conference=conference, action="season_players",
         season=season,
+        origin_page=callback_data.origin_page,
     )
     await safe_edit_content(callback, text="\n".join(lines), reply_markup=kb)
 
@@ -520,7 +529,8 @@ async def callback_team_stats(
 
     from bot.services.local_stats_provider import current_season
     text = format_team_stats_text(team_name=team_name, stats=stats,season=callback_data.season or current_season())
-    kb = get_team_stats_kb(team_id=team_id, conference=conf)
+    kb = get_team_stats_kb(team_id=team_id, conference=conf, season=callback_data.season,
+                           origin_page=callback_data.origin_page)
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 

@@ -38,9 +38,9 @@ async def test_cmd_scoreboard_circuit_breaker_open_graceful_degradation():
     # 2. Informative status without error spam
     assert "│ 📅 МАТЧИ НА СЕГОДНЯ (МСК) │" in sent_text
     assert "──────────────────────────" in sent_text
-    assert "Матчи еще не начались либо расписание формируется ассоциацией." in sent_text
+    assert "Не удалось загрузить расписание NBA. Отсутствие матчей не подтверждено." in sent_text
     assert "перегружен" not in sent_text
-    assert "Не удалось" not in sent_text
+    assert "Матчи еще не начались" not in sent_text
 
     # 3. Inline date navigator and main menu intact
     assert reply_markup is not None
@@ -70,7 +70,7 @@ async def test_callback_scoreboard_nav_circuit_breaker_open_graceful_degradation
     edited_text = call_args[0][0] if call_args[0] else call_args.kwargs.get("text", "")
     reply_markup = call_args.kwargs.get("reply_markup")
 
-    assert "Матчи еще не начались либо расписание формируется ассоциацией." in edited_text
+    assert "Не удалось загрузить расписание NBA. Отсутствие матчей не подтверждено." in edited_text
     assert reply_markup is not None
     button_texts = [btn.text for row in reply_markup.inline_keyboard for btn in row]
     assert any("Обновить" in t for t in button_texts)

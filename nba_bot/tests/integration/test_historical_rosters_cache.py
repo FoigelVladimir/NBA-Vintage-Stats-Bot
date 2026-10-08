@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from bot.database.base import Base
 from bot.database.repositories.season_roster import SeasonRosterRepository
 
-from bot.schemas.team import TeamRosterDTO
+from datetime import datetime, timezone
+from bot.schemas.team import TeamRosterDTO, TeamRosterSnapshotDTO, RosterPlayerDTO
 from bot.services.cache_service import CacheService
 from bot.services.nba_api_adapter import NBAApiAdapter, TTL_DYNAMIC, TTL_STATIC
 
@@ -19,6 +20,28 @@ async def clean_cache():
     await cache.clear()
     return cache
 
+
+
+@pytest_asyncio.fixture
+async def historical_store(monkeypatch):
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr("bot.database.session.get_session", lambda: maker())
+
+    async def save(team_id, season, name, abbreviation, player_name, player_id):
+        date = datetime(int(season[:4]) + 1, 6, 1, tzinfo=timezone.utc)
+        async with maker() as session:
+            await SeasonRosterRepository(session).save_snapshot(TeamRosterSnapshotDTO(
+                team_id=team_id, team_name=name, team_tri=abbreviation, season=season,
+                season_type="Regular Season", as_of=date, fetched_at=date,
+                source="test_explicit_roster", source_version="v1", coverage_status="partial",
+                players=[RosterPlayerDTO(player_id=player_id, full_name=player_name)]))
+    try:
+        yield save
+    finally:
+        await engine.dispose()
 
 def _mock_common_roster_payload(team_id: int, player_name: str = "Player 1", player_id: int = 101, season: str = "1995-96"):
     return {
@@ -43,38 +66,19 @@ def _mock_common_roster_payload(team_id: int, player_name: str = "Player 1", pla
 
 
 @pytest.mark.asyncio
-async def test_historical_roster_permanent_caching_ttl_none(clean_cache):
-    """Verify that historical rosters (completed seasons) are cached permanently (ttl=None)."""
+async def test_historical_roster_permanent_caching_ttl_none(clean_cache, historical_store):
+    """A dated saved roster survives cache loss without refreshing the historical API."""
+    await historical_store(1610612760, "1995-96", "Seattle SuperSonics", "SEA", "Gary Payton", 56)
     adapter = NBAApiAdapter(cache_service=clean_cache)
-    payload_96 = _mock_common_roster_payload(team_id=1610612760, player_name="Gary Payton", player_id=893)
-
-    cache_key = "stats:team:1610612760:roster:1995-96"
-
-    with patch.object(adapter, "_execute_with_resilience", new_callable=AsyncMock) as mock_resilience:
-        mock_resilience.return_value = payload_96
-
-        # Spy on cache.set to verify TTL parameter
-        with patch.object(clean_cache, "set", wraps=clean_cache.set) as mock_cache_set:
-            roster = await adapter.get_team_roster(team_id=1610612760, season="1995-96")
-
-            assert len(roster.players) == 1
-            assert roster.players[0].full_name == "Gary Payton"
-            # Era resolution: Seattle SuperSonics (SEA), not OKC!
-            assert roster.team_name == "Seattle SuperSonics"
-            assert roster.team_abbreviation == "SEA"
-
-            # Verify permanent TTL = None
-            mock_cache_set.assert_called_once()
-            args, kwargs = mock_cache_set.call_args
-            assert args[0] == cache_key
-            assert kwargs.get("ttl") is None
-
-        # Verify second call is served from cache without calling API
-        mock_resilience.reset_mock()
-        cached_roster = await adapter.get_team_roster(team_id=1610612760, season="1995-96")
-        assert cached_roster.team_name == "Seattle SuperSonics"
-        assert len(cached_roster.players) == 1
-        mock_resilience.assert_not_called()
+    with patch.object(adapter, "_execute_with_resilience", new_callable=AsyncMock) as api:
+        first = await adapter.get_team_roster(1610612760, "1995-96")
+        await clean_cache.clear()
+        second = await adapter.get_team_roster(1610612760, "1995-96")
+    assert first.players == second.players
+    assert second.players[0].player_id == 56
+    assert second.team_name == "Seattle SuperSonics"
+    assert second.source == "local_snapshot"
+    api.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -142,86 +146,45 @@ async def test_current_roster_survives_cache_loss_and_empty_api(clean_cache):
 
 
 @pytest.mark.asyncio
-async def test_roster_cache_isolation_across_different_seasons(clean_cache):
-    """Verify separate cache keys and franchise identities for different eras of same franchise."""
+async def test_roster_cache_isolation_across_different_seasons(clean_cache, historical_store):
+    await historical_store(1610612760, "1995-96", "Seattle SuperSonics", "SEA", "Shawn Kemp", 431)
+    await historical_store(1610612760, "2013-14", "Oklahoma City Thunder", "OKC", "Kevin Durant", 201142)
     adapter = NBAApiAdapter(cache_service=clean_cache)
-
-    sonics_payload = _mock_common_roster_payload(1610612760, "Shawn Kemp", 431)
-    thunder_payload = _mock_common_roster_payload(1610612760, "Kevin Durant", 201142, season="2013-14")
-
-    with patch.object(adapter, "_execute_with_resilience", new_callable=AsyncMock) as mock_resilience:
-        mock_resilience.side_effect = [sonics_payload, thunder_payload]
-
-        roster_96 = await adapter.get_team_roster(team_id=1610612760, season="1995-96")
-        roster_14 = await adapter.get_team_roster(team_id=1610612760, season="2013-14")
-
-        # Key 1: 1995-96 -> Seattle SuperSonics
-        assert roster_96.team_name == "Seattle SuperSonics"
-        assert roster_96.team_abbreviation == "SEA"
-        assert roster_96.players[0].full_name == "Shawn Kemp"
-
-        # Key 2: 2013-14 -> Oklahoma City Thunder
-        assert roster_14.team_name == "Oklahoma City Thunder"
-        assert roster_14.team_abbreviation == "OKC"
-        assert roster_14.players[0].full_name == "Kevin Durant"
-
-        # Check raw cache keys exist independently
-        cache_sonics = await clean_cache.get("stats:team:1610612760:roster:1995-96")
-        cache_thunder = await clean_cache.get("stats:team:1610612760:roster:2013-14")
-        assert cache_sonics is not None
-        assert cache_thunder is not None
-        assert cache_sonics["team_name"] == "Seattle SuperSonics"
-        assert cache_thunder["team_name"] == "Oklahoma City Thunder"
+    with patch.object(adapter, "_execute_with_resilience", new_callable=AsyncMock) as api:
+        sonics = await adapter.get_team_roster(1610612760, "1995-96")
+        thunder = await adapter.get_team_roster(1610612760, "2013-14")
+    assert (sonics.team_abbreviation, sonics.players[0].player_id) == ("SEA", 431)
+    assert (thunder.team_abbreviation, thunder.players[0].player_id) == ("OKC", 201142)
+    api.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_historical_roster_relocations_lineage_resolution(clean_cache):
-    """Verify lineage resolution for Vancouver Grizzlies and New Jersey Nets."""
+async def test_historical_roster_relocations_lineage_resolution(clean_cache, historical_store):
+    await historical_store(1610612763, "1998-99", "Vancouver Grizzlies", "VAN", "Shareef Abdur-Rahim", 949)
+    await historical_store(1610612751, "2002-03", "New Jersey Nets", "NJN", "Jason Kidd", 467)
     adapter = NBAApiAdapter(cache_service=clean_cache)
-
-    van_payload = _mock_common_roster_payload(1610612763, "Shareef Abdur-Rahim", 952, season="1998-99")
-    njn_payload = _mock_common_roster_payload(1610612751, "Jason Kidd", 467, season="2002-03")
-
-    with patch.object(adapter, "_execute_with_resilience", new_callable=AsyncMock) as mock_resilience:
-        mock_resilience.side_effect = [van_payload, njn_payload]
-
-        roster_van = await adapter.get_team_roster(team_id=1610612763, season="1998-99")
-        assert roster_van.team_name == "Vancouver Grizzlies"
-        assert roster_van.team_abbreviation == "VAN"
-
-        roster_njn = await adapter.get_team_roster(team_id=1610612751, season="2002-03")
-        assert roster_njn.team_name == "New Jersey Nets"
-        assert roster_njn.team_abbreviation == "NJN"
+    with patch.object(adapter, "_execute_with_resilience", new_callable=AsyncMock) as api:
+        van = await adapter.get_team_roster(1610612763, "1998-99")
+        nets = await adapter.get_team_roster(1610612751, "2002-03")
+    assert (van.team_name, van.team_abbreviation) == ("Vancouver Grizzlies", "VAN")
+    assert (nets.team_name, nets.team_abbreviation) == ("New Jersey Nets", "NJN")
+    api.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_historical_roster_empty_result_set_handling(clean_cache):
-    """Verify safe fallback when NBA API returns empty roster result set."""
+async def test_historical_roster_empty_result_set_handling(clean_cache, historical_store):
+    """Missing archive observation is unknown, rather than a fabricated empty roster."""
     adapter = NBAApiAdapter(cache_service=clean_cache)
-    empty_payload = {"resultSets": [{"name": "CommonTeamRoster", "headers": [], "rowSet": []}]}
-
-    with patch.object(adapter, "_execute_with_resilience", new_callable=AsyncMock) as mock_resilience:
-        mock_resilience.return_value = empty_payload
-
-        roster = await adapter.get_team_roster(team_id=1610612760, season="1995-96")
-        assert isinstance(roster, TeamRosterDTO)
-        assert len(roster.players) == 0
-        assert roster.team_name == "Seattle SuperSonics"
-        assert roster.team_abbreviation == "SEA"
+    with patch.object(adapter, "_execute_with_resilience", new_callable=AsyncMock) as api:
+        roster = await adapter.get_team_roster(1610612760, "1995-96")
+    assert roster is None
+    api.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_historical_roster_parameter_passed_to_endpoint(clean_cache):
-    """Verify that Season parameter is forwarded to commonteamroster.CommonTeamRoster."""
+async def test_historical_roster_parameter_passed_to_endpoint(clean_cache, historical_store):
+    """Historical requests never reach CommonTeamRoster."""
     adapter = NBAApiAdapter(cache_service=clean_cache)
-
-    with patch("bot.services.nba_api_adapter.commonteamroster.CommonTeamRoster") as mock_ctr:
-        mock_instance = mock_ctr.return_value
-        mock_instance.get_dict.return_value = _mock_common_roster_payload(1610612741, "Michael Jordan", 893)
-
-        await adapter.get_team_roster(team_id=1610612741, season="1995-96")
-
-        mock_ctr.assert_called_once()
-        _, kwargs = mock_ctr.call_args
-        assert kwargs.get("team_id") == 1610612741
-        assert kwargs.get("season") == "1995-96"
+    with patch("bot.services.nba_api_adapter.commonteamroster.CommonTeamRoster") as endpoint:
+        assert await adapter.get_team_roster(1610612741, "1995-96") is None
+        endpoint.assert_not_called()

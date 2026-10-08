@@ -123,12 +123,13 @@ async def test_advanced_stats_cache_and_ttl(clean_cache):
 
         adv = await adapter.get_advanced_stats(player_id=2544)
         assert adv.ts_pct > 0.0
-        assert adv.pie > 0.0
-        assert adv.true_usage > 0.0
+        # Player totals alone lack team possessions and opponents: do not invent PIE/USG.
+        assert adv.pie is None
+        assert adv.true_usage is None
         assert adv.ast_to_tov > 0.0
 
         # Verify in cache
-        cached_data = await clean_cache.get("stats:2544:advanced")
+        cached_data = await clean_cache.get("stats:2544:advanced_v2")
         assert cached_data is not None
         assert cached_data["true_usage"] == adv.true_usage
         assert cached_data["pie"] == adv.pie

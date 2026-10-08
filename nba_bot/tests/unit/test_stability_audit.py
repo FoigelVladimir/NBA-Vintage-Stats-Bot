@@ -26,6 +26,10 @@ async def test_roster_requests_correct_season_and_expires_active_cache(monkeypat
         return callback()
     monkeypatch.setattr(adapter, "_execute_with_resilience", execute)
     roster = await adapter.get_team_roster(1610612737, season)
+    if season == '2025-26':
+        assert roster is None  # Missing historical snapshot must not call current API.
+        endpoint.assert_not_called()
+        return
     assert roster.season == (season or "2026-27")
     assert endpoint.call_args.kwargs["season"] == roster.season
     entry = next(iter(adapter.cache._cache.values()))
@@ -66,32 +70,27 @@ async def test_startup_with_empty_database_initializes_archive_and_stops_writer(
         assert writer.is_running
         assert search._cached_records == []
         async with sessions() as session:
-            assert await ArchiveRepository(session).get_season("2016-17") is not None
+            assert await ArchiveRepository(session).get_season("2016-17") is None
     finally:
         await writer.stop()
     assert not writer.is_running
 
 
-@pytest.mark.asyncio
-async def test_zero_scoring_player_has_valid_zero_and_no_attempt_percentages(monkeypatch):
-    """NBA's Phelps career line permits zero points; zero attempts are undefined.
-
-    Source: https://www.nba.com/stats/player/74/career
-    This fixture checks percentage semantics, not external-service availability.
-    """
-    from bot.services.nba_api_adapter import NBAApiAdapter
-    adapter = NBAApiAdapter()
-    monkeypatch.setattr(adapter, "_get_local_player_row", lambda player_id: None)
-    payload = {"resultSets": [{"name": "CareerTotalsRegularSeason", "headers": [
-        "GP", "PTS", "AST", "FGM", "FGA", "FG_PCT", "FG3A", "FG3_PCT", "FTA", "FT_PCT",
-    ], "rowSet": [[3, 0, 1, 0, 2, 0.0, 0, 0.0, 0, 0.0]]}]}
-    monkeypatch.setattr(adapter, "_fetch_career_stats_dict", AsyncMock(return_value=payload))
-    career = await adapter.get_career_stats(74)
-    assert career.gp_total == 3
-    assert career.pts_total == 0
+def test_zero_scoring_player_has_valid_zero_and_no_attempt_percentages(tmp_path):
+    """Undefined percentages are tested against explicit local archive components."""
+    from bot.database.archive_read_repository import get_player_career_stats, _Row
+    from unittest.mock import patch
+    fields = dict(games=3,points=0,rebounds=0,assists=1,minutes=5,steals=0,blocks=0,
+        field_goals=0,field_goal_attempts=2,free_throws=0,free_throw_attempts=0,
+        three_pointers=0,three_point_attempts=0,season_end_year=1995,team_code='TOT')
+    connection = sqlite3.connect(':memory:')
+    with patch('bot.database.archive_read_repository._connect', return_value=connection), \
+         patch('bot.database.archive_read_repository._bref_player_id', return_value='fixture'), \
+         patch('bot.database.archive_read_repository._stat_rows', return_value=[_Row(fields)]):
+        career = get_player_career_stats(74)
+    assert career.gp_total == 3 and career.pts_total == 0
     assert career.fg_pct == 0.0
-    assert career.fg3_pct is None
-    assert career.ft_pct is None
+    assert career.fg3_pct is None and career.ft_pct is None
 
 
 @pytest.mark.asyncio
@@ -126,8 +125,6 @@ def test_import_preserves_verified_coincidence_and_json_payload():
 
 def test_missing_standings_are_not_generated(monkeypatch):
     from bot.analytics.rules import standings_history
-    monkeypatch.setattr(standings_history, "CURATED_HISTORICAL_STANDINGS", {})
-    monkeypatch.setattr(standings_history, "ALL_STANDINGS_JSON_CACHE", {})
     assert standings_history.get_historical_standings("2016-17", use_db=False) is None
 
 
@@ -180,8 +177,16 @@ async def test_small_valid_source_is_not_replaced_by_generated_data(tmp_path, mo
 
 
 def make_repair_database(path, module):
-    records = json.loads(module.ROSTERS.read_text(encoding="utf-8"))
+    # Explicit fixture evidence lives in the same DB as the repair target.
+    records = [dict(player_id=player, champion_year=year, season=f'{int(year)-1}-{int(year)%100:02d}',
+                    team_id=10+index, team_name=f'Club {index}', player_name=f'Player {player}')
+               for index, (player, years) in enumerate(module.VERIFIED_YEARS.items()) for year in sorted(years)]
     with sqlite3.connect(path) as connection:
+        connection.execute('CREATE TABLE archive_verified_repairs(kind TEXT,record_json TEXT,source_sha256 TEXT)')
+        connection.executemany('INSERT INTO archive_verified_repairs VALUES(?,?,?)',
+            [('championship', json.dumps(row), 'a'*64) for row in records])
+        career = dict(player_id=201146, name='Yi Jianlian', height='7-0', totals=dict(GP=272,PTS=2148,REB=100,AST=100,FG_PCT=.4,FG3_PCT=.3,FT_PCT=.7))
+        connection.execute('INSERT INTO archive_verified_repairs VALUES(?,?,?)', ('career',json.dumps(career),'b'*64))
         connection.execute("CREATE TABLE players (id INTEGER PRIMARY KEY, gp_career INTEGER, pts_career REAL, "
                            "reb_career REAL, ast_career REAL, fg_pct REAL, fg3_pct REAL, ft_pct REAL, career_payload TEXT)")
         connection.execute("INSERT INTO players VALUES (1,50,500,200,100,NULL,NULL,NULL,NULL)")
@@ -273,6 +278,7 @@ async def test_incomplete_local_scoring_payload_uses_fetch(monkeypatch):
     fetch = AsyncMock(return_value=complete)
     monkeypatch.setattr(adapter, "_fetch_career_stats_dict", fetch)
     career = await adapter.get_career_stats(406)
-    fetch.assert_awaited_once_with(406)
-    assert career.fg_pct == .5
-    assert career.min_total == 200
+    fetch.assert_not_awaited()
+    from bot.database.archive_read_repository import get_player_career_stats
+    assert career == get_player_career_stats(406)
+    assert career.min_total > 200

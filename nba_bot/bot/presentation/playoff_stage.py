@@ -14,7 +14,7 @@ def stage_title(key: str, season: str) -> str:
     early = int(season[:4]) < 1970 if season[:4].isdigit() else False
     return {"finals": "Финал NBA", "conf_finals": "Финалы дивизионов" if early else "Финалы конференций",
         "semis": "Полуфиналы дивизионов" if early else "Полуфиналы конференций",
-        "round1": "Первый раунд", "tiebreaker": "Тайбрейки", "all": "Все раунды"}.get(key, "Другой этап")
+        "round1": "Первый раунд", "group": "Круговой этап", "tiebreaker": "Тайбрейки", "all": "Все раунды"}.get(key, "Другой этап")
 
 
 def describe_stage(raw: str, season: str) -> PlayoffStage:
@@ -26,6 +26,8 @@ def describe_stage(raw: str, season: str) -> PlayoffStage:
         ("Восточная" if side == "Восточный" else "Западная") + " конференция" if side else "")
     if any(k in text for k in ("tiebreak", "tie-break", "тайбрейк")):
         key, order = "tiebreaker", 0
+    elif 'quarterfinal' in text:
+        key, order = "round1", 1
     elif any(k in text for k in ("sem", "1/2", "cs", "2nd", "полуфинал", "раунды дивизион")):
         key, order = "semis", 2
     elif any(k in text for k in ("r1", "round 1", "round1", "first round", "1-й раунд", "1st")):

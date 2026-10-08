@@ -13,6 +13,11 @@ from bot.keyboards.archive import (
 )
 from bot.keyboards.player import PlayerNavCallback
 from bot.schemas.archive import AllDefensiveTeamDTO, AllStarPlayerPerformanceDTO
+from tests.fixtures.archive_contract import honor_periods, assert_saved_honor_identity
+
+# Test-local view of persistent facts, never a runtime registry.
+ALL_DEFENSIVE_HISTORICAL_REGISTRY = {
+    period: get_all_defensive_team(period) for period in honor_periods('all_defensive')}
 
 
 def test_all_defensive_team_dto_immutability():
@@ -62,7 +67,7 @@ def test_all_defensive_player_ids_validity():
     for season, team in ALL_DEFENSIVE_HISTORICAL_REGISTRY.items():
         for p in team.first_team + team.second_team:
             assert isinstance(p.player_id, int), f"{p.full_name} in {season} non-int ID"
-            assert p.player_id > 0, f"{p.full_name} in {season} non-positive ID {p.player_id}"
+            assert_saved_honor_identity(p)
             assert p.full_name, f"Player in {season} missing name"
 
 

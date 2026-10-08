@@ -72,6 +72,7 @@ def main() -> int:
 
         environment = os.environ.copy()
         environment["PYTHONUTF8"] = "1"
+        environment["NBA_TEST_NO_NETWORK"] = "1"
         if options.node_manifest is not None:
             environment["NBA_TEST_NODE_MANIFEST"] = str(options.node_manifest.resolve())
         else:

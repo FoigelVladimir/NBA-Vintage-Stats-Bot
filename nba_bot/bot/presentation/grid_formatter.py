@@ -160,14 +160,17 @@ def format_standings_table(rows: list[dict]) -> str:
     Delimiters: 5 single spaces.
     Total width: 2 + 1 + 3 + 1 + 5 + 1 + 5 + 1 + 4 + 1 + 4 = 28 characters.
     """
-    headers = f"{'#':>2} {'KOM':<3} {'W-L':>5} {'WIN%':>5} {'GB':>4} {'STRK':>4}"
+    official_order = bool(rows) and all(r.get('rank') is not None for r in rows)
+    position_header = '#' if official_order else '№'
+    headers = f"{position_header:>2} {'KOM':<3} {'W-L':>5} {'WIN%':>5} {'GB':>4} {'STRK':>4}"
     divider = "─" * 28
     assert len(headers) == 28, f"Header length mismatch: {len(headers)} != 28"
     assert len(divider) == 28, f"Divider length mismatch: {len(divider)} != 28"
 
     lines = [headers, divider]
-    for r in rows:
-        rank_str = f"{str(r['rank'] if r['rank'] is not None else '—')[:2]:>2}"
+    for index, r in enumerate(rows, 1):
+        display_position = r['rank'] if official_order else index
+        rank_str = f"{str(display_position)[:2]:>2}"
         team_str = f"{str(r['team'])[:3]:<3}"
         wl_str = f"{str(r['w_l'])[:5]:>5}"
 
@@ -234,7 +237,7 @@ def format_standings_grid(teams: Sequence[TeamStandingEntryDTO]) -> str:
         {
             "rank": t.rank,
             "team": t.abbreviation[:3],
-            "w_l": f"{t.wins}-{t.losses}",
+            "w_l": f"{t.wins}-{t.losses}" if t.wins is not None and t.losses is not None else "—",
             "win_pct": t.win_pct,
             "gb": str(t.games_back),
             "strk": t.streak,
@@ -389,6 +392,7 @@ def _format_stat_pair(
     is_ratio: bool = False,
     lower_is_better: bool = False,
     is_plus_minus: bool = False,
+    comparable: bool = True,
 ) -> tuple[str, str]:
     """Format numeric stats and assign green advantage indicator 🟢.
 
@@ -411,7 +415,7 @@ def _format_stat_pair(
 
     p1_better = False
     p2_better = False
-    if val1 is not None and val2 is not None:
+    if comparable and val1 is not None and val2 is not None:
         p1_better = (val1 < val2) if lower_is_better else (val1 > val2)
         p2_better = (val2 < val1) if lower_is_better else (val2 > val1)
 
@@ -538,7 +542,7 @@ def format_comparison_impact_table(compare_dto: HeadToHeadCompareDTO) -> str:
 
     impact_rows: list[list[str]] = [
         ["USG%", *_format_stat_pair(p1.usage_pct, p2.usage_pct, is_pct=True)],
-        ["+/-", *_format_stat_pair(p1.plus_minus, p2.plus_minus, is_plus_minus=True)],
+        ["+/-", *_format_stat_pair(p1.plus_minus, p2.plus_minus, is_plus_minus=True, comparable=p1.impact_complete is not False and p2.impact_complete is not False)],
         ["On/Off", *_format_stat_pair(p1.on_off_diff, p2.on_off_diff, is_plus_minus=True)],
     ]
     return render_table(headers, impact_rows, col_widths, col_align=col_align, delimiter=" ")
@@ -707,6 +711,7 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
             for value in (player.usage_pct, player.plus_minus, player.on_off_diff)
         ) else "В архиве нет показателей влияния для этих периодов."),
         "",
+        *[f"{p.player_name}: {p.impact_coverage_note}" for p in (p1,p2) if p.impact_coverage_note],
         "🏆 <b>Карьерные достижения:</b>",
         f"<pre>{accolades_table}</pre>",
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -1145,6 +1150,20 @@ def format_playoffs_summary_view(
         descriptor = describe_stage(entry.round_name, playoffs_summary.season)
         return descriptor.title, descriptor.group, descriptor.order
 
+    group_sections = []
+    if round_filter in ("group", "all") and playoffs_summary.group_games:
+        group_sections.append("<b>Круговой этап</b>")
+        for group in dict.fromkeys(g.group for g in playoffs_summary.group_games):
+            group_sections.append(f"<i>{group}</i>")
+            game_lines = []
+            for game in playoffs_summary.group_games:
+                if game.group != group:
+                    continue
+                result = f"{game.score_1}–{game.score_2}" if game.status == "played" else "отменён"
+                game_lines.append(f"{game.date[5:]} {game.team_1} {result} {game.team_2}")
+            group_sections.append("<pre>" + "\n".join(game_lines) + "</pre>")
+    if not filtered_series and group_sections:
+        return "\n".join(header_parts) + "\n\n" + "\n".join(group_sections)
     if not filtered_series:
         header_parts.append(f"\nℹ️ Данные официального протокола за сезон {playoffs_summary.season} находятся в архиве лиги.")
         table = ["┌────────────────────────────┐", f"│ {'Нет данных для раунда':^26} │", "└────────────────────────────┘"]
@@ -1155,7 +1174,7 @@ def format_playoffs_summary_view(
         stage, group, rank = classify(entry)
         stage_groups.setdefault((rank, stage), OrderedDict()).setdefault(group, []).append((original_index, entry))
 
-    sections = []
+    sections = list(group_sections)
     for (rank, stage), groups in sorted(stage_groups.items(), key=lambda item: item[0][0]):
         sections.append(f"<b>{stage}</b>")
         for group, entries in groups.items():
@@ -1316,6 +1335,8 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
         AllStarGameFormat.EAST_VS_WEST: "Классический формат (Восток vs Запад)",
         AllStarGameFormat.CAPTAINS_DRAFT: "Драфт капитанов (Captains Draft / Elam Ending)",
         AllStarGameFormat.TOURNAMENT_4_TEAMS: "Мини-турнир 4 команд (Semifinals + Final)",
+        AllStarGameFormat.TOURNAMENT_3_TEAMS: "Круговой турнир 3 команд (Round-Robin) + Финал",
+        AllStarGameFormat.UNKNOWN: "Формат ещё не подтверждён",
     }.get(summary.format_type, "All-Star Game")
     if season_id == "2025-26":
         format_label = "Круговой турнир 3 команд (Round-Robin) + Финал"
@@ -1346,7 +1367,7 @@ def format_all_star_summary_view(summary: AllStarGameSummaryDTO, season_id: str)
             lines.append(f"\n🌟 <b>Состав {team_name}:</b>")
             if hasattr(roster, "starters") and (roster.starters or roster.reserves or roster.selections or getattr(roster, "injury_replacements", None)):
                 if roster.selections:
-                    lines.append('👥 <b>Выбранные участники (старт/резерв неизвестен):</b>')
+                    lines.append('👥 <b>Участники:</b>')
                     for p in roster.selections:
                         lines.append(f'• <b>{p.full_name}</b>')
                 if roster.starters:
@@ -1443,7 +1464,13 @@ def format_team_ratings_table(
         Formatted HTML text with <pre> grid and explanation footer.
     """
     if not teams or all(getattr(t, "is_preseason_empty", False) for t in teams):
-        return format_team_ratings_preseason_stub(metric=metric, season=season or "2026-27")
+        from bot.services.local_stats_provider import current_season
+        period = season or current_season()
+        if period < current_season():
+            from bot.analytics.metric_availability import historical_ratings_absence
+            title = 'РЕЙТИНГ ЗАЩИТЫ (DRTG)' if metric == 'drtg' else 'РЕЙТИНГ АТАКИ (ORTG)'
+            return f'📊 <b>{title} · {period}</b>\n\n{historical_ratings_absence(period)}'
+        return f'📊 <b>Рейтинги команд ({period})</b>\nПодтвержденные рейтинги текущего сезона пока отсутствуют.'
 
     season_badge = f" • {season}" if season else ""
     if metric == "drtg":

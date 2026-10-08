@@ -358,6 +358,14 @@ def get_season_card_kb(
         ),
     ])
 
+    # Unannounced season-end results are unavailable; the saved draft and standings stay accessible.
+    from bot.services.local_stats_provider import current_season
+    if start_year >= int(current_season()[:4]):
+        season_end_labels = {"🎖 All-NBA", "🛡 All-Defensive", "👶 All-Rookie", "🏆 Сетка плей-офф"}
+        buttons = [[button for button in row if button.text not in season_end_labels]
+                   for row in buttons]
+        buttons = [row for row in buttons if row]
+
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
@@ -719,54 +727,26 @@ def get_all_defensive_kb(
 
 
 def get_archive_standings_kb(
-    season_id: str,
-    conf: str = "East",
-    decade: str = "2020s",
-    east_count: int = 15,
-    west_count: int = 15,
+    season_id: str, conf: str = "East", decade: str = "2020s",
+    east_count: int = 15, west_count: int = 15,
+    central_count: int = 0, unknown_count: int = 0,
 ) -> InlineKeyboardMarkup:
-    """Build navigation keyboard for historical standings with East/West conference switcher."""
-    east_btn_text = f"🔹 Восток (1-{east_count})" if conf == "East" else f"Восток (1-{east_count})"
-    west_btn_text = f"🔸 Запад (1-{west_count})" if conf == "West" else f"Запад (1-{west_count})"
-
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=east_btn_text,
-                    callback_data=ArchiveStandingsCallback(
-                        season_id=season_id,
-                        conf="East",
-                        decade=decade,
-                    ).pack(),
-                ),
-                InlineKeyboardButton(
-                    text=west_btn_text,
-                    callback_data=ArchiveStandingsCallback(
-                        season_id=season_id,
-                        conf="West",
-                        decade=decade,
-                    ).pack(),
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text=f"⬅️ В карточку сезона {season_id}",
-                    callback_data=ArchiveNavCallback(
-                        action="season",
-                        decade=decade,
-                        season_id=season_id,
-                    ).pack(),
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text="🏠 Главное меню",
-                    callback_data="arch_main_menu",
-                )
-            ],
-        ]
-    )
+    buttons = []
+    for key, label, count in (("East", "Восток", east_count),
+                              ("Central", "Центр", central_count),
+                              ("West", "Запад", west_count),
+                              ("Unknown", "Без группы", unknown_count)):
+        if count:
+            mark = ("🔸 " if key == "West" else "🔹 ") if conf == key else ""
+            buttons.append(InlineKeyboardButton(text=f"{mark}{label} ({count} команд)",
+                callback_data=ArchiveStandingsCallback(season_id=season_id, conf=key, decade=decade).pack()))
+    rows = [buttons] if buttons else []
+    rows.extend([
+        [InlineKeyboardButton(text=f"⬅️ В карточку сезона {season_id}",
+            callback_data=ArchiveNavCallback(action="season", decade=decade, season_id=season_id).pack())],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="arch_main_menu")],
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def get_archive_playoffs_kb(
@@ -777,6 +757,7 @@ def get_archive_playoffs_kb(
     *,
     round_filter: Optional[str] = None,
     available_rounds: Optional[list[str]] = None,
+    has_group_games: bool = False,
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for playoffs bracket rounds, dynamically adapting to era."""
     try:
@@ -796,6 +777,8 @@ def get_archive_playoffs_kb(
 
     avail_set = set(available_rounds)
     round_buttons: list[InlineKeyboardButton] = []
+    if has_group_games:
+        round_buttons.append(InlineKeyboardButton(text=stage_title("group", season_id), callback_data=ArchivePlayoffsCallback(season_id=season_id, round_filter="group", decade=decade).pack()))
 
     if "tiebreaker" in avail_set:
         round_buttons.append(InlineKeyboardButton(
@@ -920,7 +903,19 @@ def get_archive_draft_kb(
             season_id=season_id, round_num=0, page=1, decade=decade
         ).pack(),
     )
-    buttons.append([r1_btn, r2_btn, unknown_btn])
+    available = sorted({p.round_num or 0 for p in draft.picks}, key=lambda value: (value == 0, value))
+    round_buttons = []
+    for number in available:
+        if number in (0, 1, 2):
+            button = {0: unknown_btn, 1: r1_btn, 2: r2_btn}[number]
+        else:
+            button = InlineKeyboardButton(
+                text=f'🔹 Раунд {number}' if round_num == number else f'Раунд {number}',
+                callback_data='arch_noop' if round_num == number else ArchiveDraftCallback(
+                    season_id=season_id,round_num=number,page=1,decade=decade).pack())
+        round_buttons.append(button)
+    for index in range(0, len(round_buttons), 3):
+        buttons.append(round_buttons[index:index+3])
 
     # Row 2: Pagination (10 picks per page)
     prev_cb = ArchiveDraftCallback(

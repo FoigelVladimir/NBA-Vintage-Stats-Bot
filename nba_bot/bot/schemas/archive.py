@@ -9,6 +9,8 @@ class AllStarGameFormat(str, Enum):
     EAST_VS_WEST = "east_vs_west"
     CAPTAINS_DRAFT = "captains_draft"
     TOURNAMENT_4_TEAMS = "tournament_4_teams"
+    TOURNAMENT_3_TEAMS = "tournament_3_teams"
+    UNKNOWN = "unknown"
 
 
 def resolve_all_star_format(season: str) -> AllStarGameFormat:
@@ -35,8 +37,12 @@ def resolve_all_star_format(season: str) -> AllStarGameFormat:
 
     if 2018 <= asg_year <= 2023:
         return AllStarGameFormat.CAPTAINS_DRAFT
-    elif asg_year >= 2025:
+    elif asg_year == 2025:
         return AllStarGameFormat.TOURNAMENT_4_TEAMS
+    elif asg_year == 2026:
+        return AllStarGameFormat.TOURNAMENT_3_TEAMS
+    elif asg_year > 2026:
+        return AllStarGameFormat.UNKNOWN
     else:
         return AllStarGameFormat.EAST_VS_WEST
 
@@ -200,6 +206,17 @@ class PlayoffsSeriesEntryDTO(BaseModel):
     winner: str = Field(..., description="Winner name or tri-code")
 
 
+class PlayoffGroupGameDTO(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    group: str
+    date: str
+    team_1: str
+    team_2: str
+    score_1: Optional[int] = None
+    score_2: Optional[int] = None
+    status: str
+
+
 class SeasonPlayoffsSummaryDTO(BaseModel):
     """Immutable summary of the NBA Playoffs for a specific season."""
     model_config = ConfigDict(frozen=True)
@@ -208,6 +225,7 @@ class SeasonPlayoffsSummaryDTO(BaseModel):
     champion: str = Field(..., description="NBA Champion name")
     finals_score: str = Field(..., description="NBA Finals score (e.g. 4-2)")
     series: list[PlayoffsSeriesEntryDTO] = Field(default_factory=list, description="List of playoff series entries")
+    group_games: list[PlayoffGroupGameDTO] = Field(default_factory=list)
 
 
 class SeasonArchiveDTO(BaseModel):
@@ -237,6 +255,7 @@ class SeasonAwardsDTO(BaseModel):
     sixth_man: Optional[str] = Field(default=None, description="Sixth Man of the Year (established 1982-83)")
     mip: Optional[str] = Field(default=None, description="Most Improved Player (established 1985-86)")
     clutch_poy: Optional[str] = Field(default=None, description="Jerry West Clutch Player of the Year (established 2022-23)")
+    scoring_ppg: Optional[float] = None
     scoring_leader: Optional[str] = Field(default=None, description="NBA Scoring Leader (since 1946-47)")
     coty: Optional[str] = Field(default=None, description="Coach of the Year (established 1962-63)")
 

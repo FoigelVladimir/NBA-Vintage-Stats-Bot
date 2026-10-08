@@ -51,8 +51,7 @@ def test_build_playoffs_summary_curated_1995_96():
     assert summary.season == "1995-96"
     assert summary.champion == "Chicago Bulls"
     assert len(summary.series) >= 3
-    finals = summary.series[0]
-    assert finals.round_name == "Finals"
+    finals = next(entry for entry in summary.series if entry.round_name == 'NBA Finals')
     assert finals.team_1 == "CHI"
     assert finals.team_2 == "SEA"
     assert finals.score == "4-2"
@@ -65,8 +64,8 @@ def test_build_playoffs_summary_fallback_generation():
     assert summary.season == "1970-71"
     assert summary.champion == "Milwaukee Bucks"
     assert len(summary.series) >= 1
-    assert summary.series[0].round_name == "Finals"
-    assert summary.series[0].score == "4-0"
+    finals = next(entry for entry in summary.series if entry.round_name == 'NBA Finals')
+    assert finals.score == "4-0"
 
 
 def test_format_playoffs_summary_view_strict_30_chars():

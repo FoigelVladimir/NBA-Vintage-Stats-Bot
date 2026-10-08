@@ -27,10 +27,11 @@ def parse_season_start_year(season):
 class FranchiseLineageRegistry:
     @classmethod
     def get_team_identity(cls, team_id, season=None):
+        from bot.services.local_stats_provider import current_season
         row = team_identity(team_id, season)
-        return TeamEraIdentityDTO(team_id=team_id, season=season or '',
+        return TeamEraIdentityDTO(team_id=team_id, season=season or current_season(),
             team_name=row['team_name'] if row else 'Нет данных',
-            abbreviation=(row['team_tricode'] or '—') if row else '—', city='')
+            abbreviation=(row['team_tricode'] or '—') if row else '—', city=row.get('city','') if row else '')
 
     resolve_identity = get_team_identity
 

@@ -49,6 +49,10 @@ class BackgroundSyncWorker:
         if job is None:
             return False
         try:
+            if job.arguments.get('team_id', 1) <= 0:
+                async with self.session_factory() as session:
+                    await SyncRepository(session).finish(job, error_code='internal_team_id', max_attempts=1)
+                return True
             handler = self.handlers.get(job.operation)
             if handler is None:
                 async with self.session_factory() as session:

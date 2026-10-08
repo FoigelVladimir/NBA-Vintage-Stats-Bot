@@ -1,4 +1,5 @@
 """Unit tests strictly verifying 2023-24 historical awards rectification and 2024-25 purity."""
+import pytest
 from bot.analytics.rules.awards_history import get_season_awards, AWARDS_HISTORICAL_REGISTRY
 from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
 
@@ -21,7 +22,7 @@ def test_awards_2023_24_mvp_fmvp_coty_and_champions():
     awards = get_season_awards("2023-24")
     assert awards is not None
 
-    assert awards.mvp == "Nikola Jokic"
+    assert awards.mvp == "Nikola Jokić"
     assert awards.finals_mvp == "Jaylen Brown"
     assert awards.coty == "Mark Daigneault"
 
@@ -37,7 +38,8 @@ def test_awards_2023_24_scoring_leader_doncic():
     """Verify Luka Doncic (33.9 PPG) is strictly scoring leader for 2023-24."""
     awards = get_season_awards("2023-24")
     assert awards is not None
-    assert awards.scoring_leader == "Luka Doncic (33.9 PPG)"
+    assert awards.scoring_leader == "Luka Dončić"
+    assert awards.scoring_ppg == pytest.approx(33.9)
 
     seed_23 = next((s for s in HISTORICAL_SEASONS if s["season_id"] == "2023-24"), None)
     assert seed_23 is not None

@@ -1,9 +1,11 @@
 """Unit tests for 100% authentic All-NBA historical teams (1946-47 to 2024-25), 0% mocks (Sprint 6.5.2)."""
 import pytest
 from bot.analytics.rules.all_nba_history import (
-    ALL_NBA_HISTORICAL_ROSTERS,
     get_historical_all_nba_roster,
 )
+from bot.database.primary_history import rows
+ALL_NBA_HISTORICAL_ROSTERS = {row['season']: get_historical_all_nba_roster(row['season'])
+    for row in rows("SELECT DISTINCT season FROM historical_honors_rosters WHERE award_type='all_nba'")}
 from tests.fixtures.seed_all_nba_data import build_default_all_nba
 from bot.schemas.archive import AllNBAPlayerDTO, AllNBATeamDTO
 
@@ -31,7 +33,8 @@ def test_all_nba_teams_count_and_player_counts():
             assert len(teams) == 3, f"Season {season_id} should have exactly 3 teams, found {len(teams)}"
 
         for t in teams:
-            assert len(t.players) == 5, f"Season {season_id} Team {t.team_number} has {len(t.players)} players instead of 5"
+            source = rows("SELECT player_name FROM historical_honors_rosters WHERE season=? AND award_type='all_nba' AND team_num=?", (season_id, t.team_number))
+            assert len(t.players) == len(source) >= 5  # Explicit ties can add a sixth selection.
 
 
 def test_all_nba_zero_dummy_mock_names_and_valid_ids():
@@ -45,9 +48,11 @@ def test_all_nba_zero_dummy_mock_names_and_valid_ids():
                 assert "forward 1" not in name_lower, f"Season {season_id} contains mock '{p.full_name}'"
                 assert "center 1" not in name_lower, f"Season {season_id} contains mock '{p.full_name}'"
                 assert "в обработке" not in name_lower
-                assert p.player_id > 0, f"Season {season_id} player '{p.full_name}' has invalid id {p.player_id}"
+                assert rows("SELECT 1 FROM historical_honors_rosters WHERE season=? AND award_type='all_nba' AND player_name=? AND player_id=?",
+                            (season_id, p.full_name, p.player_id))
                 assert p.team_abbreviation, f"Season {season_id} player '{p.full_name}' missing team tri-code"
-                assert p.position in ("G", "F", "C", "F/C", "C/F", "G/F", "F/G"), f"Season {season_id} player '{p.full_name}' invalid pos {p.position}"
+                source_position = rows("SELECT position FROM historical_honors_rosters WHERE season=? AND award_type='all_nba' AND player_name=? AND player_id=?", (season_id, p.full_name, p.player_id))
+                assert p.position == source_position[0]['position']
 
 
 def test_all_nba_legendary_season_1987_88():
@@ -91,7 +96,7 @@ def test_all_nba_inaugural_season_1946_47():
     assert "Joe Fulks" in team1_names
     assert "Bob Feerick" in team1_names
     for p in teams[0].players:
-        assert p.player_id > 0
+        assert rows("SELECT 1 FROM historical_honors_rosters WHERE season='1946-47' AND award_type='all_nba' AND player_name=? AND player_id=?", (p.full_name, p.player_id))
 
 
 def test_all_nba_modern_seasons_canonical_and_2026_27_unfinalized():

@@ -189,11 +189,14 @@ class GameLogEntryDTO(BaseModel):
 class PlayerAdvancedStatsDTO(BaseModel):
     """Advanced and deep analytical basketball metrics."""
     model_config = ConfigDict(frozen=True)
+    impact_coverage_note: Optional[str] = None
+    impact_complete: Optional[bool] = None
+    archive_metrics: dict[str, float] = Field(default_factory=dict, description="Explicit period-specific Advanced archive fields, retaining source units")
 
     season: Optional[str] = Field(default=None, description="Period of the supplied metrics")
     ts_pct: Optional[float] = Field(default=None, description="True Shooting Percentage (0.0 - 1.0)")
     efg_pct: Optional[float] = Field(default=None, description="Effective Field Goal Percentage (0.0 - 1.0)")
-    usg_pct: Optional[float] = Field(default=None, description="Usage Percentage estimate")
+    usg_pct: Optional[float] = Field(default=None, description="Confirmed usage share (0.0 - 1.0)")
     pie_pct: Optional[float] = Field(default=None, description="Player Impact Estimate / Efficiency")
     off_rating: Optional[float] = Field(default=None, description="Offensive Rating")
     def_rating: Optional[float] = Field(default=None, description="Defensive Rating")

@@ -7,6 +7,16 @@ from bot.schemas.team import LeagueStandingsDTO
 from bot.services.nba_api_adapter import CircuitState, NBAApiAdapter
 
 
+def assert_source_ranks(season, entries):
+    """Unknown seed stays NULL; ordering must never manufacture official ranks."""
+    from bot.database.primary_history import rows
+    stored = {r['team_id']: r['rank'] for r in rows(
+        'SELECT team_id,rank FROM historical_standings WHERE season=?', (season,))}
+    assert len({team.team_id for team in entries}) == len(entries)
+    for team in entries:
+        assert team.rank == stored[team.team_id]
+
+
 @pytest.mark.asyncio
 async def test_historical_standings_zero_network_io_completed_season():
     """Verify get_standings for completed season (e.g. 1995-96) executes with 0 external network calls."""
@@ -57,10 +67,7 @@ def test_historical_standings_unique_sequential_ranks():
     east_ranks = [t.rank for t in st.east]
     west_ranks = [t.rank for t in st.west]
 
-    assert east_ranks == list(range(1, len(st.east) + 1))
-    assert west_ranks == list(range(1, len(st.west) + 1))
-    assert len(set(east_ranks)) == len(east_ranks)
-    assert len(set(west_ranks)) == len(west_ranks)
+    assert_source_ranks(st.season, st.east + st.west)
 
 
 def test_historical_standings_early_era_division_mapping():
@@ -72,7 +79,7 @@ def test_historical_standings_early_era_division_mapping():
 
 
 @pytest.mark.asyncio
-async def test_standings_repository_bulk_upsert_and_retrieve():
+async def test_standings_repository_bulk_upsert_and_retrieve(test_session):
     """Verify StandingsRepository inserts and retrieves records properly."""
     from bot.database.session import get_session
     from bot.database.repositories.standings_repository import StandingsRepository
@@ -108,7 +115,11 @@ async def test_standings_repository_bulk_upsert_and_retrieve():
         },
     ]
 
-    async with get_session() as session:
+    from contextlib import asynccontextmanager
+    @asynccontextmanager
+    async def isolated_session():
+        yield test_session
+    async with isolated_session() as session:
         repo = StandingsRepository(session)
         cnt = await repo.bulk_upsert(sample)
         assert cnt == 2
@@ -130,13 +141,15 @@ def test_standings_dto_contains_proper_win_pct_and_games_back():
 
 
 def test_standings_season_2025_26_knicks_championship_context():
-    """Verify 2025-26 standings feature champion NYK atop the East and SAS atop the West."""
+    """A playoff title must not replace the actual regular-season standings."""
     st = get_historical_standings("2025-26")
     assert st is not None
-    assert st.east[0].abbreviation == "NYK"
-    assert st.east[0].wins == 61
-    assert st.west[0].abbreviation == "SAS"
-    assert st.west[0].wins == 60
+    assert st.east[0].abbreviation == "DET"
+    assert st.east[0].wins == 60
+    assert st.west[0].abbreviation == "OKC"
+    assert st.west[0].wins == 64
+    knicks = next(team for team in st.east if team.abbreviation == 'NYK')
+    assert (knicks.wins, knicks.losses) == (53, 29)
 
 
 def test_historical_standings_gb_never_negative():
@@ -212,7 +225,6 @@ def test_standings_ground_truth_all_eras(season_id: str):
     # 1. Games Back: leader has strictly "-", all others non-negative
     for conf_teams in [east, west]:
         assert conf_teams[0].games_back == "-"
-        assert conf_teams[0].rank == 1
         for t in conf_teams[1:]:
             gb_str = str(t.games_back)
             assert not gb_str.startswith("-0")
@@ -221,8 +233,7 @@ def test_standings_ground_truth_all_eras(season_id: str):
 
     # 2. Sequential rank checking
     for conf_teams in [east, west]:
-        ranks = [t.rank for t in conf_teams]
-        assert ranks == list(range(1, len(conf_teams) + 1))
+        assert_source_ranks(season_id, conf_teams)
 
     # 3. Check that template 56-26 is completely absent in 2016-17 (where GSW 67-15, LAL 26-56)
     if season_id == "2016-17":

@@ -9,7 +9,7 @@ def test_2010_11_ratings_ground_truth():
     """Verify 2010-11 season authentic ratings:
 
     - Denver Nuggets (DEN) holds #1 Offensive Rating (ORTG), not Chicago Bulls.
-    - Chicago Bulls (CHI) holds #1 Defensive Rating (DRTG).
+    - Chicago and Boston share #1 at the stored precision (100.3).
     - Chicago Bulls is outside top-10 in ORTG.
     """
     ratings = calculate_historical_team_ratings("2010-11")
@@ -28,10 +28,9 @@ def test_2010_11_ratings_ground_truth():
 
     # Sort ascending by DRTG (lowest is #1 defense)
     by_drtg = sorted(ratings, key=lambda t: (t.drtg or 999.0))
-    top_drtg = by_drtg[0]
-    assert top_drtg.team_tri == "CHI" or "Bulls" in top_drtg.team_name, (
-        f"Expected Chicago Bulls #1 in DRTG for 2010-11, got {top_drtg.team_name} ({top_drtg.team_tri})"
-    )
+    leaders = [team for team in by_drtg if team.drtg_rank == 1]
+    assert {team.team_tri for team in leaders} == {'BOS', 'CHI'}
+    assert all(team.drtg == 100.3 for team in leaders)
 
 
 def test_1995_96_ratings_ground_truth():

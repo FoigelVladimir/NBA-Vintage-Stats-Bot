@@ -25,21 +25,23 @@ def get_50_retired_players_sample() -> list[tuple[int, str]]:
     ]
     mandatory_ids = {p[0] for p in mandatory_pids}
 
-    db_path = BASE_DIR / "nba_bot.db"
+    db_path = BASE_DIR / "nba_bot_primary.sqlite"
     assert db_path.exists(), f"Database not found at {db_path}"
 
     with sqlite3.connect(str(db_path)) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             "SELECT id, full_name FROM players "
-            "WHERE gp_career > 0 AND is_active = 0 AND pts_career > 0 "
+            "WHERE is_active = 0 "
             "ORDER BY id ASC"
         ).fetchall()
 
     sample = list(mandatory_pids)
     for r in rows:
         pid = int(r["id"])
-        if pid not in mandatory_ids:
+        from bot.database.archive_read_repository import get_player_career_stats
+        stats = get_player_career_stats(pid)
+        if pid not in mandatory_ids and stats is not None and stats.gp_total and stats.pts_total and stats.fg_pct and stats.ft_pct:
             sample.append((pid, str(r["full_name"])))
         if len(sample) >= 50:
             break
@@ -56,7 +58,7 @@ def local_provider_for_sample():
     from bot.database.base import Base
     from bot.database.models import DataSnapshot, SyncJob, SourceIssue
     from bot.services.local_stats_provider import LocalStatsProvider
-    database = create_engine("sqlite:///" + (BASE_DIR / "nba_bot.db").as_posix())
+    database = create_engine("sqlite:///" + (BASE_DIR / "nba_bot_primary.sqlite").as_posix())
     try:
         for table in (DataSnapshot.__table__, SyncJob.__table__, SourceIssue.__table__):
             table.create(database, checkfirst=True)
@@ -92,23 +94,16 @@ def test_retired_scoring_sample_has_fifty_available_records() -> None:
 def test_retired_player_career_percentages_integrity() -> None:
     """Validate the local career shown during an API outage without using the network."""
     problems = []
-    with sqlite3.connect(str(BASE_DIR / "nba_bot.db")) as conn:
+    with sqlite3.connect(str(BASE_DIR / "nba_bot_primary.sqlite")) as conn:
         conn.row_factory = sqlite3.Row
         for player_id, full_name in RETIRED_PLAYERS_SAMPLE:
-            row = conn.execute(
-                "SELECT gp_career, pts_career, reb_career, ast_career, fg_pct, fg3_pct, ft_pct "
-                "FROM players WHERE id=? AND full_name=?", (player_id, full_name)
-            ).fetchone()
-            if row is None or row["fg_pct"] is None or row["ft_pct"] is None:
+            from bot.database.archive_read_repository import get_player_career_stats
+            career = get_player_career_stats(player_id)
+            if career is None or career.fg_pct is None or career.ft_pct is None:
                 problems.append(f"{full_name} ({player_id}): missing local FG/FT")
                 continue
             bio = PlayerBioDTO(player_id=player_id, name=full_name,
                                photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png")
-            career = PlayerCareerStatsDTO(
-                gp_total=row["gp_career"] or 0, pts_total=row["pts_career"] or 0,
-                reb_total=row["reb_career"] or 0, ast_total=row["ast_career"] or 0,
-                fg_pct=row["fg_pct"], fg3_pct=row["fg3_pct"], ft_pct=row["ft_pct"],
-            )
             assert career.gp_total > 0 and career.pts_total > 0
             assert not (career.fg_pct == 0 and career.fg3_pct == 0 and career.ft_pct == 0)
             assert career.fg_pct > 0.20 and career.ft_pct > 0.20
