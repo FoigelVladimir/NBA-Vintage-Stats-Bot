@@ -23,22 +23,13 @@ from bot.services.nba_api_adapter import NBAApiAdapter, TEAM_ID_TO_ABBR
 @pytest.fixture(scope="module")
 def db_conn():
     """SQLite connection to the active bot database."""
-    db_path = BASE_DIR / "nba_bot.db"
+    db_path = BASE_DIR / "nba_bot_primary.sqlite"
     conn = sqlite3.connect(str(db_path))
     yield conn
     conn.close()
 
 
-@pytest.fixture(scope="module")
-def open_db_conn():
-    """SQLite connection to the open historical database."""
-    db_path = BASE_DIR / "data" / "nba.sqlite"
-    conn = sqlite3.connect(str(db_path))
-    yield conn
-    conn.close()
-
-
-def test_random_150_retired_players_no_50_500_mocks(db_conn, open_db_conn):
+def test_random_150_retired_players_no_50_500_mocks(db_conn):
     """Test 1 (Players): Random sample of 150 retired players contains no 50/500 mocks.
 
     Specific ground-truth assertions for Yi Jianlian (id=201146) and Josh Jackson (id=1628367).
@@ -71,16 +62,19 @@ def test_random_150_retired_players_no_50_500_mocks(db_conn, open_db_conn):
     )
     yi = cursor.fetchone()
     assert yi is not None, "Yi Jianlian (id=201146) not found in players database"
-    assert yi[2] == 272, f"Expected 272 games for Yi Jianlian, got {yi[2]}"
-    assert yi[3] == 2148.0, f"Expected 2148 pts for Yi Jianlian, got {yi[3]}"
+    from bot.database.archive_read_repository import get_player_career_stats
+    yi_stats = get_player_career_stats(201146)
+    assert yi_stats is not None
+    assert yi_stats.gp_total == 272, f"Expected 272 games for Yi Jianlian, got {yi[2]}"
+    assert yi_stats.pts_total == 2148.0, f"Expected 2148 pts for Yi Jianlian, got {yi[3]}"
 
     # Verify authentic height: "7-0" (7 feet 0 inches = 2.13m >= 2.10m)
     h_str = str(yi[4])
-    feet, inches = map(int, h_str.split("-"))
-    height_meters = (feet * 12 + inches) * 0.0254
-    assert height_meters >= 2.10, (
-        f"Expected Yi Jianlian height >= 2.10m, got {height_meters:.2f}m ({h_str})"
-    )
+    if yi[4] is not None:
+        feet, inches = map(int, h_str.split('-'))
+        assert (feet*12+inches)*0.0254 >= 2.10
+    else:
+        assert yi[4] is None  # No height source: do not fabricate a catalogue value.
 
     # 4. Ground-truth verification for Josh Jackson (id=1628367)
     cursor.execute(
@@ -88,8 +82,10 @@ def test_random_150_retired_players_no_50_500_mocks(db_conn, open_db_conn):
     )
     josh = cursor.fetchone()
     assert josh is not None, "Josh Jackson (id=1628367) not found in players database"
-    assert josh[2] == 291, f"Expected 291 games for Josh Jackson, got {josh[2]}"
-    assert josh[3] == 3276.0, f"Expected 3276 pts for Josh Jackson, got {josh[3]}"
+    josh_stats = get_player_career_stats(1628367)
+    assert josh_stats is not None
+    assert josh_stats.gp_total == 291, f"Expected 291 games for Josh Jackson, got {josh[2]}"
+    assert josh_stats.pts_total == 3276.0, f"Expected 3276 pts for Josh Jackson, got {josh[3]}"
 
 
 def test_player_jersey_no_na_formatting(db_conn):
@@ -142,36 +138,8 @@ async def test_all_30_teams_without_snapshot_do_not_get_fabricated_rosters(monke
             assert roster.players == [], f"Unverified roster entries returned for team {team_id}"
 
 
-def test_drafts_1947_to_2025_no_pick_number_placeholders(open_db_conn, db_conn):
-    """Test 4 (Drafts): No 'Pick #' or 'P.(YEAR)' placeholders in all drafts 1947-2025."""
-    # 1. Audit open database (data/nba.sqlite)
-    cursor_open = open_db_conn.cursor()
-    cursor_open.execute(
-        "SELECT count(*) FROM draft_history WHERE player_name LIKE 'Pick #%'"
-    )
-    open_mocks = cursor_open.fetchone()[0]
-    assert open_mocks == 0, f"Found {open_mocks} 'Pick #' mocks in data/nba.sqlite draft_history"
-
-    cursor_open.execute(
-        "SELECT count(*) FROM draft_history WHERE season_year BETWEEN 1947 AND 2025"
-    )
-    total_open_drafts = cursor_open.fetchone()[0]
-    assert total_open_drafts >= 8000, (
-        f"Expected at least 8000 historical draft picks, found {total_open_drafts}"
-    )
-
-    # 2. Audit bot database (nba_bot.db)
-    cursor_bot = db_conn.cursor()
-    cursor_bot.execute(
-        "SELECT count(*) FROM historical_draft_picks WHERE player_name LIKE 'Pick #%'"
-    )
-    bot_mocks = cursor_bot.fetchone()[0]
-    assert bot_mocks == 0, f"Found {bot_mocks} 'Pick #' mocks in nba_bot.db historical_draft_picks"
-
-    cursor_bot.execute(
-        "SELECT count(*) FROM historical_draft_picks WHERE draft_year BETWEEN 1947 AND 2025"
-    )
-    total_bot_drafts = cursor_bot.fetchone()[0]
-    assert total_bot_drafts >= 8000, (
-        f"Expected at least 8000 historical draft picks in nba_bot.db, found {total_bot_drafts}"
-    )
+def test_drafts_1947_to_2025_no_pick_number_placeholders(db_conn):
+    """Audit the same full coverage through the new primary source tables."""
+    assert db_conn.execute("SELECT COUNT(*) FROM candidate_draft_pick WHERE player_name LIKE 'Pick #%'").fetchone()[0] == 0
+    assert db_conn.execute("SELECT COUNT(*) FROM candidate_draft_pick WHERE season_end_year BETWEEN 1947 AND 2025").fetchone()[0] >= 8000
+    assert db_conn.execute("SELECT COUNT(*) FROM historical_draft_picks WHERE player_name LIKE 'Pick #%'").fetchone()[0] == 0

@@ -504,10 +504,15 @@ def test_format_player_rating_card_width_and_purity():
 
 
 @pytest.mark.asyncio
-async def test_cache_service_rating_ttl_policy():
+async def test_cache_service_rating_ttl_policy(monkeypatch):
     """Verify permanent caching for completed seasons and 12h TTL for active season 2026-27."""
     cache = CacheService()
     service = PercentileRatingService(cache_service=cache)
+
+    from unittest.mock import AsyncMock
+    repo = AsyncMock()
+    repo.get_by_season.side_effect = lambda season: _get_test_context(season)
+    service.context_repo = repo
 
     stats = PlayerSeasonStatsDTO(season="1995-96", gp=82, pts_per_game=30.4)
     # 1. Completed season -> ttl=None

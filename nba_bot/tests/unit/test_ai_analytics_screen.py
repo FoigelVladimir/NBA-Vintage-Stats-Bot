@@ -146,7 +146,7 @@ def test_ai_analytics_screen_no_pros_and_cons_purity(sample_payloads):
 
 
 @pytest.mark.asyncio
-async def test_stub_ai_analytics_service_caching_and_sub_5ms_speed():
+async def test_stub_ai_analytics_service_caching_and_sub_5ms_speed(monkeypatch):
     """Test that StubAIAnalyticsService caches AIAnalyticsPayloadDTO and returns in < 5ms."""
     mock_provider = MockStatsProvider()
     cache = CacheService()
@@ -157,7 +157,9 @@ async def test_stub_ai_analytics_service_caching_and_sub_5ms_speed():
         cache_service=cache,
     )
 
-    # First call: computes and caches
+    from tests.fixtures.rating_view import install_rating_view
+    install_rating_view(monkeypatch, ai_service, mock_provider)
+    # First call: caches explicit view output
     payload1 = await ai_service.get_ai_insight(player_id=2544, season="2024-25")
     assert payload1.is_ai_available is True
     assert payload1.rating is not None
@@ -187,12 +189,7 @@ def test_player_card_keyboard_has_no_ovr_button_and_retains_ai_insight():
                 ai_btn = btn
 
     assert not found_ovr, "Separate [ ⭐ Рейтинг OVR ] button MUST be removed from player card keyboard"
-    assert ai_btn is not None, "Button [ 🧠 AI Аналитика ] MUST be present on player card keyboard"
-
-    cb = PlayerNavCallback.unpack(ai_btn.callback_data)
-    assert cb.action == "ai_insight"
-    assert cb.player_id == 2544
-    assert cb.sub_key == "2024-25"
+    assert ai_btn is None, "AI is hidden in the first release"
 
 
 def test_ai_insight_keyboard_navigation():

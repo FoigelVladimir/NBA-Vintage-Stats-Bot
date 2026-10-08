@@ -13,6 +13,10 @@ from bot.keyboards.archive import (
 )
 from bot.keyboards.player import PlayerNavCallback
 from bot.schemas.archive import AllRookieTeamDTO, AllStarPlayerPerformanceDTO
+from tests.fixtures.archive_contract import honor_periods, assert_saved_honor_identity
+
+ALL_ROOKIE_HISTORICAL_REGISTRY = {
+    period: get_all_rookie_team(period) for period in honor_periods('all_rookie')}
 
 
 def test_all_rookie_team_dto_immutability():
@@ -55,7 +59,7 @@ def test_all_rookie_player_ids_validity():
     for season, team in ALL_ROOKIE_HISTORICAL_REGISTRY.items():
         for p in team.players:
             assert isinstance(p.player_id, int), f"{p.full_name} in {season} has non-int id"
-            assert p.player_id > 0, f"{p.full_name} in {season} has non-positive id {p.player_id}"
+            assert_saved_honor_identity(p)
 
 
 def test_all_rookie_era_guard_pre_1962_returns_none():

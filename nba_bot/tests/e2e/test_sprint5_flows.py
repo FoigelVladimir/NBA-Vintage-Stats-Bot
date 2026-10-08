@@ -135,8 +135,8 @@ async def test_e2e_compare_single_candidate_match(fsm_context):
                 assert len(line) <= MAX_GRID_WIDTH, f"Line '{line}' exceeds {MAX_GRID_WIDTH}"
 
     # Verify AI Lab banner
-    assert "НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)" in rendered_text
-    assert "Спринт 6" in rendered_text
+    assert "НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)" not in rendered_text
+    assert "Спринт 6" not in rendered_text
 
     # Verify action buttons under comparison screen
     all_btn_texts = [btn.text for row in kb.inline_keyboard for btn in row]
@@ -182,7 +182,7 @@ async def test_e2e_compare_candidate_picked_renders_screen(fsm_context):
     assert "LeBron James" in rendered_text
     assert "Stephen Curry" in rendered_text
     assert "🟢" in rendered_text
-    assert "AI LAB" in rendered_text
+    assert "AI LAB" not in rendered_text
 
 
 @pytest.mark.asyncio

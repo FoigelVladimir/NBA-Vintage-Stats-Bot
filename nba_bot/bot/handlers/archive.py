@@ -55,7 +55,7 @@ from bot.schemas.archive import (
     SeasonDraftDTO,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.local_stats_provider import LocalStatsProvider
+from bot.services.local_stats_provider import LocalStatsProvider, current_season
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +113,7 @@ def format_season_card_text(
     except Exception:
         pass
 
-    if (start_year is not None and start_year >= 2026) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
+    if (start_year is not None and start_year >= int(current_season()[:4])) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
         lines = [
             f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -151,7 +151,7 @@ def format_season_card_text(
         if awards.coty:
             lines.append(f"👔 <b>Тренер года:</b> {awards.coty}")
         if awards.scoring_leader:
-            lines.append(f"🎯 <b>Лидер по очкам:</b> {awards.scoring_leader}")
+            lines.append(f"🎯 <b>Лидер по очкам:</b> {awards.scoring_leader}" + (f" — {awards.scoring_ppg:.1f} PPG" if awards.scoring_ppg is not None else ""))
     else:
         if season_mvp and season_mvp != "Не вручался":
             lines.append(f"👑 <b>MVP регулярного сезона:</b> {season_mvp}")
@@ -340,7 +340,7 @@ async def callback_archive_all_nba(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -415,7 +415,7 @@ async def callback_archive_all_rookie(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -426,7 +426,7 @@ async def callback_archive_all_rookie(
         lines = [
             f"👶 <b>1-я Сборная новичков NBA ({season_id})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-            "ℹ️ В новой базе нет записей сборной новичков для этого сезона.",
+            "ℹ️ Сборная новичков NBA не вручалась до сезона 1962–63.",
         ]
         text = "\n".join(lines)
         kb = get_all_rookie_kb(season_id=season_id, rookie_team=None, decade=decade)
@@ -490,7 +490,7 @@ async def callback_archive_all_defensive(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -581,7 +581,7 @@ async def callback_archive_all_star(
         return
 
     # Active / future season check: ASG not yet held (2026-27 and later)
-    if start_year is not None and start_year >= 2026:
+    if start_year is not None and start_year >= int(current_season()[:4]):
         lines = [
             f"⭐ <b>Матч Всех Звезд NBA (All-Star Game {season_id})</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -671,22 +671,20 @@ async def callback_archive_standings(
     east_count = len(standings.east)
     west_count = len(standings.west)
 
-    if standings.unclassified:
-        raw_teams = standings.east + standings.west + standings.unclassified
-        conf_title = 'Все команды · разделение по конференциям неполное'
-        conf_badge = '📋'
-    elif conf == "West":
-        raw_teams = standings.west
-        conf_title = "Западная конференция"
-        conf_badge = "🔸"
-    else:
-        conf = "East"
-        raw_teams = standings.east
-        conf_title = "Восточная конференция"
-        conf_badge = "🔹"
-
-    # Ensure deduplicated and strictly renumbered ranks 1..N
-    sorted_teams = sorted(raw_teams, key=lambda x: (-x.win_pct, -x.wins, x.losses))
+    groups = {"East": standings.east, "West": standings.west,
+              "Central": standings.central, "Unknown": standings.unclassified}
+    if not groups.get(conf):
+        conf = next((key for key, group in groups.items() if group), "East")
+    raw_teams = groups[conf]
+    conf_title = {"East": "Восток", "West": "Запад", "Central": "Центр",
+                  "Unknown": "Группа не подтверждена источником"}[conf]
+    if int(season_id[:4]) >= 1970 and conf in ('East', 'West'):
+        conf_title = 'Восточная конференция' if conf == 'East' else 'Западная конференция'
+    conf_badge = "📋"
+    # Source ranks remain unknown when only wins/losses establish display order.
+    sorted_teams = sorted(raw_teams, key=lambda x: (
+        x.rank if x.rank is not None else 999,
+        -(x.win_pct if x.win_pct is not None else -1), x.team_name))
     conf_teams = sorted_teams
 
     lines = [
@@ -696,7 +694,11 @@ async def callback_archive_standings(
     if conf_teams:
         lines.append(f"<pre>{format_standings_grid(conf_teams)}</pre>")
     else:
-        lines.append("<i>Турнирная таблица для выбранной конференции формируется.</i>")
+        lines.append("<i>В архиве нет таблицы для выбранной группы.</i>")
+    if not standings.results_available:
+        lines.append('ℹ️ Состав конференций подтверждён. Результаты текущего сезона ещё не подтверждены источником.')
+    if any(t.rank is None for t in conf_teams):
+        lines.append('№ — нумерация по сортировке таблицы; официальный порядок не подтверждён.')
 
     text = "\n".join(lines)
     kb = get_archive_standings_kb(
@@ -705,6 +707,8 @@ async def callback_archive_standings(
         decade=decade,
         east_count=east_count,
         west_count=west_count,
+        central_count=len(standings.central),
+        unknown_count=len(standings.unclassified),
     )
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
@@ -732,7 +736,7 @@ async def callback_archive_playoffs(
     except Exception:
         start_year = 2000
 
-    if start_year >= 2026:
+    if start_year >= int(current_season()[:4]):
         await callback.answer(
             f"⏳ Сезон {season_id} ещё продолжается. Плей-офф и символические сборные будут сформированы по окончании чемпионата.",
             show_alert=True,
@@ -755,6 +759,7 @@ async def callback_archive_playoffs(
         current_round=round_filter,
         decade=decade,
         all_season_series=summary.series if summary else None,
+        has_group_games=bool(summary and summary.group_games),
     )
     await safe_edit_content(callback, text=text, reply_markup=kb)
 

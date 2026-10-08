@@ -74,7 +74,7 @@ def season_awards(season):
     row = records[0] if records else {}
     values = {key: row.get(field) or None for key, field in (
         ("mvp", "season_mvp"), ("finals_mvp", "finals_mvp"), ("scoring_leader", "scoring_leader"))}
-    final_awards = rows("SELECT player_name FROM archive_event_awards WHERE event='finals_mvp' AND season=? ORDER BY player_name",(season,))
+    final_awards = rows("SELECT COALESCE(p.full_name,a.player_name) AS player_name FROM archive_event_awards a LEFT JOIN players p ON p.id=a.player_id WHERE a.event='finals_mvp' AND a.season=? ORDER BY player_name",(season,))
     if final_awards:
         values['finals_mvp'] = '/'.join(r['player_name'] for r in final_awards)
     aliases = {'dpoy':'dpoy', 'roy':'roty', 'smoy':'sixth_man', 'mip':'mip', 'clutch_poy':'clutch_poy'}
@@ -82,19 +82,40 @@ def season_awards(season):
         winners = rows('SELECT player_name FROM historical_season_awards WHERE season=? AND award=?', (season,award))
         values[field] = '/'.join(r['player_name'] for r in winners) or None
     for event, field in dict(aliases,mvp='mvp').items():
-        observed=rows('SELECT player_name FROM archive_event_awards WHERE event=? AND season=? ORDER BY player_name',(event,season))
+        observed=rows('SELECT COALESCE(p.full_name,a.player_name) AS player_name FROM archive_event_awards a LEFT JOIN players p ON p.id=a.player_id WHERE a.event=? AND a.season=? ORDER BY player_name',(event,season))
         if observed:
             values[field]='/'.join(r['player_name'] for r in observed)
+    coaches = rows('SELECT coach_name FROM archive_season_coaches WHERE season=?', (season,))
+    if coaches:
+        values['coty'] = coaches[0]['coach_name']
+    scoring = rows('SELECT player_name,ppg FROM archive_scoring_leaders WHERE season=?', (season,))
+    if scoring:
+        values['scoring_leader'] = scoring[0]['player_name']
+        values['scoring_ppg'] = scoring[0]['ppg']
+    values = {key: None if isinstance(value, str) and value.strip().casefold() in
+              ('tbd', 'n/a', 'unknown', 'нет данных', '—', '-') else value for key, value in values.items()}
     return SeasonAwardsDTO(season=season, **values) if any(values.values()) else None
 
 
 def all_star(season):
     from bot.schemas.archive import AllStarGameSummaryDTO
+    from bot.schemas.archive import resolve_all_star_format
+    from bot.analytics.rules.all_star_history import ASG_NOT_ESTABLISHED
+    metadata = rows('SELECT * FROM archive_all_star_metadata WHERE season=?', (season,))
+    if int(season[:4]) < 1950 or (metadata and metadata[0]['status'] != 'played'):
+        return AllStarGameSummaryDTO(season=season, team_1_name='', team_2_name='', mvp_name='',
+            status=metadata[0]['status'] if metadata else ASG_NOT_ESTABLISHED,
+            format_type=resolve_all_star_format(season))
     records = rows("SELECT * FROM historical_all_star_games WHERE season=?", (season,))
     selections = rows('SELECT * FROM archive_all_star_selections WHERE season=? ORDER BY team_name,player_name', (season,))
     award = rows("SELECT player_name,player_id FROM archive_event_awards WHERE event='all_star_mvp' AND season=? ORDER BY player_name",(season,))
     award_name = '/'.join(r['player_name'] for r in award)
     award_id = award[0]['player_id'] if len(award)==1 else None
+    selected_mvp = rows('SELECT * FROM archive_all_star_mvp_selection WHERE season=?', (season,))
+    if selected_mvp:
+        selected = selected_mvp[0]
+        award_name = '/'.join(json.loads(selected['recipient_names_json'])) if selected['status'] == 'accepted' else ''
+        award_id = selected['player_id'] if selected['status'] == 'accepted' else None
     if not records and selections:
         from bot.schemas.archive import AllStarConferenceRosterDTO
         groups = {}
@@ -104,10 +125,13 @@ def all_star(season):
         labels = list(groups)
         return AllStarGameSummaryDTO(season=season, team_1_name=labels[0],
             team_2_name=labels[1] if len(labels)>1 else '', mvp_name=award_name, mvp_player_id=award_id, status='selections_only',
-            rosters=groups, injury_notes='Список выбранных участников; старт/резерв, замены и участие в матче не подтверждены.')
+            rosters=groups, injury_notes=None)
     if not records:
+        from bot.services.local_stats_provider import current_season
         return AllStarGameSummaryDTO(season=season, team_1_name="", team_2_name="",
-            team_1_score=None, team_2_score=None, mvp_name="", status="unavailable")
+            team_1_score=None, team_2_score=None, mvp_name="",
+            status='asg_upcoming' if season >= current_season() else 'unavailable',
+            format_type=resolve_all_star_format(season))
     row = records[0]
     from bot.schemas.archive import AllStarConferenceRosterDTO
     members = rows("SELECT * FROM historical_all_star_rosters WHERE season=? ORDER BY id", (season,))
@@ -122,13 +146,17 @@ def all_star(season):
             starters=groups[True], reserves=groups[False], selections=groups[None])
     for r in selections:
         group=rosters.setdefault(r['team_name'],AllStarConferenceRosterDTO(conference=r['team_name']))
-        group.selections.append(_honor_player(dict(r,team_tri=r['team_name'],position='—')))
+        if not any(member.player_id == r['player_id'] and member.full_name == r['player_name']
+                   for member in group.all_players):
+            group.selections.append(_honor_player(dict(r,team_tri=r['team_name'],position='—')))
     results=rows('SELECT * FROM archive_all_star_results WHERE season=? ORDER BY game_id',(season,))
     bracket='\n'.join(f"{r['stage']}: {r['team_home']} {r['home_score']}–{r['away_score']} {r['team_away']}" for r in results) or None
     return AllStarGameSummaryDTO(season=season, rosters=rosters or None,
+        format_type=resolve_all_star_format(season),
         team_1_name=row["team_1_name"], team_2_name=row["team_2_name"],
         team_1_score=row["team_1_score"], team_2_score=row["team_2_score"],
-        mvp_name=award_name or row["mvp_name"] or "", mvp_player_id=award_id or row["mvp_player_id"],tournament_bracket=bracket)
+        mvp_name=award_name if selected_mvp else award_name or row["mvp_name"] or "",
+        mvp_player_id=award_id if selected_mvp else award_id or row["mvp_player_id"],tournament_bracket=bracket)
 
 
 def team_identity(team_id, season=None):
@@ -147,7 +175,14 @@ def team_identity(team_id, season=None):
                        "FROM teams WHERE id=?", (team_id,))
     # Ambiguous eras are unknown; never choose a current name for a historical season.
     unique = {(r["team_name"], r["team_tricode"]) for r in records}
-    return records[0] if len(unique) == 1 else None
+    if len(unique) != 1:
+        return None
+    result = records[0]
+    metadata = rows('SELECT city FROM archive_team_season_metadata WHERE season=? AND team_id=? AND team_name=?',
+                    (season or active, team_id, result['team_name']))
+    if len(metadata) == 1:
+        result['city'] = metadata[0]['city']
+    return result
 
 
 def team_id_by_name(name):

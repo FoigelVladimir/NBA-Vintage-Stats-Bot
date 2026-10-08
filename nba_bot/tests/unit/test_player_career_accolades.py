@@ -45,9 +45,9 @@ def test_lebron_james_career_accolades():
     assert accolades.all_def_1st == 5
     assert accolades.all_def_2nd == 1
     assert accolades.all_rookie_1st is True
-    assert accolades.all_star_appearances >= 14
+    assert accolades.all_star_selections >= 14
     assert accolades.all_star_mvp_count == 3
-    assert accolades.roty_year == "2004"
+    assert accolades.roty_year == "2003-04"
 
 
 def test_stephen_curry_career_accolades():
@@ -62,7 +62,7 @@ def test_stephen_curry_career_accolades():
     assert accolades.all_nba_2nd == 5
     assert accolades.all_nba_3rd == 2
     assert accolades.clutch_poy_count == 1
-    assert accolades.all_star_appearances >= 10
+    assert accolades.all_star_selections >= 10
     assert accolades.all_star_mvp_count == 2
 
 
@@ -75,11 +75,11 @@ def test_michael_jordan_career_accolades():
     assert accolades.mvp_count == 5
     assert accolades.finals_mvp_count == 6
     assert accolades.dpoy_count == 1
-    assert accolades.roty_year == "1985"
+    assert accolades.roty_year == "1984-85"
     assert accolades.all_nba_1st == 10
     assert accolades.all_nba_2nd == 1
-    assert accolades.all_def_1st == 8
-    assert accolades.all_star_appearances >= 12
+    assert accolades.all_def_1st == 9
+    assert accolades.all_star_selections >= 12
     assert accolades.all_star_mvp_count == 3
 
 
@@ -93,7 +93,7 @@ def test_nikola_jokic_career_accolades():
     assert accolades.finals_mvp_count == 1
     assert accolades.all_nba_1st == 6
     assert accolades.all_nba_2nd == 2
-    assert accolades.all_star_appearances >= 7
+    assert accolades.all_star_selections >= 7
 
 
 def test_role_players_and_legends_championship_rings():
@@ -153,26 +153,26 @@ async def test_relational_champion_roster_database_integrity():
 
 
 def test_unknown_or_zero_awards_player():
-    """Verify that a player without accolades returns all zero fields and empty block."""
+    """Verify that a player without accolades preserves unknown fields and empty block."""
     service = OfficialAnalyticsService()
     accolades = service.get_player_career_accolades(99999999)
 
     assert accolades.championships == []
-    assert accolades.mvp_count == 0
-    assert accolades.finals_mvp_count == 0
-    assert accolades.dpoy_count == 0
+    assert accolades.mvp_count is None
+    assert accolades.finals_mvp_count is None
+    assert accolades.dpoy_count is None
     assert accolades.roty_year is None
-    assert accolades.sixth_man_count == 0
+    assert accolades.sixth_man_count is None
     assert accolades.mip_year is None
-    assert accolades.clutch_poy_count == 0
-    assert accolades.all_nba_1st == 0
-    assert accolades.all_nba_2nd == 0
-    assert accolades.all_nba_3rd == 0
-    assert accolades.all_def_1st == 0
-    assert accolades.all_def_2nd == 0
-    assert accolades.all_rookie_1st is False
-    assert accolades.all_star_appearances == 0
-    assert accolades.all_star_mvp_count == 0
+    assert accolades.clutch_poy_count is None
+    assert accolades.all_nba_1st is None
+    assert accolades.all_nba_2nd is None
+    assert accolades.all_nba_3rd is None
+    assert accolades.all_def_1st is None
+    assert accolades.all_def_2nd is None
+    assert accolades.all_rookie_1st is None
+    assert accolades.all_star_appearances is None
+    assert accolades.all_star_mvp_count is None
 
     block = format_player_accolades_block(accolades)
     assert block == []
@@ -197,7 +197,7 @@ def test_format_player_accolades_block_formatting():
     block = format_player_accolades_block(accolades)
     full_text = "\n".join(block)
 
-    assert "🏆 <b>Карьерные достижения:</b>" in full_text
+    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" in full_text
     assert "• 4× Чемпион NBA (2012, 2013, 2016, 2020)" in full_text
     assert "4× MVP лиги │ 4× MVP Финала" in full_text
     assert "21× All-NBA (13× 1st, 4× 2nd, 4× 3rd)" in full_text
@@ -220,7 +220,7 @@ def test_format_bio_summary_with_and_without_accolades():
         draft="2003, Round 1, Pick 1",
     )
     text_lbj = format_bio_summary(bio=bio_lbj)
-    assert "🏆 <b>Карьерные достижения:</b>" in text_lbj
+    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" in text_lbj
     assert "4× Чемпион NBA" in text_lbj
     assert "4× MVP лиги" in text_lbj
 
@@ -231,5 +231,5 @@ def test_format_bio_summary_with_and_without_accolades():
         is_active=True,
     )
     text_unknown = format_bio_summary(bio=bio_unknown)
-    assert "🏆 <b>Карьерные достижения:</b>" not in text_unknown
+    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" not in text_unknown
     assert "Чемпион NBA" not in text_unknown

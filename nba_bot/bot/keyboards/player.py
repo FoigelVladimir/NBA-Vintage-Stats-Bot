@@ -143,7 +143,16 @@ def get_player_card_kb(
     ])
 
     # Row 5: Navigation Back / Main Menu
-    if back_to.startswith("troster_") or back_to.startswith("team_roster:"):
+    if back_to.startswith("tc"):
+        from bot.keyboards.team import TeamNavCallback
+        context = back_to[2:].split(".")
+        team_id = int(context[0], 16)
+        year = int(context[2])
+        season = f"{year}-{(year+1)%100:02d}" if year else None
+        back_btn = InlineKeyboardButton(text="⬅️ К списку игроков команды",callback_data=TeamNavCallback(
+            action="season_players" if context[1] == "s" else "roster", team_id=team_id,
+            season=season, page=int(context[3]), origin_page=int(context[4])).pack())
+    elif back_to.startswith("troster_") or back_to.startswith("team_roster:"):
         from bot.keyboards.team import TeamNavCallback
         clean_back = back_to.replace(":", "_").replace("team_roster_", "troster_")
         parts = clean_back.split("_")
@@ -804,3 +813,19 @@ def get_compare_screen_kb(
         ]
     )
 
+
+
+def get_season_detail_kb(player_id, season, page=1, total_pages=1, back_to=""):
+    rows=[]
+    if total_pages > 1:
+        controls=[]
+        for label,target in (("◀️",page-1),("▶️",page+1)):
+            if 1<=target<=total_pages:
+                controls.append(InlineKeyboardButton(text=label,callback_data=PlayerNavCallback(
+                    player_id=player_id,action="season_detail",sub_key=season,page=target,back_to=back_to).pack()))
+        rows.append(controls)
+    rows.append([InlineKeyboardButton(text="💡 Что означают метрики?",callback_data="glossary:hub:"+f"s.{player_id}.{season[:4]}.{page}")])
+    rows.append([InlineKeyboardButton(text="⬅️ К сезонам игрока",callback_data=PlayerNavCallback(
+        player_id=player_id,action="seasons",back_to=back_to).pack())])
+    rows.extend(get_back_to_card_kb(player_id,back_to=back_to).inline_keyboard)
+    return InlineKeyboardMarkup(inline_keyboard=rows)

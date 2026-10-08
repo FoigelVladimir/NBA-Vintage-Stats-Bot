@@ -31,18 +31,18 @@ def test_draft_2019_has_full_30_picks_per_round():
     assert r1[1].player_name == "Ja Morant"
 
 
-def test_draft_2023_has_full_30_picks_per_round():
+def test_draft_2023_preserves_58_actual_selections():
     """Verify that draft 2023 contains full 30 picks for round 1 and 30 for round 2."""
     draft = get_historical_draft("2023")
     assert draft is not None
     r1 = [p for p in draft.picks if p.round_num == 1]
     r2 = [p for p in draft.picks if p.round_num == 2]
     assert len(r1) == 30
-    assert len(r2) == 30
+    assert len(r2) == 28  # Two forfeited selections are not fabricated.
     assert r1[0].player_name == "Victor Wembanyama"
 
 
-def test_draft_2024_has_full_30_picks_per_round():
+def test_draft_2024_preserves_58_actual_selections():
     """Verify that draft 2024 contains canonical 30 picks in R1 and includes key picks."""
     draft = get_historical_draft("2024")
     assert draft is not None
@@ -57,7 +57,7 @@ def test_draft_2024_has_full_30_picks_per_round():
     assert "Dalton Knecht" in names
 
     r2 = [p for p in draft.picks if p.round_num == 2]
-    assert len(r2) == 30
+    assert len(r2) == 28  # Two forfeited selections are not fabricated.
     r2_names = [p.player_name for p in r2]
     assert "Bronny James" in r2_names
 
@@ -71,7 +71,7 @@ def test_draft_2025_has_full_30_picks_per_round():
     names = [p.player_name for p in r1]
     assert "Cooper Flagg" in names
     assert "Dylan Harper" in names
-    assert "V.J. Edgecombe" in names
+    assert "VJ Edgecombe" in names
     assert "Kon Knueppel" in names
     assert "Cedric Coward" in names
 

@@ -308,6 +308,12 @@ def safe_extract_result_set(raw_data: dict, target_name: Optional[str] = None) -
 
 
 
+def _current_season_label() -> str:
+    # Lazy import avoids the provider/adapter startup cycle.
+    from bot.services.local_stats_provider import current_season
+    return current_season()
+
+
 class NBAApiAdapter(BaseStatsProvider):
     """Resilient statistics provider adapter integrating nba_api with rate-limiting and caching."""
 
@@ -614,11 +620,11 @@ class NBAApiAdapter(BaseStatsProvider):
             fgm_per_game=fgm_pg,
             fta_per_game=fta_pg,
             ftm_per_game=ftm_pg,
-            fg_pct=round(float(row.get("FG_PCT") or 0.0), 3),
+            fg_pct=round(float(row["FG_PCT"]), 3) if row.get("FG_PCT") is not None and fga_val and fga_val > 0 else None,
             fg3m_per_game=fg3m_pg,
             fg3a_per_game=fg3a_pg,
             fg3_pct=fg3_pct,
-            ft_pct=round(float(row.get("FT_PCT") or 0.0), 3),
+            ft_pct=round(float(row["FT_PCT"]), 3) if row.get("FT_PCT") is not None and fta_val and fta_val > 0 else None,
             plus_minus_per_game=pm_pg,
             ts_pct=ts_pct,
             game_score=game_score,
@@ -1222,9 +1228,13 @@ class NBAApiAdapter(BaseStatsProvider):
         await self.cache.set(cache_key, [e.model_dump() for e in entries], ttl=ttl)
         return entries
 
-    async def get_advanced_stats(self, player_id: int) -> PlayerAdvancedStatsDTO:
+    async def get_advanced_stats(self, player_id: int, season: Optional[str] = None) -> PlayerAdvancedStatsDTO:
         """Calculate and compile advanced analytical metrics (TS%, eFG%, PIE, True USG, etc.)."""
-        cache_key = self.cache.build_key(player_id, "advanced")
+        if season is not None and season != _current_season_label():
+            from bot.database.archive_read_repository import get_player_archive_advanced
+            archived = await asyncio.to_thread(get_player_archive_advanced, player_id, season)
+            return archived or PlayerAdvancedStatsDTO(season=season)
+        cache_key = self.cache.build_key(player_id, "advanced_v2")
         cached = await self.cache.get(cache_key)
         if cached and "season" in cached:
             return PlayerAdvancedStatsDTO.model_validate(cached)
@@ -1273,16 +1283,8 @@ class NBAApiAdapter(BaseStatsProvider):
         fta_pg = (fta / gp) if gp > 0 else 0.0
         tov_pg = (tov / gp) if gp > 0 else 0.0
 
-        from bot.analytics.feature_extractor import FeatureExtractor
-        usg_calc = FeatureExtractor.calculate_usg_pct(fga=fga_pg, fta=fta_pg, tov=tov_pg, min_per_game=min_pg)
-        usg_base = usg_calc if (usg_calc is not None and usg_calc > 0) else None
-        true_usage = usg_base
-
-        fg3_share = (fg3a / fga) if fga > 0 else 0.35
-        three_pct = round(fg3_share * 100.0)
-        paint_pct = round(max(15.0, (100.0 - three_pct) * 0.6))
-        mid_pct = max(0.0, 100.0 - three_pct - paint_pct)
-        corner_3p = 42.0
+        # Player totals do not contain team possessions or shot locations.
+        # Only explicitly supplied USG_PCT is accepted below; true usage is unknown.
 
         # Impact and On/Off stats (available from 1996 onwards)
         if start_year >= 1996:
@@ -1305,13 +1307,13 @@ class NBAApiAdapter(BaseStatsProvider):
             efg_pct=round(efg_pct, 3) if all(latest_row.get(f) is not None for f in ("FGM", "FG3M", "FGA")) and fga > 0 else None,
             usg_pct=float(latest_row["USG_PCT"]) if latest_row.get("USG_PCT") is not None else None,
             pie_pct=None,
-            off_rating=on_court_rtg,
+            off_rating=float(latest_row['OFF_RATING']) if latest_row.get('OFF_RATING') is not None else None,
             def_rating=None,
             net_rating=None,
             plus_minus_per_game=pm_per_game,
             ast_to_tov=round(ast_to_tov, 2) if latest_row.get("AST") is not None and latest_row.get("TOV") is not None and tov > 0 else None,
             pie=None,
-            true_usage=true_usage,
+            true_usage=None,
             paint_pts_pct=None,
             mid_range_pct=None,
             corner_3p_pct=None,
@@ -1327,8 +1329,8 @@ class NBAApiAdapter(BaseStatsProvider):
 
     async def get_team_roster(self, team_id: int, season: Optional[str] = None) -> Optional[TeamRosterDTO]:
         """Fetch active or historical roster of players for an NBA team."""
-        target_season = season or "2026-27"
-        is_historical = (season is not None and season != "2026-27")
+        target_season = season or _current_season_label()
+        is_historical = (season is not None and season != _current_season_label())
 
         if is_historical:
             cache_key = f"stats:team:{team_id}:roster:{target_season}"
@@ -1510,7 +1512,7 @@ class NBAApiAdapter(BaseStatsProvider):
         if not rs or not rs.get("rowSet"):
             from bot.analytics.rules.standings_history import get_historical_standings
             fallback_dto = get_historical_standings(season) if season else None
-            dto = fallback_dto or LeagueStandingsDTO(season=season or "2026-27")
+            dto = fallback_dto or LeagueStandingsDTO(season=season or _current_season_label())
             ttl = None if is_historical else TTL_STANDINGS
             await self.cache.set(cache_key, dto.model_dump(), ttl=ttl)
             return dto
@@ -1519,7 +1521,7 @@ class NBAApiAdapter(BaseStatsProvider):
         east: list[TeamStandingEntryDTO] = []
         west: list[TeamStandingEntryDTO] = []
         unclassified: list[TeamStandingEntryDTO] = []
-        season_label = season or "2026-27"
+        season_label = season or _current_season_label()
 
         for r in rs.get("rowSet", []):
             row = dict(zip(headers, r))
@@ -1620,7 +1622,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
     async def get_team_stats(self, team_id: int, season: Optional[str] = None) -> Optional[TeamAdvancedStatsDTO]:
         """Fetch advanced metrics (Pace, ORTG, DRTG, Net Rating, ranks) for a team with preseason isolation."""
-        target_season = season or "2026-27"
+        target_season = season or _current_season_label()
         cache_key = f"stats:team:{team_id}:stats:{target_season}"
         cached = await self.cache.get(cache_key)
         if cached:
@@ -1637,7 +1639,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
         # Historical ratings must already exist in the primary DB. Do not return
         # identity-based placeholders or zero-valued synthetic statistics.
-        if target_season != "2026-27":
+        if target_season != _current_season_label():
             return None
 
         team_info = FranchiseLineageRegistry.get_team_identity(team_id, target_season)
@@ -1646,7 +1648,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
         # Detect if current active season 2026-27 has 0 regular season games played
         is_preseason_empty = False
-        if target_season == "2026-27":
+        if target_season == _current_season_label():
             try:
                 standings = await self.get_standings()
                 all_teams = standings.east + standings.west
@@ -1705,7 +1707,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
     async def _fetch_and_persist_team_ratings(self, target_season: str) -> list[TeamAdvancedStatsDTO]:
         """Fetch fresh team estimated metrics or compute historical ratings, persist to SQLite and update cache."""
-        if target_season != "2026-27":
+        if target_season != _current_season_label():
             # Historical season (1946–2026)
             from bot.analytics.rules.team_ratings_history import calculate_historical_team_ratings
             results = calculate_historical_team_ratings(target_season)
@@ -1874,12 +1876,12 @@ class NBAApiAdapter(BaseStatsProvider):
         force_refresh: bool = False,
     ) -> list[TeamAdvancedStatsDTO]:
         """Fetch league-wide team offensive and defensive ratings from local SQLite under Zero Runtime Math Rule."""
-        target_season = season or "2026-27"
+        target_season = season or _current_season_label()
         cache_key = f"stats:league_team_ratings:{target_season}"
         ttl = self.cache.calculate_team_ratings_ttl(target_season)
 
         # A forced live refresh must not return the previous SQLite snapshot first.
-        if force_refresh and target_season == "2026-27":
+        if force_refresh and target_season == _current_season_label():
             return await self._fetch_and_persist_team_ratings(target_season)
 
         # 1. In-memory / Redis cache check (sub-millisecond)
@@ -1933,7 +1935,7 @@ class NBAApiAdapter(BaseStatsProvider):
 
     async def refresh_league_team_ratings(self, season: Optional[str] = None) -> list[TeamAdvancedStatsDTO]:
         """Force refresh league team ratings from API, persist to SQLite and warm cache."""
-        target_season = season or "2026-27"
+        target_season = season or _current_season_label()
         return await self.get_league_team_ratings(season=target_season, force_refresh=True)
 
     async def get_historical_all_nba(self, season: str) -> list[AllNBATeamDTO]:

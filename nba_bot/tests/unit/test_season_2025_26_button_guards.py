@@ -38,7 +38,8 @@ def test_season_2026_27_leaves_only_standings_asg_and_nav():
     assert any("All-Star Game" in t for t in flat_texts)
     assert any("К списку сезонов" in t for t in flat_texts)
     assert any("Главное меню" in t for t in flat_texts)
-    assert len(flat_texts) == 4
+    assert "🎓 Драфт года" in flat_texts
+    assert not any("All-NBA" in t or "All-Defensive" in t or "All-Rookie" in t or "Сетка плей-офф" in t for t in flat_texts)
 
 
 @pytest.mark.asyncio

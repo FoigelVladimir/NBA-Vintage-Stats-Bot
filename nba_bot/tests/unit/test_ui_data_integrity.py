@@ -96,10 +96,10 @@ def test_old_era_metrics_are_not_invented():
     ({"GP": 10, "PTS": 100, "MIN": 200, "STL": 0, "BLK": 0, "FGA": 50}, 0),
 ])
 async def test_career_unknown_and_real_zero(monkeypatch, row, expected, bio):
-    adapter = NBAApiAdapter()
-    monkeypatch.setattr(adapter, "_get_local_player_row", lambda pid: {"is_active": False, "career_payload": payload(row)})
-    monkeypatch.setattr(adapter, "_fetch_career_stats_dict", AsyncMock(return_value=payload(row)))
-    career = await adapter.get_career_stats(1)
+    from bot.services.local_stats_provider import local_career_dto
+    row = dict(row, REB=2, AST=3)
+    career = local_career_dto({'gp_career': row['GP'], 'pts_career': row['PTS'],
+        'reb_career': 2, 'ast_career': 3, 'career_payload': payload(row)})
     assert career.stl_total == expected
     assert career.blk_total == expected
     text = format_career_view(bio, career)

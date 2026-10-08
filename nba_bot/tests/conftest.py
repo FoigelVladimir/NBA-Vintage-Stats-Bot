@@ -7,6 +7,27 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
+
+
+@pytest.fixture(autouse=True)
+def prevent_external_network(monkeypatch):
+    """Mocks may simulate API errors; the isolated suite cannot contact sources."""
+    import os
+    import socket
+    if os.environ.get('NBA_TEST_NO_NETWORK') != '1':
+        return
+    original = socket.socket.connect
+    def connect(sock, address):
+        if isinstance(address, tuple) and address[0] not in ('127.0.0.1', '::1', 'localhost'):
+            raise AssertionError(f'Real network forbidden in isolated tests: {address[0]}')
+        return original(sock, address)
+    monkeypatch.setattr(socket.socket, 'connect', connect)
+    original_lookup = socket.getaddrinfo
+    def lookup(host, *args, **kwargs):
+        if host not in (None, '127.0.0.1', '::1', 'localhost'):
+            raise AssertionError(f'Real DNS forbidden in isolated tests: {host}')
+        return original_lookup(host, *args, **kwargs)
+    monkeypatch.setattr(socket, 'getaddrinfo', lookup)
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -516,11 +537,12 @@ class MockStatsProvider(BaseStatsProvider):
             GameLogEntryDTO(game_date="Nov 10, 2024", matchup="LAL vs. DAL", wl="L (-2)", min=38, pts=26, reb=7, ast=6, stl=0, blk=1, fg_pct=0.500, season_type="Regular Season", game_badge="🏀 РЕГ"),
         ][:limit]
 
-    async def get_advanced_stats(self, player_id: int) -> PlayerAdvancedStatsDTO:
+    async def get_advanced_stats(self, player_id: int, season: Optional[str] = None) -> PlayerAdvancedStatsDTO:
         return PlayerAdvancedStatsDTO(
+            season=season or '2024-25',
             ts_pct=0.612,
             efg_pct=0.565,
-            usg_pct=29.2,
+            usg_pct=0.292,
             pie_pct=16.8,
             off_rating=116.2,
             def_rating=108.4,

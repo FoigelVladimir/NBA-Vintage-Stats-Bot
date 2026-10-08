@@ -35,13 +35,15 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
                     rows = cur.execute(
                         "SELECT conference, rank, team_id, team_name, abbreviation, "
                         "wins, losses, win_pct, games_back, streak, l10, points_pg, opp_points_pg "
-                        "FROM historical_standings WHERE season = ? ORDER BY rank ASC",
+                        "FROM historical_standings WHERE season = ? "
+                        "ORDER BY conference, rank IS NULL, rank ASC, win_pct DESC, wins DESC, team_name",
                         (clean,)
                     ).fetchall()
                     if rows:
                         east = []
                         west = []
                         unclassified = []
+                        central = []
                         for r in rows:
                             entry = TeamStandingEntryDTO(
                                 team_id=int(r["team_id"]),
@@ -49,10 +51,10 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
                                 abbreviation=str(r["abbreviation"]),
                                 conference=str(r["conference"]),
                                 rank=int(r['rank']) if r['rank'] is not None else None,
-                                wins=int(r["wins"]),
-                                losses=int(r["losses"]),
-                                win_pct=float(r["win_pct"]),
-                                games_back=str(r["games_back"]),
+                                wins=int(r["wins"]) if r["wins"] is not None else None,
+                                losses=int(r["losses"]) if r["losses"] is not None else None,
+                                win_pct=float(r["win_pct"]) if r["win_pct"] is not None else None,
+                                games_back='-' if r['games_back'] in (None, '--') else str(r['games_back']),
                                 streak=str(r["streak"]),
                                 l10=str(r["l10"]),
                                 points_pg=r["points_pg"],
@@ -62,10 +64,12 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
                                 east.append(entry)
                             elif str(r['conference']).lower() == 'west':
                                 west.append(entry)
+                            elif str(r["conference"]).lower() == "central":
+                                central.append(entry)
                             else:
                                 unclassified.append(entry)
-                        if east or west or unclassified:
-                            dto = LeagueStandingsDTO(season=clean, east=east, west=west, unclassified=unclassified)
+                        if east or west or central or unclassified:
+                            dto = LeagueStandingsDTO(season=clean, east=east, west=west, central=central, unclassified=unclassified)
                             return dto
         except Exception as exc:
             logger.debug("SQLite historical_standings lookup failed: %s", exc)

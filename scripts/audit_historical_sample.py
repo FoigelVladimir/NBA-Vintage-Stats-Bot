@@ -18,7 +18,6 @@ def audit(database):
     facts = json.loads(reference.read_text(encoding="utf-8"))
     if len(facts["sets"]) > 21:
         raise ValueError("bounded audit selection exceeded")
-    standings = json.loads((ROOT / "nba_bot/bot/analytics/rules/data/all_historical_standings.json").read_text(encoding="utf-8"))
     results = []
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
@@ -30,8 +29,9 @@ def audit(database):
                 row = db.execute("SELECT * FROM season_archives WHERE season_id=?", (item["season"],)).fetchone()
                 actual = dict(row) if row else None
             elif item["kind"] == "standing":
-                actual = next((r for group in standings.get(item["season"], {}).values()
-                               for r in group if r["abbreviation"] == item["team"]), None)
+                row = db.execute('SELECT * FROM historical_standings WHERE season=? AND abbreviation=?',
+                                 (item['season'], item['team'])).fetchone()
+                actual = dict(row) if row else None
             elif item["kind"] == "participation":
                 row = db.execute("SELECT * FROM team_season_appearances WHERE season=? AND season_type='Regular Season' AND player_id=? AND team_id=?",
                                  (item["season"], item["player_id"], item["team_id"])).fetchone()

@@ -370,6 +370,79 @@ def format_season_detail(bio: PlayerBioDTO, season: Optional[PlayerSeasonStatsDT
     return "\n".join(lines)
 
 
+def format_full_season_detail(bio, season, advanced=None, local_rows=()):
+    """Full period-specific report; participation rows only supplement the season archive."""
+    from html import escape
+    from bot.analytics.metric_availability import missing_metric_text
+    from bot.analytics.feature_extractor import FeatureExtractor
+    if season is None:
+        period = local_rows[0].season if local_rows else (advanced.season if advanced else "")
+        basic = format_local_season_appearances(bio.name, period, local_rows) if local_rows else format_season_detail(bio, None)
+    else:
+        period = season.season
+        basic = format_season_detail(bio, season)
+    if advanced is not None and advanced.season not in (None, period):
+        advanced = None
+    lines = [basic]
+    if season is not None:
+        for code, label in (("oreb_per_game","Подборы в нападении (OREB)"),
+                            ("dreb_per_game","Подборы в защите (DREB)"), ("pf_per_game","Фолы (PF)"),
+                            ("fgm_per_game","Попадания с игры (FGM)"), ("fga_per_game","Попытки с игры (FGA)"),
+                            ("fg3m_per_game","Трехочковые попадания (3PM)"), ("fg3a_per_game","Трехочковые попытки (3PA)"),
+                            ("ftm_per_game","Попадания штрафных (FTM)"), ("fta_per_game","Попытки штрафных (FTA)")):
+            value = getattr(season,code)
+            lines.append(f"• {label}: <b>{value:.1f}</b> за матч" if value is not None else f"• {label}: — ({missing_metric_text(code,period)})")
+        for code, label in (("reb_per_game","REB"),("min_per_game","MIN"),("stl_per_game","STL"),
+                            ("blk_per_game","BLK"),("tov_per_game","TOV"),("fg3_pct","3PT%")):
+            if getattr(season,code) is None:
+                lines.append(f"ℹ️ {label}: {missing_metric_text(code,period)}.")
+    metrics = FeatureExtractor.extract_available_metrics(season, advanced)
+    groups = [
+        ("🎯 Эффективность",[("TS%","true_shooting_pct",100),("eFG%","effective_fg_pct",100),
+          ("3PAr","three_point_attempt_rate",100),("FTr","free_throw_attempt_rate",100)]),
+        ("⚡ Продуктивность и задействование",[("USG%","usage_pct",100),("GmSc","game_score",1),
+          ("AST/TOV","ast_to_tov_ratio",1),("Stocks","stocks_per_game",1)]),
+        ("🏟 Влияние на паркете",[("± за матч","plus_minus_per_game",1),
+          ("On-Court Net Rating","on_court_net_rating",1),("Off-Court Net Rating","off_court_net_rating",1),
+          ("On/Off Differential","on_off_differential",1)])]
+    for heading, items in groups:
+        lines.extend(["",f"<b>{heading}:</b>"])
+        if all(getattr(metrics, field) is None for _,field,_ in items):
+            lines.append("В архиве нет подтвержденных показателей этого блока для выбранного сезона.")
+            continue
+        for label,field,multiplier in items:
+            value = getattr(metrics,field)
+            display = f"{value*multiplier:.1f}{'%' if multiplier==100 else ''}" if value is not None else f"— ({missing_metric_text(field,period)})"
+            lines.append(f"• {label}: <b>{display}</b>")
+    if advanced and advanced.impact_coverage_note:
+        lines.append(escape(advanced.impact_coverage_note))
+    if advanced and advanced.archive_metrics:
+        lines.extend(["","<b>Дополнительные показатели Advanced-архива:</b>"])
+        lines.extend(f"• {escape(code)}: <b>{value:.3f}</b>" for code,value in advanced.archive_metrics.items())
+        lines.append("PER — эффективность; WS/OWS/DWS — вклад в победы; BPM/OBPM/DBPM — оценка по бокс-скору; VORP — вклад относительно замены. Это не On/Off.")
+    if local_rows and season is not None:
+        lines.extend(["", "<b>Участие по клубам:</b>"])
+        for row in local_rows:
+            points = f"{row.points:,}" if row.points is not None else "—"
+            fg = f"{100 * row.fgm / row.fga:.1f}%" if row.fgm is not None and row.fga else "—"
+            ft = f"{100 * row.ftm / row.fta:.1f}%" if row.ftm is not None and row.fta else "—"
+            lines.append(f"• {escape(row.team_tri)}: {row.games_played} игр · {points} очков · FG {fg} · FT {ft}")
+        if any(row.coverage_status == 'partial' for row in local_rows):
+            lines.append("Каталог матчей покрыт частично; сезонные итоги выше читаются из отдельного сезонного архива.")
+    return "\n".join(lines)
+
+
+def season_report_pages(text, limit=3500):
+    pages, current = [], []
+    for line in text.splitlines():
+        if current and len("\n".join(current + [line])) > limit:
+            pages.append("\n".join(current)); current=[]
+        current.append(line)
+    if current:
+        pages.append("\n".join(current))
+    return pages or [text]
+
+
 def format_local_season_appearances(name: str, season_id: str, rows) -> str:
     """Render locally stored team splits without inventing missing statistics."""
     gp = sum(row.games_played for row in rows)
@@ -567,6 +640,8 @@ def format_advanced_stats(
         if all(value is None for value in values):
             start = lines.index(heading)
             lines[start + 1:start + 5] = ["В архиве нет этих показателей для данного периода."]
+    if adv and adv.impact_coverage_note:
+        lines.append(adv.impact_coverage_note)
     return "\n".join(lines)
 
 
@@ -770,17 +845,29 @@ async def handle_player_nav_callback(
 
         elif action == "season_detail":
             season_id = callback_data.sub_key
+            if state is not None:
+                origin_key = f'{player_id}:{season_id}'
+                origins = dict((await state.get_data()).get('season_detail_origins', {}))
+                if back_to:
+                    origins.pop(origin_key, None)
+                    origins[origin_key] = back_to
+                    origins = dict(list(origins.items())[-20:])
+                    await state.update_data(season_detail_origins=origins)
+                else:
+                    back_to = origins.get(origin_key, '')
             bio = await stats_provider.get_player_bio(player_id)
             local_rows = (
                 await SeasonRosterRepository(session).get_player_teams(player_id, season_id, "Regular Season")
                 if session else []
             )
-            if local_rows:
-                text = format_local_season_appearances(bio.name, season_id, local_rows)
-            else:
-                season_detail = await stats_provider.get_season_detail(player_id, season_id)
-                text = format_season_detail(bio, season_detail)
-            await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
+            season_detail = await stats_provider.get_season_detail(player_id, season_id)
+            advanced = await stats_provider.get_advanced_stats(player_id, season=season_id)
+            text = format_full_season_detail(bio, season_detail, advanced, local_rows)
+            pages = season_report_pages(text)
+            page = max(1,min(callback_data.page,len(pages)))
+            from bot.keyboards.player import get_season_detail_kb
+            await safe_edit_content(callback, pages[page-1], get_season_detail_kb(
+                player_id,season_id,page,len(pages),back_to))
 
         elif action == "gamelog":
             season_sub = callback_data.sub_key or "regular"

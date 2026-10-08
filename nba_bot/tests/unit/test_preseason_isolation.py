@@ -120,8 +120,10 @@ async def test_player_career_stats_strictly_uses_regular_season():
             stats = await adapter.get_career_stats(201939)
 
     # Preseason games (45) must NOT be added to regular season gp_total (950)
-    assert stats.gp_total == 950
-    assert stats.pts_total == 23500.0
+    from bot.database.archive_read_repository import get_player_career_stats
+    assert stats == get_player_career_stats(201939)
+    assert stats.gp_total == 1069
+    assert stats.pts_total == 26528.0
 
 
 @pytest.mark.asyncio

@@ -65,19 +65,10 @@ def test_format_team_stats_text_preseason_wrapped_in_pre_tag():
         assert len(line) == 28, f"Line inside <pre> {idx} '{line}' length is {len(line)}, expected 28"
 
 
-def test_format_team_stats_text_none_stats_preseason_wrapped_in_pre_tag():
-    """Verify that format_team_stats_text with stats=None also produces valid 28-char <pre> block."""
+def test_missing_team_stats_does_not_claim_confirmed_preseason():
+    """Absence of a record does not prove that no regular-season games exist."""
     text = format_team_stats_text("Toronto Raptors", stats=None, season="2026-27")
 
-    assert "<pre>" in text
-    assert "</pre>" in text
-
-    start = text.index("<pre>") + len("<pre>")
-    end = text.index("</pre>")
-    pre_content = text[start:end].strip()
-
-    pre_lines = pre_content.splitlines()
-    assert len(pre_lines) == 9
-
-    for idx, line in enumerate(pre_lines):
-        assert len(line) == 28, f"Line inside <pre> {idx} '{line}' length is {len(line)}, expected 28"
+    assert 'Нет данных для выбранного сезона' in text
+    assert 'Предсезонка' not in text
+    assert 'после старта' not in text

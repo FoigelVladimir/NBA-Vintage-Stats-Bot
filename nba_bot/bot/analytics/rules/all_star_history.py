@@ -38,25 +38,9 @@ class AllStarHistoryRecord:
     injury_notes: Optional[str] = None
     tournament_bracket: Optional[str] = None
     contest_winners: Optional[str] = None
+    mvp_player_id: Optional[int] = None
 
     def to_summary_dto(self) -> AllStarGameSummaryDTO:
-        pid = None
-        if self.rosters and self.mvp_name:
-            mvp_clean = self.mvp_name.split("&")[0].strip().lower()
-            for conf_roster in self.rosters.values():
-                for p in conf_roster.all_players:
-                    p_name_lower = p.full_name.lower()
-                    if p_name_lower in mvp_clean or mvp_clean in p_name_lower:
-                        pid = p.player_id
-                        break
-                    # Also check last names
-                    p_last = p_name_lower.split()[-1] if p_name_lower.split() else ""
-                    if p_last and p_last in mvp_clean:
-                        pid = p.player_id
-                        break
-                if pid:
-                    break
-
         return AllStarGameSummaryDTO(
             season=self.season_id,
             team_1_name=self.team_1_name,
@@ -64,7 +48,7 @@ class AllStarHistoryRecord:
             team_2_name=self.team_2_name,
             team_2_score=self.team_2_score,
             mvp_name=self.mvp_name,
-            mvp_player_id=pid,
+            mvp_player_id=self.mvp_player_id,
             format_type=self.format_type,
             status=self.status,
             rosters=self.rosters,
@@ -81,10 +65,19 @@ def get_all_star_summary(season):
     return all_star(season)
 
 def get_all_star_history_record(season):
+    if len(str(season)) == 4 and str(season).isdigit():
+        year = int(season)
+        season = f'{year-1}-{year%100:02d}'
     summary = get_all_star_summary(season)
     if summary.status == 'unavailable':
         return None
-    return AllStarHistoryRecord(season_id=season, year=int(season[:4])+1, host_city="",
+    from bot.database.primary_history import rows
+    metadata = rows('SELECT host_city FROM archive_all_star_metadata WHERE season=?', (season,))
+    return AllStarHistoryRecord(season_id=season, year=int(season[:4])+1,
+        host_city=metadata[0]['host_city'] or '' if metadata else '',
         format_type=summary.format_type, team_1_name=summary.team_1_name,
         team_2_name=summary.team_2_name, team_1_score=summary.team_1_score,
-        team_2_score=summary.team_2_score, mvp_name=summary.mvp_name)
+        team_2_score=summary.team_2_score, mvp_name=summary.mvp_name,
+        status=summary.status, rosters=summary.rosters, box_score=summary.box_score,
+        injury_notes=summary.injury_notes, tournament_bracket=summary.tournament_bracket,
+        contest_winners=summary.contest_winners, mvp_player_id=summary.mvp_player_id)

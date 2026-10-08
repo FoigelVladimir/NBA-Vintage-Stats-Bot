@@ -48,6 +48,21 @@ async def enqueue(maker, key="test:1", operation="fetch", priority=10):
 
 
 @pytest.mark.asyncio
+async def test_internal_historical_team_id_never_reaches_transport(maker):
+    from unittest.mock import AsyncMock
+    transport = AsyncMock()
+    async with maker() as session:
+        await SyncRepository(session).enqueue('internal:1', 'get_team_roster', {'team_id': -123})
+    worker = BackgroundSyncWorker({'get_team_roster': transport}, session_factory=maker)
+    assert await worker.run_once()
+    transport.assert_not_awaited()
+    async with maker() as session:
+        job = await session.scalar(select(SyncJob))
+        assert job.state == 'failed'
+        assert job.last_error == 'internal_team_id'
+
+
+@pytest.mark.asyncio
 async def test_success_publishes_and_survives_new_session(maker):
     calls = []
     async def fetch(args):

@@ -16,11 +16,14 @@ from bot.schemas.team import TeamSeasonAppearanceDTO
 
 
 @pytest.fixture(autouse=True)
-def inject_mock_stats_provider():
+def inject_mock_stats_provider(monkeypatch):
     """Inject predictable MockStatsProvider into player handler for E2E tests."""
     original_provider = player_module.stats_provider
     mock_prov = MockStatsProvider()
     player_module.stats_provider = mock_prov
+    from bot.loader import ai_analytics_service
+    from tests.fixtures.rating_view import install_rating_view
+    install_rating_view(monkeypatch, ai_analytics_service, mock_prov)
     yield mock_prov
     player_module.stats_provider = original_provider
 
@@ -139,7 +142,10 @@ async def test_local_season_archive_works_without_stats_api(test_session, inject
     ]
     await repo.save_appearances(rows)
     inject_mock_stats_provider.get_seasons_list = AsyncMock(side_effect=RuntimeError("API unavailable"))
-    inject_mock_stats_provider.get_season_detail = AsyncMock(side_effect=AssertionError("local rows must be used"))
+    # Provider reads the full season archive first; absent totals leave local
+    # participation rows available, without starting a historical API request.
+    inject_mock_stats_provider.get_season_detail = AsyncMock(return_value=None)
+    inject_mock_stats_provider.get_advanced_stats = AsyncMock(return_value=None)
 
     message = create_mock_message("placeholder")
     list_data = PlayerNavCallback(player_id=2544, action="seasons")

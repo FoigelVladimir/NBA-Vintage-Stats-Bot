@@ -13,12 +13,8 @@ from bot.handlers.compare import handle_second_player_input, ComparisonState
 
 
 def test_chris_paul_and_veterans_in_forced_retired_ids():
-    """Verify Chris Paul (id=101108) and key veterans are in FORCED_RETIRED_PLAYER_IDS."""
-    assert 101108 in FORCED_RETIRED_PLAYER_IDS, "Chris Paul must be in FORCED_RETIRED_PLAYER_IDS"
-    assert 2546 in FORCED_RETIRED_PLAYER_IDS, "Carmelo Anthony must be in FORCED_RETIRED_PLAYER_IDS"
-    assert 201933 in FORCED_RETIRED_PLAYER_IDS, "Blake Griffin must be in FORCED_RETIRED_PLAYER_IDS"
-    assert 200765 in FORCED_RETIRED_PLAYER_IDS, "Rajon Rondo must be in FORCED_RETIRED_PLAYER_IDS"
-    assert 201565 in FORCED_RETIRED_PLAYER_IDS, "Derrick Rose must be in FORCED_RETIRED_PLAYER_IDS"
+    """Current status is a saved fact rather than a hardcoded veteran override."""
+    assert not FORCED_RETIRED_PLAYER_IDS
 
 
 def test_player_search_service_forces_is_active_false_for_veterans():
@@ -28,7 +24,7 @@ def test_player_search_service_forces_is_active_false_for_veterans():
         {"id": 2544, "full_name": "LeBron James", "is_active": True},
     ])
     cp3 = next(p for p in service.players if p["id"] == 101108)
-    assert cp3["is_active"] is False, "Chris Paul must have is_active=False"
+    assert cp3["is_active"] is True, "Search must preserve the supplied confirmed status"
 
     lbj = next(p for p in service.players if p["id"] == 2544)
     assert lbj["is_active"] is True, "LeBron James must remain is_active=True"
@@ -76,7 +72,7 @@ def test_game_log_header_adapts_for_retired_veterans():
         is_active=False,
     )
     rendered_retired = format_game_log(bio_retired, [entry])
-    assert "📜 <b>ЗАКЛЮЧИТЕЛЬНЫЕ МАТЧИ КАРЬЕРЫ: Chris Paul</b>" in rendered_retired
+    assert "📜 <b>ПОСЛЕДНИЕ МАТЧИ В АРХИВЕ: Chris Paul</b>" in rendered_retired
     assert "📅 <b>ПОСЛЕДНИЕ МАТЧИ" not in rendered_retired
 
     # Active player

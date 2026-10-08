@@ -26,10 +26,13 @@ async def test_startup_seeding_preserves_existing_archive_values(test_session):
     assert (await repo.get_season("1995-96")).champion_name == "User reviewed champion"
 
 
-def test_curated_standings_override_obsolete_database_snapshot(monkeypatch):
+def test_database_standings_ignore_removed_catalog(monkeypatch):
     from bot.analytics.rules import standings_history
 
-    monkeypatch.setattr(standings_history, "CURATED_HISTORICAL_STANDINGS", {})
+    class ForbiddenCatalog(dict):
+        def get(self, *args, **kwargs):
+            raise AssertionError("Removed catalog must never be read")
+    monkeypatch.setattr(standings_history, "CURATED_HISTORICAL_STANDINGS", ForbiddenCatalog(), raising=False)
     snapshot = standings_history.get_historical_standings("2016-17")
     warriors = next(team for team in snapshot.west if team.abbreviation == "GSW")
     lakers = next(team for team in snapshot.west if team.abbreviation == "LAL")

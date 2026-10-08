@@ -32,7 +32,8 @@ def test_era_awards_1948_49_only_scoring_leader():
     awards = get_season_awards("1948-49")
     assert awards is not None
     assert awards.season == "1948-49"
-    assert awards.scoring_leader == "George Mikan (28.3)"
+    assert awards.scoring_leader == "George Mikan"
+    assert awards.scoring_ppg == 28.3
     assert awards.mvp is None
     assert awards.finals_mvp is None
     assert awards.dpoy is None
@@ -48,7 +49,8 @@ def test_era_awards_1960_61_mvp_roty_scoring():
     assert awards is not None
     assert awards.mvp == "Bill Russell"
     assert awards.roty == "Oscar Robertson"
-    assert awards.scoring_leader == "Wilt Chamberlain (38.4)"
+    assert awards.scoring_leader == "Wilt Chamberlain"
+    assert awards.scoring_ppg == 38.4
     assert awards.finals_mvp is None
     assert awards.dpoy is None
     assert awards.sixth_man is None
@@ -61,9 +63,10 @@ def test_era_awards_1975_76_mvp_finals_mvp_roty_scoring():
     awards = get_season_awards("1975-76")
     assert awards is not None
     assert awards.mvp == "Kareem Abdul-Jabbar"
-    assert awards.finals_mvp == "Jo Jo White"
+    assert awards.finals_mvp == "Jojo White"  # Exact linked player catalogue name.
     assert awards.roty == "Alvan Adams"
-    assert awards.scoring_leader == "Bob McAdoo (31.1)"
+    assert awards.scoring_leader == "Bob McAdoo"
+    assert awards.scoring_ppg == 31.1
     assert awards.dpoy is None
     assert awards.sixth_man is None
     assert awards.mip is None
@@ -78,9 +81,10 @@ def test_era_awards_1995_96_full_90s_awards():
     assert awards.finals_mvp == "Michael Jordan"
     assert awards.dpoy == "Gary Payton"
     assert awards.roty == "Damon Stoudamire"
-    assert awards.sixth_man == "Toni Kukoc"
-    assert awards.mip == "Gheorghe Muresan"
-    assert awards.scoring_leader == "Michael Jordan (30.4)"
+    assert awards.sixth_man == "Toni Kukoč"
+    assert awards.mip == "Gheorghe Mureșan"
+    assert awards.scoring_leader == "Michael Jordan"
+    assert awards.scoring_ppg == 30.4
     assert awards.clutch_poy is None
 
 
@@ -90,12 +94,12 @@ def test_era_awards_2022_23_and_modern_includes_clutch_poy():
     assert awards_22_23 is not None
     assert awards_22_23.clutch_poy == "De'Aaron Fox"
     assert awards_22_23.mvp == "Joel Embiid"
-    assert awards_22_23.finals_mvp == "Nikola Jokic"
+    assert awards_22_23.finals_mvp == "Nikola Jokić"
 
     awards_23_24 = get_season_awards("2023-24")
     assert awards_23_24 is not None
     assert awards_23_24.clutch_poy == "Stephen Curry"
-    assert awards_23_24.mvp == "Nikola Jokic"
+    assert awards_23_24.mvp == "Nikola Jokić"
     assert awards_23_24.roty == "Victor Wembanyama"
 
 
@@ -141,8 +145,8 @@ def test_format_season_card_text_era_filtering():
     assert "Michael Jordan" in text_95
     assert "Gary Payton" in text_95
     assert "Damon Stoudamire" in text_95
-    assert "Toni Kukoc" in text_95
-    assert "Gheorghe Muresan" in text_95
+    assert "Toni Kukoč" in text_95
+    assert "Gheorghe Mureșan" in text_95
     assert "Clutch POY:" not in text_95
 
 
@@ -159,14 +163,14 @@ def test_season_awards_2023_24_full_ground_truth():
     """Verify authentic historical 2023-24 awards with 0% synthetic data."""
     awards = get_season_awards("2023-24")
     assert awards is not None
-    assert awards.mvp == "Nikola Jokic"
+    assert awards.mvp == "Nikola Jokić"
     assert awards.finals_mvp == "Jaylen Brown"
     assert awards.dpoy == "Rudy Gobert"
     assert awards.roty == "Victor Wembanyama"
     assert awards.sixth_man == "Naz Reid"
     assert awards.mip == "Tyrese Maxey"
     assert awards.clutch_poy == "Stephen Curry"
-    assert "Luka Doncic" in (awards.scoring_leader or "")
+    assert "Luka Dončić" in (awards.scoring_leader or "")
     assert awards.coty == "Mark Daigneault"
 
 

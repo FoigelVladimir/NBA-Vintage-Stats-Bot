@@ -338,5 +338,5 @@ def test_comparison_table_width_strict_limit():
     assert "⚖️ <b>СРАВНЕНИЕ ИГРОКОВ (2024-25)</b>" in screen
     assert "Stephen Curry" in screen
     assert "Luka Doncic" in screen
-    assert "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>" in screen
-    assert "Спринт 6" in screen
+    assert "🧠 <b>НЕЙРОСЕТЕВОЙ АНАЛИЗ (AI LAB)</b>" not in screen
+    assert "Спринт 6" not in screen

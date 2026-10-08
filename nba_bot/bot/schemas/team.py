@@ -161,6 +161,8 @@ class LeagueStandingsDTO(BaseModel):
 
     east: list[TeamStandingEntryDTO] = Field(default_factory=list, description="Eastern conference standings")
     west: list[TeamStandingEntryDTO] = Field(default_factory=list, description="Western conference standings")
+    central: list[TeamStandingEntryDTO] = Field(default_factory=list, description="Dated central group, only when the competition had three groups")
+    results_available: bool = True
     unclassified: list[TeamStandingEntryDTO] = Field(default_factory=list, description="Teams without confirmed dated conference")
     season: str = Field(default="", description="Season label")
     fetched_at: Optional[datetime] = None

@@ -7,7 +7,7 @@ from typing import Sequence
 from sqlalchemy import and_, or_, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.database.models import Player, TeamRosterSnapshot, TeamSeasonAppearance
+from bot.database.models import Player, TeamRosterSnapshot, TeamSeasonAppearance, SourceIssue
 from bot.database.write_operations import write_transaction
 from bot.schemas.team import TeamRosterSnapshotDTO, TeamSeasonAppearanceDTO
 
@@ -27,8 +27,16 @@ def participation_exclusions():
 
 
 def trusted_participation():
-    """Do not consult legacy sidecar evidence when filtering stored participation."""
-    return true()
+    """A disputed source period stays hidden using persistent primary evidence."""
+    excluded = select(SourceIssue.id).where(
+        SourceIssue.blocks_publication.is_(True), SourceIssue.status == 'disputed',
+        SourceIssue.source == TeamSeasonAppearance.source,
+        SourceIssue.evidence['kind'].as_string() == 'participation',
+        SourceIssue.evidence['player_id'].as_integer() == TeamSeasonAppearance.player_id,
+        SourceIssue.evidence['season'].as_string() == TeamSeasonAppearance.season,
+        SourceIssue.evidence['source_version'].as_string() == TeamSeasonAppearance.source_version,
+    ).correlate(TeamSeasonAppearance).exists()
+    return ~excluded
 
 
 class SeasonRosterRepository:
@@ -146,7 +154,7 @@ class SeasonRosterRepository:
         records = (await self.session.execute(select(TeamSeasonAppearance.player_id,
             TeamSeasonAppearance.team_name).where(TeamSeasonAppearance.player_id.in_(player_ids),
             TeamSeasonAppearance.season == season,
-            TeamSeasonAppearance.season_type == "Regular Season"))).all()
+            TeamSeasonAppearance.season_type == "Regular Season", trusted_participation()))).all()
         result = {}
         for pid, name in records:
             result.setdefault(pid, set()).add(name)

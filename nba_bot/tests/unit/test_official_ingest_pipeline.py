@@ -233,52 +233,31 @@ async def test_verify_and_sync_player_ids_against_sqlite(engine, authentic_leagu
     await engine.verify_and_sync_player_ids(all_nba, all_def, all_rookie)
 
 
-def test_export_json_registries_and_dynamic_rules_loading(engine, authentic_league_awards_df):
-    """Verify export to bot/analytics/rules/data and immediate dynamic loading in rules modules."""
-    test_season = "2099-00"
-    awards, all_nba, all_def, all_rookie = engine.parse_league_awards_dataframe(authentic_league_awards_df, test_season)
-    playoffs = SeasonPlayoffsSummaryDTO(
-        season=test_season,
-        champion="Boston Celtics",
-        finals_score="4-1",
-        series=[],
-    )
-
+def test_legacy_export_cannot_override_accepted_database(engine, authentic_league_awards_df):
+    """Retired artifacts are ignored; accepted imported DB teams stay readable."""
+    season = '2025-26'
+    before = get_season_awards(season)
+    assert before is not None
+    awards, all_nba, all_def, all_rookie = engine.parse_league_awards_dataframe(authentic_league_awards_df, season)
+    playoffs = SeasonPlayoffsSummaryDTO(season=season, champion='Fixture club', finals_score='4-1', series=[])
+    originals = {name: (DATA_DIR/name).read_bytes() if (DATA_DIR/name).exists() else None
+                 for name in ('awards_registry.json','all_nba_registry.json','all_defensive_registry.json','all_rookie_registry.json','playoffs_registry.json')}
     try:
-        # Export
-        engine.export_json_registries(test_season, awards, all_nba, all_def, all_rookie, playoffs)
-
-        # Dynamic loading verification
-        loaded_awards = get_season_awards(test_season)
-        assert loaded_awards is not None
-        assert loaded_awards.mvp == "Nikola Jokic"
-
-        loaded_nba = get_historical_all_nba_roster(test_season)
-        assert len(loaded_nba) == 3
-
-        loaded_def = get_all_defensive_team(test_season)
-        assert loaded_def is not None
-        assert len(loaded_def.first_team) == 5
-
-        loaded_rookie = get_all_rookie_team(test_season)
-        assert loaded_rookie is not None
-        assert len(loaded_rookie.players) == 5
-
-        loaded_po = build_playoffs_summary(test_season, "Boston Celtics", "Dallas Mavericks", "4-1")
-        assert loaded_po.champion == "Boston Celtics"
+        engine.export_json_registries(season, awards, all_nba, all_def, all_rookie, playoffs)
+        assert get_season_awards(season) == before
+        assert len(get_historical_all_nba_roster(season)) == 3
+        defensive = get_all_defensive_team(season)
+        assert len(defensive.first_team) == 5 and len(defensive.second_team) == 5
+        rookies = get_all_rookie_team(season)
+        assert len(rookies.players) == 5 and len(rookies.second_team) == 5
+        assert build_playoffs_summary(season, 'New York Knicks','San Antonio Spurs','4-1').champion == 'New York Knicks'
     finally:
-        # Cleanup test season from registry files
-        for fname in ["awards_registry.json", "all_nba_registry.json", "all_defensive_registry.json", "all_rookie_registry.json", "playoffs_registry.json"]:
-            fpath = DATA_DIR / fname
-            if fpath.exists():
-                try:
-                    with open(fpath, "r", encoding="utf-8") as f:
-                        d = json.load(f)
-                    d.pop(test_season, None)
-                    with open(fpath, "w", encoding="utf-8") as f:
-                        json.dump(d, f, ensure_ascii=False, indent=2)
-                except Exception:
-                    pass
+        for name, content in originals.items():
+            path = DATA_DIR/name
+            if content is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(content)
 
 
 @pytest.mark.asyncio

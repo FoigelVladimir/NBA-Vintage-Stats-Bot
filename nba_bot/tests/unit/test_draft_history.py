@@ -107,7 +107,7 @@ def test_format_draft_page_pagination_and_rounds():
     assert "│ 1  Z.Risacher   ATL" in page_1
     # Page 2 does not contain pick #1, but contains pick #12 Topic and #17 Knecht
     assert "│ 1  Z.Risacher" not in page_2
-    assert "│ 12 N.Topic" in page_2
+    assert "│ 12 N.Topić" in page_2
     assert "│ 17 D.Knecht" in page_2
 
     # Round 2 contains pick #31
@@ -193,7 +193,7 @@ def test_season_card_kb_has_draft_button_for_completed_seasons():
     # 2026-27 (active/preseason) does NOT have draft button
     kb_26 = get_season_card_kb("2026-27", "2020s")
     buttons_26 = [btn.text for row in kb_26.inline_keyboard for btn in row]
-    assert "🎓 Драфт года" not in buttons_26
+    assert "🎓 Драфт года" in buttons_26  # Draft 2026 already has saved selections.
 
 
 def test_player_card_back_to_draft_button():
@@ -279,14 +279,15 @@ async def test_nba_api_adapter_universal_draft_resolver():
 
     mock_instance = MagicMock()
     mock_instance.get_dict.return_value = mock_payload
-    with patch("nba_api.stats.endpoints.drafthistory.DraftHistory", return_value=mock_instance):
+    with patch("nba_api.stats.endpoints.drafthistory.DraftHistory", return_value=mock_instance) as endpoint:
         draft_78 = await adapter.get_draft_history("1978-79")
         assert draft_78 is not None
         assert draft_78.draft_year == 1978
-        assert len(draft_78.picks) == 2
+        assert len(draft_78.picks) == 202
         assert draft_78.picks[0].player_name == "Mychal Thompson"
         assert draft_78.picks[0].team_tri == "POR"
-        assert draft_78.picks[0].team_name == "Portland Trail Blazers"
+        assert draft_78.picks[0].team_name == "Trail Blazers"
+        endpoint.assert_not_called()
         adapter.cache.set.assert_awaited_with("stats:draft:1978-79", draft_78.model_dump(), ttl=None)
 
 
@@ -301,8 +302,24 @@ async def test_get_draft_history_never_none_all_archive_seasons_1947_to_2026():
 
         draft = get_historical_draft(season_id)
         assert draft is not None, f"get_historical_draft returned None for season {season_id}!"
-        assert draft.draft_year == int(season_id.split("-")[0]), f"Incorrect draft year for season {season_id}!"
+        assert draft.draft_year == max(1947, int(season_id.split("-")[0])), f"Incorrect draft year for season {season_id}!"
         assert len(draft.picks) >= 1, f"Empty draft picks for season {season_id}!"
         assert draft.picks[0].overall_pick == 1, f"Top pick overall is not 1 for season {season_id}!"
         assert draft.picks[0].player_name != "", f"Top pick name is empty for season {season_id}!"
 
+
+
+def test_draft_keyboard_preserves_all_source_rounds():
+    draft = SeasonDraftDTO(season="1978-79", draft_year=1978, picks=[
+        DraftPickDTO(player_name=f"Player {number}", player_id=number,
+                     overall_pick=number, round_num=number)
+        for number in range(1, 11)
+    ])
+    keyboard = get_archive_draft_kb("1978-79", draft, round_num=4, decade="1970s")
+    callbacks = [ArchiveDraftCallback.unpack(button.callback_data)
+                 for row in keyboard.inline_keyboard for button in row
+                 if button.callback_data and button.callback_data.startswith("arch_draft:")]
+    assert set(range(1, 11)) - {4} <= {callback.round_num for callback in callbacks}
+    assert all(callback.round_num != 0 for callback in callbacks)
+    assert any(button.text == "🔹 Раунд 4" and button.callback_data == "arch_noop"
+               for row in keyboard.inline_keyboard for button in row)

@@ -83,7 +83,8 @@ def test_season_awards_2024_25_canonical():
     assert awards.mip == "Dyson Daniels"
     assert awards.clutch_poy == "Jalen Brunson"
     assert awards.coty == "Kenny Atkinson"
-    assert "32.7 PPG" in awards.scoring_leader
+    assert awards.scoring_leader == 'Shai Gilgeous-Alexander'
+    assert awards.scoring_ppg == 32.7
 
 
 def test_season_awards_2025_26_canonical():
@@ -98,7 +99,8 @@ def test_season_awards_2025_26_canonical():
     assert awards.mip == "Nickeil Alexander-Walker"
     assert awards.clutch_poy == "Shai Gilgeous-Alexander"
     assert awards.coty == "Joe Mazzulla"
-    assert "33.5 PPG" in awards.scoring_leader
+    assert awards.scoring_leader == 'Luka Dončić'
+    assert awards.scoring_ppg == 33.5
 
 
 def test_season_awards_2026_27_isolated_none():
@@ -114,7 +116,7 @@ def test_seasons_2024_25_and_2025_26_all_nba_teams():
         assert len(t.players) == 5
     t24_1st = [p.full_name for p in teams_24[0].players]
     assert "Shai Gilgeous-Alexander" in t24_1st
-    assert "Nikola Jokic" in t24_1st
+    assert "Nikola Jokić" in t24_1st
     assert "Jayson Tatum" in t24_1st
 
     teams_25 = get_historical_all_nba_roster("2025-26")
@@ -122,7 +124,7 @@ def test_seasons_2024_25_and_2025_26_all_nba_teams():
     for t in teams_25:
         assert len(t.players) == 5
     t25_1st = [p.full_name for p in teams_25[0].players]
-    assert "Luka Doncic" in t25_1st
+    assert "Luka Dončić" in t25_1st
     assert "Victor Wembanyama" in t25_1st
 
     # 2026-27 has no All-NBA
@@ -177,13 +179,13 @@ def test_seasons_2024_25_and_2025_26_playoffs_full_15_series():
     """Verify full 15-series playoff bracket for 2024-25 and 2025-26."""
     po_24 = build_playoffs_summary("2024-25", "Oklahoma City Thunder", "Indiana Pacers", "4-3")
     assert len(po_24.series) == 15
-    finals_24 = next(s for s in po_24.series if s.round_name == "Finals")
+    finals_24 = next(s for s in po_24.series if s.round_name == "NBA Finals")
     assert finals_24.winner == "OKC"
     assert finals_24.score == "4-3"
 
     po_25 = build_playoffs_summary("2025-26", "New York Knicks", "San Antonio Spurs", "4-1")
     assert len(po_25.series) == 15
-    finals_25 = next(s for s in po_25.series if s.round_name == "Finals")
+    finals_25 = next(s for s in po_25.series if s.round_name == "NBA Finals")
     assert finals_25.winner == "NYK"
     assert finals_25.score == "4-1"
 
@@ -208,9 +210,8 @@ def test_seasons_2024_25_and_2025_26_all_star_game_protocols():
     assert "Team Chuck" in asg_25.rosters
     assert "Team Kenny" in asg_25.rosters
     assert asg_25.tournament_bracket is not None
-    assert "Team Shaq 41 — 25 Team Chuck" in asg_25.tournament_bracket
-    assert asg_25.contest_winners is not None
-    assert "Mac McClung" in asg_25.contest_winners
+    assert "Final: OGs 41–25 Global Stars" in asg_25.tournament_bracket
+    assert asg_25.contest_winners is None  # No accepted contest source in this archive.
 
     # Verify kb generates buttons for all 3 teams
     kb_25 = get_all_star_kb("2024-25", "2020s", asg_25)
@@ -223,15 +224,15 @@ def test_seasons_2024_25_and_2025_26_all_star_game_protocols():
     asg_26 = get_all_star_summary("2025-26")
     assert asg_26.status == ASG_PLAYED
     assert asg_26.mvp_name == "Anthony Edwards"
-    assert asg_26.team_1_score == 47
-    assert asg_26.team_2_score == 21
+    assert (asg_26.team_1_name, asg_26.team_1_score) == ('Stripes', 21)
+    assert (asg_26.team_2_name, asg_26.team_2_score) == ('Stars', 47)
     assert asg_26.rosters is not None
     assert len(asg_26.rosters) == 3
-    assert "USA Stars" in asg_26.rosters
-    assert "USA Stripes" in asg_26.rosters
+    assert "Team Stars" in asg_26.rosters
+    assert "Team Stripes" in asg_26.rosters
     assert "Team World" in asg_26.rosters
     assert asg_26.tournament_bracket is not None
-    assert "Финал" in asg_26.tournament_bracket
+    assert "All-Star Championship: Stripes 21–47 Stars" in asg_26.tournament_bracket
 
     kb_26 = get_all_star_kb("2025-26", "2020s", asg_26)
     kb_26_texts = [btn.text for row in kb_26.inline_keyboard for btn in row]

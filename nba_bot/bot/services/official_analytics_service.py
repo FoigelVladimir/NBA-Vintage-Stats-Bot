@@ -123,7 +123,7 @@ class OfficialAnalyticsService:
             p_name = getattr(bio, "full_name", getattr(bio, "name", f"Player #{pid}"))
 
             adv = None
-            if actual_mode != "career":
+            if actual_mode != "career" and not (isinstance(self.stats_provider, LocalStatsProvider) and target_season):
                 try:
                     adv = await self.stats_provider.get_advanced_stats(pid)
                 except Exception:
@@ -149,6 +149,8 @@ class OfficialAnalyticsService:
                 min_pg = getattr(career, "min_per_game", None)
                 tov = None
                 adv = adv if adv is not None and adv.season == "Career" else None
+                if isinstance(self.stats_provider, LocalStatsProvider):
+                    adv = await self.stats_provider.get_advanced_stats(pid, season='Career')
                 season_label = "Career"
                 raw_team = getattr(bio, "team_name", "NBA") or "NBA"
                 team_abbr = raw_team
@@ -191,12 +193,12 @@ class OfficialAnalyticsService:
                     parts = draft_str.split()
                     if parts and parts[0].isdigit():
                         draft_year = int(parts[0])
-                if not getattr(bio, "is_active", True) and draft_year < 1996 and draft_year > 1940:
+                if not getattr(adv, "impact_coverage_note", None) and not getattr(bio, "is_active", True) and draft_year < 1996 and draft_year > 1940:
                     pm_val = None
                     on_off_val = None
                 else:
                     pm_val = getattr(adv, "plus_minus_per_game", None) if adv else None
-                    on_off_val = (getattr(adv, "on_off_differential", None) or getattr(adv, "on_court_diff", None)) if adv else None
+                    on_off_val = getattr(adv, "on_off_differential", None) if adv else None
 
                 usg_val = metrics.usage_pct
 
@@ -265,6 +267,8 @@ class OfficialAnalyticsService:
                 usage_pct=usg_val,
                 plus_minus=pm_val,
                 on_off_diff=on_off_val,
+                impact_coverage_note=getattr(adv, 'impact_coverage_note', None),
+                impact_complete=getattr(adv, 'impact_complete', None),
             )
 
         p1_season = season1 or season

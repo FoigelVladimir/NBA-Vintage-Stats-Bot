@@ -63,13 +63,13 @@ def test_lineage_new_jersey_nets_vs_brooklyn_nets():
     # 2012-13 season: Move to Barclays Center, Brooklyn
     bkn_13 = FranchiseLineageRegistry.get_team_identity(1610612751, "2012-13")
     assert bkn_13.team_name == "Brooklyn Nets"
-    assert bkn_13.abbreviation == "BKN"
+    assert bkn_13.abbreviation == "BRK"  # Dated archive's explicit code.
     assert bkn_13.city == "Brooklyn"
 
     # 2020-21 season: Big 3 era in Brooklyn
     bkn_21 = FranchiseLineageRegistry.get_team_identity(1610612751, "2020-21")
     assert bkn_21.team_name == "Brooklyn Nets"
-    assert bkn_21.abbreviation == "BKN"
+    assert bkn_21.abbreviation == "BRK"
 
 
 def test_lineage_vancouver_grizzlies_vs_memphis_grizzlies():
@@ -170,7 +170,8 @@ def test_lineage_fallback_without_season():
     ident = FranchiseLineageRegistry.get_team_identity(1610612760, None)
     assert ident.team_name == "Oklahoma City Thunder"
     assert ident.abbreviation == "OKC"
-    assert ident.season == "2025-26"
+    from bot.services.local_stats_provider import current_season
+    assert ident.season == current_season()
 
 
 def test_lineage_stable_franchise_across_decades():
@@ -188,15 +189,15 @@ def test_lineage_unknown_team_id():
     """Verify fallback for completely unknown team ID."""
     ident = FranchiseLineageRegistry.get_team_identity(99999999, "1995-96")
     assert ident.team_id == 99999999
-    assert ident.abbreviation == "NBA"
-    assert ident.team_name == "Team 99999999"
+    assert ident.abbreviation == "—"
+    assert ident.team_name == "Нет данных"
 
 
 def test_get_team_id_by_historical_and_modern_names():
     """Verify that FranchiseLineageRegistry maps historical names to modern team IDs."""
     # Historical names
     assert FranchiseLineageRegistry.get_team_id_by_name("Seattle SuperSonics") == 1610612760
-    assert FranchiseLineageRegistry.get_team_id_by_name("Sonics") == 1610612760
+    assert FranchiseLineageRegistry.get_team_id_by_name("Sonics") is None
     assert FranchiseLineageRegistry.get_team_id_by_name("Vancouver Grizzlies") == 1610612763
     assert FranchiseLineageRegistry.get_team_id_by_name("New Jersey Nets") == 1610612751
     assert FranchiseLineageRegistry.get_team_id_by_name("San Francisco Warriors") == 1610612744

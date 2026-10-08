@@ -25,13 +25,13 @@ from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.cache_service import CacheService, calculate_team_ratings_ttl
 from bot.services.live_daemon import LiveDaemon
 from bot.services.nba_api_adapter import NBAApiAdapter
-from bot.analytics.rules.franchise_lineage import TEAM_ID_TO_ABBR
+from bot.database.primary_history import rows
 
 
 def _generate_sample_dtos(season: str = "2026-27") -> list[TeamAdvancedStatsDTO]:
     """Generate 30 valid TeamAdvancedStatsDTO instances."""
     dtos: list[TeamAdvancedStatsDTO] = []
-    for idx, (tid, abbr) in enumerate(TEAM_ID_TO_ABBR.items(), 1):
+    for idx, (tid, abbr) in enumerate(((row["team_id"],row["abbreviation"]) for row in rows("SELECT team_id,abbreviation FROM archive_current_team_membership WHERE season=? ORDER BY team_id", (season,))), 1):
         dtos.append(
             TeamAdvancedStatsDTO(
                 team_id=tid,

@@ -13,7 +13,7 @@ def sampled():
     spec = importlib.util.spec_from_file_location("sample_audit", ROOT / "scripts/audit_historical_sample.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.audit(ROOT / "nba_bot/nba_bot.db")
+    return module.audit(ROOT / "nba_bot/nba_bot_primary.sqlite")
 
 
 @pytest.mark.parametrize("key", [item["key"] for item in FACTS["sets"] if item["kind"] != "gap"])

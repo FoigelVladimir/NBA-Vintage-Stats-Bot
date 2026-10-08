@@ -73,6 +73,11 @@ async def test_disputed_george_period_hidden_without_deleting_ed_or_source_rows(
                     "source": "kaggle:eoinamoore/PlayerStatistics.csv", "source_version": version})
             await repo.save_appearances([mikan(600012, "George Mikan"),
                 mikan(600012, "George Mikan", 1610612747), mikan(77590, "Ed Mikan")])
+            from bot.database.repositories.sync import SyncRepository
+            await SyncRepository(session).quarantine(issue_key='test-disputed-person-period',
+                source='kaggle:eoinamoore/PlayerStatistics.csv', source_sha256='a'*64,
+                evidence={'kind':'participation', 'player_id':600012, 'season':'1950-51',
+                          'source_version':'515', 'reason':'Conflicting person identity'})
             assert [row.player_id for row in await repo.get_appearances(1610612758, "1950-51")] == [77590]
             assert await repo.get_player_teams(600012, "1950-51") == []
             assert await repo.get_player_season_appearances(600012) == []
