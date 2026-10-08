@@ -151,6 +151,7 @@ def source_handlers(transport, *, session_factory=None):
                 if operation == "get_league_team_ratings":
                     args["force_refresh"] = True
                 value = None
+                daily_complete = False
                 cdn_lane = session_factory is not None and (
                     (operation == "get_scoreboard" and hasattr(transport, "fetch_scoreboard_cdn")) or
                     (operation == "get_game_box_score" and hasattr(transport, "_fetch_cdn_live_box_score")))
@@ -189,6 +190,15 @@ def source_handlers(transport, *, session_factory=None):
                 if operation == "get_active_player_stats":
                     from bot.services.active_player_batch import fetch_active_season_batch
                     value = await fetch_active_season_batch(transport, args["season"])
+                if operation == "get_player_game_batch":
+                    from bot.services.player_game_batch import fetch_player_game_batch
+                    value = await fetch_player_game_batch(transport, **args)
+                    if session_factory is not None:
+                        from bot.services.player_batch_validation import validate_daily_games
+                        daily_complete = await validate_daily_games(value, session_factory)
+                if operation == "get_league_team_ratings":
+                    from bot.services.team_stats_batch import fetch_team_season_batch
+                    value = await fetch_team_season_batch(transport, args["season"])
                 if operation == "get_team_metadata":
                     from bot.services.team_metadata_source import TeamMetadataSource
                     value = await TeamMetadataSource().fetch(transport, args["team_id"], args["season"])
@@ -268,6 +278,10 @@ def source_handlers(transport, *, session_factory=None):
                     raise ValueError("active verification season mismatch")
                 coverage = "complete"
                 ttl = 64800
+            if base_operation in ("get_player_game_batch", "get_league_team_ratings"):
+                # Window membership may change after late official corrections.
+                ttl = 64800
+                coverage = "complete" if base_operation == "get_league_team_ratings" or daily_complete else "partial"
             if base_operation == "get_team_stats" and value.team_id != arguments["team_id"]:
                 raise ValueError("team statistics identity mismatch")
             if base_operation == "get_game_log":
@@ -282,7 +296,7 @@ def source_handlers(transport, *, session_factory=None):
             if base_operation == "get_league_leaders":
                 # Membership of a ranking changes legitimately between publications.
                 fields = frozenset({"value.season", "value.qualification", "value.categories"})
-            if base_operation == "get_active_player_stats":
+            if base_operation in ("get_active_player_stats", "get_player_game_batch"):
                 fields = frozenset({"value"})
             if base_operation == "get_team_roster":
                 # Daily roster membership changes are legitimate. Compare available

@@ -63,6 +63,23 @@ def test_combines_archive_and_live_without_changing_inputs(merger, inputs):
         payload,digest=db.execute('SELECT payload,content_sha256 FROM data_snapshots WHERE id=2').fetchone()
         assert json.loads(payload)['phase_reference']['snapshot_id']==2
         assert hashlib.sha256(payload.encode()).hexdigest()==digest
+
+
+def test_preserves_recent_player_games_and_remaps_snapshot_reference(merger, inputs):
+    archive, live, output = inputs
+    with sqlite3.connect(live) as db:
+        db.executescript('''
+            CREATE TABLE player_game_log_records(game_id TEXT, player_id INTEGER, snapshot_id INTEGER,
+                PRIMARY KEY(game_id,player_id));
+            CREATE INDEX ix_recent_test ON player_game_log_records(player_id);
+            INSERT INTO player_game_log_records VALUES('0022600001',10,1);
+        ''')
+    before = merger.digest_file(live)
+    merger.merge(*inputs)
+    assert merger.digest_file(live) == before
+    with sqlite3.connect(output) as db:
+        assert db.execute('SELECT snapshot_id FROM player_game_log_records').fetchone()[0] == 2
+        assert db.execute("SELECT name FROM sqlite_master WHERE name='ix_recent_test'").fetchone()
         assert db.execute('SELECT next_attempt_at FROM sync_jobs').fetchone()[0]=='2026-10-08 04:00'
         assert db.execute('SELECT conference FROM teams').fetchone()[0]=='East'
 

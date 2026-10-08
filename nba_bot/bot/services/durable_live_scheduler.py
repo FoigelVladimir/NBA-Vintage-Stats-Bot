@@ -17,6 +17,8 @@ class DurableLiveScheduler:
     def __init__(self, local, daemon):
         self.local, self.daemon = local, daemon
         self.next_delay = 5
+        from bot.services.postgame_refresh import PostGameRefreshScheduler
+        self.postgame = PostGameRefreshScheduler(local)
 
     async def _refresh(self, operation, arguments, priority=100):
         await self.local.refresh(operation, arguments, priority=priority,
@@ -29,19 +31,7 @@ class DurableLiveScheduler:
                 source_family="internal", fetched_at=datetime.now(timezone.utc)))
 
     async def schedule_daily_batch(self, day, *, delay=600):
-        marker = "daily-batch:" + day
-        async with self.local.session_factory() as session:
-            repo = SyncRepository(session)
-            if await repo.latest(marker):
-                return
-            at = datetime.now(timezone.utc) + timedelta(seconds=delay)
-            for operation in ("get_standings", "get_league_leaders", "get_active_player_stats"):
-                args = {"season": current_season()}
-                await repo.enqueue(request_key(operation, args), operation, args,
-                    priority=20, at=at, retry_failed=True, respect_retry_at=True)
-        await self._marker(marker, {"scheduled_at": at.isoformat()})
-        if self.local.notify:
-            self.local.notify()
+        return await self.postgame.schedule(day, delay=delay)
 
     async def tick(self):
         now = datetime.now(timezone.utc)
@@ -49,6 +39,7 @@ class DurableLiveScheduler:
         self.daemon.active_watched_games = {
             gid: stamp for gid, stamp in self.daemon.active_watched_games.items() if stamp >= cutoff}
         day = datetime.now(ZoneInfo("America/New_York")).date()
+        await self.postgame.catch_up(day)
         states = []
         missing = False
         for date in (day.isoformat(), (day - timedelta(days=1)).isoformat()):
@@ -109,9 +100,13 @@ class DurableLiveScheduler:
         async with self.local.session_factory() as session:
             repo = SyncRepository(session)
             await repo.cleanup()
-            keys = list(await session.scalars(select(DataSnapshot.data_key).where(
+            recent = datetime.now(timezone.utc) - timedelta(days=3)
+            snapshots = list(await session.scalars(select(DataSnapshot).where(
                 DataSnapshot.accepted.is_(True), DataSnapshot.game_status == "final",
-                DataSnapshot.kind == "get_game_box_score").distinct()))
+                DataSnapshot.kind == "get_game_box_score",
+                DataSnapshot.fetched_at >= recent.replace(tzinfo=None))))
+            keys = {snapshot.data_key for snapshot in snapshots
+                    if snapshot.payload["value"].get("game_date", "")[:10] >= recent.date().isoformat()}
             team_ids = list(await session.scalars(select(Team.id).where(
                 Team.id.between(1610612737, 1610612766))))
         for key in keys:

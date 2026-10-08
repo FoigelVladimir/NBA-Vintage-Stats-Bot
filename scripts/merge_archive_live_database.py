@@ -13,6 +13,7 @@ import sqlite3
 
 LIVE_TABLES = ('live_player_games', 'live_player_seasons',
                'current_team_metadata_evidence')
+OPTIONAL_LIVE_TABLES = ('player_game_log_records',)
 
 
 def readonly(path):
@@ -67,7 +68,8 @@ def merge(archive, live, output):
         for table in ('data_snapshots', 'sync_jobs', 'user_preferences'):
             if [tuple(r) for r in source.execute(f'PRAGMA table_info("{table}")')] != [tuple(r) for r in local.execute(f'PRAGMA table_info("{table}")')]:
                 raise ValueError(f'Runtime schema differs: {table}')
-        if set(LIVE_TABLES) & tables(source):
+        live_tables = LIVE_TABLES + tuple(name for name in OPTIONAL_LIVE_TABLES if name in tables(local))
+        if set(live_tables) & tables(source):
             raise ValueError('Archive already contains live tables; review their contents first')
         with closing(sqlite3.connect(output)) as target:
             target.row_factory = sqlite3.Row
@@ -75,7 +77,7 @@ def merge(archive, live, output):
             target.execute('PRAGMA foreign_keys=ON')
             with target:
                 offset = target.execute('SELECT COALESCE(MAX(id),0) FROM data_snapshots').fetchone()[0]
-                for table in LIVE_TABLES:
+                for table in live_tables:
                     definition = local.execute('SELECT sql FROM sqlite_master WHERE type="table" AND name=?', (table,)).fetchone()
                     if not definition:
                         raise ValueError(f'Local live table missing: {table}')
@@ -115,10 +117,10 @@ def merge(archive, live, output):
                 for snapshot_id in sorted(originals):
                     row = rebuild(snapshot_id)
                     insert(target, 'data_snapshots', row)
-                for table in LIVE_TABLES:
+                for table in live_tables:
                     for raw in local.execute(f'SELECT * FROM "{table}"'):
                         row = dict(raw)
-                        if table == 'live_player_games':
+                        if table in ('live_player_games', 'player_game_log_records'):
                             row['snapshot_id'] += offset
                         insert(target, table, row)
                 # Retain newer execution history, but never shorten either cooldown.

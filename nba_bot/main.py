@@ -71,6 +71,9 @@ async def on_startup() -> None:
     # Start the single-writer queue BEFORE any writes happen
     db_writer.start()
     logging.info("AsyncDatabaseWriter started.")
+    from bot.database.repositories.player_game_logs import PlayerGameLogRepository
+    reused = await PlayerGameLogRepository.bootstrap_recent(get_session)
+    logging.info("Recent player games restored from %s accepted final observations", reused)
 
     logging.info("Pre-warming league context cache...")
     async with get_session() as session:

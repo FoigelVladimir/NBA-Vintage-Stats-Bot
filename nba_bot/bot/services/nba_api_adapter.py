@@ -1103,12 +1103,14 @@ class NBAApiAdapter(BaseStatsProvider):
         season_type: str = "Regular Season",
     ) -> list[GameLogEntryDTO]:
         """Fetch boxscores for recent games partitioned by regular season or playoffs with fallback to last active season."""
-        type_key = "playoffs" if "playoff" in season_type.lower() else "regular"
+        type_key = ("preseason" if "pre" in season_type.lower() else
+                    "playoffs" if "playoff" in season_type.lower() else "regular")
         sub_key = f"{type_key}:{season}" if season else type_key
         cache_key = self.cache.build_key(player_id, "gamelog", sub_key)
         cached = await self.cache.get(cache_key)
-        if cached:
-            return [GameLogEntryDTO.model_validate(e) for e in cached]
+        display_limit = max(0, min(limit, 100))
+        if cached is not None:
+            return [GameLogEntryDTO.model_validate(e) for e in cached][:display_limit]
 
         st_lower = season_type.lower()
         if "pre" in st_lower:
@@ -1128,7 +1130,7 @@ class NBAApiAdapter(BaseStatsProvider):
         from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
         is_retired = (
             player_id in FORCED_RETIRED_PLAYER_IDS
-            or (local_p is not None and not bool(local_p.get("is_active", True)))
+            or (local_p is not None and local_p.get("is_active") is False)
             or self._is_player_retired_static(player_id)
         )
         from unittest.mock import Mock
@@ -1159,11 +1161,10 @@ class NBAApiAdapter(BaseStatsProvider):
             headers = rs.get("headers", []) if rs else []
         except Exception as exc:
             logger.warning(f"Error fetching game log for player {player_id}: {exc}")
-            rows = []
-            headers = []
+            raise
 
         # Fallback to last active season if rows are empty and no specific season was requested
-        if not rows and season is None:
+        if not rows and season is None and nba_season_type != "Pre Season":
             try:
                 career_data = await self._fetch_career_stats_dict(player_id)
                 target_table = "SeasonTotalsPostSeason" if nba_season_type == "Playoffs" else "SeasonTotalsRegularSeason"
@@ -1184,14 +1185,20 @@ class NBAApiAdapter(BaseStatsProvider):
                         headers = fb_rs.get("headers", []) if fb_rs else []
             except Exception as fb_exc:
                 logger.warning(f"Fallback career game log fetch failed for player {player_id}: {fb_exc}")
+                raise
 
         entries: list[GameLogEntryDTO] = []
         for r in rows:
             row = dict(zip(headers, r))
             game_id_val = str(row.get("Game_ID") or row.get("GAME_ID") or "")
             # Strict isolation: if regular season requested, ignore any game_id starting with '001' (preseason)
-            if nba_season_type == "Regular Season" and game_id_val.startswith("001"):
+            expected_prefix = {"Regular Season": "002", "Playoffs": "004", "Pre Season": "001"}[nba_season_type]
+            if game_id_val and not game_id_val.startswith(expected_prefix):
                 continue
+
+            def integer_metric(name):
+                value = row.get(name)
+                return int(value) if value is not None else None
 
             if game_id_val.startswith("001") or "pre" in nba_season_type.lower():
                 entry_badge = "⚡️ PRE"
@@ -1209,24 +1216,24 @@ class NBAApiAdapter(BaseStatsProvider):
                     game_date=str(row.get("GAME_DATE") or "N/A"),
                     matchup=str(row.get("MATCHUP") or "N/A"),
                     wl=str(row.get("WL") or "N/A"),
-                    min=int(row.get("MIN") or 0),
-                    pts=int(row.get("PTS") or 0),
-                    reb=int(row.get("REB") or 0),
-                    ast=int(row.get("AST") or 0),
-                    stl=int(row.get("STL") or 0),
-                    blk=int(row.get("BLK") or 0),
-                    fg_pct=round(float(row.get("FG_PCT") or 0.0), 3),
+                    min=integer_metric("MIN"),
+                    pts=integer_metric("PTS"),
+                    reb=integer_metric("REB"),
+                    ast=integer_metric("AST"),
+                    stl=integer_metric("STL"),
+                    blk=integer_metric("BLK"),
+                    fg_pct=round(float(row["FG_PCT"]), 3) if row.get("FG_PCT") is not None else None,
                     season_type=entry_season_type,
                     game_badge=entry_badge,
                     season_id=effective_season or str(row.get("SEASON_ID") or ""),
                 )
             )
-            if len(entries) >= limit:
+            if len(entries) >= 100:
                 break
 
-        ttl = None if effective_season and effective_season != "2024-25" else TTL_DYNAMIC
+        ttl = TTL_DYNAMIC if not season or effective_season == _current_season_label() else TTL_STATIC
         await self.cache.set(cache_key, [e.model_dump() for e in entries], ttl=ttl)
-        return entries
+        return entries[:display_limit]
 
     async def get_advanced_stats(self, player_id: int, season: Optional[str] = None) -> PlayerAdvancedStatsDTO:
         """Calculate and compile advanced analytical metrics (TS%, eFG%, PIE, True USG, etc.)."""

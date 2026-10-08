@@ -73,7 +73,7 @@ async def test_final_origin_survives_retention_and_watched_entries_expire(maker)
 
 
 @pytest.mark.asyncio
-async def test_daily_final_correction_includes_old_game(maker):
+async def test_nightly_uses_bounded_game_window_instead_of_entire_season(maker):
     local = LocalStatsProvider(session_factory=maker)
     args = {"game_id": "0012600001"}
     async with maker() as session:
@@ -84,7 +84,10 @@ async def test_daily_final_correction_includes_old_game(maker):
     await DurableLiveScheduler(local, LiveDaemon(local)).nightly()
     async with maker() as session:
         job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
-        assert job.arguments == args and job.state == "pending"
+        assert job is None
+        daily = list(await session.scalars(select(SyncJob).where(SyncJob.operation == "get_player_game_batch")))
+        assert len(daily) == 3
+        assert all(row.state == "pending" for row in daily)
 
 
 class Transport:

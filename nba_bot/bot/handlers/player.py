@@ -511,12 +511,21 @@ def format_game_log(
 ) -> str:
     """Format game logs into 2-line hierarchical cards with contextual badges."""
     is_po = "playoff" in season_type.lower()
+    is_preseason = season_type == "Pre Season"
     if entries and entries[0].season_id:
         slice_badge = f"🏆 Плей-офф {entries[0].season_id}" if is_po else f"🏀 Регулярка {entries[0].season_id}"
     else:
         slice_badge = "🏆 Матчи Плей-офф" if is_po else "🏀 Регулярный чемпионат"
 
-    if not bio.is_active:
+    if is_preseason:
+        slice_badge = "⚡ Предсезонка" + (f" {entries[0].season_id}" if entries and entries[0].season_id else "")
+
+    seasons = list(dict.fromkeys(entry.season_id for entry in entries if entry.season_id))
+    if len(seasons) > 1:
+        competition_label = "⚡ Предсезонка" if is_preseason else "🏆 Плей-офф" if is_po else "🏀 Регулярка"
+        slice_badge = f"{competition_label}; сезоны: {' / '.join(seasons)}"
+
+    if bio.is_active is False:
         header_title = f"📜 <b>ПОСЛЕДНИЕ МАТЧИ В АРХИВЕ: {bio.name}</b>"
     else:
         header_title = f"📅 <b>ПОСЛЕДНИЕ МАТЧИ: {bio.name}</b>"
@@ -532,10 +541,12 @@ def format_game_log(
 
     for e in entries:
         header_text = format_game_log_header(e.game_date, e.matchup, e.wl)
-        badge = e.game_badge or ("🏆 ПО" if is_po else "🏀 РЕГ")
+        badge = e.game_badge or ("⚡ PRE" if is_preseason else "🏆 ПО" if is_po else "🏀 РЕГ")
         fg_str = f"{int(round(e.fg_pct * 100))}%" if e.fg_pct is not None else "—"
 
         lines.append(f"• <b>{header_text}</b>")
+        if len(seasons) > 1 and e.season_id:
+            lines.append(f"  Сезон: {e.season_id}")
         lines.append(f"└ {badge} | {e.pts if e.pts is not None else '—'} PTS • {e.reb if e.reb is not None else '—'} REB • {e.ast if e.ast is not None else '—'} AST │ FG {fg_str}")
         if e.series_status:
             lines.append(f"  └ <i>{e.series_status}</i>")
@@ -871,8 +882,14 @@ async def handle_player_nav_callback(
 
         elif action == "gamelog":
             season_sub = callback_data.sub_key or "regular"
-            season_type = "Playoffs" if "playoff" in season_sub.lower() else "Regular Season"
+            season_type = ("Pre Season" if "pre" in season_sub.lower() else
+                           "Playoffs" if "playoff" in season_sub.lower() else "Regular Season")
             bio = await stats_provider.get_player_bio(player_id)
+            if bio is not None and bio.is_active is False:
+                await safe_edit_content(callback,
+                    "Game Log доступен для действующих игроков. История завершившего карьеру игрока — в разделе «Сезоны».",
+                    get_back_to_card_kb(player_id, back_to=back_to))
+                return
             gamelog = await stats_provider.get_game_log(player_id, limit=5, season_type=season_type)
             text = format_game_log(bio, gamelog, season_type=season_type)
             kb = get_gamelog_kb(player_id, season_type=season_type, back_to=back_to)

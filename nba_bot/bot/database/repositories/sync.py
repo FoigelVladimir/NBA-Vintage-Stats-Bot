@@ -141,6 +141,8 @@ class SyncRepository:
             session.add(row)
             await session.flush()
             if row.accepted:
+                from bot.database.repositories.player_game_logs import PlayerGameLogRepository
+                await PlayerGameLogRepository(session).publish(observation, row.id)
                 from bot.database.team_metadata import apply_team_metadata
                 await apply_team_metadata(session, observation)
                 from bot.services.player_stats_sync import PlayerStatsIncrementalUpdater

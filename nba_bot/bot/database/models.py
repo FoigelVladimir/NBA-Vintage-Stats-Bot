@@ -19,6 +19,22 @@ class LivePlayerGame(Base):
     snapshot_id: Mapped[int] = mapped_column(Integer)
 
 
+class PlayerGameLogRecord(Base):
+    """Accepted recent game observations, independent of archive and season totals."""
+    __tablename__ = "player_game_log_records"
+    __table_args__ = (Index("ix_player_recent_games", "player_id", "competition", "season", "game_date"),)
+    game_id: Mapped[str] = mapped_column(String(10), primary_key=True)
+    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    season: Mapped[str] = mapped_column(String(7))
+    competition: Mapped[str] = mapped_column(String(20))
+    game_date: Mapped[str] = mapped_column(String(10))
+    entry: Mapped[dict] = mapped_column(JSON)
+    source: Mapped[str] = mapped_column(String(300))
+    data_key: Mapped[str] = mapped_column(String(300))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime)
+    snapshot_id: Mapped[int] = mapped_column(Integer)
+
+
 class LivePlayerSeason(Base):
     __tablename__ = "live_player_seasons"
     player_id: Mapped[int] = mapped_column(Integer, primary_key=True)
