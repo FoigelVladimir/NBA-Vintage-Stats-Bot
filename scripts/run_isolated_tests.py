@@ -33,7 +33,7 @@ def main() -> int:
         ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
         "staging", "backups", "device_transfer",
         ".env", ".env.*", ".aws", "cookies.txt", "*.cookie",
-        "*.db", "*.db-shm", "*.db-wal", "*.sqlite", "*.sqlite3", "*.sqlite-wal", "*.sqlite-shm", "*.sqlite3-wal", "*.sqlite3-shm", "*.log",
+        "*.db", "*.db-shm", "*.db-wal", "*.sqlite", "*.sqlite3", "*.log",
     )
     with tempfile.TemporaryDirectory(prefix="nba-bot-checks-") as temporary:
         sandbox = Path(temporary).resolve()
@@ -82,23 +82,6 @@ def main() -> int:
         environment["DATABASE_URL"] = "sqlite+aiosqlite:///" + (
             checkout / "nba_bot" / "nba_bot_primary.sqlite"
         ).as_posix()
-        # Run the real additive startup migration against the isolated snapshot.
-        # Newly introduced runtime tables must exist for direct primary reads too.
-        migration = """
-import asyncio
-from bot.database.session import init_db, engine, write_engine
-async def migrate():
-    try:
-        await init_db()
-    finally:
-        await engine.dispose()
-        await write_engine.dispose()
-asyncio.run(migrate())
-"""
-        migrated = subprocess.run([sys.executable, "-c", migration],
-            cwd=checkout / "nba_bot", env=environment)
-        if migrated.returncode:
-            return migrated.returncode
         command = [
             sys.executable, "-m", "pytest", "-q", "--tb=short",
             "-o", "addopts=", "-p", "no:cacheprovider",

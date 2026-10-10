@@ -17,9 +17,8 @@ class BackgroundSyncWorker:
                  concurrency: int = 1, request_timeout: float = 90,
                  idle_seconds: float = 3, max_attempts: int = 3,
                  live_operations: frozenset[str] | None = None,
-                 fallback_operations: frozenset[str] | None = None,
                  invalidate: Callable[[str], Awaitable[None]] | None = None):
-        if not 1 <= concurrency <= 3 or request_timeout <= 0 or idle_seconds <= 0 or max_attempts < 1:
+        if not 1 <= concurrency <= 2 or request_timeout <= 0 or idle_seconds <= 0 or max_attempts < 1:
             raise ValueError("invalid bounded worker settings")
         if session_factory is None:
             from bot.database.session import get_session
@@ -31,11 +30,8 @@ class BackgroundSyncWorker:
         self.idle_seconds = idle_seconds
         self.max_attempts = max_attempts
         self.live_operations = live_operations
-        self.fallback_operations = fallback_operations
-        if live_operations is not None and concurrency < 2:
-            raise ValueError("reserved live worker requires concurrency >= 2")
-        if fallback_operations is not None and (concurrency != 3 or live_operations is None):
-            raise ValueError("reserved fallback worker requires three lanes")
+        if live_operations is not None and concurrency != 2:
+            raise ValueError("reserved live worker requires concurrency=2")
         self.invalidate = invalidate
         self.owner = uuid4().hex
         self._tasks: list[asyncio.Task] = []
@@ -46,14 +42,10 @@ class BackgroundSyncWorker:
         self._wake.set()
 
     async def run_once(self, worker_id: str = "0") -> bool:
-        operations = self.live_operations if worker_id == "1" else (
-            self.fallback_operations if worker_id == "2" else None)
-        excluded = ((self.live_operations or frozenset()) | self.fallback_operations
-                    if worker_id == "0" and self.fallback_operations is not None else frozenset())
         async with self.session_factory() as session:
             job = await SyncRepository(session).claim(
                 f"{self.owner}:{worker_id}", lease_seconds=int(self.request_timeout) + 30,
-                operations=operations, excluded_operations=excluded)
+                operations=self.live_operations if worker_id == "1" else None)
         if job is None:
             return False
         try:
@@ -71,16 +63,10 @@ class BackgroundSyncWorker:
                     await SyncRepository(session).finish(job, error_code="attempt_limit", max_attempts=1)
                 return True
             observation = await asyncio.wait_for(handler(job.arguments), timeout=self.request_timeout)
-            expected_key = job.data_key
-            if job.operation in ("get_scoreboard_fallback", "get_game_box_score_fallback"):
-                from bot.services.local_stats_provider import request_key
-                expected_key = request_key(job.operation.removesuffix("_fallback"), job.arguments)
-            if not isinstance(observation, SnapshotInput) or observation.data_key != expected_key:
+            if not isinstance(observation, SnapshotInput) or observation.data_key != job.data_key:
                 raise ValueError("handler returned wrong snapshot contract/key")
             async with self.session_factory() as session:
                 _, accepted, reason = await SyncRepository(session).publish(observation, job=job)
-                logger.info("Snapshot job=%s operation=%s accepted=%s reason=%s",
-                            job.job_id, job.operation, accepted, reason)
                 if reason == "lease_lost":
                     return True
                 await SyncRepository(session).finish(job, error_code=None if accepted else reason,
@@ -107,8 +93,7 @@ class BackgroundSyncWorker:
         except Exception as exc:
             # Raw request errors can contain URLs/credentials; persist only the class name.
             from bot.services.source_policy import SourceBackpressure
-            logger.warning("Refresh failed job=%s operation=%s arguments=%s attempt=%s error=%s",
-                           job.job_id, job.operation, job.arguments, job.attempts, type(exc).__name__)
+            logger.warning("Refresh failed (%s): %s", job.operation, type(exc).__name__)
             async with self.session_factory() as session:
                 await SyncRepository(session).finish(job, error_code=type(exc).__name__,
                     retry_seconds=exc.retry_seconds if isinstance(exc, SourceBackpressure) else int(60 * 2 ** min(job.attempts - 1, 5) + random.uniform(0, 5)),

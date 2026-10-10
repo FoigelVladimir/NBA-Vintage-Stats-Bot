@@ -18,20 +18,13 @@ from bot.database.repositories.sync import SyncRepository
 from bot.schemas.archive import (AllDefensiveTeamDTO, AllNBATeamDTO, AllRookieTeamDTO,
     AllStarGameSummaryDTO, SeasonDraftDTO, SeasonPlayoffsSummaryDTO)
 from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
-from bot.schemas.leaders import LeagueLeadersDTO
 from bot.schemas.stats import (GameLogEntryDTO, PlayerAdvancedStatsDTO, PlayerBioDTO,
     PlayerCareerStatsDTO, PlayerSeasonStatsDTO, PlayerSeasonSummaryDTO)
-from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO, TeamMetadataDTO
+from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.screen_data_status import note_read
-from bot.services.live_refresh_router import LiveRefreshRouter
-from bot.schemas.player_game_batch import PlayerGameBatch
 
 RESULT_TYPES = {
-    "get_player_game_batch": PlayerGameBatch,
-    "get_team_metadata": TeamMetadataDTO,
-    "get_active_player_stats": dict[int, PlayerSeasonStatsDTO],
-    "get_league_leaders": LeagueLeadersDTO,
     "get_player_bio": PlayerBioDTO, "get_current_season_stats": PlayerSeasonStatsDTO | None,
     "get_career_stats": PlayerCareerStatsDTO | None, "get_seasons_list": list[PlayerSeasonSummaryDTO],
     "get_season_detail": PlayerSeasonStatsDTO | None, "get_game_log": list[GameLogEntryDTO],
@@ -42,7 +35,6 @@ RESULT_TYPES = {
     "get_all_rookie_team": AllRookieTeamDTO | None,
     "get_all_defensive_team": AllDefensiveTeamDTO | None, "get_draft_history": SeasonDraftDTO | None,
     "get_scoreboard": ScoreboardDTO, "get_game_box_score": GameBoxScoreDTO,
-    "get_scoreboard_fallback": ScoreboardDTO, "get_game_box_score_fallback": GameBoxScoreDTO,
 }
 
 
@@ -74,25 +66,16 @@ def request_key(operation: str, arguments: dict) -> str:
 
 
 class LocalStatsProvider(BaseStatsProvider):
-    async def get_team_metadata(self, team_id):
-        return await self._read("get_team_metadata", {"team_id": team_id, "season": current_season()})
-
-    async def get_league_leaders(self, season=None):
-        return await self._read("get_league_leaders", {"season": season or current_season()})
-
     def __init__(self, *, session_factory=None, notify: Callable[[], None] | None = None):
         if session_factory is None:
             from bot.database.session import get_session
             session_factory = get_session
         self.session_factory = session_factory
         self.notify = notify
-        self.refresh_router = LiveRefreshRouter()
 
     async def _read(self, operation, arguments, *, force=False, snapshot_id=None):
         from sqlalchemy import select
         queued = False
-        refresh_state = None
-        next_retry_at = None
         key = request_key(operation, arguments)
         async with self.session_factory() as session:
             # Historical screens are direct database reads, including negative results.
@@ -112,15 +95,6 @@ class LocalStatsProvider(BaseStatsProvider):
             snapshot = await repo.latest(key, snapshot_id=snapshot_id)
             if snapshot is None and snapshot_id:
                 snapshot = await repo.latest(key)
-            if operation == "get_current_season_stats" and snapshot is None:
-                batch = await repo.latest(request_key("get_active_player_stats", {"season": current_season()}))
-                if batch and batch.fresh_until and batch.fresh_until > datetime.now(timezone.utc):
-                    # GP=0 is a valid empty current-season response, not a reason
-                    # to download the same whole league again for every player card.
-                    raw = batch.payload["value"].get(str(arguments["player_id"]))
-                    if not raw:
-                        note_read(batch)
-                        return None
             stale = snapshot is not None and snapshot.fresh_until is not None and (
                 snapshot.fresh_until <= datetime.now(timezone.utc))
             legacy = None
@@ -130,38 +104,19 @@ class LocalStatsProvider(BaseStatsProvider):
                     return legacy
             if snapshot is None or stale or force:
                 try:
-                    refresh_operation, refresh_args = operation, arguments
-                    if operation == "get_current_season_stats":
-                        refresh_operation, refresh_args = "get_active_player_stats", {"season": current_season()}
-                    job_id = await self.refresh_router.enqueue(repo, refresh_operation, refresh_args,
+                    job_id = await repo.enqueue(key, operation, arguments,
                         priority=100 if operation in ("get_scoreboard", "get_game_box_score") else 20,
-                        retry_failed=True, respect_retry_at=not force)
-                    job = await session.scalar(select(SyncJob).where(SyncJob.id == job_id))
-                    if job is not None:
-                        next_retry_at = job.next_attempt_at.replace(tzinfo=timezone.utc)
-                        refresh_state = ("backoff" if job.state in ("pending", "failed")
-                            and next_retry_at > datetime.now(timezone.utc) else job.state)
-                        queued = refresh_state in ("pending", "running")
+                        retry_failed=force)
+                    state = await session.scalar(select(SyncJob.state).where(SyncJob.id == job_id))
+                    queued = state in ('pending','running')
                 except ValueError as exc:
                     if snapshot is None:
                         raise StatsServiceUnavailableError("Очередь обновления занята. Повторите чуть позже.") from exc
                 if self.notify:
                     self.notify()
             if snapshot is not None:
+                note_read(snapshot, stale=stale, queued=queued)
                 result = TypeAdapter(RESULT_TYPES[operation]).validate_python(snapshot.payload["value"])
-                if operation == "get_standings" and not any(
-                    (team.wins or 0) + (team.losses or 0) > 0
-                    for team in result.east + result.west + result.unclassified
-                ):
-                    membership = await self._legacy(session, operation, arguments)
-                    if membership is not None and not membership.results_available:
-                        # Membership has its own archive evidence, not the timestamp
-                        # or invented results of a preseason API placeholder.
-                        note_read(queued=queued, refresh_state=refresh_state,
-                                  next_retry_at=next_retry_at)
-                        return membership
-                note_read(snapshot, stale=stale, queued=queued,
-                          refresh_state=refresh_state, next_retry_at=next_retry_at)
                 if hasattr(type(result), "model_fields"):
                     metadata = {"fetched_at": snapshot.fetched_at, "is_stale": stale,
                         "snapshot_id": snapshot.snapshot_id}
@@ -169,9 +124,9 @@ class LocalStatsProvider(BaseStatsProvider):
                         if k in type(result).model_fields})
                 return result
             if legacy is not None:
-                note_read(stale=True, queued=queued, refresh_state=refresh_state, next_retry_at=next_retry_at)
+                note_read(stale=True, queued=queued)
                 return legacy
-        note_read(unavailable=True, queued=queued, refresh_state=refresh_state, next_retry_at=next_retry_at)
+        note_read(unavailable=True, queued=queued)
         if not queued:
             raise StatsServiceUnavailableError('Источник текущих данных недоступен. Повторите обновление позже.')
         raise StatsServiceUnavailableError(
@@ -179,23 +134,6 @@ class LocalStatsProvider(BaseStatsProvider):
 
     async def _legacy(self, session, operation, args):
         """Only explicit persistent datasets, never the transport's network fallback."""
-        if operation == "get_team_metadata":
-            from bot.database.models import Team
-            team = await session.get(Team, args["team_id"])
-            if team and team.conference in ("East", "West") and team.division:
-                try:
-                    return TeamMetadataDTO(team_id=team.id, conference=team.conference, division=team.division)
-                except ValueError:
-                    return None
-        if operation == "get_current_season_stats":
-            from bot.database.models import LivePlayerSeason
-            row = await session.get(LivePlayerSeason, (args["player_id"], current_season(), "Regular Season"))
-            if row is not None and row.totals["gp"]:
-                gp = row.totals["gp"]
-                values = {field + "_per_game": row.totals[field] / gp if row.totals[field] is not None else None
-                          for field in ("pts", "reb", "ast", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta")}
-                return PlayerSeasonStatsDTO(season=row.season, gp=gp, observed_games_only=True,
-                    min_per_game=row.totals["seconds"] / (60 * gp), **values)
         if operation == "get_career_stats":
             from bot.database.archive_read_repository import get_player_career_stats
             archived = await asyncio.to_thread(get_player_career_stats, args["player_id"])
@@ -330,16 +268,13 @@ class LocalStatsProvider(BaseStatsProvider):
         return None
 
     async def _static_local(self, session, operation, args):
-        if operation == "get_team_metadata":
-            return True  # _legacy only returns an existing, classified team.
         if operation in ("get_player_bio", "get_career_stats", "get_seasons_list"):
             row = await session.get(Player, args["player_id"])
             return row is not None and (not row.is_active or row.id in FORCED_RETIRED_PLAYER_IDS)
         period = args.get("season") or args.get("season_id")
         return bool(period and period < current_season())
 
-    async def refresh(self, operation: str, arguments: dict, *, priority=50, retry_failed=False,
-                      respect_retry_at=False):
+    async def refresh(self, operation: str, arguments: dict, *, priority=50, retry_failed=False):
         """A UI refresh schedules work without waiting for a source or requiring a snapshot."""
         if archival_request(operation, arguments) or arguments.get('team_id', 1) <= 0:
             return
@@ -348,8 +283,8 @@ class LocalStatsProvider(BaseStatsProvider):
                 player = await session.get(Player, arguments["player_id"])
                 if player is not None and not player.is_active:
                     return
-            await self.refresh_router.enqueue(SyncRepository(session), operation, arguments,
-                priority=priority, retry_failed=retry_failed, respect_retry_at=respect_retry_at)
+            await SyncRepository(session).enqueue(request_key(operation, arguments), operation,
+                arguments, priority=priority, retry_failed=retry_failed)
         if self.notify:
             self.notify()
 
@@ -372,8 +307,25 @@ class LocalStatsProvider(BaseStatsProvider):
         return await self._read("get_season_detail", {"player_id": player_id, "season_id": season_id})
 
     async def get_game_log(self, player_id, limit=5, season=None, season_type="Regular Season"):
-        from bot.services.recent_player_games import read_recent_player_games
-        return await read_recent_player_games(self, player_id, limit, season, season_type)
+        # All pages/users share the same input set; display limits never create extra jobs.
+        if season is None:
+            async with self.session_factory() as session:
+                player = await session.get(Player, player_id)
+                if player is not None and (not player.is_active or player_id in FORCED_RETIRED_PLAYER_IDS):
+                    rows = await SeasonRosterRepository(session).get_player_season_appearances(player_id, season_type)
+                    if not rows:
+                        from bot.database.archive_read_repository import get_player_season_summaries
+                        archived = await asyncio.to_thread(get_player_season_summaries, player_id)
+                        if not archived:
+                            return []
+                        season = archived[0].season_id
+                    else:
+                        season = rows[0].season
+                else:
+                    season = current_season()
+        result = await self._read("get_game_log", {"player_id": player_id, "limit": 100,
+            "season": season, "season_type": season_type})
+        return (result or [])[:max(0, min(limit, 100))]
 
     async def get_advanced_stats(self, player_id, season=None):
         if season:
@@ -391,9 +343,6 @@ class LocalStatsProvider(BaseStatsProvider):
         return await self._read("get_playoffs_summary", {"season": season})
 
     async def get_team_stats(self, team_id, season=None):
-        if (season or current_season()) == current_season():
-            ratings = await self.get_league_team_ratings(season)
-            return next((row for row in ratings or [] if row.team_id == team_id), None)
         return await self._read("get_team_stats", {"team_id": team_id, "season": season or current_season()})
 
     async def get_league_team_ratings(self, season=None, force_refresh=False):

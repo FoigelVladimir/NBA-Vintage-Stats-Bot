@@ -201,7 +201,6 @@ async def test_current_team_card_reads_saved_standings_without_transport(primary
     from bot.handlers.team import callback_team_card
     from tests.conftest import create_mock_callback
     maker,provider=primary
-    monkeypatch.setattr('bot.handlers.team.stats_provider',provider)
     @asynccontextmanager
     async def local_session():
         async with maker() as session: yield session

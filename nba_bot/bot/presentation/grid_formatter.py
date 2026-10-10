@@ -843,10 +843,9 @@ def format_live_scoreboard_header(last_updated: Optional[datetime] = None) -> st
 
     Example: «│ 🟢 LIVE │ Обновлено: HH:MM:SS МСК │»
     """
-    if last_updated is None:
-        return "│ 🟢 LIVE │ Время данных неизвестно │"
-    msk_time = last_updated.astimezone(timezone(timedelta(hours=3))).strftime("%H:%M:%S")
-    return f"│ 🟢 LIVE │ Данные: {msk_time} МСК │"
+    dt = last_updated or datetime.now(timezone(timedelta(hours=3)))
+    msk_time = dt.strftime("%H:%M:%S")
+    return f"│ 🟢 LIVE │ Обновлено: {msk_time} МСК │"
 
 
 def format_game_linescore_table(game: Any, width: int = 28) -> str:

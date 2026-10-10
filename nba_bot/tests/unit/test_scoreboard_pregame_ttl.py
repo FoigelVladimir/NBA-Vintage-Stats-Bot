@@ -119,4 +119,4 @@ async def test_refresh_button_invalidates_cache_and_refetches_when_game_started(
     mock_provider.invalidate_scoreboard_cache.assert_called_once_with("2026-10-04")
     mock_provider.get_scoreboard.assert_called_once_with("2026-10-04")
     assert callback.message.edit_text.called
-    callback.answer.assert_called_with("Запрошено обновление; показан доступный срез.", show_alert=False)
+    callback.answer.assert_called_with("⚡️ Счет обновлен", show_alert=False)

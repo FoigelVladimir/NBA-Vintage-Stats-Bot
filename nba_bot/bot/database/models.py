@@ -6,44 +6,6 @@ from sqlalchemy.orm import Mapped, mapped_column, synonym
 from bot.database.base import Base
 
 
-class LivePlayerGame(Base):
-    """Correction-safe runtime ledger, separate from certified archive totals."""
-    __tablename__ = "live_player_games"
-    game_id: Mapped[str] = mapped_column(String(10), primary_key=True)
-    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    season: Mapped[str] = mapped_column(String(7), index=True)
-    competition: Mapped[str] = mapped_column(String(20))
-    team_id: Mapped[int] = mapped_column(Integer)
-    game_date: Mapped[str] = mapped_column(String(10))
-    statistics: Mapped[dict] = mapped_column(JSON)
-    snapshot_id: Mapped[int] = mapped_column(Integer)
-
-
-class PlayerGameLogRecord(Base):
-    """Accepted recent game observations, independent of archive and season totals."""
-    __tablename__ = "player_game_log_records"
-    __table_args__ = (Index("ix_player_recent_games", "player_id", "competition", "season", "game_date"),)
-    game_id: Mapped[str] = mapped_column(String(10), primary_key=True)
-    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    season: Mapped[str] = mapped_column(String(7))
-    competition: Mapped[str] = mapped_column(String(20))
-    game_date: Mapped[str] = mapped_column(String(10))
-    entry: Mapped[dict] = mapped_column(JSON)
-    source: Mapped[str] = mapped_column(String(300))
-    data_key: Mapped[str] = mapped_column(String(300))
-    fetched_at: Mapped[datetime] = mapped_column(DateTime)
-    snapshot_id: Mapped[int] = mapped_column(Integer)
-
-
-class LivePlayerSeason(Base):
-    __tablename__ = "live_player_seasons"
-    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    season: Mapped[str] = mapped_column(String(7), primary_key=True)
-    competition: Mapped[str] = mapped_column(String(20), primary_key=True)
-    totals: Mapped[dict] = mapped_column(JSON)
-    updated_at: Mapped[datetime] = mapped_column(DateTime)
-
-
 class DataSnapshot(Base):
     """Immutable observation: completeness, trust and freshness are independent."""
 

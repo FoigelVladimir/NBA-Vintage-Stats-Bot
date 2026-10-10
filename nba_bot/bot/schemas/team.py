@@ -33,21 +33,6 @@ class RosterPlayerDTO(BaseModel):
         return self.jersey_number
 
 
-class TeamMetadataDTO(BaseModel):
-    """Dated current classification, independent of regular-season results."""
-    model_config = ConfigDict(frozen=True)
-    team_id: int = Field(ge=1610612737, le=1610612766)
-    conference: Literal["East", "West"]
-    division: Literal["Atlantic", "Central", "Southeast", "Northwest", "Pacific", "Southwest"]
-
-    @model_validator(mode="after")
-    def validate_classification(self):
-        east = {"Atlantic", "Central", "Southeast"}
-        if (self.division in east) != (self.conference == "East"):
-            raise ValueError("conference and division conflict")
-        return self
-
-
 class TeamRosterDTO(BaseModel):
     """Immutable DTO containing complete roster for an NBA team."""
     model_config = ConfigDict(frozen=True)
@@ -165,9 +150,6 @@ class LeagueStandingsDTO(BaseModel):
     results_available: bool = True
     unclassified: list[TeamStandingEntryDTO] = Field(default_factory=list, description="Teams without confirmed dated conference")
     season: str = Field(default="", description="Season label")
-    fetched_at: Optional[datetime] = None
-    snapshot_id: Optional[int] = None
-    is_stale: bool = False
 
 
 class TeamAdvancedStatsDTO(BaseModel):

@@ -136,13 +136,12 @@ class LiveDaemon:
         """Return poll interval in seconds for the given FSM state."""
         target = state or self.state
         if target == LiveFSMState.LIVE_ACTION:
-            from bot.services.live_policy import configured_live_policy
-            return configured_live_policy().scoreboard_seconds
+            return 20
         elif target == LiveFSMState.PRE_GAME:
-            return 180
+            return 300
         elif target == LiveFSMState.FINAL_BURST:
             return 60
-        return 1800
+        return 3600
 
     async def poll_once(self, target_date: Optional[str] = None) -> Optional[ScoreboardDTO]:
         """Execute a single adaptive polling cycle with zero user wait."""
@@ -205,7 +204,7 @@ class LiveDaemon:
 
     async def post_game_sync(self, game_id: str) -> int:
         """Post-game sync: background update of player career stats for participants."""
-        if not game_id or not game_id.startswith(("002", "004")):
+        if not game_id or game_id.startswith("001"):
             logger.info(f"Skipping post_game_sync for preseason game {game_id}")
             return 0
 
@@ -216,12 +215,6 @@ class LiveDaemon:
         synced_count = 0
         incomplete = False
         try:
-            from bot.services.local_stats_provider import LocalStatsProvider
-            if isinstance(self.stats_provider, LocalStatsProvider):
-                await self.stats_provider.refresh("get_game_box_score", {"game_id": game_id},
-                    priority=90, retry_failed=True, respect_retry_at=True)
-                # Accepted protocols are ingested atomically by SyncRepository.publish.
-                return 0
             cache = getattr(self.stats_provider, "cache", None)
             if isinstance(cache, CacheService):
                 await cache.delete(f"stats:game:{game_id}:boxscore")
@@ -232,8 +225,7 @@ class LiveDaemon:
                     for p in team_box.all_players:
                         p_min = getattr(p, "minutes", "0")
                         p_dnp = getattr(p, "is_dnp", False) or str(p_min).upper() == "DNP"
-                        from bot.schemas.scoreboard import _parse_boxscore_minutes_to_seconds
-                        if not p_dnp and p.player_id and _parse_boxscore_minutes_to_seconds(p_min) > 0:
+                        if not p_dnp and p.player_id:
                             player_ids.add(p.player_id)
 
                 for pid in player_ids:
@@ -264,8 +256,8 @@ class LiveDaemon:
         return 0 if incomplete else synced_count
 
     async def nightly_audit(self) -> None:
-        """Nightly scheduled audit (07:30 MSK): update standings & pre-warm stars."""
-        logger.info("🌙 Running Nightly Audit Cron (07:30 MSK)...")
+        """Nightly scheduled audit (09:30 MSK): update standings & pre-warm stars."""
+        logger.info("🌙 Running Nightly Audit Cron (09:30 MSK)...")
         if self.sync_scheduler is not None:
             await self.sync_scheduler.nightly()
             return
@@ -314,8 +306,9 @@ class LiveDaemon:
             except Exception as exc:
                 logger.error(f"LiveDaemon background loop error: {exc}", exc_info=True)
 
-            delay = (self.sync_scheduler.next_delay if self.sync_scheduler is not None
-                     else self.get_poll_interval())
+            delay = self.get_poll_interval()
+            if self.sync_scheduler is not None:
+                delay = 30 if self.state == LiveFSMState.LIVE_ACTION else min(delay, 60)
             try:
                 await asyncio.sleep(delay)
             except asyncio.CancelledError:
@@ -323,13 +316,13 @@ class LiveDaemon:
 
     @staticmethod
     def seconds_until_nightly_audit(now: Optional[datetime] = None) -> float:
-        """Return the delay to the next 07:30 Moscow audit, including date rollover."""
+        """Return the delay to the next 09:30 Moscow audit, including date rollover."""
         moscow = timezone(timedelta(hours=3))
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             current = current.replace(tzinfo=timezone.utc)
         current = current.astimezone(moscow)
-        target = datetime.combine(current.date(), time(7, 30), tzinfo=moscow)
+        target = datetime.combine(current.date(), time(9, 30), tzinfo=moscow)
         if target <= current:
             target += timedelta(days=1)
         return (target - current).total_seconds()

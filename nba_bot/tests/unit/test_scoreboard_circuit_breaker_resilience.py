@@ -95,7 +95,7 @@ async def test_callback_scoreboard_refresh_unmodified_soft_toast():
     cb_data = ScoreboardNavCallback(action="refresh", date_str="2026-10-04")
     await callback_scoreboard_nav(callback, cb_data)
 
-    callback.answer.assert_called_with("Запрошено обновление; показан доступный срез.", show_alert=False)
+    callback.answer.assert_called_with("⚡️ Счет обновлен", show_alert=False)
 
 
 @pytest.mark.asyncio

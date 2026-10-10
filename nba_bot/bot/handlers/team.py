@@ -1,8 +1,6 @@
 """Handlers for the Teams Hub, rosters, standings, and team statistics."""
 import logging
 from typing import Optional
-from datetime import timedelta, timezone
-from html import escape
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
@@ -39,7 +37,7 @@ from bot.keyboards import (
 )
 from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.local_stats_provider import LocalStatsProvider, current_season
+from bot.services.local_stats_provider import LocalStatsProvider
 
 from bot.handlers.screen_request import screen_request, is_current, show_error, navigation, edit as edit_screen
 
@@ -102,16 +100,9 @@ def format_team_card_text(
         champ_line,
         f"{conf_ru} конференция | {division + ' Division' if division else 'Дивизион: нет данных'}",
         "",
+        f"🏆 <b>Текущее положение:</b> #{rank if rank is not None else '—'} на {conf_prep} ({wins if wins is not None else '—'}-{losses if losses is not None else '—'})",
+        f"🔥 <b>Серия:</b> {streak} | <b>Последние 10 матчей:</b> {l10}",
     ]
-    if wins == 0 and losses == 0:
-        lines.append("🏀 В регулярном сезоне команда ещё не сыграла матчей.")
-    elif wins is None or losses is None:
-        lines.append("ℹ️ Текущее положение команды пока недоступно.")
-    else:
-        lines.extend([
-            f"🏆 <b>Текущее положение:</b> #{rank if rank is not None else '—'} на {conf_prep} ({wins}-{losses})",
-            f"🔥 <b>Серия:</b> {streak} | <b>Последние 10 матчей:</b> {l10}",
-        ])
     return "\n".join(lines)
 
 
@@ -194,9 +185,6 @@ def format_standings_text(conference: str, standings: Optional[LeagueStandingsDT
         "💡 <i>GB — отставание, STRK — текущая победная/проигрышная серия. "
         "Срез L10 доступен в индивидуальной карточке команды.</i>",
     ]
-    if standings.fetched_at:
-        stamp = standings.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M МСК")
-        lines.append(f"Данные на {stamp}" + (" · устарели" if standings.is_stale else ""))
     if not standings.results_available:
         lines.append("ℹ️ Состав конференций подтверждён. Результаты текущего сезона ещё не подтверждены источником.")
     if any(t.rank is None for t in teams_list):
@@ -206,30 +194,6 @@ def format_standings_text(conference: str, standings: Optional[LeagueStandingsDT
 
 
 # 1. Main Teams Hub Entry Points
-@router.message(Command("leaders"))
-async def cmd_league_leaders(message: Message) -> None:
-    try:
-        leaders = await stats_provider.get_league_leaders()
-    except StatsServiceUnavailableError as exc:
-        await message.answer(str(exc))
-        return
-    labels = {"PTS": "Очки", "REB": "Подборы", "AST": "Передачи",
-              "FG_PCT": "Точность с игры", "FG3_PCT": "Трёхочковые"}
-    lines = [f"🏀 <b>Лидеры NBA · {escape(leaders.season)}</b>",
-             "Квалифицированные списки NBA, регулярный сезон."]
-    for key, rows in leaders.categories.items():
-        lines.append("\n<b>" + labels.get(key, escape(key)) + "</b>")
-        for rank, row in enumerate(rows, 1):
-            value = f"{row.value:.1%}" if key.endswith("PCT") else f"{row.value:.1f}"
-            lines.append(f"{rank}. {escape(row.name)} — {value}")
-        if not rows:
-            lines.append("Пока нет квалифицированных участников.")
-    if leaders.fetched_at:
-        stamp = leaders.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M МСК")
-        lines.append(f"\nДанные на {stamp}" + (" · устарели" if leaders.is_stale else ""))
-    await message.answer("\n".join(lines))
-
-
 @router.message(F.text == "🏀 Команды")
 @router.message(Command("teams"))
 async def cmd_teams_hub(message: Message) -> None:
@@ -314,14 +278,6 @@ async def callback_team_card(
         return
 
     # Default standing stats
-    if isinstance(stats_provider, LocalStatsProvider):
-        try:
-            metadata = await stats_provider.get_team_metadata(team_id)
-            conference, division = metadata.conference, metadata.division
-        except StatsServiceUnavailableError:
-            conference, division = team.conference, team.division
-    else:
-        conference, division = team.conference, team.division
     rank = None
     wins = None
     losses = None
@@ -329,8 +285,15 @@ async def callback_team_card(
     l10 = "N/A"
 
     try:
-        standings = await stats_provider.get_standings()
-        if standings is None or standings.season != current_season():
+        from bot.services.local_stats_provider import current_season
+        from bot.database.repositories.sync import SyncRepository
+        from bot.services.local_stats_provider import request_key
+        from bot.database.session import get_session
+        # The team card never waits for or schedules standings transport.
+        async with get_session() as session:
+            saved = await SyncRepository(session).latest(request_key('get_standings',{'season':current_season()}))
+        standings = LeagueStandingsDTO.model_validate(saved.payload['value']) if saved else None
+        if standings is None:
             raise LookupError('Current standings not saved')
         all_teams = standings.east + standings.west
         entry = next((e for e in all_teams if e.team_id == team_id), None)
@@ -352,8 +315,8 @@ async def callback_team_card(
     text = format_team_card_text(
         team_name=team.full_name,
         abbreviation=team.abbreviation,
-        conference=conference,
-        division=division,
+        conference=team.conference,
+        division=team.division,
         rank=rank,
         wins=wins,
         losses=losses,
@@ -698,8 +661,6 @@ async def cmd_my_favorite_team(
     rank, wins, losses, streak, l10 = None, None, None, "N/A", "N/A"
     try:
         standings = await stats_provider.get_standings()
-        if standings is None or standings.season != current_season():
-            raise LookupError('Current standings not saved')
         all_teams = standings.east + standings.west
         entry = next((e for e in all_teams if e.team_id == team.id), None)
         if entry:

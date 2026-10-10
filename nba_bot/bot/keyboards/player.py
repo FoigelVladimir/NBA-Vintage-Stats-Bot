@@ -54,7 +54,7 @@ class PlayerNavCallback(CallbackData, prefix="pnav"):
 
 def get_player_card_kb(
     player_id: int,
-    is_active: Optional[bool],
+    is_active: bool,
     back_to: str = "",
     latest_team_id: Optional[int] = None,
     season: Optional[str] = None,
@@ -88,7 +88,7 @@ def get_player_card_kb(
     buttons.append(row_1)
 
     # Row 2: Seasons List and Game Log
-    season_buttons = [
+    buttons.append([
         InlineKeyboardButton(
             text="🗓 Сезоны",
             callback_data=PlayerNavCallback(
@@ -98,17 +98,15 @@ def get_player_card_kb(
                 back_to=back_to,
             ).pack()
         ),
-    ]
-    if is_active is not False:
-        season_buttons.append(InlineKeyboardButton(
+        InlineKeyboardButton(
             text="📅 Game Log",
             callback_data=PlayerNavCallback(
                 player_id=player_id,
                 action="gamelog",
                 back_to=back_to,
             ).pack()
-        ))
-    buttons.append(season_buttons)
+        ),
+    ])
 
     # Pilot release exposes historical statistics; AI is outside its scope.
     buttons.append([
@@ -663,20 +661,12 @@ def get_gamelog_kb(
         back_to=back_to,
     ).pack()
 
-    pre_cb = PlayerNavCallback(
-        player_id=player_id, action="gamelog", sub_key="preseason", back_to=back_to,
-    ).pack()
-
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(text=reg_text, callback_data=reg_cb),
                 InlineKeyboardButton(text=po_text, callback_data=po_cb),
             ],
-            [InlineKeyboardButton(
-                text="🔹 Предсезонка" if season_type == "Pre Season" else "⚡ Предсезонка",
-                callback_data=pre_cb,
-            )],
             [
                 InlineKeyboardButton(
                     text="⬅️ Назад в карточку игрока",

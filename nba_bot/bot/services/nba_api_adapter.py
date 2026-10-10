@@ -10,6 +10,7 @@ from typing import Any, Final, Optional, Union
 import requests
 from nba_api.stats.endpoints import (
     boxscoretraditionalv2,
+    boxscoretraditionalv3,
     commonplayerinfo,
     commonteamroster,
     drafthistory,
@@ -321,16 +322,11 @@ class NBAApiAdapter(BaseStatsProvider):
         """Initialize adapter with optional caching service, proxy, circuit breaker and rate limiter."""
         self.cache = cache_service or CacheService()
         self._proxy = proxy or getattr(config, "nba_proxy", None)
-        self._proxies = list(dict.fromkeys([p for p in [self._proxy, *config.nba_proxies] if p]))
-        self._proxy_index = 0
-        if self._proxies:
-            self._proxy = self._proxies[0]
         self._semaphore = asyncio.Semaphore(1)
         self._last_request_time: float = 0.0
         self._min_request_interval: float = 2.0  # bounded NBA Stats request budget
         self._cdn_semaphore = asyncio.Semaphore(1)
         self._cdn_blocked_until = 0.0
-        self._cdn_blocked_status = 429
         self._cdn_last_request = 0.0
         self.circuit_breaker = CircuitBreaker()
         self.last_ratings_sync_time: Optional[str] = None
@@ -350,8 +346,6 @@ class NBAApiAdapter(BaseStatsProvider):
         async with self._semaphore:
             if time.time() < self._blocked_until:
                 raise SourceBackpressure(429, max(1, int(self._blocked_until-time.time())))
-            if not self.circuit_breaker.can_execute():
-                raise StatsServiceUnavailableError("NBA Stats circuit breaker open")
             # Respect rate limiter interval
             now = time.time()
             elapsed = now - self._last_request_time
@@ -380,9 +374,6 @@ class NBAApiAdapter(BaseStatsProvider):
                     pressure = http_backpressure(getattr(exc, 'response', None))
                     if pressure:
                         self._blocked_until = time.time()+pressure.retry_seconds
-                        if len(self._proxies) > 1:
-                            self._proxy_index = (self._proxy_index + 1) % len(self._proxies)
-                            self._proxy = self._proxies[self._proxy_index]
                         raise pressure from exc
                     logger.warning(
                         f"[NBA API Attempt {attempt}/{max_attempts}] Request failed: {type(exc).__name__}. "
@@ -400,31 +391,21 @@ class NBAApiAdapter(BaseStatsProvider):
                     # Malformed/empty response parsing errors will not improve by
                     # repeating the same request; return control to the fallback.
                     self.circuit_breaker.record_failure()
-                    logger.error("[NBA API Error] Non-retryable response failure: %s", type(exc).__name__)
+                    logger.error("[NBA API Error] Non-retryable response failure: %s", exc)
                     raise StatsServiceUnavailableError(
                         "NBA API вернул ответ, который не удалось обработать"
                     ) from exc
 
-    def cdn_backpressure(self):
-        """Expose the remaining transport pause without attempting another request."""
-        from bot.services.source_policy import SourceBackpressure
-        import math
-        remaining = math.ceil(self._cdn_blocked_until - time.time())
-        return SourceBackpressure(self._cdn_blocked_status, remaining) if remaining > 0 else None
-
     async def _execute_cdn(self, callable_):
         from bot.services.source_policy import SourceBackpressure
         async with self._cdn_semaphore:
-            pressure = self.cdn_backpressure()
-            if pressure is not None:
-                raise pressure
+            if time.time() < self._cdn_blocked_until:
+                raise SourceBackpressure(429, max(1,int(self._cdn_blocked_until-time.time())))
             wait = .5-(time.time()-self._cdn_last_request)
             if wait > 0:
                 await asyncio.sleep(wait)
             self._cdn_last_request=time.time()
-            import inspect
-            task=asyncio.create_task(callable_() if inspect.iscoroutinefunction(callable_)
-                                     else asyncio.to_thread(callable_))
+            task=asyncio.create_task(asyncio.to_thread(callable_))
             try:
                 return await asyncio.shield(task)
             except asyncio.CancelledError:
@@ -432,7 +413,6 @@ class NBAApiAdapter(BaseStatsProvider):
                 raise
             except SourceBackpressure as exc:
                 self._cdn_blocked_until=time.time()+exc.retry_seconds
-                self._cdn_blocked_status = exc.status
                 raise
 
     @staticmethod
@@ -1103,14 +1083,12 @@ class NBAApiAdapter(BaseStatsProvider):
         season_type: str = "Regular Season",
     ) -> list[GameLogEntryDTO]:
         """Fetch boxscores for recent games partitioned by regular season or playoffs with fallback to last active season."""
-        type_key = ("preseason" if "pre" in season_type.lower() else
-                    "playoffs" if "playoff" in season_type.lower() else "regular")
+        type_key = "playoffs" if "playoff" in season_type.lower() else "regular"
         sub_key = f"{type_key}:{season}" if season else type_key
         cache_key = self.cache.build_key(player_id, "gamelog", sub_key)
         cached = await self.cache.get(cache_key)
-        display_limit = max(0, min(limit, 100))
-        if cached is not None:
-            return [GameLogEntryDTO.model_validate(e) for e in cached][:display_limit]
+        if cached:
+            return [GameLogEntryDTO.model_validate(e) for e in cached]
 
         st_lower = season_type.lower()
         if "pre" in st_lower:
@@ -1130,7 +1108,7 @@ class NBAApiAdapter(BaseStatsProvider):
         from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
         is_retired = (
             player_id in FORCED_RETIRED_PLAYER_IDS
-            or (local_p is not None and local_p.get("is_active") is False)
+            or (local_p is not None and not bool(local_p.get("is_active", True)))
             or self._is_player_retired_static(player_id)
         )
         from unittest.mock import Mock
@@ -1161,10 +1139,11 @@ class NBAApiAdapter(BaseStatsProvider):
             headers = rs.get("headers", []) if rs else []
         except Exception as exc:
             logger.warning(f"Error fetching game log for player {player_id}: {exc}")
-            raise
+            rows = []
+            headers = []
 
         # Fallback to last active season if rows are empty and no specific season was requested
-        if not rows and season is None and nba_season_type != "Pre Season":
+        if not rows and season is None:
             try:
                 career_data = await self._fetch_career_stats_dict(player_id)
                 target_table = "SeasonTotalsPostSeason" if nba_season_type == "Playoffs" else "SeasonTotalsRegularSeason"
@@ -1185,20 +1164,14 @@ class NBAApiAdapter(BaseStatsProvider):
                         headers = fb_rs.get("headers", []) if fb_rs else []
             except Exception as fb_exc:
                 logger.warning(f"Fallback career game log fetch failed for player {player_id}: {fb_exc}")
-                raise
 
         entries: list[GameLogEntryDTO] = []
         for r in rows:
             row = dict(zip(headers, r))
             game_id_val = str(row.get("Game_ID") or row.get("GAME_ID") or "")
             # Strict isolation: if regular season requested, ignore any game_id starting with '001' (preseason)
-            expected_prefix = {"Regular Season": "002", "Playoffs": "004", "Pre Season": "001"}[nba_season_type]
-            if game_id_val and not game_id_val.startswith(expected_prefix):
+            if nba_season_type == "Regular Season" and game_id_val.startswith("001"):
                 continue
-
-            def integer_metric(name):
-                value = row.get(name)
-                return int(value) if value is not None else None
 
             if game_id_val.startswith("001") or "pre" in nba_season_type.lower():
                 entry_badge = "⚡️ PRE"
@@ -1216,24 +1189,24 @@ class NBAApiAdapter(BaseStatsProvider):
                     game_date=str(row.get("GAME_DATE") or "N/A"),
                     matchup=str(row.get("MATCHUP") or "N/A"),
                     wl=str(row.get("WL") or "N/A"),
-                    min=integer_metric("MIN"),
-                    pts=integer_metric("PTS"),
-                    reb=integer_metric("REB"),
-                    ast=integer_metric("AST"),
-                    stl=integer_metric("STL"),
-                    blk=integer_metric("BLK"),
-                    fg_pct=round(float(row["FG_PCT"]), 3) if row.get("FG_PCT") is not None else None,
+                    min=int(row.get("MIN") or 0),
+                    pts=int(row.get("PTS") or 0),
+                    reb=int(row.get("REB") or 0),
+                    ast=int(row.get("AST") or 0),
+                    stl=int(row.get("STL") or 0),
+                    blk=int(row.get("BLK") or 0),
+                    fg_pct=round(float(row.get("FG_PCT") or 0.0), 3),
                     season_type=entry_season_type,
                     game_badge=entry_badge,
                     season_id=effective_season or str(row.get("SEASON_ID") or ""),
                 )
             )
-            if len(entries) >= 100:
+            if len(entries) >= limit:
                 break
 
-        ttl = TTL_DYNAMIC if not season or effective_season == _current_season_label() else TTL_STATIC
+        ttl = None if effective_season and effective_season != "2024-25" else TTL_DYNAMIC
         await self.cache.set(cache_key, [e.model_dump() for e in entries], ttl=ttl)
-        return entries[:display_limit]
+        return entries
 
     async def get_advanced_stats(self, player_id: int, season: Optional[str] = None) -> PlayerAdvancedStatsDTO:
         """Calculate and compile advanced analytical metrics (TS%, eFG%, PIE, True USG, etc.)."""
@@ -1532,11 +1505,6 @@ class NBAApiAdapter(BaseStatsProvider):
 
         for r in rs.get("rowSet", []):
             row = dict(zip(headers, r))
-            if row.get("SeasonID") is not None and season is not None:
-                raw_season = str(row["SeasonID"])
-                response_year = raw_season[1:] if len(raw_season) == 5 else raw_season[:4]
-                if response_year != season[:4]:
-                    raise StatsServiceUnavailableError("Период ответа standings не совпадает с запросом")
             t_id = int(row.get("TeamID") or 0)
             raw_conf = str(row.get("Conference") or "")
             is_east = "EAST" in raw_conf.upper()
@@ -1994,7 +1962,6 @@ class NBAApiAdapter(BaseStatsProvider):
         try:
             def _fetch_bs():
                 return boxscoretraditionalv2.BoxScoreTraditionalV2(
-                proxy=self._proxy,
                     game_id=game_id,
                     headers=NBA_HEADERS,
                     timeout=10,
@@ -2061,9 +2028,22 @@ class NBAApiAdapter(BaseStatsProvider):
         URL: https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json
         Returns mapping: game_id -> {home_score, away_score, game_clock, period, status_id, status_text, home_periods, away_periods, home_ot, away_ot}
         """
-        async def _get():
-            from bot.services.live_cdn import fetch_json
-            return await fetch_json(f"https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json")
+        def _get():
+            url = "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json"
+            headers = {
+                "User-Agent": NBA_HEADERS.get("User-Agent", "Mozilla/5.0"),
+                "Accept": "application/json, text/plain, */*",
+                "Origin": "https://www.nba.com",
+                "Referer": "https://www.nba.com/",
+            }
+            resp = requests.get(url, headers=headers, timeout=5)
+            from bot.services.source_policy import http_backpressure
+            pressure=http_backpressure(resp)
+            if pressure:
+                raise pressure
+            if resp.status_code == 200:
+                return resp.json()
+            return None
 
         try:
             data = await self._execute_cdn(_get)
@@ -2112,14 +2092,13 @@ class NBAApiAdapter(BaseStatsProvider):
                 logger.info(f"[CDN LIVE] Successfully fetched {len(live_map)} games from CDN Live endpoint.")
             return live_map
         except Exception as exc:
-            logger.warning("[CDN LIVE] Parse/fetch failed: %s", type(exc).__name__)
+            logger.debug(f"[CDN LIVE] Failed to fetch live data from CDN: {exc}")
             return {}
 
     async def _fetch_scoreboard_v3_scores(self, game_date: str) -> dict[str, dict[str, Any]]:
         """Fetch game scores and status via official ScoreboardV3 endpoint (resilient fallback)."""
         def _get_v3():
             return scoreboardv3.ScoreboardV3(
-                proxy=self._proxy,
                 game_date=game_date,
                 headers=NBA_HEADERS,
                 timeout=10,
@@ -2165,13 +2144,11 @@ class NBAApiAdapter(BaseStatsProvider):
     async def fetch_scoreboard_cdn(self, game_date: str) -> Optional[ScoreboardDTO]:
         """Background primary for today's tabloid, independent of stats.nba.com."""
         from zoneinfo import ZoneInfo
-        day = datetime.now(ZoneInfo("America/New_York")).date()
-        if game_date not in (day.isoformat(), (day - timedelta(days=1)).isoformat()):
+        if game_date != datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d"):
             return None
         self._cdn_board_date = None
         rows = await self._fetch_cdn_live_scoreboard()
         if self._cdn_board_date != game_date:
-            logger.info("[CDN DATE] requested=%s actual=%s", game_date, self._cdn_board_date)
             return None
         games = []
         for gid, row in rows.items():
@@ -2210,7 +2187,6 @@ class NBAApiAdapter(BaseStatsProvider):
 
         def _fetch():
             return scoreboardv2.ScoreboardV2(
-                proxy=self._proxy,
                 game_date=target_date,
                 headers=NBA_HEADERS,
                 timeout=10,
@@ -2648,35 +2624,42 @@ class NBAApiAdapter(BaseStatsProvider):
 
         URL: https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json
         """
-        async def _get():
-            from bot.services.live_cdn import fetch_json
-            return await fetch_json(f"https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json")
+        def _get():
+            url = f"https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json"
+            headers = {
+                "Accept": "application/json, text/plain, */*",
+                "Origin": "https://www.nba.com",
+                "Referer": "https://www.nba.com/",
+                "User-Agent": NBA_HEADERS.get("User-Agent", "Mozilla/5.0"),
+            }
+            resp = requests.get(url, headers=headers, timeout=5)
+            from bot.services.source_policy import http_backpressure
+            pressure=http_backpressure(resp)
+            if pressure:
+                raise pressure
+            if resp.status_code == 200:
+                return resp.json()
+            elif resp.status_code == 404:
+                logger.debug(f"[BOXSCORE CDN] Game {game_id} returned HTTP 404 on CDN.")
+                return None
+            else:
+                logger.debug(f"[BOXSCORE CDN] Game {game_id} returned HTTP {resp.status_code} on CDN.")
+                return None
 
         try:
             data = await self._execute_cdn(_get)
             if not data:
                 return None
             game_data = data.get("game")
-            if game_data and str(game_data.get("gameId")) != game_id:
-                raise ValueError("CDN game identity mismatch")
             if not game_data:
                 return None
-            date = str(game_data.get("gameEt") or game_data.get("gameDate") or "")[:10]
-            datetime.fromisoformat(date)
-            if int(game_data.get("gameStatus") or 0) == 3:
-                for side in ("homeTeam", "awayTeam"):
-                    for player in game_data.get(side, {}).get("players", []):
-                        if str(player.get("played")) == "1":
-                            stats = player.get("statistics", {})
-                            if not {"points", "reboundsTotal", "assists", "minutes"}.issubset(stats):
-                                raise ValueError("incomplete final player inputs")
             parsed = await self._parse_cdn_or_v3_boxscore_data(game_data, game_id)
             if parsed is not None:
                 from bot.services.source_observation import observe_response
                 observe_response("nba_cdn_boxscore", data)
             return parsed
         except Exception as exc:
-            logger.warning("[BOXSCORE CDN] game=%s parse/fetch failed: %s", game_id, type(exc).__name__)
+            logger.debug(f"[BOXSCORE CDN] Failed to fetch live box score from CDN for {game_id}: {exc}")
             return None
 
     async def _parse_cdn_or_v3_boxscore_data(self, game_data: dict[str, Any], game_id: str) -> Optional[GameBoxScoreDTO]:
@@ -2830,9 +2813,6 @@ class NBAApiAdapter(BaseStatsProvider):
                         stl=stl,
                         blk=blk,
                         fg_pct=fg_pct,
-                        fgm=stats.get("fieldGoalsMade"), fga=stats.get("fieldGoalsAttempted"),
-                        fg3m=stats.get("threePointersMade"), fg3a=stats.get("threePointersAttempted"),
-                        ftm=stats.get("freeThrowsMade"), fta=stats.get("freeThrowsAttempted"),
                         plus_minus=plus_minus,
                         is_starter=is_starter,
                         is_dnp=is_dnp,
@@ -2869,8 +2849,8 @@ class NBAApiAdapter(BaseStatsProvider):
         h_starters, h_bench, h_all = _split_and_sort(home_players)
         a_starters, a_bench, a_all = _split_and_sort(away_players)
 
-        h_score_raw = home_team_raw.get("score") if home_team_raw.get("score") is not None else (home_team_raw.get("statistics") or {}).get("points")
-        a_score_raw = away_team_raw.get("score") if away_team_raw.get("score") is not None else (away_team_raw.get("statistics") or {}).get("points")
+        h_score_raw = home_team_raw.get("score") if home_team_raw.get("score") is not None else home_team_raw.get("statistics", {}).get("points")
+        a_score_raw = away_team_raw.get("score") if away_team_raw.get("score") is not None else away_team_raw.get("statistics", {}).get("points")
 
         h_score = int(h_score_raw or 0) if h_score_raw is not None else sum(p.pts for p in h_all)
         a_score = int(a_score_raw or 0) if a_score_raw is not None else sum(p.pts for p in a_all)
@@ -3246,34 +3226,26 @@ class NBAApiAdapter(BaseStatsProvider):
     async def _fetch_traditional_box_score(self, game_id: str) -> GameBoxScoreDTO:
         """Fetch traditional box score via BoxScoreTraditionalV3 or BoxScoreTraditionalV2."""
         # 1. Attempt BoxScoreTraditionalV3 (modern 2025-26 format with player stats)
-        raw_v3 = None
         try:
-            from bot.services.raw_boxscore import RawBoxScoreClient
-            client = RawBoxScoreClient()
-
             def _fetch_v3():
-                return client.fetch(game_id, proxy=self._proxy, headers=NBA_HEADERS)
+                return boxscoretraditionalv3.BoxScoreTraditionalV3(
+                    game_id=game_id,
+                    headers=NBA_HEADERS,
+                    timeout=10,
+                ).get_dict()
 
             raw_v3 = await self._execute_with_resilience(_fetch_v3)
-            box_v3 = client.game(raw_v3, game_id)
+            box_v3 = raw_v3.get("boxScoreTraditional")
             if box_v3 and (box_v3.get("homeTeam", {}).get("players") or box_v3.get("awayTeam", {}).get("players")):
                 res_dto = await self._parse_cdn_or_v3_boxscore_data(box_v3, game_id)
                 if res_dto and (len(res_dto.home_team.all_players) > 0 or len(res_dto.away_team.all_players) > 0):
                     return res_dto
-        except Exception as exc:
-            import traceback
-            frames = traceback.extract_tb(exc.__traceback__)
-            safe_trace = " > ".join(f"{frame.name}:{frame.lineno}" for frame in frames)
-            import hashlib
-            import json
-            digest = hashlib.sha256(json.dumps(raw_v3, sort_keys=True, default=str).encode()).hexdigest() if raw_v3 is not None else "unavailable"
-            logger.warning("[BOXSCORE V3] game=%s endpoint=boxscoretraditionalv3 error=%s sha256=%s frames=%s",
-                           game_id, type(exc).__name__, digest, safe_trace)
+        except Exception as e:
+            logger.debug(f"[BOXSCORE V3] Fallback failed for {game_id}: {e}")
 
         # 2. Legacy BoxScoreTraditionalV2 (archive games and fallback)
         def _fetch_v2():
             return boxscoretraditionalv2.BoxScoreTraditionalV2(
-                proxy=self._proxy,
                 game_id=game_id,
                 headers=NBA_HEADERS,
                 timeout=10,

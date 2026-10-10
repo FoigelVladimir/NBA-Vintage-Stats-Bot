@@ -20,23 +20,3 @@ async def publish_standings_metadata(session, observation):
                     {'id':row['team_id'],'field':field,'value':value,'source':observation.source,
                      'hashes':json.dumps(observation.payload.get('responses',[])), 'date':observation.fetched_at.isoformat()})
     await write_transaction(session,mutation)
-
-
-async def apply_team_metadata(write_session, observation):
-    """Join metadata and its accepted source snapshot in the same writer transaction."""
-    if observation.kind != "get_team_metadata":
-        return
-    body = observation.payload["value"]
-    await write_session.execute(text(
-        'CREATE TABLE IF NOT EXISTS current_team_metadata_evidence '
-        '(team_id INTEGER,field TEXT,value TEXT,source TEXT,source_hashes TEXT,fetched_at TEXT,'
-        'PRIMARY KEY(team_id,field))'))
-    for field in ("conference", "division"):
-        await write_session.execute(text(f"UPDATE teams SET {field}=:value WHERE id=:id"),
-                                    {"id": body["team_id"], "value": body[field]})
-        await write_session.execute(text(
-            'INSERT OR REPLACE INTO current_team_metadata_evidence '
-            'VALUES(:id,:field,:value,:source,:hashes,:date)'),
-            {"id": body["team_id"], "field": field, "value": body[field],
-             "source": observation.source, "hashes": json.dumps(observation.payload.get("responses", [])),
-             "date": observation.fetched_at.isoformat()})

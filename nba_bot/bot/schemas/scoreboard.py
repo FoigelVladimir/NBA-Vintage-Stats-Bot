@@ -41,9 +41,6 @@ class ScoreboardDTO(BaseModel):
     """Aggregate daily scoreboard holding all scheduled, live, and final matches."""
     model_config = ConfigDict(frozen=True)
 
-    fetched_at: Optional[datetime] = None
-    snapshot_id: Optional[int] = None
-    is_stale: bool = False
     date_str: str  # Format: "YYYY-MM-DD"
     nba_game_date: Optional[str] = None  # Explicit ET calendar date "YYYY-MM-DD"
     display_date_msk: Optional[str] = None  # Moscow formatted date (e.g. "04.10" or "03.10 (ночь на 04.10)")
@@ -78,12 +75,6 @@ class BoxScorePlayerItemDTO(BaseModel):
     stl: int = 0
     blk: int = 0
     fg_pct: Optional[float] = None
-    fgm: Optional[int] = Field(default=None, ge=0)
-    fga: Optional[int] = Field(default=None, ge=0)
-    fg3m: Optional[int] = Field(default=None, ge=0)
-    fg3a: Optional[int] = Field(default=None, ge=0)
-    ftm: Optional[int] = Field(default=None, ge=0)
-    fta: Optional[int] = Field(default=None, ge=0)
     plus_minus: Optional[int] = None
     is_starter: bool = False
     is_dnp: bool = False

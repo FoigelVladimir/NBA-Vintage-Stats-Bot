@@ -72,9 +72,9 @@ async def test_final_burst_happens_once_per_game_day(monkeypatch):
 
 
 @pytest.mark.parametrize("now, expected", [
-    (datetime(2026, 10, 5, 4, 29, tzinfo=timezone.utc), 60),
-    (datetime(2026, 10, 5, 4, 30, tzinfo=timezone.utc), 86400),
-    (datetime(2026, 10, 5, 20, 30, tzinfo=timezone.utc), 28800),
+    (datetime(2026, 10, 5, 6, 29, tzinfo=timezone.utc), 60),
+    (datetime(2026, 10, 5, 6, 30, tzinfo=timezone.utc), 86400),
+    (datetime(2026, 10, 5, 20, 30, tzinfo=timezone.utc), 36000),
 ])
 def test_nightly_schedule_uses_moscow_time_and_next_date(now, expected):
     assert LiveDaemon.seconds_until_nightly_audit(now) == expected
