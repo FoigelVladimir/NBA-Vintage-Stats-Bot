@@ -277,29 +277,28 @@ async def callback_conference_teams(
 async def callback_payroll_rank(callback: CallbackQuery, callback_data: TeamNavCallback):
     from decimal import Decimal
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-    from bot.services.finance import read_finance, source_note
+    from bot.services.finance import read_finance, source_note, ranked_payrolls
     ledger = await read_finance(current_season())
-    ranked = sorted((t for t in ledger.teams if t.apron_verified and t.apron_salary is not None),
-        key=lambda t: (-t.apron_salary, t.abbreviation)) if ledger and ledger.thresholds else []
+    ranked = ranked_payrolls(ledger) if ledger else []
     pages = max(1, (len(ranked) + 9) // 10)
     page = max(1, min(callback_data.page, pages))
     buttons = []
     text = f"💰 <b>Платежки · {current_season()}</b>\n"
     if ranked:
-        lines = [" # Клуб  млн $   % cap  A"]
+        lines = [" # Клуб   млн $ % cap A"]
         for index, team in enumerate(ranked[(page-1)*10:page*10], (page-1)*10+1):
-            amount = Decimal(team.apron_salary) / Decimal(1_000_000)
-            percent = Decimal(team.apron_salary) * 100 / ledger.thresholds.salary_cap
+            amount = Decimal(team.cap_salary) / Decimal(1_000_000)
+            percent = Decimal(team.cap_salary) * 100 / ledger.thresholds.salary_cap
             badge = "2" if team.apron_salary > ledger.thresholds.second_apron else "1" if team.apron_salary > ledger.thresholds.first_apron else "—"
-            lines.append(f"{index:2} {team.abbreviation:3} {amount:7.2f} {percent:6.1f} {badge}")
+            lines.append(f"{index:2} {team.abbreviation:3} {amount:7.2f} {percent:5.1f} {badge}")
             buttons.append([InlineKeyboardButton(text=f"{team.abbreviation} · платежка",
                 callback_data=TeamNavCallback(action="payroll", team_id=team.team_id).pack())])
-        text += "Сортировка по сумме для apron.\n<pre>" + escape("\n".join(lines)) + "</pre>\nA: 1 — выше первого, 2 — выше второго apron."
+        text += "Сортировка по сумме для потолка зарплат.\n<pre>" + escape("\n".join(lines)) + "</pre>\nA: 1 — выше первого, 2 — выше второго apron."
         if len(ranked) < 30:
             text += f"\nПодтверждённая выборка: {len(ranked)}/30. Остальные команды пока без позиции."
         text += "\n" + source_note(ledger)
     else:
-        text += "Подтверждённые данные для рейтинга и отметок apron пока не загружены."
+        text += "Данные для рейтинга и отметок apron пока не загружены."
     navigation_buttons = [InlineKeyboardButton(text=label, callback_data=TeamNavCallback(action="payroll_rank", page=target).pack())
         for target, label in ((page-1, "◀️"), (page+1, "▶️")) if 1 <= target <= pages]
     if navigation_buttons:
@@ -312,37 +311,11 @@ async def callback_payroll_rank(callback: CallbackQuery, callback_data: TeamNavC
 @screen_request
 async def callback_team_payroll(callback: CallbackQuery, callback_data: TeamNavCallback):
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-    from bot.keyboards.player import PlayerNavCallback
-    from bot.services.finance import read_finance, source_note, money, apron_badge
+    from bot.services.finance import read_finance, team_finance_details
     ledger = await read_finance(current_season())
     team = next((t for t in ledger.teams if t.team_id == callback_data.team_id), None) if ledger else None
     buttons = []
-    if team:
-        entries = sorted(team.entries, key=lambda e: (e.category != "roster", -(e.cap_hit if e.cap_hit is not None else -1), e.name))
-        pages = max(1, (len(entries) + 7) // 8)
-        page = max(1, min(callback_data.page, pages))
-        lines = [f"💰 <b>{escape(team.team_name)} · {ledger.season}</b>",
-            f"Salary cap: {money(team.cap_salary)}", f"Luxury tax: {money(team.tax_salary)}",
-            f"Apron: {money(team.apron_salary)}", apron_badge(team, ledger), ""]
-        categories = {"roster": "", "dead_money": " · отчислен", "two_way": " · two-way",
-            "cap_hold": " · cap hold", "adjustment": " · корректировка"}
-        for entry in entries[(page-1)*8:page*8]:
-            position = f" · {escape(entry.position)}" if entry.position else ""
-            lines.append(f"• {escape(entry.name)}{position}: {money(entry.cap_hit)}{categories[entry.category]}")
-            if entry.player_id:
-                buttons.append([InlineKeyboardButton(text=entry.name,
-                    callback_data=PlayerNavCallback(player_id=entry.player_id, action="card",
-                        back_to=f"pay_{team.team_id}_{page}").pack())])
-        if team.coverage != "complete":
-            lines.append("⚠️ Платежка может быть неполной.")
-        lines += ["", f"Стр. {page}/{pages}", source_note(ledger)]
-        text = "\n".join(lines)
-        nav = [InlineKeyboardButton(text=label, callback_data=callback_data.model_copy(update={"page": target}).pack())
-            for target, label in ((page-1, "◀️"), (page+1, "▶️")) if 1 <= target <= pages]
-        if nav:
-            buttons.append(nav)
-    else:
-        text = "💰 Подтверждённая платежка этой команды пока не загружена."
+    text = team_finance_details(team, ledger) if team and ledger else "💰 Финансовые показатели пока не опубликованы."
     buttons.append([InlineKeyboardButton(text="⬅️ В карточку команды", callback_data=TeamNavCallback(
         action="card", team_id=callback_data.team_id, conference=callback_data.conference).pack()),
         InlineKeyboardButton(text="💰 Рейтинг", callback_data=TeamNavCallback(action="payroll_rank").pack())])
@@ -477,6 +450,8 @@ async def callback_team_card(
         l10=l10,
         team_id=team_id,
     )
+    from bot.services.finance import team_finance_card_block
+    text += await team_finance_card_block(team_id)
     photo_prefix, link_preview_options = build_zero_payload_preview(team_id, is_player=False)
     text = photo_prefix + text
     kb = get_team_card_kb(team_id=team_id, conference=team.conference, is_favorite=is_fav)
@@ -839,6 +814,8 @@ async def cmd_my_favorite_team(
         l10=l10,
         team_id=team.id,
     )
+    from bot.services.finance import team_finance_card_block
+    text += await team_finance_card_block(team.id)
     photo_prefix, link_preview_options = build_zero_payload_preview(team.id, is_player=False)
     text = photo_prefix + text
     kb = get_team_card_kb(team_id=team.id, conference=team.conference, is_favorite=True)

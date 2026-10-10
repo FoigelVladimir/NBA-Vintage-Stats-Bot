@@ -86,10 +86,6 @@ def get_player_card_kb(
         )
     )
     buttons.append(row_1)
-    if is_active:
-        buttons.append([InlineKeyboardButton(text="💰 Контракт", callback_data=PlayerNavCallback(
-            player_id=player_id, action="contract", back_to=back_to).pack())])
-
     # Row 2: Seasons List and Game Log
     season_buttons = [
         InlineKeyboardButton(

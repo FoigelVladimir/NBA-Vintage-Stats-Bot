@@ -736,16 +736,6 @@ async def send_player_card(
         career_stats=career_stats,
         adv_stats=adv_stats,
     )
-    if bio.is_active:
-        from bot.services.finance import read_finance, money, source_note
-        from bot.services.local_stats_provider import current_season
-        ledger = await read_finance(current_season())
-        contract = next((c for c in ledger.contracts if c.player_id == player_id and c.status == "active"), None) if ledger else None
-        if contract:
-            year = next((y for y in contract.years if y.season == ledger.season), None)
-            text += f"\n\n💰 Контракт: {money(contract.total_value)} · сезон {ledger.season}: {money(year.salary if year else None)}\n{source_note(ledger)}"
-        else:
-            text += "\n\n💰 Контракт: подтверждённые данные пока не загружены."
     keyboard = get_player_card_kb(
         player_id=player_id,
         is_active=bio.is_active,
