@@ -19,7 +19,7 @@ FIELDS = ("pts", "reb", "ast", "stl", "blk", "fgm", "fga", "fg3m", "fg3a", "ftm"
 class PlayerStatsIncrementalUpdater:
     @staticmethod
     async def publish_official_batch(session, observation):
-        if observation.kind != "get_active_player_stats":
+        if observation.kind not in ("get_active_player_stats", "get_active_player_advanced"):
             return
         from bot.database.repositories.sync import SyncRepository, utc_naive, publication_fields
         from bot.services.local_stats_provider import current_season, request_key
@@ -29,7 +29,8 @@ class PlayerStatsIncrementalUpdater:
             pid = int(raw_id)
             if pid not in active or stats["season"] != current_season():
                 continue
-            key = request_key("get_current_season_stats", {"player_id": pid})
+            operation = "get_current_season_stats" if observation.kind == "get_active_player_stats" else "get_advanced_stats"
+            key = request_key(operation, {"player_id": pid})
             previous = await SyncRepository(session).latest(key)
             if previous and previous.fetched_at >= observation.fetched_at:
                 continue
@@ -44,7 +45,7 @@ class PlayerStatsIncrementalUpdater:
                 continue
             body = {"value": stats, "responses": observation.payload.get("responses", [])}
             encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
-            session.add(DataSnapshot(data_key=key, kind="get_current_season_stats", payload=body,
+            session.add(DataSnapshot(data_key=key, kind=operation, payload=body,
                 source=observation.source, source_version=observation.source_version,
                 source_family=observation.source_family, content_sha256=hashlib.sha256(encoded.encode()).hexdigest(),
                 fetched_at=utc_naive(observation.fetched_at), fresh_until=utc_naive(observation.fresh_until),

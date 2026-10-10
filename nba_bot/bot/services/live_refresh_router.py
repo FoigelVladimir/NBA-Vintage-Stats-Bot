@@ -16,7 +16,9 @@ class LiveRefreshRouter:
         key = request_key(operation, arguments)
         if operation in CDN_OPERATIONS:
             job = await repository.session.scalar(select(SyncJob).where(SyncJob.data_key == key))
-            if (job is not None and job.last_error == "SourceBackpressure"
+            from bot.config import config
+            if (config.live_source_mode == "cdn_primary" and job is not None
+                    and job.last_error in ("SourceBackpressure", "source_http_403", "source_http_429")
                     and job.next_attempt_at.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc)):
                 operation += "_fallback"
                 key = request_key(operation, arguments)

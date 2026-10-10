@@ -23,7 +23,7 @@ class PostGameRefreshScheduler:
                     for competition in COMPETITIONS]
         if season == current_season():
             requests += [(operation, {"season": season}) for operation in
-                         ("get_standings", "get_league_leaders", "get_active_player_stats")]
+                         ("get_standings", "get_league_leaders", "get_active_player_stats", "get_active_player_advanced")]
             requests.append(("get_league_team_ratings", {"season": season, "force_refresh": False}))
         marker_key = "daily-refresh-v3:" + day
         async with self.local.session_factory() as session:

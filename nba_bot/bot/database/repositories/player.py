@@ -1,11 +1,11 @@
 """Player repository for interacting with the players table."""
 from typing import Any, Final, Optional, Sequence
-from sqlalchemy import select
+from sqlalchemy import select, case, exists
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
-from bot.database.models import Player
+from bot.database.models import Player, PlayerStatusEvidence
 from bot.database.repositories.base import BaseRepository
 
 # Compatibility symbol; statuses are stored in the configured database.
@@ -104,7 +104,15 @@ class PlayerRepository(BaseRepository[Player]):
                     "full_name": stmt.excluded.full_name,
                     "first_name": stmt.excluded.first_name,
                     "last_name": stmt.excluded.last_name,
-                    "is_active": stmt.excluded.is_active,
+                    "is_active": case((exists(select(PlayerStatusEvidence.player_id).where(
+                        PlayerStatusEvidence.player_id == stmt.excluded.id,
+                        PlayerStatusEvidence.status.in_(('retired','historical','never_played_nba')))), False),
+                        (exists(select(PlayerStatusEvidence.player_id).where(
+                            PlayerStatusEvidence.player_id == stmt.excluded.id,
+                            PlayerStatusEvidence.status == 'unknown')), None),
+                        (exists(select(PlayerStatusEvidence.player_id).where(
+                            PlayerStatusEvidence.player_id == stmt.excluded.id,
+                            PlayerStatusEvidence.status.in_(('active','free_agent')))), True), else_=stmt.excluded.is_active),
                     "team_id": stmt.excluded.team_id,
                     "position": stmt.excluded.position,
                     "jersey": stmt.excluded.jersey,

@@ -1,5 +1,6 @@
 """Handlers and visual formatting for interactive player cards and statistics branches."""
 import logging
+from html import escape
 from typing import Any, Optional
 
 from aiogram import F, Router
@@ -82,9 +83,10 @@ def format_bio_summary(
     """Format the primary overview card with integrated efficiency and impact metrics."""
     from bot.analytics.feature_extractor import FeatureExtractor
 
-    status_emoji = "🟢" if bio.is_active else "⚪"
+    status_emoji = "🟡" if bio.is_active is None else "🟢" if bio.is_active else "⚪"
     status_text = "Статус неизвестен" if bio.is_active is None else ("Активен в NBA" if bio.is_active else "Завершил карьеру")
 
+    status_text = {'active':'Действующий игрок NBA', 'free_agent':'Свободный агент', 'retired':'Завершил карьеру', 'historical':'Исторический игрок NBA', 'never_played_nba':'Не играл в NBA', 'unknown':'Статус неизвестен'}.get(bio.nba_status, status_text)
     team_disp = bio.team_name or "Free Agent"
     if season_stats and season_stats.is_traded:
         team_disp = format_traded_team_label(season_stats.team_abbreviation, season_stats.traded_teams)
@@ -105,6 +107,9 @@ def format_bio_summary(
         f"{status_emoji} <b>Статус:</b> {status_text}",
         "",
     ]
+
+    if bio.nba_status and bio.nba_status != 'unknown' and bio.status_effective_at:
+        lines.insert(-1, f"<i>Статус NBA: источник на {escape(bio.status_effective_at[:10])}</i>")
 
     if bio.is_active and season_stats and season_stats.gp > 0:
         season_header = f"📊 <b>Текущий сезон ({season_stats.season}):</b>"
@@ -367,7 +372,8 @@ def format_season_detail(bio: PlayerBioDTO, season: Optional[PlayerSeasonStatsDT
 
     if season.observed_games_only:
         lines.append(f"⚠️ Учтены только сохранённые матчи: {season.gp}. Покрытие сезона неполное.")
-    return "\n".join(lines)
+    from bot.analytics.season_context import annotate
+    return annotate("\n".join(lines), season)
 
 
 def format_full_season_detail(bio, season, advanced=None, local_rows=()):
@@ -429,7 +435,8 @@ def format_full_season_detail(bio, season, advanced=None, local_rows=()):
             lines.append(f"• {escape(row.team_tri)}: {row.games_played} игр · {points} очков · FG {fg} · FT {ft}")
         if any(row.coverage_status == 'partial' for row in local_rows):
             lines.append("Каталог матчей покрыт частично; сезонные итоги выше читаются из отдельного сезонного архива.")
-    return "\n".join(lines)
+    from bot.analytics.season_context import annotate
+    return annotate("\n".join(lines), advanced or season)
 
 
 def season_report_pages(text, limit=3500):
@@ -653,7 +660,8 @@ def format_advanced_stats(
             lines[start + 1:start + 5] = ["В архиве нет этих показателей для данного периода."]
     if adv and adv.impact_coverage_note:
         lines.append(adv.impact_coverage_note)
-    return "\n".join(lines)
+    from bot.analytics.season_context import annotate
+    return annotate("\n".join(lines), adv or season_stats)
 
 
 def format_ai_insight(bio: PlayerBioDTO, payload: Optional[AIAnalyticsPayloadDTO] = None) -> str:
@@ -728,6 +736,16 @@ async def send_player_card(
         career_stats=career_stats,
         adv_stats=adv_stats,
     )
+    if bio.is_active:
+        from bot.services.finance import read_finance, money, source_note
+        from bot.services.local_stats_provider import current_season
+        ledger = await read_finance(current_season())
+        contract = next((c for c in ledger.contracts if c.player_id == player_id and c.status == "active"), None) if ledger else None
+        if contract:
+            year = next((y for y in contract.years if y.season == ledger.season), None)
+            text += f"\n\n💰 Контракт: {money(contract.total_value)} · сезон {ledger.season}: {money(year.salary if year else None)}\n{source_note(ledger)}"
+        else:
+            text += "\n\n💰 Контракт: подтверждённые данные пока не загружены."
     keyboard = get_player_card_kb(
         player_id=player_id,
         is_active=bio.is_active,
@@ -736,9 +754,11 @@ async def send_player_card(
         season=target_season,
     )
 
-    media_url = build_player_headshot_url(player_id)
-    photo_prefix, preview_opts = build_zero_payload_preview(media_url)
-    text = photo_prefix + text
+    preview_opts = None
+    if player_id > 0:
+        media_url = build_player_headshot_url(player_id)
+        photo_prefix, preview_opts = build_zero_payload_preview(media_url)
+        text = photo_prefix + text
 
     if is_edit:
         from types import SimpleNamespace
@@ -797,6 +817,14 @@ async def handle_player_nav_callback(
     player_id = callback_data.player_id
     action = callback_data.action
     back_to = callback_data.back_to
+    if callback_data.action == "contract":
+        from bot.services.finance import read_finance, contract_text
+        from bot.services.local_stats_provider import current_season
+        ledger = await read_finance(current_season())
+        contracts = [c for c in ledger.contracts if c.player_id == player_id and c.status in ("active", "upcoming")] if ledger else []
+        text = "\n\n".join(contract_text(c, ledger) for c in contracts) if contracts else "💰 Подтверждённые данные о текущем контракте пока не загружены."
+        await safe_edit_content(callback, text, get_back_to_card_kb(player_id, back_to=back_to))
+        return
 
 
     try:
@@ -911,7 +939,7 @@ async def handle_player_nav_callback(
                 seasons = await stats_provider.get_seasons_list(player_id)
                 if seasons:
                     current_stats = await stats_provider.get_season_detail(player_id, seasons[0].season_id)
-                    adv = await asyncio.to_thread(get_player_archive_advanced, player_id, seasons[0].season_id)
+                    adv = await stats_provider.get_advanced_stats(player_id, season=seasons[0].season_id)
                 else:
                     adv = None
             text = format_advanced_stats(bio, adv, current_stats)

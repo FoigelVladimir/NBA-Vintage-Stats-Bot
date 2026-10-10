@@ -8,8 +8,8 @@ FALLBACK_OPERATIONS = frozenset(operation + "_fallback" for operation in CDN_OPE
 
 @dataclass(frozen=True)
 class LivePollingPolicy:
-    scoreboard_seconds: int = 10
-    boxscore_seconds: int = 10
+    scoreboard_seconds: int = 30
+    boxscore_seconds: int = 60
 
     def __post_init__(self) -> None:
         if not all(type(value) is int and 5 <= value <= 60 for value in (

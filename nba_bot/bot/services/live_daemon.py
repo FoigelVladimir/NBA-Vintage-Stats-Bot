@@ -139,10 +139,10 @@ class LiveDaemon:
             from bot.services.live_policy import configured_live_policy
             return configured_live_policy().scoreboard_seconds
         elif target == LiveFSMState.PRE_GAME:
-            return 180
+            return 300
         elif target == LiveFSMState.FINAL_BURST:
             return 60
-        return 1800
+        return 3600
 
     async def poll_once(self, target_date: Optional[str] = None) -> Optional[ScoreboardDTO]:
         """Execute a single adaptive polling cycle with zero user wait."""

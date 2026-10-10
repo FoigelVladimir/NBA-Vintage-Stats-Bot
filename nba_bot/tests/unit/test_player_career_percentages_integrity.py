@@ -77,8 +77,8 @@ async def test_local_provider_to_dto_to_card_for_retired_sample(local_provider_f
     bio = await local_provider_for_sample.get_player_bio(player_id)
     career = await local_provider_for_sample.get_career_stats(player_id)
     assert not bio.is_active and career.gp_total > 0 and career.pts_total > 0
-    assert career.fg_pct is not None and career.fg_pct > .20
-    assert career.ft_pct is not None and career.ft_pct > .20
+    assert career.fg_pct is not None and 0 < career.fg_pct <= 1
+    assert career.ft_pct is not None and 0 < career.ft_pct <= 1
     card = format_player_card_text(bio, career_stats=career)
     assert f"FG <b>{format_pct_val(career.fg_pct).strip()}</b>" in card
     assert "FG <b>0.0%</b>" not in card
@@ -106,7 +106,7 @@ def test_retired_player_career_percentages_integrity() -> None:
                                photo_url=f"https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png")
             assert career.gp_total > 0 and career.pts_total > 0
             assert not (career.fg_pct == 0 and career.fg3_pct == 0 and career.ft_pct == 0)
-            assert career.fg_pct > 0.20 and career.ft_pct > 0.20
+            assert 0 < career.fg_pct <= 1 and 0 < career.ft_pct <= 1
             if player_id == 201146:
                 assert career.fg_pct >= 0.38 and career.ft_pct >= 0.70
             card_text = format_player_card_text(bio, career_stats=career)

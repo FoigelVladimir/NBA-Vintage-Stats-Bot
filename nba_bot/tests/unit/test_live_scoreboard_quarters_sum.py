@@ -135,7 +135,7 @@ async def test_live_scoreboard_quarters_sum_when_pts_zero():
 
 
 @pytest.mark.asyncio
-async def test_live_scoreboard_box_score_fallback_when_quarters_and_pts_empty():
+async def test_stats_scoreboard_missing_scores_does_not_fan_out_to_boxes():
     """Verify that if LineScore has 0 or None for both PTS and quarters during LIVE,
 
     the adapter queries BoxScoreTraditionalV2 TeamStats fallback.
@@ -190,12 +190,12 @@ async def test_live_scoreboard_box_score_fallback_when_quarters_and_pts_empty():
         with patch.object(adapter, "_fetch_box_score_team_pts", new=AsyncMock(return_value=(48, 42))) as mock_bs:
             scoreboard = await adapter.get_scoreboard("2026-10-04")
 
-    assert mock_bs.called
+    mock_bs.assert_not_called()
     assert len(scoreboard.games) == 1
     game = scoreboard.games[0]
     assert game.status == GameStatus.LIVE
-    assert game.home_score == 48
-    assert game.away_score == 42
+    assert game.home_score is None
+    assert game.away_score is None
 
 
 def test_format_cdn_game_clock():
@@ -210,7 +210,7 @@ def test_format_cdn_game_clock():
 @pytest.mark.asyncio
 async def test_live_scoreboard_cdn_priority_when_scores_available():
     """Verify that when CDN endpoint returns live scores, they take priority over 0:0."""
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
 
@@ -282,7 +282,7 @@ async def test_live_scoreboard_cdn_priority_when_scores_available():
 @pytest.mark.asyncio
 async def test_live_scoreboard_v3_fallback_when_cdn_fails():
     """Verify that when CDN fails (e.g. 403 or empty), ScoreboardV3 provides accurate scores."""
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
 

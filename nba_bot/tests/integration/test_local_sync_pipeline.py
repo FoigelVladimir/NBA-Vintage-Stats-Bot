@@ -260,7 +260,7 @@ async def test_source_fallback_cannot_stamp_old_data_fresh(maker):
 
 
 @pytest.mark.asyncio
-async def test_unwatched_live_games_do_not_enqueue_boxscore(maker):
+async def test_unwatched_live_games_enqueue_background_boxscore(maker):
     from zoneinfo import ZoneInfo
     day = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
     game = GameScoreEntryDTO(game_id="0012600001", home_team_id=1, home_team_name="Home", home_team_tri="AAA",
@@ -277,7 +277,9 @@ async def test_unwatched_live_games_do_not_enqueue_boxscore(maker):
     await DurableLiveScheduler(local, daemon).tick()
     async with maker() as session:
         jobs = list(await session.scalars(select(SyncJob)))
-        assert not any(j.operation == "get_game_box_score" for j in jobs)
+        boxes = [j for j in jobs if j.operation == "get_game_box_score"]
+        assert len(boxes) == 1 and boxes[0].arguments == {"game_id": game.game_id}
+        assert boxes[0].priority == 90
     assert daemon.active_watched_games == {}
 
 

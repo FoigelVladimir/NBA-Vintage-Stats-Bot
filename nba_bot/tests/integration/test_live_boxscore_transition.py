@@ -43,7 +43,7 @@ async def test_scheduled_cache_refreshes_after_ttl(monkeypatch):
 
     clock = [1000.0]
     monkeypatch.setattr(cache_module.time, "time", lambda: clock[0])
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache = CacheService()
     adapter._fetch_cdn_live_box_score = AsyncMock(side_effect=[None, box("live", players=True)])
     adapter._fetch_traditional_box_score = AsyncMock(return_value=box("scheduled"))
@@ -65,7 +65,7 @@ async def test_partial_live_response_does_not_mask_later_player_stats(monkeypatc
 
     clock = [1000.0]
     monkeypatch.setattr(cache_module.time, "time", lambda: clock[0])
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache = CacheService()
     adapter._fetch_cdn_live_box_score = AsyncMock(side_effect=[box("live"), box("live", players=True)])
     adapter._fetch_traditional_box_score = AsyncMock(
@@ -87,7 +87,7 @@ async def test_stale_live_snapshot_keeps_real_timestamp(monkeypatch):
 
     clock = [1000.0]
     monkeypatch.setattr(cache_module.time, "time", lambda: clock[0])
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache = CacheService()
     adapter._fetch_cdn_live_box_score = AsyncMock(side_effect=[box("live", players=True), None])
     adapter._fetch_traditional_box_score = AsyncMock(
@@ -95,7 +95,7 @@ async def test_stale_live_snapshot_keeps_real_timestamp(monkeypatch):
     )
 
     first = await adapter.get_game_box_score(GAME_ID)
-    clock[0] += 31
+    clock[0] += 61
     second = await adapter.get_game_box_score(GAME_ID)
     assert second.is_stale is True
     assert second.fetched_at == first.fetched_at
@@ -104,7 +104,7 @@ async def test_stale_live_snapshot_keeps_real_timestamp(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_live_callback_uses_source_players_before_final(monkeypatch):
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache = CacheService()
     adapter._fetch_cdn_live_box_score = AsyncMock(return_value=box("live", players=True))
     adapter._fetch_traditional_box_score = AsyncMock()
@@ -126,7 +126,7 @@ async def test_live_callback_uses_source_players_before_final(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_callback_revalidates_scheduled_box_when_scoreboard_is_live(monkeypatch):
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache = CacheService()
     await adapter.cache.set(f"stats:game:{GAME_ID}:boxscore", box("scheduled"), ttl=30)
     live_board = ScoreboardDTO(

@@ -55,8 +55,8 @@ async def test_corrected_final_is_atomic_idempotent_and_archive_safe(storage):
                          Player(id=2, full_name="Retired", first_name="Retired", last_name="Player", is_active=False)])
         await session.commit()
         repo = SyncRepository(session)
-        for points in (10, 10, 13):
-            assert (await repo.publish(observation(protocol(pts=points))))[1]
+        for offset, points in enumerate((10, 10, 13)):
+            assert (await repo.publish(observation(protocol(pts=points), offset=offset)))[1]
         assert await session.scalar(select(func.count()).select_from(LivePlayerGame)) == 1
         aggregate = await session.get(LivePlayerSeason, (1, "2026-27", "Regular Season"))
         assert aggregate.totals["gp"] == 1 and aggregate.totals["pts"] == 13
@@ -130,8 +130,8 @@ async def test_stats_to_cdn_presentation_loss_does_not_freeze_board(storage):
     async with storage() as session:
         repo = SyncRepository(session)
         assert (await repo.publish(observation(ScoreboardDTO(date_str=date, games=[old]), "get_scoreboard")))[1]
-        assert (await repo.publish(observation(ScoreboardDTO(date_str=date, games=[new]), "get_scoreboard")))[1]
-        result = await repo.publish(observation(ScoreboardDTO(date_str=date, games=[game("scheduled")]), "get_scoreboard"))
+        assert (await repo.publish(observation(ScoreboardDTO(date_str=date, games=[new]), "get_scoreboard", offset=1)))[1]
+        result = await repo.publish(observation(ScoreboardDTO(date_str=date, games=[game("scheduled")]), "get_scoreboard", offset=2))
         assert not result[1]
 
 
@@ -141,11 +141,11 @@ async def test_confirmed_quarters_cannot_disappear(storage):
     async with storage() as session:
         repo = SyncRepository(session)
         await repo.publish(observation(ScoreboardDTO(date_str="2026-10-07", games=[old]), "get_scoreboard"))
-        assert (await repo.publish(observation(ScoreboardDTO(date_str="2026-10-07", games=[game()]), "get_scoreboard")))[2] == "lost_known_fields"
+        assert (await repo.publish(observation(ScoreboardDTO(date_str="2026-10-07", games=[game()]), "get_scoreboard", offset=1)))[2] == "lost_known_fields"
 
 
 @pytest.mark.asyncio
-async def test_scheduler_only_polls_watched_live_games(storage):
+async def test_scheduler_polls_all_live_games_and_prioritizes_watchers(storage):
     day = datetime.now(ZoneInfo("America/New_York")).date()
     local = LocalStatsProvider(session_factory=storage)
     async with storage() as session:
@@ -156,12 +156,14 @@ async def test_scheduler_only_polls_watched_live_games(storage):
     scheduler = DurableLiveScheduler(local, daemon)
     await scheduler.tick()
     async with storage() as session:
-        assert await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score")) is None
+        job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
+        assert job is not None and job.priority == 90
     daemon.mark_game_watched("0022600001")
     await scheduler.tick()
     async with storage() as session:
-        assert await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score")) is not None
-    assert scheduler.next_delay == 10
+        jobs = list(await session.scalars(select(SyncJob).where(SyncJob.operation == "get_game_box_score")))
+        assert len(jobs) == 1 and jobs[0].priority == 100
+    assert scheduler.next_delay == 30
 
 
 @pytest.mark.asyncio
@@ -173,7 +175,7 @@ async def test_delayed_batch_survives_scheduler_restart(storage):
     async with storage() as session:
         repo = SyncRepository(session)
         assert await repo.claim("test") is None
-        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 7
+        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 8
         job = await repo.claim("test", at=datetime.now(timezone.utc) + timedelta(minutes=11))
         assert job.operation in ("get_player_game_batch", "get_standings", "get_league_leaders")
 
@@ -214,7 +216,7 @@ def test_valid_standings_and_refresh_budget(monkeypatch):
 
 def test_new_fsm_and_moscow_cron():
     daemon = LiveDaemon()
-    assert [daemon.get_poll_interval(s) for s in LiveFSMState] == [1800, 180, 10, 60]
+    assert [daemon.get_poll_interval(s) for s in LiveFSMState] == [3600, 300, 30, 60]
     assert daemon.seconds_until_nightly_audit(datetime(2026, 10, 8, 4, 29, tzinfo=timezone.utc)) == 60
 
 

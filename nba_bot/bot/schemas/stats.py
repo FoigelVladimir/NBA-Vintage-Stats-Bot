@@ -6,6 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field
 class PlayerBioDTO(BaseModel):
     """Biographical information and physical attributes of an NBA player."""
     model_config = ConfigDict(frozen=True)
+    status_source: Optional[str] = None
+    status_effective_at: Optional[str] = None
+    nba_status: Optional[str] = None
 
     player_id: int = Field(..., description="NBA Person ID")
     name: str = Field(..., description="Full display name")
@@ -41,6 +44,8 @@ class TeamSeasonSplitDTO(BaseModel):
 class PlayerSeasonStatsDTO(BaseModel):
     """Statistics for a single regular season with era-aware nullable attributes."""
     model_config = ConfigDict(frozen=True)
+    season_position: Optional[str] = None
+    benchmarks: dict[str, dict[str, Optional[float]]] = Field(default_factory=dict)
 
     season: str = Field(..., description="Season label (e.g. 2024-25)")
     observed_games_only: bool = False
@@ -190,6 +195,8 @@ class GameLogEntryDTO(BaseModel):
 class PlayerAdvancedStatsDTO(BaseModel):
     """Advanced and deep analytical basketball metrics."""
     model_config = ConfigDict(frozen=True)
+    season_position: Optional[str] = None
+    benchmarks: dict[str, dict[str, Optional[float]]] = Field(default_factory=dict)
     impact_coverage_note: Optional[str] = None
     impact_complete: Optional[bool] = None
     archive_metrics: dict[str, float] = Field(default_factory=dict, description="Explicit period-specific Advanced archive fields, retaining source units")

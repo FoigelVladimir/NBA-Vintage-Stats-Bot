@@ -102,7 +102,7 @@ async def test_daily_plan_requeues_failed_job_after_restart_and_respects_backoff
         assert failed.state == "failed" and failed.next_attempt_at == deadline
         operations = set(await session.scalars(select(SyncJob.operation)))
         assert {"get_player_game_batch", "get_active_player_stats", "get_league_team_ratings"} <= operations
-        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 7
+        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 8
 
 
 @pytest.mark.asyncio
@@ -167,7 +167,7 @@ async def test_cursor_does_not_advance_on_enqueue_only(storage):
         jobs_before = await session.scalar(select(func.count()).select_from(SyncJob))
     await PostGameRefreshScheduler(scheduler.local).catch_up(day)
     async with storage() as session:
-        assert await session.scalar(select(func.count()).select_from(SyncJob)) == jobs_before == 7
+        assert await session.scalar(select(func.count()).select_from(SyncJob)) == jobs_before == 8
 
 
 @pytest.mark.asyncio

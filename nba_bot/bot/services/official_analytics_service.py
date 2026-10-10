@@ -123,6 +123,7 @@ class OfficialAnalyticsService:
             p_name = getattr(bio, "full_name", getattr(bio, "name", f"Player #{pid}"))
 
             adv = None
+            stats = None
             if actual_mode != "career" and not (isinstance(self.stats_provider, LocalStatsProvider) and target_season):
                 try:
                     adv = await self.stats_provider.get_advanced_stats(pid)
@@ -248,7 +249,7 @@ class OfficialAnalyticsService:
                 player_id=pid,
                 player_name=p_name,
                 team_abbreviation=team_abbr,
-                position=getattr(bio, "position", "N/A") or "N/A",
+                position=(getattr(stats, 'season_position', None) or '—') if actual_mode=='season' else (getattr(bio, "position", "N/A") or "N/A"),
                 season=season_label,
                 pts=pts,
                 reb=reb,
@@ -269,6 +270,8 @@ class OfficialAnalyticsService:
                 on_off_diff=on_off_val,
                 impact_coverage_note=getattr(adv, 'impact_coverage_note', None),
                 impact_complete=getattr(adv, 'impact_complete', None),
+                benchmarks=getattr(adv, 'benchmarks', {}) or getattr(stats, 'benchmarks', {}),
+                season_position=getattr(adv, 'season_position', None) or getattr(stats, 'season_position', None),
             )
 
         p1_season = season1 or season

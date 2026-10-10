@@ -19,6 +19,8 @@ class DurableLiveScheduler:
         self.next_delay = 5
         from bot.services.postgame_refresh import PostGameRefreshScheduler
         self.postgame = PostGameRefreshScheduler(local)
+        from bot.services.coverage_schedule import DailyCoverageScheduler
+        self.coverage = DailyCoverageScheduler(local)
 
     async def _refresh(self, operation, arguments, priority=100):
         await self.local.refresh(operation, arguments, priority=priority,
@@ -40,6 +42,7 @@ class DurableLiveScheduler:
             gid: stamp for gid, stamp in self.daemon.active_watched_games.items() if stamp >= cutoff}
         day = datetime.now(ZoneInfo("America/New_York")).date()
         await self.postgame.catch_up(day)
+        await self.coverage.tick()
         states = []
         missing = False
         for date in (day.isoformat(), (day - timedelta(days=1)).isoformat()):
@@ -67,7 +70,7 @@ class DurableLiveScheduler:
             for game in board.games:
                 phase = game.status.value
                 watched = self.daemon.is_game_watched(game.game_id)
-                if phase not in ("live", "final") or (phase == "live" and not watched):
+                if phase not in ("live", "final"):
                     continue
                 args = {"game_id": game.game_id}
                 async with self.local.session_factory() as session:
@@ -118,5 +121,7 @@ class DurableLiveScheduler:
         await self._refresh("get_league_team_ratings",
             {"season": current_season(), "force_refresh": False}, 10)
         # No per-player fan-out: daily official standings/leaders are the verification lane.
-        day = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+        # At 07:30 MSK it is already the next calendar date in New York.
+        # Audit the completed NBA date; tick still tracks games that finish late.
+        day = (datetime.now(ZoneInfo("America/New_York")).date() - timedelta(days=1)).isoformat()
         await self.schedule_daily_batch("cron:" + day, delay=0)

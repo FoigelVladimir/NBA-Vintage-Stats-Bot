@@ -56,11 +56,24 @@ class BackgroundSyncWorker:
                 operations=operations, excluded_operations=excluded)
         if job is None:
             return False
+        from bot.services.request_budget import RefreshBudget, refresh_budget
+        budget_token = refresh_budget.set(RefreshBudget(priority=job.priority))
         try:
             if job.arguments.get('team_id', 1) <= 0:
                 async with self.session_factory() as session:
                     await SyncRepository(session).finish(job, error_code='internal_team_id', max_attempts=1)
                 return True
+            if job.arguments.get('player_id', 1) < 0:
+                async with self.session_factory() as session:
+                    await SyncRepository(session).finish(job, error_code='internal_player_id', max_attempts=1)
+                return True
+            if 'player_id' in job.arguments:
+                from bot.database.models import PlayerStatusEvidence
+                async with self.session_factory() as session:
+                    evidence = await session.get(PlayerStatusEvidence, job.arguments['player_id'])
+                    if evidence is not None and evidence.status in ('retired','historical','never_played_nba'):
+                        await SyncRepository(session).finish(job, error_code='confirmed_retirement', max_attempts=1)
+                        return True
             handler = self.handlers.get(job.operation)
             if handler is None:
                 async with self.session_factory() as session:
@@ -97,7 +110,7 @@ class BackgroundSyncWorker:
             if accepted and self.invalidate:
                 # Publication already committed: an optional cache error cannot retry source writes.
                 try:
-                    await self.invalidate(job.data_key)
+                    await self.invalidate(expected_key)
                 except Exception as exc:
                     logger.warning("Local cache invalidation failed: %s", type(exc).__name__)
         except asyncio.CancelledError:
@@ -110,9 +123,19 @@ class BackgroundSyncWorker:
             logger.warning("Refresh failed job=%s operation=%s arguments=%s attempt=%s error=%s",
                            job.job_id, job.operation, job.arguments, job.attempts, type(exc).__name__)
             async with self.session_factory() as session:
-                await SyncRepository(session).finish(job, error_code=type(exc).__name__,
+                if isinstance(exc, SourceBackpressure) and exc.attempted:
+                    from datetime import datetime, timedelta, timezone
+                    now = datetime.now(timezone.utc)
+                    await SyncRepository(session).publish(SnapshotInput(
+                        data_key="source-pause:" + exc.origin, kind="source_pause",
+                        payload={"status": exc.status, "until": (now + timedelta(seconds=exc.retry_seconds)).isoformat()},
+                        source="internal:transport", source_version="1", source_family="internal", fetched_at=now))
+                await SyncRepository(session).finish(job, error_code=f"source_http_{exc.status}" if isinstance(exc, SourceBackpressure) and exc.status else type(exc).__name__,
                     retry_seconds=exc.retry_seconds if isinstance(exc, SourceBackpressure) else int(60 * 2 ** min(job.attempts - 1, 5) + random.uniform(0, 5)),
-                    max_attempts=1 if isinstance(exc, SourceBackpressure) and exc.status == 403 else self.max_attempts)
+                    max_attempts=self.max_attempts,
+                    consume_attempt=not isinstance(exc, SourceBackpressure) or exc.attempted)
+        finally:
+            refresh_budget.reset(budget_token)
         return True
 
     async def _run(self, worker_id: str) -> None:

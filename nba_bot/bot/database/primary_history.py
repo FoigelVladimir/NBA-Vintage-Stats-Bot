@@ -94,6 +94,9 @@ def season_awards(season):
         values['scoring_ppg'] = scoring[0]['ppg']
     values = {key: None if isinstance(value, str) and value.strip().casefold() in
               ('tbd', 'n/a', 'unknown', 'нет данных', '—', '-') else value for key, value in values.items()}
+    star = rows("SELECT recipient_names_json FROM archive_all_star_mvp_selection WHERE season=? AND status='accepted'", (season,))
+    if star:
+        values['all_star_mvp'] = '/'.join(json.loads(star[0]['recipient_names_json']))
     return SeasonAwardsDTO(season=season, **values) if any(values.values()) else None
 
 

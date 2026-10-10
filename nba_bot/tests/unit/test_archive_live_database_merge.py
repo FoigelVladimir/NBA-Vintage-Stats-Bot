@@ -132,7 +132,8 @@ def test_merged_standings_keep_freshness_and_archive_explanations():
     assert '08.10 07:00' in text
     assert 'устарели' in text
     assert 'ещё не подтверждены' in text
-    assert 'официальный порядок не подтверждён' in text
+    assert 'официальный порядок не подтверждён' not in text
+    assert '№' in text
     assert 'None-None' not in text
 
 

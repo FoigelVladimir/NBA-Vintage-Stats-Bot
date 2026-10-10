@@ -179,7 +179,7 @@ async def test_e2e_branch_4_game_log():
     chat_msg.edit_text.assert_called_once()
     text = chat_msg.edit_text.call_args.kwargs["text"]
     assert "ПОСЛЕДНИЕ МАТЧИ: LeBron James" in text
-    assert "vs GSW" in text
+    assert "LAL VS GSW" in text
     assert "W (+8)" in text
     assert "🏀 РЕГ" in text
 

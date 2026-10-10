@@ -248,6 +248,7 @@ class SeasonAwardsDTO(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     season: str = Field(..., description="Season label (e.g. 1995-96)")
+    all_star_mvp: Optional[str] = None
     mvp: Optional[str] = Field(default=None, description="Most Valuable Player (established 1955-56)")
     finals_mvp: Optional[str] = Field(default=None, description="Bill Russell Finals MVP (established 1968-69)")
     dpoy: Optional[str] = Field(default=None, description="Defensive Player of the Year (established 1982-83)")
@@ -283,6 +284,7 @@ class DraftPickDTO(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     overall_pick: Optional[int] = Field(default=None, description="Known overall pick number")
+    round_pick: Optional[int] = Field(default=None, description="Confirmed selection number within the round")
     round_num: Optional[int] = Field(default=None, description="Known round number")
     team_id: Optional[int] = Field(default=None, description="NBA team ID when resolved")
     team_name: Optional[str] = Field(default=None, description="Drafting team when identified")

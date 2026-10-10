@@ -291,7 +291,7 @@ def format_game_detail(game: GameScoreEntryDTO, date_str: str) -> str:
     lines = [
         f"🏀 <b>МАТЧ NBA — {date_str}</b>",
         "────────────────────────────",
-        f"{away_emoji} <b>{game.away_team_name}</b> vs <b>{game.home_team_name}</b> {home_emoji}",
+        f"{away_emoji} <b>{game.away_team_name}</b> VS <b>{game.home_team_name}</b> {home_emoji}",
         "",
         f"<b>Статус:</b> {status_str}",
     ]

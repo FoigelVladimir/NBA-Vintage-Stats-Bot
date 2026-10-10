@@ -46,6 +46,7 @@ class ClaimedJob(BaseModel):
     operation: str
     arguments: dict
     attempts: int
+    priority: int = 10
     lease_owner: str
 
 

@@ -106,6 +106,17 @@ class SourceIssue(Base):
     recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+class PlayerStatusEvidence(Base):
+    """Latest explicit official career event; roster absence is not retirement."""
+    __tablename__ = 'player_status_evidence'
+    player_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String(20))
+    effective_at: Mapped[str] = mapped_column(String(30))
+    source_url: Mapped[str] = mapped_column(String(500))
+    source_sha256: Mapped[str] = mapped_column(String(64))
+    fetched_at: Mapped[str] = mapped_column(String(30))
+
+
 class Player(Base):
     """Model representing an NBA player."""
     __tablename__ = "players"
