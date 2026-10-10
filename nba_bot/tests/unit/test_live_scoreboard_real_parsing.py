@@ -126,8 +126,8 @@ async def test_live_scoreboard_parsing_game_status_1_with_points_is_live():
 
 
 @pytest.mark.asyncio
-async def test_live_scoreboard_start_time_passed_triggers_live_status():
-    """Verify that when start_time_utc has passed, status resolves to LIVE even if PTS is initially 0."""
+async def test_elapsed_start_time_alone_does_not_prove_live_status():
+    """Elapsed scheduled tipoff without live source evidence must stay scheduled."""
     adapter = NBAApiAdapter()
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
@@ -147,7 +147,7 @@ async def test_live_scoreboard_start_time_passed_triggers_live_status():
                 "rowSet": [
                     [
                         "2026-10-04", 1, "0012600010", 1, past_time_text, "20261004/CHIMIL",
-                        1610612749, 1610612741, "2026", 1, "11:50", None, None, None,
+                        1610612749, 1610612741, "2026", 0, "", None, None, None,
                         None, "Fiserv Forum", 1,
                     ],
                 ],
@@ -183,9 +183,9 @@ async def test_live_scoreboard_start_time_passed_triggers_live_status():
         scoreboard = await adapter.get_scoreboard("2026-10-04")
 
     g = scoreboard.games[0]
-    assert g.status == GameStatus.LIVE
-    assert g.home_score == 0
-    assert g.away_score == 0
+    assert g.status == GameStatus.SCHEDULED
+    assert g.home_score is None
+    assert g.away_score is None
     assert g.home_team_tri == "MIL"
     assert g.away_team_tri == "CHI"
-    assert "Q1" in str(g.game_clock)
+    assert "Q1" not in str(g.game_clock)

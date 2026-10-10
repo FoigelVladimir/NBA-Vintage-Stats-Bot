@@ -7,6 +7,8 @@ from bot.schemas.ml_features import AIAnalyticsPayloadDTO, OfficialMetricsDTO
 class PlayerCompareItemDTO(BaseModel):
     """Immutable data model representing a single player's season/career boxscore and official metrics."""
     model_config = ConfigDict(frozen=True)
+    season_position: Optional[str] = None
+    benchmarks: dict[str, dict[str, Optional[float]]] = Field(default_factory=dict)
 
     player_id: int
     player_name: str

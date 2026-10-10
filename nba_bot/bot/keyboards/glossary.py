@@ -57,7 +57,7 @@ def get_glossary_overview_kb(
             player_id=int(player),action='season_detail',sub_key=f'{year}-{(year+1)%100:02d}',page=int(page)).pack()))
     elif back_to.startswith('c.'):
         bottom_row.append(InlineKeyboardButton(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
-    elif back_player_id > 0:
+    elif back_player_id != 0:
         from bot.keyboards.player import PlayerNavCallback
         if back_to.startswith("ai_season_"):
             parts = back_to.split("_")
@@ -125,7 +125,7 @@ def get_metric_detail_kb(
     bottom_row: list[InlineKeyboardButton] = []
     if back_to.startswith('c.'):
         bottom_row.append(InlineKeyboardButton(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
-    elif back_player_id > 0:
+    elif back_player_id != 0:
         from bot.keyboards.player import PlayerNavCallback
         if back_to.startswith("ai_season_"):
             parts = back_to.split("_")

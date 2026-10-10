@@ -78,7 +78,7 @@ def test_fsm_final_burst_state_all_final():
 def test_adaptive_poll_intervals():
     """Validate polling intervals for all FSM states."""
     daemon = LiveDaemon()
-    assert daemon.get_poll_interval(LiveFSMState.LIVE_ACTION) == 20
+    assert daemon.get_poll_interval(LiveFSMState.LIVE_ACTION) == 30
     assert daemon.get_poll_interval(LiveFSMState.PRE_GAME) == 300
     assert daemon.get_poll_interval(LiveFSMState.FINAL_BURST) == 60
     assert daemon.get_poll_interval(LiveFSMState.IDLE) == 3600
@@ -213,7 +213,7 @@ def test_format_live_scoreboard_header_formatting():
     """Monospace live header renders correct badge and MSK timestamp."""
     fixed_dt = datetime(2026, 10, 3, 15, 45, 12, tzinfo=timezone.utc)
     header = format_live_scoreboard_header(fixed_dt)
-    assert "│ 🟢 LIVE │ Обновлено: 15:45:12 МСК │" in header
+    assert "│ 🟢 LIVE │ Данные: 18:45:12 МСК │" in header
 
 
 @pytest.mark.asyncio
@@ -241,7 +241,7 @@ async def test_scoreboard_refresh_toast_when_message_not_modified():
     cb_data = ScoreboardNavCallback(action="refresh", date_str="2025-10-22", page=0)
     await callback_scoreboard_nav(callback, cb_data)
 
-    callback.answer.assert_called_with("⚡️ Счет обновлен", show_alert=False)
+    callback.answer.assert_called_with("Запрошено обновление; показан доступный срез.", show_alert=False)
 
 
 @pytest.mark.asyncio

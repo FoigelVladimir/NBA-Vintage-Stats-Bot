@@ -35,3 +35,34 @@ def test_health_rejects_stale_heartbeat_and_failed_writer(tmp_path):
     state['heartbeat']=(datetime.now(timezone.utc)-timedelta(minutes=5)).isoformat()
     path.write_text(json.dumps(state))
     assert not check(path)[0]
+
+
+def test_process_health_is_distinct_from_refresh_health(tmp_path):
+    path = tmp_path/'health.json'
+    state = dict(heartbeat=datetime.now(timezone.utc).isoformat(), writer_running=True,
+        worker_running=True, free_bytes=10*1024**3, refresh_health='degraded')
+    path.write_text(json.dumps(state))
+    assert check(path)[0]
+    assert not check(path, require_refresh=True)[0]
+
+
+def test_source_health_rejects_expired_current_board_but_not_old_live_day(tmp_path):
+    from bot.services.operational_monitor import storage_health
+    path = tmp_path/'source.sqlite'
+    now = datetime.now(timezone.utc)
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE sync_jobs(state TEXT,last_error TEXT,created_at TEXT)')
+        db.execute('CREATE TABLE data_snapshots(id INTEGER PRIMARY KEY,source TEXT,fetched_at TEXT,accepted INTEGER,data_key TEXT,kind TEXT,payload TEXT,fresh_until TEXT,game_status TEXT)')
+        payload = {'value':{'date_str':now.date().isoformat(), 'games':[]}}
+        db.execute('INSERT INTO data_snapshots VALUES(1,?,?,?,?,?,?,?,?)', ('nba',
+            (now-timedelta(minutes=5)).isoformat(),1,'board','get_scoreboard',json.dumps(payload),
+            (now-timedelta(minutes=4)).isoformat(),None))
+    state = storage_health(path)
+    assert state['local_data_available'] and state['refresh_health'] == 'degraded'
+    with sqlite3.connect(path) as db:
+        payload['value']['date_str'] = (now-timedelta(days=4)).date().isoformat()
+        payload['value']['games'] = [{'status':'live'}]
+        db.execute('UPDATE data_snapshots SET payload=?,game_status=?', (json.dumps(payload),'live'))
+    state = storage_health(path)
+    assert state['refresh_health'] == 'unknown'
+    assert state['operations']['get_scoreboard']['overdue_live_keys'] == 0

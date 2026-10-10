@@ -142,6 +142,8 @@ def format_season_card_text(
             lines.append(f"🛡 <b>DPOY:</b> {awards.dpoy}")
         if awards.roty:
             lines.append(f"🌟 <b>ROTY:</b> {awards.roty}")
+        if awards.all_star_mvp:
+            lines.append(f"⭐ <b>MVP Матча звёзд:</b> {awards.all_star_mvp}")
         if awards.sixth_man:
             lines.append(f"⚡️ <b>6th Man:</b> {awards.sixth_man}")
         if awards.mip:
@@ -301,8 +303,8 @@ async def callback_archive_roster(
         current_page = max(1, min(page, (len(appearances) + 7) // 8))
         selected = appearances[(current_page - 1) * 8:current_page * 8]
         lines.append(f"👥 Подтверждено игроков: <b>{len(appearances)}</b> · стр. {current_page}")
-        if excluded or any(row.coverage_status != "complete" for row in appearances):
-            lines.append("⚠️ Список может быть неполным.")
+        if excluded:
+            lines.append("⚠️ Не удалось открыть карточки части участников исходного списка.")
         lines.append("")
         for row in selected:
             mark = " ↔" if row.player_id in multi_team else ""
@@ -697,8 +699,6 @@ async def callback_archive_standings(
         lines.append("<i>В архиве нет таблицы для выбранной группы.</i>")
     if not standings.results_available:
         lines.append('ℹ️ Состав конференций подтверждён. Результаты текущего сезона ещё не подтверждены источником.')
-    if any(t.rank is None for t in conf_teams):
-        lines.append('№ — нумерация по сортировке таблицы; официальный порядок не подтверждён.')
 
     text = "\n".join(lines)
     kb = get_archive_standings_kb(

@@ -1,6 +1,6 @@
 """Local heartbeat and storage/queue status, without an unauthenticated network endpoint."""
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
@@ -9,6 +9,7 @@ import shutil
 import sqlite3
 import time
 from contextlib import closing
+from zoneinfo import ZoneInfo
 
 
 def storage_health(database):
@@ -19,7 +20,51 @@ def storage_health(database):
         snapshots = []
         if 'data_snapshots' in tables:
             snapshots = db.execute('SELECT source,max(fetched_at) FROM data_snapshots WHERE accepted=1 GROUP BY source').fetchall()
+            latest = db.execute('''SELECT kind,fetched_at,fresh_until,game_status,
+                COALESCE(json_extract(payload,'$.value.game_date'),json_extract(payload,'$.value.date_str')),
+                EXISTS(SELECT 1 FROM json_each(payload,'$.value.games') g WHERE json_extract(g.value,'$.status')='live')
+                FROM (SELECT *,row_number() OVER(PARTITION BY data_key ORDER BY fetched_at DESC,id DESC) n
+                      FROM data_snapshots WHERE accepted=1) WHERE n=1 AND kind NOT IN ('scheduler','source_pause')''').fetchall()
+            pauses = db.execute("SELECT data_key,payload FROM (SELECT *,row_number() OVER(PARTITION BY data_key ORDER BY fetched_at DESC,id DESC) n FROM data_snapshots WHERE accepted=1 AND kind='source_pause') WHERE n=1").fetchall()
+        else:
+            latest, pauses = [], []
+        oldest_pending = db.execute("SELECT min(created_at) FROM sync_jobs WHERE state='pending'").fetchone()[0]
+    now = datetime.now(timezone.utc)
+    operations = {}
+    overdue_live = 0
+    recent_boards = 0
+    stale_boards = 0
+    recent_day = (datetime.now(ZoneInfo('America/New_York'))-timedelta(days=1)).date().isoformat()
+    for kind, fetched, fresh, phase, game_day, has_live in latest:
+        stamp = datetime.fromisoformat(fetched).replace(tzinfo=timezone.utc)
+        row = operations.setdefault(kind, {'available_keys':0,'fresh_keys':0,'overdue_live_keys':0,'latest_accepted_at':None})
+        row['available_keys'] += 1
+        is_live = (phase == 'live' or bool(has_live)) and bool(
+            game_day and game_day >= (now-timedelta(days=3)).date().isoformat())
+        age = (now-stamp).total_seconds()
+        from bot.services.live_policy import configured_live_policy
+        policy = configured_live_policy()
+        cadence = policy.scoreboard_seconds if kind == 'get_scoreboard' else policy.boxscore_seconds
+        overdue = is_live and age > max(90,3*cadence)
+        row['overdue_live_keys'] += int(overdue)
+        overdue_live += int(overdue)
+        is_fresh = not overdue and (fresh is None or datetime.fromisoformat(fresh).replace(tzinfo=timezone.utc) >= now)
+        row['fresh_keys'] += int(is_fresh)
+        if kind == 'get_scoreboard' and game_day and game_day >= recent_day:
+            recent_boards += 1
+            stale_boards += int(not is_fresh)
+        if row['latest_accepted_at'] is None or fetched > row['latest_accepted_at']:
+            row['latest_accepted_at'] = fetched
+    active_pauses = []
+    for key, payload in pauses:
+        value = json.loads(payload)
+        remaining = (datetime.fromisoformat(value['until'])-now).total_seconds()
+        if remaining > 0:
+            active_pauses.append({'origin':key.removeprefix('source-pause:'),'http_status':value['status'],'remaining_seconds':round(remaining)})
     return {'jobs':jobs,'source_errors':errors,'latest_snapshots':snapshots,
+            'operations':operations,'source_pauses':active_pauses,
+            'local_data_available':bool(operations),'refresh_health':'degraded' if overdue_live or stale_boards or active_pauses else 'unknown' if not recent_boards else 'ready',
+            'oldest_pending_age_seconds':round((now-datetime.fromisoformat(oldest_pending).replace(tzinfo=timezone.utc)).total_seconds()) if oldest_pending else None,
             'free_bytes':shutil.disk_usage(database.parent).free}
 
 
@@ -30,6 +75,10 @@ class OperationalMonitor:
         self.task=None
         self.started=time.time()
         self.backup_day=None
+        self.restore_week=None
+        self.last_backup=None
+        self.backup_error=None
+        self.backup_retry_at=0.0
 
     async def run(self):
         from bot.config import config, BASE_DIR
@@ -41,15 +90,28 @@ class OperationalMonitor:
             try:
                 await flush()
                 day=datetime.now(timezone.utc).date().isoformat()
-                if config.backup_directory and self.backup_day != day:
-                    from scripts.backup_primary import backup
-                    await asyncio.to_thread(backup,database,config.backup_directory)
-                    self.backup_day=day
+                if config.backup_directory and self.backup_day != day and time.monotonic() >= self.backup_retry_at:
+                    from scripts.backup_primary import backup, verify_restore
+                    try:
+                        result = await asyncio.to_thread(backup,database,config.backup_directory)
+                        week = datetime.now(timezone.utc).strftime('%G-%V')
+                        if self.restore_week != week:
+                            result['restore'] = await asyncio.to_thread(verify_restore,result['backup'],config.backup_directory)
+                            self.restore_week = week
+                        self.last_backup = result
+                        self.backup_day=day
+                        self.backup_error=None
+                    except Exception as exc:
+                        self.backup_error=type(exc).__name__
+                        self.backup_retry_at=time.monotonic()+3600
+                        logging.warning('Scheduled backup failed: %s',self.backup_error)
                 state=await asyncio.to_thread(storage_health,database)
                 state.update(pid=os.getpid(),heartbeat=datetime.now(timezone.utc).isoformat(),
                     uptime_seconds=int(time.time()-self.started),writer_running=db_writer.is_running,
                     worker_running=self.worker._running,
-                    backup_configured=bool(config.backup_directory), live_experimental=True)
+                    backup_configured=bool(config.backup_directory), live_experimental=True,
+                    live_source_mode=config.live_source_mode, latest_backup=self.last_backup,
+                    backup_error=self.backup_error)
                 pending=destination.with_suffix('.tmp')
                 pending.write_text(json.dumps(state,ensure_ascii=False,indent=2),encoding='utf-8')
                 pending.replace(destination)

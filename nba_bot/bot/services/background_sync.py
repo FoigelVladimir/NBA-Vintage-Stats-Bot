@@ -17,8 +17,9 @@ class BackgroundSyncWorker:
                  concurrency: int = 1, request_timeout: float = 90,
                  idle_seconds: float = 3, max_attempts: int = 3,
                  live_operations: frozenset[str] | None = None,
+                 fallback_operations: frozenset[str] | None = None,
                  invalidate: Callable[[str], Awaitable[None]] | None = None):
-        if not 1 <= concurrency <= 2 or request_timeout <= 0 or idle_seconds <= 0 or max_attempts < 1:
+        if not 1 <= concurrency <= 3 or request_timeout <= 0 or idle_seconds <= 0 or max_attempts < 1:
             raise ValueError("invalid bounded worker settings")
         if session_factory is None:
             from bot.database.session import get_session
@@ -30,8 +31,11 @@ class BackgroundSyncWorker:
         self.idle_seconds = idle_seconds
         self.max_attempts = max_attempts
         self.live_operations = live_operations
-        if live_operations is not None and concurrency != 2:
-            raise ValueError("reserved live worker requires concurrency=2")
+        self.fallback_operations = fallback_operations
+        if live_operations is not None and concurrency < 2:
+            raise ValueError("reserved live worker requires concurrency >= 2")
+        if fallback_operations is not None and (concurrency != 3 or live_operations is None):
+            raise ValueError("reserved fallback worker requires three lanes")
         self.invalidate = invalidate
         self.owner = uuid4().hex
         self._tasks: list[asyncio.Task] = []
@@ -42,17 +46,34 @@ class BackgroundSyncWorker:
         self._wake.set()
 
     async def run_once(self, worker_id: str = "0") -> bool:
+        operations = self.live_operations if worker_id == "1" else (
+            self.fallback_operations if worker_id == "2" else None)
+        excluded = ((self.live_operations or frozenset()) | self.fallback_operations
+                    if worker_id == "0" and self.fallback_operations is not None else frozenset())
         async with self.session_factory() as session:
             job = await SyncRepository(session).claim(
                 f"{self.owner}:{worker_id}", lease_seconds=int(self.request_timeout) + 30,
-                operations=self.live_operations if worker_id == "1" else None)
+                operations=operations, excluded_operations=excluded)
         if job is None:
             return False
+        from bot.services.request_budget import RefreshBudget, refresh_budget
+        budget_token = refresh_budget.set(RefreshBudget(priority=job.priority))
         try:
             if job.arguments.get('team_id', 1) <= 0:
                 async with self.session_factory() as session:
                     await SyncRepository(session).finish(job, error_code='internal_team_id', max_attempts=1)
                 return True
+            if job.arguments.get('player_id', 1) < 0:
+                async with self.session_factory() as session:
+                    await SyncRepository(session).finish(job, error_code='internal_player_id', max_attempts=1)
+                return True
+            if 'player_id' in job.arguments:
+                from bot.database.models import PlayerStatusEvidence
+                async with self.session_factory() as session:
+                    evidence = await session.get(PlayerStatusEvidence, job.arguments['player_id'])
+                    if evidence is not None and evidence.status in ('retired','historical','never_played_nba'):
+                        await SyncRepository(session).finish(job, error_code='confirmed_retirement', max_attempts=1)
+                        return True
             handler = self.handlers.get(job.operation)
             if handler is None:
                 async with self.session_factory() as session:
@@ -63,10 +84,16 @@ class BackgroundSyncWorker:
                     await SyncRepository(session).finish(job, error_code="attempt_limit", max_attempts=1)
                 return True
             observation = await asyncio.wait_for(handler(job.arguments), timeout=self.request_timeout)
-            if not isinstance(observation, SnapshotInput) or observation.data_key != job.data_key:
+            expected_key = job.data_key
+            if job.operation in ("get_scoreboard_fallback", "get_game_box_score_fallback"):
+                from bot.services.local_stats_provider import request_key
+                expected_key = request_key(job.operation.removesuffix("_fallback"), job.arguments)
+            if not isinstance(observation, SnapshotInput) or observation.data_key != expected_key:
                 raise ValueError("handler returned wrong snapshot contract/key")
             async with self.session_factory() as session:
                 _, accepted, reason = await SyncRepository(session).publish(observation, job=job)
+                logger.info("Snapshot job=%s operation=%s accepted=%s reason=%s",
+                            job.job_id, job.operation, accepted, reason)
                 if reason == "lease_lost":
                     return True
                 await SyncRepository(session).finish(job, error_code=None if accepted else reason,
@@ -83,7 +110,7 @@ class BackgroundSyncWorker:
             if accepted and self.invalidate:
                 # Publication already committed: an optional cache error cannot retry source writes.
                 try:
-                    await self.invalidate(job.data_key)
+                    await self.invalidate(expected_key)
                 except Exception as exc:
                     logger.warning("Local cache invalidation failed: %s", type(exc).__name__)
         except asyncio.CancelledError:
@@ -93,11 +120,22 @@ class BackgroundSyncWorker:
         except Exception as exc:
             # Raw request errors can contain URLs/credentials; persist only the class name.
             from bot.services.source_policy import SourceBackpressure
-            logger.warning("Refresh failed (%s): %s", job.operation, type(exc).__name__)
+            logger.warning("Refresh failed job=%s operation=%s arguments=%s attempt=%s error=%s",
+                           job.job_id, job.operation, job.arguments, job.attempts, type(exc).__name__)
             async with self.session_factory() as session:
-                await SyncRepository(session).finish(job, error_code=type(exc).__name__,
+                if isinstance(exc, SourceBackpressure) and exc.attempted:
+                    from datetime import datetime, timedelta, timezone
+                    now = datetime.now(timezone.utc)
+                    await SyncRepository(session).publish(SnapshotInput(
+                        data_key="source-pause:" + exc.origin, kind="source_pause",
+                        payload={"status": exc.status, "until": (now + timedelta(seconds=exc.retry_seconds)).isoformat()},
+                        source="internal:transport", source_version="1", source_family="internal", fetched_at=now))
+                await SyncRepository(session).finish(job, error_code=f"source_http_{exc.status}" if isinstance(exc, SourceBackpressure) and exc.status else type(exc).__name__,
                     retry_seconds=exc.retry_seconds if isinstance(exc, SourceBackpressure) else int(60 * 2 ** min(job.attempts - 1, 5) + random.uniform(0, 5)),
-                    max_attempts=1 if isinstance(exc, SourceBackpressure) and exc.status == 403 else self.max_attempts)
+                    max_attempts=self.max_attempts,
+                    consume_attempt=not isinstance(exc, SourceBackpressure) or exc.attempted)
+        finally:
+            refresh_budget.reset(budget_token)
         return True
 
     async def _run(self, worker_id: str) -> None:

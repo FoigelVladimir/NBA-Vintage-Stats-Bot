@@ -1,4 +1,5 @@
 import os
+from typing import Literal
 from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -11,9 +12,14 @@ class Settings(BaseSettings):
     database_url: str = Field(default="sqlite+aiosqlite:///nba_bot_primary.sqlite", validation_alias="DATABASE_URL")
     telegram_proxy: str | None = Field(default=None, validation_alias="TELEGRAM_PROXY")
     nba_proxy: str | None = Field(default=None, validation_alias="NBA_PROXY")
+    nba_proxies: list[str] = Field(default_factory=list, validation_alias="NBA_PROXIES")
+    live_source_mode: Literal["stats_only", "cdn_primary"] = Field(default="stats_only", validation_alias="LIVE_SOURCE_MODE")
+    live_scoreboard_seconds: int = Field(default=30, ge=5, le=60, validation_alias="LIVE_SCOREBOARD_SECONDS")
+    live_boxscore_seconds: int = Field(default=60, ge=5, le=60, validation_alias="LIVE_BOXSCORE_SECONDS")
     public_name: str = Field(default="NBA Stats Bot", validation_alias="PUBLIC_NAME", max_length=100)
     feedback_url: str | None = Field(default=None, validation_alias="FEEDBACK_URL")
-    backup_directory: str | None = Field(default=None, validation_alias="BACKUP_DIRECTORY")
+    backup_directory: str | None = Field(default=str(BASE_DIR / "data" / "backups" / "runtime"), validation_alias="BACKUP_DIRECTORY")
+    finance_import_file: str | None = Field(default=None, validation_alias="FINANCE_IMPORT_FILE")
 
     model_config = SettingsConfigDict(
         # Stable precedence for both tgbot.py and direct main.py launch.

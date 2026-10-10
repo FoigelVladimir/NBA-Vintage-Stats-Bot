@@ -348,7 +348,7 @@ def format_traded_team_label(team_abbr: str, traded_teams: Optional[list[str]] =
 
 
 def format_game_log_header(game_date: str, matchup: str, wl: Optional[str] = None) -> str:
-    """Format game log top line ensuring strict <= 30 character length under any OT or score conditions."""
+    """Preserve complete opponent names; Telegram wraps long plain text lines."""
     def _clean_date(raw_date: str) -> str:
         if not raw_date:
             return "--.--"
@@ -368,19 +368,11 @@ def format_game_log_header(game_date: str, matchup: str, wl: Optional[str] = Non
         return raw_date[:5]
 
     dt = _clean_date(game_date)
-    tokens = matchup.split()
-    if len(tokens) == 3 and ("vs" in tokens[1].lower() or "@" in tokens[1]):
-        matchup_clean = f"{tokens[1].replace('.', '')} {tokens[2]}"
-    else:
-        matchup_clean = matchup
+    import re
+    matchup_clean = re.sub(r'\s+(?:vs\.?|@)\s+', ' VS ', matchup, flags=re.IGNORECASE)
 
     wl_str = f" ({wl})" if wl else ""
     header = f"{dt} {matchup_clean}{wl_str}"
-    if len(header) > 30:
-        compact_wl = wl_str.replace(" (", "(")
-        header = f"{dt} {matchup_clean}{compact_wl}"
-        if len(header) > 30:
-            header = header[:30]
     return header
 
 
@@ -505,7 +497,7 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
         ["3P%", *_format_stat_pair(p1.fg3_pct, p2.fg3_pct, is_pct=True)],
         ["FT%", *_format_stat_pair(p1.ft_pct, p2.ft_pct, is_pct=True)],
     ]
-    basic_grid = render_table(headers, basic_rows, col_widths, col_align=col_align, delimiter=" ")
+    basic_grid = render_table(headers, _benchmark_rows(basic_rows, compare_dto), col_widths, col_align=col_align, delimiter=" ")
 
     # 2. Official Efficiency Table
     from bot.schemas.compare import OfficialMetricsDTO
@@ -520,7 +512,7 @@ def format_head_to_head_tables(compare_dto: HeadToHeadCompareDTO) -> tuple[str, 
         ["FTr", *_format_stat_pair(m1.free_throw_attempt_rate, m2.free_throw_attempt_rate, is_pct=True)],
         ["Stocks", *_format_stat_pair(m1.stocks_per_game, m2.stocks_per_game)],
     ]
-    adv_grid = render_table(headers, adv_rows, col_widths, col_align=col_align, delimiter=" ")
+    adv_grid = render_table(headers, _benchmark_rows(adv_rows, compare_dto), col_widths, col_align=col_align, delimiter=" ")
 
     return basic_grid, adv_grid
 
@@ -545,7 +537,25 @@ def format_comparison_impact_table(compare_dto: HeadToHeadCompareDTO) -> str:
         ["+/-", *_format_stat_pair(p1.plus_minus, p2.plus_minus, is_plus_minus=True, comparable=p1.impact_complete is not False and p2.impact_complete is not False)],
         ["On/Off", *_format_stat_pair(p1.on_off_diff, p2.on_off_diff, is_plus_minus=True)],
     ]
-    return render_table(headers, impact_rows, col_widths, col_align=col_align, delimiter=" ")
+    return render_table(headers, _benchmark_rows(impact_rows, compare_dto), col_widths, col_align=col_align, delimiter=" ")
+
+
+def _benchmark_rows(rows, comparison):
+    """Two compact context rows follow every seasonal metric, without winner marks."""
+    if comparison.compare_mode != 'season' or not any(p.benchmarks for p in (comparison.player_1,comparison.player_2)):
+        return rows
+    result=[]
+    for row in rows:
+        result.append(row)
+        code={'3P%':'3PT%','AST/TO':'AST/TOV','+/-':'± за матч','On/Off':'On/Off Differential'}.get(row[0],row[0])
+        percent=code in {'FG%','3PT%','FT%','TS%','eFG%','3PAr','FTr'}
+        for kind,label in [('league','Лига'),('position',f'{comparison.player_1.season_position or "?"}/{comparison.player_2.season_position or "?"}')]:
+            values=[]
+            for player in (comparison.player_1,comparison.player_2):
+                v=player.benchmarks.get(code,{}).get(kind)
+                values.append('—' if v is None else f'{v*(100 if percent else 1):.1f}'+('%' if percent or code.endswith('%') else ''))
+            result.append([label,*values])
+    return result
 
 
 def _format_accolade_pair(val1: int, val2: int) -> tuple[str, str]:
@@ -717,6 +727,10 @@ def format_head_to_head_screen(compare_dto: HeadToHeadCompareDTO) -> str:
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
         "ℹ️ Достижения подтверждены в доступных архивах; покрытие может быть неполным.",
     ])
+    if compare_dto.compare_mode == 'career' and any(p.on_off_diff is None for p in (p1,p2)):
+        lines.append('Карьерный On/Off не подтверждён. Доступные значения смотрите в сравнении выбранных сезонов.')
+    if compare_dto.compare_mode == 'season' and any(p.benchmarks for p in (p1,p2)):
+        lines.append('Лига и позиции — расчётные ориентиры выбранных сезонов по доступным данным; методика в справке.')
     return "\n".join(lines)
 
 
@@ -843,9 +857,10 @@ def format_live_scoreboard_header(last_updated: Optional[datetime] = None) -> st
 
     Example: «│ 🟢 LIVE │ Обновлено: HH:MM:SS МСК │»
     """
-    dt = last_updated or datetime.now(timezone(timedelta(hours=3)))
-    msk_time = dt.strftime("%H:%M:%S")
-    return f"│ 🟢 LIVE │ Обновлено: {msk_time} МСК │"
+    if last_updated is None:
+        return "│ 🟢 LIVE │ Время данных неизвестно │"
+    msk_time = last_updated.astimezone(timezone(timedelta(hours=3))).strftime("%H:%M:%S")
+    return f"│ 🟢 LIVE │ Данные: {msk_time} МСК │"
 
 
 def format_game_linescore_table(game: Any, width: int = 28) -> str:
@@ -1283,7 +1298,7 @@ def format_draft_page(
             team_tri = (p.team_tri or "---")[:3].upper()
             org_str = _resolve_draft_org(p.organization or "")[:3]
 
-            pick_label = str(p.overall_pick) if p.overall_pick is not None else "?"
+            pick_label = str(p.overall_pick) if p.overall_pick is not None else (str(p.round_pick) if p.round_pick is not None else "—")
             row_line = f"│ {pick_label:<2} {short_name:<12} {team_tri:<3}  {org_str:<3} │"
             if len(row_line) > 28:
                 row_line = row_line[:27] + "│"

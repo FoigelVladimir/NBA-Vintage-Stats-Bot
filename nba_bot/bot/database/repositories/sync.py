@@ -22,6 +22,22 @@ def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def publication_fields(kind, payload, fields):
+    """Compare source facts, excluding presentation and scheduled zero placeholders."""
+    import re
+    if kind == "get_scoreboard":
+        optional = (".arena", ".start_time_msk", ".display_date_msk", ".series_note")
+        scheduled = {g["game_id"] for g in payload.get("value", {}).get("games", [])
+                     if g.get("status") == "scheduled" and
+                     not any(g.get("home_periods", []) + g.get("away_periods", []))}
+        return frozenset(f for f in fields if not f.endswith(optional) and not any(
+            re.match(r"value\.games\[" + gid + r"\]\.(home|away)_periods\[", f)
+            for gid in scheduled))
+    if kind == "get_game_box_score":
+        return frozenset(f for f in fields if ".starters[" not in f and ".bench[" not in f)
+    return fields
+
+
 def snapshot_dto(row: DataSnapshot) -> StoredSnapshot:
     return StoredSnapshot(
         snapshot_id=row.id, data_key=row.data_key, kind=row.kind, payload=row.payload,
@@ -32,6 +48,40 @@ def snapshot_dto(row: DataSnapshot) -> StoredSnapshot:
         known_fields=frozenset(row.known_fields), game_status=row.game_status,
         content_sha256=row.content_sha256,
     )
+
+
+def retain_scoreboard_start_times(observation, previous):
+    """Retain an attested schedule field without hiding lost sporting facts."""
+    if previous is None or observation.kind != 'get_scoreboard':
+        return observation
+    import copy
+    payload = copy.deepcopy(observation.payload)
+    current = payload.get('value', {})
+    old = previous.payload.get('value', {})
+    if current.get('date_str') != old.get('date_str'):
+        return observation
+    old_games = {g['game_id']: g for g in old.get('games', [])}
+    retained = dict(payload.get('retained_fields', {}))
+    for game in current.get('games', []):
+        prior = old_games.get(game['game_id'])
+        if prior is None or any(game.get(k) != prior.get(k) for k in ('home_team_id', 'away_team_id')):
+            continue
+        for field in ('start_time_utc','start_time_msk','display_date_msk'):
+            if field!='start_time_utc' and game.get('start_time_utc')!=prior.get('start_time_utc'):
+                continue
+            if game.get(field) is None and prior.get(field) is not None:
+                game[field] = prior[field]
+                key = f"value.games[{game['game_id']}].{field}"
+                retained[key] = previous.payload.get('retained_fields', {}).get(key, {
+                    'snapshot_id': previous.snapshot_id,
+                    'source_sha256': previous.content_sha256,
+                    'fetched_at': previous.fetched_at.isoformat(),
+                })
+    if retained:
+        from bot.services.sync_sources import observed_fields
+        payload['retained_fields'] = retained
+        return observation.model_copy(update={'payload': payload, 'known_fields': observed_fields(current)})
+    return observation
 
 
 def unblocked():
@@ -70,9 +120,11 @@ class SyncRepository:
         if len(body.encode("utf-8")) > self.policy.max_payload_bytes:
             raise ValueError("snapshot payload exceeds bounded storage policy")
         digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+        original_observation = observation
         result = []
 
         async def operation(session):
+            observation = original_observation
             if job is not None:
                 owned = await session.scalar(select(SyncJob.id).where(
                     SyncJob.id == job.job_id, SyncJob.state == "running",
@@ -88,24 +140,40 @@ class SyncRepository:
                 or_(SourceIssue.data_key.is_(None), SourceIssue.data_key == observation.data_key),
             ).limit(1))).scalar_one_or_none()
             previous = await SyncRepository(session, self.policy).latest(observation.data_key)
+            observation = retain_scoreboard_start_times(observation, previous)
+            effective_body = json.dumps(observation.payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+            if len(effective_body.encode('utf-8')) > self.policy.max_payload_bytes:
+                raise ValueError('merged snapshot exceeds bounded storage policy')
+            effective_digest = hashlib.sha256(effective_body.encode('utf-8')).hexdigest()
             reason = None
             if blocked is not None or observation.verification_status == "disputed":
                 reason = "source_disputed"
             elif previous is not None:
                 rank = {"unknown": 0, "partial": 1, "complete": 2}
                 phase = {None: 0, "scheduled": 1, "live": 2, "final": 3}
-                if observation.fetched_at <= previous.fetched_at:
+                if observation.kind == 'get_scoreboard' and observation.payload['value']['date_str'] != previous.payload['value']['date_str']:
+                    reason = 'scoreboard_date_mismatch'
+                elif observation.fetched_at <= previous.fetched_at:
                     reason = "older_observation"
                 elif phase[observation.game_status] < phase[previous.game_status]:
                     reason = "game_status_regression"
                 elif rank[observation.coverage_status] < rank[previous.coverage_status]:
                     reason = "less_complete_response"
-                elif not observation.known_fields.issuperset(previous.known_fields):
+                elif not publication_fields(observation.kind, observation.payload, observation.known_fields).issuperset(
+                        publication_fields(previous.kind, previous.payload, previous.known_fields)):
                     reason = "lost_known_fields"
+                if reason is None and observation.kind == "get_scoreboard":
+                    old_games = {g["game_id"]: g for g in previous.payload["value"]["games"]}
+                    for game in observation.payload["value"]["games"]:
+                        old = old_games.get(game["game_id"])
+                        if old and (phase[game["status"]] < phase[old["status"]] or
+                                    (game["home_team_id"], game["away_team_id"]) !=
+                                    (old["home_team_id"], old["away_team_id"])):
+                            reason = "game_status_or_identity_regression"
             row = DataSnapshot(
                 data_key=observation.data_key, kind=observation.kind, payload=observation.payload,
                 source=observation.source, source_version=observation.source_version,
-                source_family=observation.source_family, content_sha256=digest,
+                source_family=observation.source_family, content_sha256=effective_digest,
                 fetched_at=utc_naive(observation.fetched_at),
                 fresh_until=utc_naive(observation.fresh_until) if observation.fresh_until else None,
                 coverage_status=observation.coverage_status,
@@ -115,6 +183,16 @@ class SyncRepository:
             )
             session.add(row)
             await session.flush()
+            if row.accepted:
+                from bot.database.repositories.player_game_logs import PlayerGameLogRepository
+                await PlayerGameLogRepository(session).publish(observation, row.id)
+                from bot.database.team_metadata import apply_team_metadata
+                await apply_team_metadata(session, observation)
+                from bot.services.player_status_sync import apply_roster_status
+                await apply_roster_status(session, observation, row.id, effective_digest)
+                from bot.services.player_stats_sync import PlayerStatsIncrementalUpdater
+                await PlayerStatsIncrementalUpdater.batch_upsert_game_performance(session, observation, row.id)
+                await PlayerStatsIncrementalUpdater.publish_official_batch(session, observation)
             result.append((row.id, row.accepted, reason))
 
         await write_transaction(self.session, operation)
@@ -144,7 +222,7 @@ class SyncRepository:
 
     async def enqueue(self, data_key: str, operation: str, arguments: dict, *,
                       priority: int = 10, at: datetime | None = None,
-                      retry_failed: bool = False) -> int:
+                      retry_failed: bool = False, respect_retry_at: bool = False) -> int:
         if not data_key or len(data_key) > 300 or not operation or len(operation) > 80:
             raise ValueError("invalid job key or operation")
         if not 0 <= priority <= 100:
@@ -157,6 +235,12 @@ class SyncRepository:
         result = []
 
         async def mutation(session):
+            if retry_failed and respect_retry_at:
+                retry = (await session.execute(select(SyncJob.id, SyncJob.state, SyncJob.next_attempt_at)
+                    .where(SyncJob.data_key == data_key))).first()
+                if retry is not None and retry.state == "failed" and retry.next_attempt_at > current:
+                    result.append(retry.id)
+                    return
             existing = await session.scalar(select(SyncJob.state).where(SyncJob.data_key == data_key))
             if existing is None or existing == "completed" or (existing == "failed" and retry_failed):
                 active = await session.scalar(select(func.count()).select_from(SyncJob).where(
@@ -188,7 +272,8 @@ class SyncRepository:
 
     async def claim(self, owner: str, *, at: datetime | None = None,
                     lease_seconds: int = 120,
-                    operations: frozenset[str] | None = None) -> ClaimedJob | None:
+                    operations: frozenset[str] | None = None,
+                    excluded_operations: frozenset[str] = frozenset()) -> ClaimedJob | None:
         if not owner or len(owner) > 100 or lease_seconds < 1:
             raise ValueError("valid owner and positive lease required")
         current = utc_naive(at or now_utc())
@@ -198,6 +283,8 @@ class SyncRepository:
         )
         if operations is not None:
             eligible = and_(eligible, SyncJob.operation.in_(operations))
+        if excluded_operations:
+            eligible = and_(eligible, SyncJob.operation.not_in(excluded_operations))
         result = []
 
         async def mutation(session):
@@ -209,10 +296,10 @@ class SyncRepository:
             ).values(state="running", attempts=SyncJob.attempts + 1,
                 lease_owner=owner, lease_until=current + timedelta(seconds=lease_seconds),
                 updated_at=current).returning(
-                    SyncJob.id, SyncJob.data_key, SyncJob.operation, SyncJob.arguments, SyncJob.attempts,
+                    SyncJob.id, SyncJob.data_key, SyncJob.operation, SyncJob.arguments, SyncJob.attempts, SyncJob.priority,
                 ).execution_options(synchronize_session=False))).first()
             result.append(ClaimedJob(job_id=row.id, data_key=row.data_key,
-                operation=row.operation, arguments=row.arguments, attempts=row.attempts,
+                operation=row.operation, arguments=row.arguments, attempts=row.attempts, priority=row.priority,
                 lease_owner=owner) if row else None)
 
         await write_transaction(self.session, mutation)
@@ -220,11 +307,11 @@ class SyncRepository:
 
     async def finish(self, job: ClaimedJob, *, error_code: str | None = None,
                      at: datetime | None = None, retry_seconds: int = 60,
-                     max_attempts: int = 3) -> bool:
+                     max_attempts: int = 3, consume_attempt: bool = True) -> bool:
         """A worker cannot finish a lease reclaimed by another worker. No raw error secrets."""
         current = utc_naive(at or now_utc())
         state = "completed" if error_code is None else (
-            "failed" if job.attempts >= max_attempts else "pending")
+            "failed" if consume_attempt and job.attempts >= max_attempts else "pending")
         result = []
 
         async def mutation(session):
@@ -233,6 +320,7 @@ class SyncRepository:
                 SyncJob.lease_owner == job.lease_owner,
                 SyncJob.attempts == job.attempts,
             ).values(state=state, lease_owner=None, lease_until=None,
+                attempts=job.attempts if consume_attempt else max(0, job.attempts - 1),
                 updated_at=current, next_attempt_at=current + timedelta(seconds=max(1, retry_seconds)),
                 last_error=error_code[:120] if error_code else None)
               .execution_options(synchronize_session=False))

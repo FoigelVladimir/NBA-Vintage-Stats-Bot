@@ -143,17 +143,17 @@ def test_format_standings_grid_dto_extreme_teams():
     ],
 )
 def test_match_log_header_geometry_with_overtimes(ot_suffix: str, score: str, matchup: str):
-    """Verify that match card top line never exceeds 30 characters with 1OT-4OT and high scores."""
+    """Plain-text headers wrap without losing teams, results or overtime."""
     wl = f"W {score} {ot_suffix}"
     header = format_game_log_header("2024-05-12", matchup, wl)
 
-    assert len(header) <= 30, (
-        f"Header '{header}' length ({len(header)}) exceeds 30 chars!"
-    )
+    assert " VS " in header
+    assert all(team in header for team in (matchup.split()[0], matchup.split()[-1]))
+    assert score in header and ot_suffix in header
 
 
 def test_format_game_log_complete_card_geometry():
-    """Verify format_game_log renders 2-line cards where the top line is strictly <= 30 characters."""
+    """Game Log preserves each complete opponent and overtime result."""
     bio = PlayerBioDTO(
         player_id=2544,
         name="LeBron James",
@@ -205,7 +205,8 @@ def test_format_game_log_complete_card_geometry():
     for hl in header_lines:
         # Strip HTML tags
         clean_text = hl.replace("• <b>", "").replace("</b>", "").strip()
-        assert len(clean_text) <= 30, f"Card top line '{clean_text}' exceeds 30 chars!"
+        assert " VS " in clean_text and "LAL" in clean_text
+        assert "GSW" in clean_text or "DEN" in clean_text
 
 
 # ------------------------------------------------------------------------------

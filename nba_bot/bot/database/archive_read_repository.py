@@ -36,11 +36,14 @@ def _connect(path: Path | None = None) -> sqlite3.Connection | None:
 
 
 def _bref_player_id(connection: sqlite3.Connection, player_id: int) -> str | None:
+    if player_id < 0 and connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_identity'").fetchone():
+        identity = connection.execute('SELECT bref_player_id FROM archive_player_identity WHERE internal_id=?', (player_id,)).fetchone()
+        return identity[0] if identity else None
     if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_id_crosswalk'").fetchone():
         return None
     row = connection.execute(
         "SELECT bref_player_id FROM archive_player_id_crosswalk "
-        "WHERE nba_person_id=? AND mapping_status='unique_name_candidate'",
+        "WHERE nba_person_id=? AND mapping_status IN ('unique_name_candidate','verified_biography_match')",
         (str(player_id),),
     ).fetchone()
     return row["bref_player_id"] if row else None
@@ -266,6 +269,8 @@ def get_player_archive_advanced(player_id: int, season: str):
         return None
     try:
         impact = get_player_impact(player_id, season)
+        if season != 'Career':
+            impact.update(get_player_on_off(player_id, season, connection=connection))
         if season == 'Career':
             usage = connection.execute('SELECT usage FROM archive_player_career_usage WHERE player_id=? AND complete=1', (player_id,)).fetchone() if connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_career_usage'").fetchone() else None
             return PlayerAdvancedStatsDTO(season='Career', usg_pct=usage[0] if usage else None, **impact) if impact or usage else None
@@ -292,6 +297,41 @@ def get_player_archive_advanced(player_id: int, season: str):
                                       archive_metrics=extra, **impact)
     finally:
         connection.close()
+
+
+def get_player_on_off(player_id: int, season: str, *, connection=None) -> dict:
+    """BRef PBP team differentials per 100 possessions, never a career mean."""
+    if season == 'Career':
+        return {}
+    own = connection is None
+    connection = connection or _connect()
+    if connection is None:
+        return {}
+    try:
+        bref_id, year = _bref_player_id(connection, player_id), _season_end_year(season)
+        if not bref_id or not year or not connection.execute("SELECT 1 FROM sqlite_master WHERE name='bref_player_play_by_play'").fetchone():
+            return {}
+        rows = connection.execute("SELECT * FROM bref_player_play_by_play WHERE player_id=? AND season=? AND lg IN ('NBA','BAA')", (bref_id, str(year))).fetchall()
+        totals = [r for r in rows if re.fullmatch(r'\d+TM|TOT', r['team'] or '')]
+        rows = totals or rows
+        if len(rows) != 1:
+            return {}
+        import math
+        result = {}
+        for field, column in [('on_court_net_rating', 'on_court_plus_minus_per_100_poss'),
+                              ('on_off_differential', 'net_plus_minus_per_100_poss')]:
+            try:
+                value = float(rows[0][column])
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(value):
+                result[field] = value
+        if 'on_court_net_rating' in result and 'on_off_differential' in result:
+            result['off_court_net_rating'] = round(result['on_court_net_rating'] - result['on_off_differential'], 3)
+        return result
+    finally:
+        if own:
+            connection.close()
 
 
 def get_player_impact(player_id: int, season: str) -> dict:
@@ -397,8 +437,10 @@ def get_archive_draft(
     try:
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='candidate_draft_pick'").fetchone():
             return None
+        draft_columns = {r[1] for r in connection.execute('PRAGMA table_info(candidate_draft_pick)')}
+        round_column = 'round_pick' if 'round_pick' in draft_columns else 'NULL AS round_pick'
         rows = connection.execute(
-            "SELECT observation_id,league,overall_pick,round_number,team_label,player_name,"
+            f"SELECT observation_id,league,overall_pick,round_number,{round_column},team_label,player_name,"
             "bref_player_id,college_or_affiliation FROM candidate_draft_pick "
             "WHERE season_end_year=? AND league IN ('NBA','BAA') "
             "ORDER BY CASE league WHEN 'NBA' THEN 0 ELSE 1 END, overall_pick IS NULL, overall_pick, observation_id",
@@ -409,6 +451,13 @@ def get_archive_draft(
         leagues = {row["league"] for row in rows}
         league = "NBA" if "NBA" in leagues else "BAA"
         rows = [row for row in rows if row["league"] == league]
+        round_offsets = {}
+        for number in {r['round_number'] for r in rows if r['round_number'] is not None}:
+            picks_in_round = [r['overall_pick'] for r in rows if r['round_number'] == number]
+            if all(p is not None for p in picks_in_round) and len(set(picks_in_round)) == len(picks_in_round):
+                ordered = sorted(picks_in_round)
+                if ordered == list(range(ordered[0], ordered[-1]+1)):
+                    round_offsets[number] = ordered[0]-1
         team_lookup: dict[str, sqlite3.Row] = {}
         for team in connection.execute(
             "SELECT team_id,team_name,team_tricode FROM archive_team_identity "
@@ -423,11 +472,16 @@ def get_archive_draft(
             if row["bref_player_id"]:
                 mapping = connection.execute(
                     "SELECT nba_person_id FROM archive_player_id_crosswalk "
-                    "WHERE bref_player_id=? AND mapping_status='unique_name_candidate'",
+                    "WHERE bref_player_id=? AND mapping_status IN ('unique_name_candidate','verified_biography_match')",
                     (row["bref_player_id"],),
                 ).fetchone()
                 if mapping:
                     player_id = mapping["nba_person_id"]
+            if player_id is None and connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_identity'").fetchone():
+                identity = connection.execute('SELECT internal_id FROM archive_player_identity WHERE source_key=?',
+                    (row['bref_player_id'] or f"draft:{draft_year}:{row['observation_id']}",)).fetchone()
+                if identity:
+                    player_id = identity[0]
             label = (row["team_label"] or "").strip()
             team_id = None
             team_name, team_tri = label or "Team not identified", None
@@ -439,6 +493,9 @@ def get_archive_draft(
                     team_tri = label.upper()
             picks.append(DraftPickDTO(
                 overall_pick=row["overall_pick"],
+                round_pick=row["round_pick"] if row["round_pick"] is not None else (
+                    row['overall_pick']-round_offsets[row['round_number']]
+                    if row['round_number'] in round_offsets else None),
                 round_num=row["round_number"],
                 team_id=team_id,
                 team_name=team_name,

@@ -1,0 +1,21 @@
+{
+  "retrieved_date": "2026-10-10",
+  "transformation": "Explicit retirement announcement; NBA person ID checked against the local catalogue. Roster absence never implies retirement.",
+  "events": [
+    {
+      "player_id": 201566,
+      "player_name": "Russell Westbrook",
+      "status": "retired",
+      "effective_at": "2026-08-12",
+      "source_url": "https://www.nba.com/news/russell-westbrook-retires-nba-after-18-seasons",
+      "corroborating_url": "https://www.nba.com/players/free-agent-tracker/2026?dir=D"
+    },
+    {
+      "player_id": 101108,
+      "player_name": "Chris Paul",
+      "status": "retired",
+      "effective_at": "2026-02-13",
+      "source_url": "https://www.nba.com/news/chris-paul-announces-nba-retirement"
+    }
+  ]
+}

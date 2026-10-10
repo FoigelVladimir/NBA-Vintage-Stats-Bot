@@ -306,5 +306,5 @@ def test_format_game_log_display_helper():
     rendered = format_game_log(bio, [entry], season_type="Playoffs")
     assert "ПОСЛЕДНИЕ МАТЧИ: LeBron James" in rendered
     assert "🏆 Матчи Плей-офф" in rendered
-    assert "• <b>12.05 vs DEN (L 105-112)</b>" in rendered
+    assert "• <b>12.05 LAL VS DEN (L 105-112)</b>" in rendered
     assert "└ 🏆 ПО | 26 PTS • 8 REB • 12 AST │ FG 52%" in rendered

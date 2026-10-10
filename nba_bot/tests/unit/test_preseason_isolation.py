@@ -161,6 +161,6 @@ async def test_gamelog_excludes_preseason_from_regular_season():
 
             # 2. Request Pre Season
             pre_entries = await adapter.get_game_log(player_id=101, limit=5, season_type="Pre Season")
-            assert len(pre_entries) == 2
+            assert len(pre_entries) == 1
             assert pre_entries[0].game_id == "0012600001"
             assert pre_entries[0].game_badge == "⚡️ PRE"

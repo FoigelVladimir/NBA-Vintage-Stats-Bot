@@ -93,7 +93,7 @@ def get_players_inline_keyboard(
             name = player.full_name
             is_active = player.is_active
 
-        badge = "🟢" if is_active else "⚪"
+        badge = "🟡" if is_active is None else "🟢" if is_active else "⚪"
         button_text = f"{badge} {name}"
         buttons.append([
             InlineKeyboardButton(

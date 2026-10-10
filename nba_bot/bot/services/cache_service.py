@@ -211,7 +211,7 @@ def calculate_scoreboard_ttl(scoreboard: Any, now: Optional[Any] = None) -> int:
 def calculate_boxscore_ttl(box_score: Any) -> int:
     """Calculate adaptive dynamic cache TTL for game box score based on status.
 
-    - LIVE-matches: ultra-short TTL = 30 seconds;
+    - LIVE-matches: ultra-short TTL = 15 seconds;
     - SCHEDULED: TTL = 30 seconds; games may start between user refreshes;
     - FINAL:
         * With player statistics (PTS > 0): long-term TTL = 12 hours (43 200 seconds);
@@ -224,7 +224,8 @@ def calculate_boxscore_ttl(box_score: Any) -> int:
         status_val = str(status or "").lower()
 
     if status_val == "live":
-        return 30
+        from bot.services.live_policy import configured_live_policy
+        return configured_live_policy().boxscore_seconds
     elif status_val == "scheduled":
         return 30
     elif status_val == "final":

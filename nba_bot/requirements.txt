@@ -1,4 +1,5 @@
 aiogram>=3.4.0
+aiohttp>=3.9,<4
 pydantic>=2.0
 pydantic-settings
 sqlalchemy[asyncio]>=2.0

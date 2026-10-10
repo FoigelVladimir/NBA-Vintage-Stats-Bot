@@ -77,7 +77,7 @@ def get_scoreboard_kb(scoreboard: ScoreboardDTO) -> InlineKeyboardMarkup:
             btn_text = f"{away_emoji} {away_tri} {game.away_score} - {game.home_score} {home_tri} {home_emoji}"
         else:
             time_part = f" ({game.start_time_msk})" if game.start_time_msk else ""
-            btn_text = f"{away_emoji} {away_tri} vs {home_tri} {home_emoji}{time_part}"
+            btn_text = f"{away_emoji} {away_tri} VS {home_tri} {home_emoji}{time_part}"
 
         keyboard.append([
             InlineKeyboardButton(

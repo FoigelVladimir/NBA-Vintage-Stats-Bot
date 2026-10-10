@@ -18,10 +18,12 @@ def retry_after_seconds(value, default=60):
 
 
 class SourceBackpressure(StatsServiceUnavailableError):
-    def __init__(self, status, retry_seconds):
+    def __init__(self, status, retry_seconds, *, attempted=True, origin="nba_stats"):
         super().__init__('Источник временно недоступен')
         self.status = status
         self.retry_seconds = retry_seconds
+        self.attempted = attempted
+        self.origin = origin
 
 
 def http_backpressure(response):

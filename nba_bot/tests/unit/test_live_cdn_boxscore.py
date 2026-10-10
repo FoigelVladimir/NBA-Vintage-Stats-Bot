@@ -25,7 +25,7 @@ def test_format_iso_minutes_various_formats():
 @pytest.mark.asyncio
 async def test_live_cdn_boxscore_parsing_and_dto_assembly():
     """Verify adapter successfully parses full CDN Live JSON into GameBoxScoreDTO."""
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
 
@@ -178,7 +178,7 @@ async def test_live_cdn_boxscore_parsing_and_dto_assembly():
 @pytest.mark.asyncio
 async def test_live_cdn_priority_over_traditional():
     """Verify that when CDN returns valid data, traditional endpoint is NOT invoked."""
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
 
@@ -207,7 +207,7 @@ async def test_live_cdn_priority_over_traditional():
 @pytest.mark.asyncio
 async def test_live_cdn_fallback_to_traditional_when_cdn_fails():
     """Verify fallback to traditional box score when CDN returns None or fails."""
-    adapter = NBAApiAdapter()
+    adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
 

@@ -54,7 +54,7 @@ class PlayerNavCallback(CallbackData, prefix="pnav"):
 
 def get_player_card_kb(
     player_id: int,
-    is_active: bool,
+    is_active: Optional[bool],
     back_to: str = "",
     latest_team_id: Optional[int] = None,
     season: Optional[str] = None,
@@ -86,9 +86,12 @@ def get_player_card_kb(
         )
     )
     buttons.append(row_1)
+    if is_active:
+        buttons.append([InlineKeyboardButton(text="💰 Контракт", callback_data=PlayerNavCallback(
+            player_id=player_id, action="contract", back_to=back_to).pack())])
 
     # Row 2: Seasons List and Game Log
-    buttons.append([
+    season_buttons = [
         InlineKeyboardButton(
             text="🗓 Сезоны",
             callback_data=PlayerNavCallback(
@@ -98,15 +101,17 @@ def get_player_card_kb(
                 back_to=back_to,
             ).pack()
         ),
-        InlineKeyboardButton(
+    ]
+    if is_active is not False:
+        season_buttons.append(InlineKeyboardButton(
             text="📅 Game Log",
             callback_data=PlayerNavCallback(
                 player_id=player_id,
                 action="gamelog",
                 back_to=back_to,
             ).pack()
-        ),
-    ])
+        ))
+    buttons.append(season_buttons)
 
     # Pilot release exposes historical statistics; AI is outside its scope.
     buttons.append([
@@ -143,7 +148,12 @@ def get_player_card_kb(
     ])
 
     # Row 5: Navigation Back / Main Menu
-    if back_to.startswith("tc"):
+    if back_to.startswith("pay_"):
+        from bot.keyboards.team import TeamNavCallback
+        _, team_id, page = back_to.split("_")
+        back_btn = InlineKeyboardButton(text="⬅️ В платежку команды", callback_data=TeamNavCallback(
+            action="payroll", team_id=int(team_id), page=int(page)).pack())
+    elif back_to.startswith("tc"):
         from bot.keyboards.team import TeamNavCallback
         context = back_to[2:].split(".")
         team_id = int(context[0], 16)
@@ -661,12 +671,20 @@ def get_gamelog_kb(
         back_to=back_to,
     ).pack()
 
+    pre_cb = PlayerNavCallback(
+        player_id=player_id, action="gamelog", sub_key="preseason", back_to=back_to,
+    ).pack()
+
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(text=reg_text, callback_data=reg_cb),
                 InlineKeyboardButton(text=po_text, callback_data=po_cb),
             ],
+            [InlineKeyboardButton(
+                text="🔹 Предсезонка" if season_type == "Pre Season" else "⚡ Предсезонка",
+                callback_data=pre_cb,
+            )],
             [
                 InlineKeyboardButton(
                     text="⬅️ Назад в карточку игрока",
@@ -710,13 +728,13 @@ def get_compare_candidates_kb(player1_id: int, candidates: Sequence[Any]) -> Inl
         if isinstance(c, dict):
             c_id = int(c.get("id") or 0)
             name = str(c.get("full_name") or "Player")
-            is_active = bool(c.get("is_active", False))
+            is_active = c.get("is_active")
         else:
             c_id = int(getattr(c, "id", getattr(c, "player_id", 0)))
             name = str(getattr(c, "full_name", getattr(c, "name", "Player")))
-            is_active = bool(getattr(c, "is_active", False))
+            is_active = getattr(c, "is_active", None)
 
-        badge = "🟢" if is_active else "⚪️"
+        badge = "🟡" if is_active is None else "🟢" if is_active else "⚪️"
         btn_text = f"{badge} {name}"
         rows.append([
             InlineKeyboardButton(

@@ -1,6 +1,8 @@
 """Handlers for the Teams Hub, rosters, standings, and team statistics."""
 import logging
 from typing import Optional
+from datetime import timedelta, timezone
+from html import escape
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
@@ -37,7 +39,7 @@ from bot.keyboards import (
 )
 from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.local_stats_provider import LocalStatsProvider
+from bot.services.local_stats_provider import LocalStatsProvider, current_season
 
 from bot.handlers.screen_request import screen_request, is_current, show_error, navigation, edit as edit_screen
 
@@ -100,9 +102,16 @@ def format_team_card_text(
         champ_line,
         f"{conf_ru} конференция | {division + ' Division' if division else 'Дивизион: нет данных'}",
         "",
-        f"🏆 <b>Текущее положение:</b> #{rank if rank is not None else '—'} на {conf_prep} ({wins if wins is not None else '—'}-{losses if losses is not None else '—'})",
-        f"🔥 <b>Серия:</b> {streak} | <b>Последние 10 матчей:</b> {l10}",
     ]
+    if wins == 0 and losses == 0:
+        lines.append("🏀 В регулярном сезоне команда ещё не сыграла матчей.")
+    elif wins is None or losses is None:
+        lines.append("ℹ️ Текущее положение команды пока недоступно.")
+    else:
+        lines.extend([
+            f"🏆 <b>Текущее положение:</b> #{rank if rank is not None else '—'} на {conf_prep} ({wins}-{losses})",
+            f"🔥 <b>Серия:</b> {streak} | <b>Последние 10 матчей:</b> {l10}",
+        ])
     return "\n".join(lines)
 
 
@@ -185,15 +194,40 @@ def format_standings_text(conference: str, standings: Optional[LeagueStandingsDT
         "💡 <i>GB — отставание, STRK — текущая победная/проигрышная серия. "
         "Срез L10 доступен в индивидуальной карточке команды.</i>",
     ]
+    if standings.fetched_at:
+        stamp = standings.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M МСК")
+        lines.append(f"Данные на {stamp}" + (" · устарели" if standings.is_stale else ""))
     if not standings.results_available:
         lines.append("ℹ️ Состав конференций подтверждён. Результаты текущего сезона ещё не подтверждены источником.")
-    if any(t.rank is None for t in teams_list):
-        lines.append("№ — нумерация по сортировке таблицы; официальный порядок не подтверждён.")
     return "\n".join(lines)
 
 
 
 # 1. Main Teams Hub Entry Points
+@router.message(Command("leaders"))
+async def cmd_league_leaders(message: Message) -> None:
+    try:
+        leaders = await stats_provider.get_league_leaders()
+    except StatsServiceUnavailableError as exc:
+        await message.answer(str(exc))
+        return
+    labels = {"PTS": "Очки", "REB": "Подборы", "AST": "Передачи",
+              "FG_PCT": "Точность с игры", "FG3_PCT": "Трёхочковые"}
+    lines = [f"🏀 <b>Лидеры NBA · {escape(leaders.season)}</b>",
+             "Квалифицированные списки NBA, регулярный сезон."]
+    for key, rows in leaders.categories.items():
+        lines.append("\n<b>" + labels.get(key, escape(key)) + "</b>")
+        for rank, row in enumerate(rows, 1):
+            value = f"{row.value:.1%}" if key.endswith("PCT") else f"{row.value:.1f}"
+            lines.append(f"{rank}. {escape(row.name)} — {value}")
+        if not rows:
+            lines.append("Пока нет квалифицированных участников.")
+    if leaders.fetched_at:
+        stamp = leaders.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M МСК")
+        lines.append(f"\nДанные на {stamp}" + (" · устарели" if leaders.is_stale else ""))
+    await message.answer("\n".join(lines))
+
+
 @router.message(F.text == "🏀 Команды")
 @router.message(Command("teams"))
 async def cmd_teams_hub(message: Message) -> None:
@@ -238,6 +272,124 @@ async def callback_conference_teams(
 
 
 # 3. Team Card
+@router.callback_query(TeamNavCallback.filter(F.action == "payroll_rank"))
+@screen_request
+async def callback_payroll_rank(callback: CallbackQuery, callback_data: TeamNavCallback):
+    from decimal import Decimal
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from bot.services.finance import read_finance, source_note
+    ledger = await read_finance(current_season())
+    ranked = sorted((t for t in ledger.teams if t.apron_verified and t.apron_salary is not None),
+        key=lambda t: (-t.apron_salary, t.abbreviation)) if ledger and ledger.thresholds else []
+    pages = max(1, (len(ranked) + 9) // 10)
+    page = max(1, min(callback_data.page, pages))
+    buttons = []
+    text = f"💰 <b>Платежки · {current_season()}</b>\n"
+    if ranked:
+        lines = [" # Клуб  млн $   % cap  A"]
+        for index, team in enumerate(ranked[(page-1)*10:page*10], (page-1)*10+1):
+            amount = Decimal(team.apron_salary) / Decimal(1_000_000)
+            percent = Decimal(team.apron_salary) * 100 / ledger.thresholds.salary_cap
+            badge = "2" if team.apron_salary > ledger.thresholds.second_apron else "1" if team.apron_salary > ledger.thresholds.first_apron else "—"
+            lines.append(f"{index:2} {team.abbreviation:3} {amount:7.2f} {percent:6.1f} {badge}")
+            buttons.append([InlineKeyboardButton(text=f"{team.abbreviation} · платежка",
+                callback_data=TeamNavCallback(action="payroll", team_id=team.team_id).pack())])
+        text += "Сортировка по сумме для apron.\n<pre>" + escape("\n".join(lines)) + "</pre>\nA: 1 — выше первого, 2 — выше второго apron."
+        if len(ranked) < 30:
+            text += f"\nПодтверждённая выборка: {len(ranked)}/30. Остальные команды пока без позиции."
+        text += "\n" + source_note(ledger)
+    else:
+        text += "Подтверждённые данные для рейтинга и отметок apron пока не загружены."
+    navigation_buttons = [InlineKeyboardButton(text=label, callback_data=TeamNavCallback(action="payroll_rank", page=target).pack())
+        for target, label in ((page-1, "◀️"), (page+1, "▶️")) if 1 <= target <= pages]
+    if navigation_buttons:
+        buttons.append(navigation_buttons)
+    buttons.append([InlineKeyboardButton(text="⬅️ Команды", callback_data=TeamNavCallback(action="hub").pack())])
+    await safe_edit_content(callback, text, InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
+@router.callback_query(TeamNavCallback.filter(F.action == "payroll"))
+@screen_request
+async def callback_team_payroll(callback: CallbackQuery, callback_data: TeamNavCallback):
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from bot.keyboards.player import PlayerNavCallback
+    from bot.services.finance import read_finance, source_note, money, apron_badge
+    ledger = await read_finance(current_season())
+    team = next((t for t in ledger.teams if t.team_id == callback_data.team_id), None) if ledger else None
+    buttons = []
+    if team:
+        entries = sorted(team.entries, key=lambda e: (e.category != "roster", -(e.cap_hit if e.cap_hit is not None else -1), e.name))
+        pages = max(1, (len(entries) + 7) // 8)
+        page = max(1, min(callback_data.page, pages))
+        lines = [f"💰 <b>{escape(team.team_name)} · {ledger.season}</b>",
+            f"Salary cap: {money(team.cap_salary)}", f"Luxury tax: {money(team.tax_salary)}",
+            f"Apron: {money(team.apron_salary)}", apron_badge(team, ledger), ""]
+        categories = {"roster": "", "dead_money": " · отчислен", "two_way": " · two-way",
+            "cap_hold": " · cap hold", "adjustment": " · корректировка"}
+        for entry in entries[(page-1)*8:page*8]:
+            position = f" · {escape(entry.position)}" if entry.position else ""
+            lines.append(f"• {escape(entry.name)}{position}: {money(entry.cap_hit)}{categories[entry.category]}")
+            if entry.player_id:
+                buttons.append([InlineKeyboardButton(text=entry.name,
+                    callback_data=PlayerNavCallback(player_id=entry.player_id, action="card",
+                        back_to=f"pay_{team.team_id}_{page}").pack())])
+        if team.coverage != "complete":
+            lines.append("⚠️ Платежка может быть неполной.")
+        lines += ["", f"Стр. {page}/{pages}", source_note(ledger)]
+        text = "\n".join(lines)
+        nav = [InlineKeyboardButton(text=label, callback_data=callback_data.model_copy(update={"page": target}).pack())
+            for target, label in ((page-1, "◀️"), (page+1, "▶️")) if 1 <= target <= pages]
+        if nav:
+            buttons.append(nav)
+    else:
+        text = "💰 Подтверждённая платежка этой команды пока не загружена."
+    buttons.append([InlineKeyboardButton(text="⬅️ В карточку команды", callback_data=TeamNavCallback(
+        action="card", team_id=callback_data.team_id, conference=callback_data.conference).pack()),
+        InlineKeyboardButton(text="💰 Рейтинг", callback_data=TeamNavCallback(action="payroll_rank").pack())])
+    await safe_edit_content(callback, text, InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
+@router.callback_query(TeamNavCallback.filter(F.action == "historical"))
+@screen_request
+async def callback_historical_teams(callback: CallbackQuery, callback_data: TeamNavCallback):
+    import asyncio
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from bot.services.team_history import historical_eras
+    eras = await asyncio.to_thread(historical_eras)
+    pages = max(1, (len(eras) + 7) // 8)
+    page = max(1, min(callback_data.page, pages))
+    buttons = [[InlineKeyboardButton(text=f"{era.name} · {era.first_season}",
+        callback_data=TeamNavCallback(action="history", team_id=era.team_id,
+            season=era.first_season, origin_page=page).pack())] for era in eras[(page-1)*8:page*8]]
+    navigation_buttons = []
+    for target, label in ((page-1, "◀️"), (page+1, "▶️")):
+        if 1 <= target <= pages:
+            navigation_buttons.append(InlineKeyboardButton(text=label,
+                callback_data=TeamNavCallback(action="historical", page=target).pack()))
+    if navigation_buttons:
+        buttons.append(navigation_buttons)
+    buttons.append([InlineKeyboardButton(text="⬅️ Команды", callback_data=TeamNavCallback(action="hub").pack())])
+    await safe_edit_content(callback, f"📜 <b>Исторические команды</b> · {page}/{pages}\nПрежние названия и клубы без текущего профиля.",
+        InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
+@router.callback_query(TeamNavCallback.filter(F.action == "history"))
+@screen_request
+async def callback_team_history(callback: CallbackQuery, callback_data: TeamNavCallback):
+    import asyncio
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from bot.services.team_history import format_team_history
+    text = await asyncio.to_thread(format_team_history, callback_data.team_id, callback_data.season)
+    buttons = [[InlineKeyboardButton(text="⬅️ Исторические команды" if callback_data.season else "⬅️ В карточку команды",
+        callback_data=TeamNavCallback(action="historical" if callback_data.season else "card",
+            team_id=None if callback_data.season else callback_data.team_id,
+            page=callback_data.origin_page or 1, conference=callback_data.conference).pack())]]
+    if callback_data.season and 1610612737 <= callback_data.team_id <= 1610612766:
+        buttons.append([InlineKeyboardButton(text="🏀 Текущий профиль", callback_data=TeamNavCallback(
+            action="card", team_id=callback_data.team_id).pack())])
+    await safe_edit_content(callback, text, InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
 @router.callback_query(TeamNavCallback.filter(F.action == 'seasons'))
 @screen_request
 async def callback_team_seasons(callback: CallbackQuery, callback_data: TeamNavCallback, team_repo: TeamRepository):
@@ -278,6 +430,14 @@ async def callback_team_card(
         return
 
     # Default standing stats
+    if isinstance(stats_provider, LocalStatsProvider):
+        try:
+            metadata = await stats_provider.get_team_metadata(team_id)
+            conference, division = metadata.conference, metadata.division
+        except StatsServiceUnavailableError:
+            conference, division = team.conference, team.division
+    else:
+        conference, division = team.conference, team.division
     rank = None
     wins = None
     losses = None
@@ -285,15 +445,8 @@ async def callback_team_card(
     l10 = "N/A"
 
     try:
-        from bot.services.local_stats_provider import current_season
-        from bot.database.repositories.sync import SyncRepository
-        from bot.services.local_stats_provider import request_key
-        from bot.database.session import get_session
-        # The team card never waits for or schedules standings transport.
-        async with get_session() as session:
-            saved = await SyncRepository(session).latest(request_key('get_standings',{'season':current_season()}))
-        standings = LeagueStandingsDTO.model_validate(saved.payload['value']) if saved else None
-        if standings is None:
+        standings = await stats_provider.get_standings()
+        if standings is None or standings.season != current_season():
             raise LookupError('Current standings not saved')
         all_teams = standings.east + standings.west
         entry = next((e for e in all_teams if e.team_id == team_id), None)
@@ -315,8 +468,8 @@ async def callback_team_card(
     text = format_team_card_text(
         team_name=team.full_name,
         abbreviation=team.abbreviation,
-        conference=team.conference,
-        division=team.division,
+        conference=conference,
+        division=division,
         rank=rank,
         wins=wins,
         losses=losses,
@@ -481,8 +634,8 @@ async def callback_team_season_players(
     if not appearances:
         lines.append("Данные об участниках регулярного сезона пока недоступны.")
     else:
-        if excluded or any(row.coverage_status != "complete" for row in appearances):
-            lines.append("⚠️ Список может быть неполным.")
+        if excluded:
+            lines.append("⚠️ Не удалось открыть карточки части участников исходного списка.")
         lines.append("")
         for row in selected:
             mark = " ↔" if row.player_id in multi_team else ""
@@ -661,6 +814,8 @@ async def cmd_my_favorite_team(
     rank, wins, losses, streak, l10 = None, None, None, "N/A", "N/A"
     try:
         standings = await stats_provider.get_standings()
+        if standings is None or standings.season != current_season():
+            raise LookupError('Current standings not saved')
         all_teams = standings.east + standings.west
         entry = next((e for e in all_teams if e.team_id == team.id), None)
         if entry:

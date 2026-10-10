@@ -80,7 +80,7 @@ def test_primary_archive_draft_keeps_unknown_pick_order_and_round(tmp_path):
     assert draft.picks[0].player_id == 100
     rendered = format_draft_page(draft, round_num=0)
     assert "Раунд не указан" in rendered
-    assert "?" in rendered
+    assert "—" in rendered
 
 
 def test_primary_archive_reads_baa_when_no_nba_draft_is_available(tmp_path):

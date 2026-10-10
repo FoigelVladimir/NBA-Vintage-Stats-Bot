@@ -45,6 +45,8 @@ def get_teams_hub_kb() -> InlineKeyboardMarkup:
     """Build the primary Teams Hub menu keyboard."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [InlineKeyboardButton(text="💰 Платежки", callback_data=TeamNavCallback(action="payroll_rank").pack())],
+            [InlineKeyboardButton(text="📜 Исторические команды", callback_data=TeamNavCallback(action="historical").pack())],
             [InlineKeyboardButton(text="🏀 Все команды", callback_data=TeamNavCallback(action="conf", conference="All").pack())],
             [
                 InlineKeyboardButton(
@@ -130,6 +132,8 @@ def get_team_card_kb(team_id: int, conference: str = "East", is_favorite: bool =
 
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [InlineKeyboardButton(text="💰 Платежка", callback_data=TeamNavCallback(action="payroll", team_id=team_id, conference=conference).pack()),
+             InlineKeyboardButton(text="📜 История", callback_data=TeamNavCallback(action="history", team_id=team_id, conference=conference).pack())],
             [
                 InlineKeyboardButton(
                     text="👥 Текущий состав",

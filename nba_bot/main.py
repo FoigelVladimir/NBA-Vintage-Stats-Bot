@@ -32,6 +32,9 @@ from bot.services.local_stats_provider import LocalStatsProvider
 from bot.services.background_sync import BackgroundSyncWorker
 from bot.services.sync_sources import source_handlers
 from bot.services.durable_live_scheduler import DurableLiveScheduler
+from bot.services.live_policy import CDN_OPERATIONS, FALLBACK_OPERATIONS
+from bot.services.live_screen_updates import live_screen_updates
+from bot.middlewares.live_view import LiveViewMiddleware
 
 
 from bot.database.repositories.archive import ArchiveRepository
@@ -46,8 +49,8 @@ def configure_stats_provider(provider: NBAApiAdapter) -> BackgroundSyncWorker:
     from bot.handlers.scoreboard import set_scoreboard_stats_provider
     from bot.handlers.team import set_team_stats_provider
 
-    worker = BackgroundSyncWorker(source_handlers(provider, session_factory=get_session), concurrency=2,
-        live_operations=frozenset({"get_scoreboard", "get_game_box_score"}))
+    worker = BackgroundSyncWorker(source_handlers(provider, session_factory=get_session), concurrency=3,
+        live_operations=CDN_OPERATIONS, fallback_operations=FALLBACK_OPERATIONS)
     local = LocalStatsProvider(notify=worker.notify)
     set_archive_stats_provider(local)
     set_compare_stats_provider(local)
@@ -68,6 +71,9 @@ async def on_startup() -> None:
     # Start the single-writer queue BEFORE any writes happen
     db_writer.start()
     logging.info("AsyncDatabaseWriter started.")
+    from bot.database.repositories.player_game_logs import PlayerGameLogRepository
+    reused = await PlayerGameLogRepository.bootstrap_recent(get_session)
+    logging.info("Recent player games restored from %s accepted final observations", reused)
 
     logging.info("Pre-warming league context cache...")
     async with get_session() as session:
@@ -97,6 +103,7 @@ async def main() -> None:
 
     # Register Throttling Middleware (rate-limiting callback clicks)
     dp.callback_query.outer_middleware(ThrottlingMiddleware(max_clicks=3, window_seconds=1.0))
+    dp.callback_query.outer_middleware(LiveViewMiddleware())
 
     # Register Middlewares (Dependency Injection)
     db_middleware = DatabaseSessionMiddleware(async_session_maker)
@@ -130,6 +137,8 @@ async def main() -> None:
         sync_worker = configure_stats_provider(NBAApiAdapter())
         sync_worker.start()
         live_daemon.start()
+        from bot.handlers.scoreboard import render_live_view
+        live_screen_updates.start(bot, render_live_view)
         from bot.services.operational_monitor import OperationalMonitor
         monitor = OperationalMonitor(sync_worker)
         monitor.start()
@@ -167,6 +176,7 @@ async def main() -> None:
         try:
             if monitor is not None:
                 await monitor.shutdown()
+            await live_screen_updates.shutdown()
             await live_daemon.shutdown()
             if sync_worker is not None:
                 await sync_worker.shutdown()
