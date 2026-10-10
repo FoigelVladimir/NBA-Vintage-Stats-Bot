@@ -1,5 +1,5 @@
 """Zero-Payload link preview helper for NBA CDN player headshots and team logos."""
-from typing import Optional, Union
+from typing import Union
 from aiogram.types import LinkPreviewOptions
 
 ZERO_WIDTH_SPACE = "&#8203;"

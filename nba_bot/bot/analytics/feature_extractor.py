@@ -1,7 +1,7 @@
 """Official NBA and Basketball-Reference statistical formulas engine."""
 from typing import Optional
 
-from bot.schemas.ml_features import OfficialMetricsDTO, PlayerFeatureVectorDTO
+from bot.schemas.metrics import OfficialMetricsDTO
 from bot.schemas.stats import PlayerAdvancedStatsDTO, PlayerSeasonStatsDTO
 
 
@@ -293,43 +293,3 @@ class FeatureExtractor:
                 for field in ("plus_minus_per_game", "on_court_net_rating", "off_court_net_rating", "on_off_differential"):
                     values[field] = None
         return OfficialMetricsDTO(**values)
-
-    @classmethod
-    def assemble_vector(
-        cls,
-        player_id: int,
-        player_name: str,
-        season: str,
-        position: str,
-        season_stats: PlayerSeasonStatsDTO,
-        advanced_stats: Optional[PlayerAdvancedStatsDTO] = None,
-        pace: float = 100.0,
-        team_win_pct: float = 0.500,
-    ) -> PlayerFeatureVectorDTO:
-        """Produce official PlayerFeatureVectorDTO ready for future ML/LLM context embedding."""
-        metrics_dto = cls.extract_official_metrics(season_stats, advanced_stats)
-
-        raw_box_score = {
-            "PTS": float(season_stats.pts_per_game),
-            "REB": float(season_stats.reb_per_game),
-            "AST": float(season_stats.ast_per_game),
-            "STL": float(season_stats.stl_per_game),
-            "BLK": float(season_stats.blk_per_game),
-            "FG_PCT": float(season_stats.fg_pct),
-            "FT_PCT": float(season_stats.ft_pct),
-        }
-
-        team_context = {
-            "Pace": float(pace),
-            "Win_PCT": float(team_win_pct),
-        }
-
-        return PlayerFeatureVectorDTO(
-            player_id=player_id,
-            player_name=player_name,
-            season=season,
-            position=position or "N/A",
-            metrics=metrics_dto,
-            raw_box_score=raw_box_score,
-            team_context=team_context,
-        )

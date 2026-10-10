@@ -10,7 +10,7 @@ from bot.presentation.grid_formatter import (
     format_head_to_head_screen,
 )
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
-from bot.schemas.ml_features import AIAnalyticsPayloadDTO, OfficialMetricsDTO
+from bot.schemas.metrics import OfficialMetricsDTO
 from bot.services.official_analytics_service import OfficialAnalyticsService
 from tests.conftest import MockStatsProvider
 
@@ -88,7 +88,6 @@ def test_impact_metrics_usg_green_indicator():
     dto = HeadToHeadCompareDTO(
         player_1=p1,
         player_2=p2,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=1, season="2024-25"),
         compare_mode="season",
     )
 
@@ -127,7 +126,6 @@ def test_impact_metrics_plus_minus_green_indicator():
     dto = HeadToHeadCompareDTO(
         player_1=p1,
         player_2=p2,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=1, season="2024-25"),
         compare_mode="season",
     )
 
@@ -163,7 +161,6 @@ def test_impact_metrics_on_off_diff_green_indicator():
     dto = HeadToHeadCompareDTO(
         player_1=p1,
         player_2=p2,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=1, season="2024-25"),
         compare_mode="season",
     )
 
@@ -199,7 +196,6 @@ def test_monospace_grid_strictly_under_or_equal_30_chars():
     dto = HeadToHeadCompareDTO(
         player_1=p1,
         player_2=p2,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=1, season="2015-16"),
         compare_mode="season",
     )
 
@@ -263,7 +259,6 @@ def test_compare_dto_frozen_immutability():
     dto = HeadToHeadCompareDTO(
         player_1=p1,
         player_2=p2,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=1, season="Career"),
         compare_mode="career",
     )
 

@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.database.models import TeamRating, TeamRatingRecord
+from bot.database.models import TeamRating
 from bot.database.repositories.base import BaseRepository
 from bot.schemas.team import TeamAdvancedStatsDTO
 

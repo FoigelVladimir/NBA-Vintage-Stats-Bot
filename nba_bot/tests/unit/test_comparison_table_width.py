@@ -25,7 +25,6 @@ from bot.presentation.grid_formatter import (
     visual_len,
 )
 from bot.schemas.compare import (
-    AIAnalyticsPayloadDTO,
     HeadToHeadCompareDTO,
     OfficialMetricsDTO,
     PlayerCompareItemDTO,
@@ -189,7 +188,6 @@ def test_perkins_vs_stockton_header_and_width_stress_test(
     dto = HeadToHeadCompareDTO(
         player_1=perkins_dto,
         player_2=stockton_dto,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=2570, season="Career"),
         compare_mode="career",
     )
 
@@ -243,7 +241,6 @@ def test_long_names_wembanyama_vs_antetokounmpo_stress_test(
     dto = HeadToHeadCompareDTO(
         player_1=wembanyama_dto,
         player_2=antetokounmpo_dto,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=1641705, season="2023-24"),
         compare_mode="season",
     )
 
@@ -317,7 +314,6 @@ def test_comparison_screen_pre_wrapping(perkins_dto: PlayerCompareItemDTO, stock
     dto = HeadToHeadCompareDTO(
         player_1=perkins_dto,
         player_2=stockton_dto,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=2570, season="Career"),
         compare_mode="career",
     )
     screen = format_head_to_head_screen(dto)

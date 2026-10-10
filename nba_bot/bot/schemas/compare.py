@@ -1,12 +1,12 @@
 from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
-from bot.schemas.ml_features import AIAnalyticsPayloadDTO, OfficialMetricsDTO
+from bot.schemas.metrics import OfficialMetricsDTO
 
 
 class PlayerCompareItemDTO(BaseModel):
     """Immutable data model representing a single player's season/career boxscore and official metrics."""
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="ignore")
     season_position: Optional[str] = None
     benchmarks: dict[str, dict[str, Optional[float]]] = Field(default_factory=dict)
 
@@ -37,10 +37,9 @@ class PlayerCompareItemDTO(BaseModel):
 
 
 class HeadToHeadCompareDTO(BaseModel):
-    """Immutable compound data model for comparing two NBA players head-to-head with AI Lab stub."""
-    model_config = ConfigDict(frozen=True)
+    """Immutable compound data model for comparing two NBA players head-to-head."""
+    model_config = ConfigDict(frozen=True, extra="ignore")
 
     player_1: PlayerCompareItemDTO
     player_2: PlayerCompareItemDTO
-    llm_ai_verdict: AIAnalyticsPayloadDTO
     compare_mode: Literal["career", "season"] = "career"

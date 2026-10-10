@@ -15,8 +15,5 @@ bot = Bot(
 dp = Dispatcher()
 
 from bot.services.official_analytics_service import OfficialAnalyticsService
-from bot.services.stub_ai_analytics_service import StubAIAnalyticsService
-from bot.database.repositories.league_context_repository import LeagueContextRepository
 
 official_analytics_service = OfficialAnalyticsService()
-ai_analytics_service = StubAIAnalyticsService(official_service=official_analytics_service)

@@ -13,16 +13,7 @@ class TeamEraIdentityDTO(BaseModel):
     abbreviation: str = Field(..., description="Tri-code in that era (e.g. 'SEA')")
     city: str = Field(..., description="City or home region (e.g. 'Seattle')")
 
-MODERN_FRANCHISE_IDENTITIES = {}
-FRANCHISE_ERA_OVERHAULS = []
-FRANCHISE_NAME_TO_TEAM_ID = {}
 TEAM_ID_TO_ABBR = {}
-
-def parse_season_start_year(season):
-    try:
-        return int(str(season)[:4])
-    except ValueError:
-        return None
 
 class FranchiseLineageRegistry:
     @classmethod

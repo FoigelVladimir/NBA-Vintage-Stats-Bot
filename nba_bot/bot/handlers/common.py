@@ -10,8 +10,7 @@ from aiogram.types import CallbackQuery, Message
 from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.team import TeamRepository
 from bot.database.repositories.user_preference_repository import UserPreferenceRepository
-from bot.keyboards import get_main_keyboard, get_main_menu_kb_for_user, get_players_inline_keyboard
-from bot.schemas.player import PlayerDetail
+from bot.keyboards import get_main_menu_kb_for_user, get_players_inline_keyboard
 from bot.services.player_search import PlayerSearchService
 from sqlalchemy.ext.asyncio import AsyncSession
 

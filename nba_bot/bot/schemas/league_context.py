@@ -1,5 +1,5 @@
 """Pydantic v2 DTOs for NBA historical league context, averages, and era capabilities."""
-from typing import Any, Optional, Union
+from typing import Any, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from bot.analytics.rules.era_flags import EraRuleFlag

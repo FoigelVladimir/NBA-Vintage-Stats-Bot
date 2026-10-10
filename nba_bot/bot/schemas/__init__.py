@@ -16,14 +16,8 @@ from bot.schemas.archive import (
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
 from bot.schemas.glossary import MetricExplanationDTO
 from bot.schemas.league_context import EraCapabilitiesDTO, SeasonLeagueContextDTO
-from bot.schemas.ml_features import (
-    AIAnalyticsPayloadDTO,
-    MLInferenceResultDTO,
-    OfficialMetricsDTO,
-    PlayerFeatureVectorDTO,
-)
+from bot.schemas.metrics import OfficialMetricsDTO
 from bot.schemas.player import PlayerBase, PlayerDetail, PlayerSearchResult
-from bot.schemas.rating import PlayerRatingDTO, SubMetricsDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -56,8 +50,6 @@ __all__ = [
     "PlayerBase",
     "PlayerSearchResult",
     "PlayerDetail",
-    "SubMetricsDTO",
-    "PlayerRatingDTO",
     "TeamSchema",
     "RosterPlayerDTO",
     "TeamRosterDTO",
@@ -72,9 +64,6 @@ __all__ = [
     "PlayerAdvancedStatsDTO",
     "TeamSeasonSplitDTO",
     "OfficialMetricsDTO",
-    "PlayerFeatureVectorDTO",
-    "AIAnalyticsPayloadDTO",
-    "MLInferenceResultDTO",
     "AllNBAPlayerDTO",
     "AllNBATeamDTO",
     "AllRookieTeamDTO",

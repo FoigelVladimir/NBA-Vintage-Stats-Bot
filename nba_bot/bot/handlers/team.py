@@ -5,7 +5,6 @@ from datetime import timedelta, timezone
 from html import escape
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message, LinkPreviewOptions
@@ -13,11 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.repositories.team import TeamRepository
 from bot.presentation.media_preview import (
-    build_team_logo_url,
     build_zero_payload_preview,
 )
 from bot.presentation.grid_formatter import (
-    format_team_ratings_preseason_stub,
     format_team_ratings_table,
     format_weight,
 )
@@ -27,7 +24,6 @@ from bot.keyboards import (
     TeamNavCallback,
     TeamRatingsCallback,
     get_conference_teams_kb,
-    get_main_keyboard,
     get_main_menu_kb_for_user,
     get_standings_kb,
     get_team_card_kb,
@@ -37,11 +33,11 @@ from bot.keyboards import (
     get_team_stats_kb,
     get_teams_hub_kb,
 )
-from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamRosterDTO
+from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from bot.services.local_stats_provider import LocalStatsProvider, current_season
 
-from bot.handlers.screen_request import screen_request, is_current, show_error, navigation, edit as edit_screen
+from bot.handlers.screen_request import screen_request, show_error, navigation, edit as edit_screen
 
 logger = logging.getLogger(__name__)
 

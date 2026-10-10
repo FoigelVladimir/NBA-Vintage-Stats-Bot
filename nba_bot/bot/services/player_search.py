@@ -3,7 +3,6 @@ import asyncio
 from typing import Any, Final, Optional, Sequence
 from rapidfuzz import fuzz
 
-from bot.database.models import Player
 from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS, PlayerRepository
 from bot.schemas.player import PlayerSearchResult
 from bot.utils.transliteration import (

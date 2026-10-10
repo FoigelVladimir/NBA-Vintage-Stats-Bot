@@ -5,7 +5,6 @@ import re
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
-from urllib.parse import quote
 
 from bot.schemas.archive import DraftPickDTO, SeasonDraftDTO
 from bot.schemas.stats import PlayerCareerStatsDTO, PlayerSeasonStatsDTO, PlayerSeasonSummaryDTO

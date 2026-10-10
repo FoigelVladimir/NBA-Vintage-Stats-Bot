@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 from bot.analytics.rules.championships_history import TEAM_CHAMPIONSHIPS, get_team_championships
 from bot.handlers.compare import handle_compare_mode_choice
 from bot.handlers.team import format_team_card_text
-from bot.keyboards.compare import CompareNavCallback
+from bot.keyboards.player import CompareNavCallback
 from bot.presentation.grid_formatter import (
     MAX_GRID_WIDTH,
     _format_accolade_pair,
@@ -13,7 +13,6 @@ from bot.presentation.grid_formatter import (
     format_head_to_head_screen,
 )
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
-from bot.schemas.ml_features import AIAnalyticsPayloadDTO
 from bot.services.official_analytics_service import OfficialAnalyticsService
 from tests.conftest import MockStatsProvider
 
@@ -50,7 +49,6 @@ def lebron_and_curry_dto() -> HeadToHeadCompareDTO:
     return HeadToHeadCompareDTO(
         player_1=p1,
         player_2=p2,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=2544, season="Career", headline="Superstars Battle"),
         compare_mode="career",
     )
 

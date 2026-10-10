@@ -20,7 +20,7 @@ from bot.presentation.grid_formatter import (
     render_table,
 )
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
-from bot.schemas.ml_features import AIAnalyticsPayloadDTO, OfficialMetricsDTO
+from bot.schemas.metrics import OfficialMetricsDTO
 from bot.schemas.team import TeamStandingEntryDTO
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.nba_api_adapter import safe_extract_result_set
@@ -194,7 +194,6 @@ def test_comparison_dto_immutability():
     compare_dto = HeadToHeadCompareDTO(
         player_1=p1,
         player_2=p1,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=201939, season="2024-25"),
     )
     with pytest.raises(ValidationError):
         compare_dto.player_1 = None
@@ -323,7 +322,6 @@ def test_comparison_table_width_strict_limit():
     dto = HeadToHeadCompareDTO(
         player_1=p1,
         player_2=p2,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=201939, season="2024-25"),
     )
 
     basic_tbl, adv_tbl = format_head_to_head_tables(dto)

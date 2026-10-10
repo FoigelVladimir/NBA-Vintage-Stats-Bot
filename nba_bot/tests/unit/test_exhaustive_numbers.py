@@ -15,7 +15,7 @@ from bot.presentation.grid_formatter import (
     render_table,
 )
 from bot.schemas.archive import AllStarPlayerPerformanceDTO
-from bot.schemas.ml_features import OfficialMetricsDTO
+from bot.schemas.metrics import OfficialMetricsDTO
 from bot.schemas.stats import PlayerSeasonStatsDTO
 from bot.schemas.team import TeamAdvancedStatsDTO, TeamStandingEntryDTO
 

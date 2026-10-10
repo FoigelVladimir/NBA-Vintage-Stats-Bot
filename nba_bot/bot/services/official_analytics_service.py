@@ -1,15 +1,10 @@
-"""Service for calculating official NBA metrics and assembling feature vectors without heuristics."""
+"""Service for calculating verified player comparisons and career accolades without heuristics."""
 import asyncio
 from typing import Literal, Optional
 
 from bot.analytics.feature_extractor import FeatureExtractor
 from bot.analytics.rules.era_registry import EraRegistry
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
-from bot.schemas.ml_features import (
-    AIAnalyticsPayloadDTO,
-    OfficialMetricsDTO,
-    PlayerFeatureVectorDTO,
-)
 from bot.schemas.player import PlayerAccoladesDTO
 from bot.schemas.stats import PlayerSeasonStatsDTO
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
@@ -52,54 +47,6 @@ class OfficialAnalyticsService:
                 if count: values[f'{prefix}_{number}'+{1:'st',2:'nd',3:'rd'}[number]]=count
         if any(r['award_type']=='all_rookie' and r['team_num']==1 for r in honors): values['all_rookie_1st']=True
         return PlayerAccoladesDTO(**values)
-
-    async def calculate_official_metrics(
-        self,
-        player_id: int,
-        season: Optional[str] = None,
-    ) -> OfficialMetricsDTO:
-        """Calculate official NBA metrics (Game Score, TS%, eFG%, AST/TOV, 3PAr, FTr, Stocks)."""
-        season_stats = await self.stats_provider.get_season_detail(player_id,season) if season else await self.stats_provider.get_current_season_stats(player_id)
-        try:
-            if season:
-                from bot.database.archive_read_repository import get_player_archive_advanced
-                advanced_stats = get_player_archive_advanced(player_id,season)
-            else:
-                advanced_stats = await self.stats_provider.get_advanced_stats(player_id)
-        except Exception:
-            advanced_stats = None
-
-        return FeatureExtractor.extract_official_metrics(
-            season_stats=season_stats,
-            advanced_stats=advanced_stats,
-        )
-
-    async def assemble_feature_vector(
-        self,
-        player_id: int,
-        season: Optional[str] = None,
-    ) -> PlayerFeatureVectorDTO:
-        """Assemble complete official PlayerFeatureVectorDTO ready for ML dataset storage."""
-        bio = await self.stats_provider.get_player_bio(player_id)
-        season_stats = await self.stats_provider.get_current_season_stats(player_id)
-        try:
-            advanced_stats = await self.stats_provider.get_advanced_stats(player_id)
-        except Exception:
-            advanced_stats = None
-
-        player_name = getattr(bio, "full_name", getattr(bio, "name", "Player"))
-        season_label = season or getattr(season_stats, "season", getattr(season_stats, "season_id", "2024-25"))
-
-        return FeatureExtractor.assemble_vector(
-            player_id=player_id,
-            player_name=player_name,
-            season=season_label,
-            position=bio.position or "N/A",
-            season_stats=season_stats,
-            advanced_stats=advanced_stats,
-            pace=100.0,
-            team_win_pct=0.500,
-        )
 
     async def build_compare_payload(
         self,
@@ -282,16 +229,8 @@ class OfficialAnalyticsService:
             _fetch_player_item(player2_id, p2_season),
         )
 
-        season_label = season or p1_item.season
-        ai_verdict = AIAnalyticsPayloadDTO(
-            player_id=player1_id,
-            season=season_label,
-            is_ai_available=False,
-        )
-
         return HeadToHeadCompareDTO(
             player_1=p1_item,
             player_2=p2_item,
-            llm_ai_verdict=ai_verdict,
             compare_mode=actual_mode,
         )

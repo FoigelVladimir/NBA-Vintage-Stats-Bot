@@ -12,7 +12,6 @@ from nba_api.stats.endpoints import (
     boxscoretraditionalv2,
     commonplayerinfo,
     commonteamroster,
-    drafthistory,
     leaguestandingsv3,
     playercareerstats,
     playergamelog,
@@ -22,12 +21,11 @@ from nba_api.stats.endpoints import (
 )
 
 from bot.analytics.rules.era_registry import EraRegistry
-from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry, TEAM_ID_TO_ABBR
+from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 from bot.config import config
 from bot.schemas.archive import (
     AllNBATeamDTO,
     AllStarGameSummaryDTO,
-    DraftPickDTO,
     SeasonDraftDTO,
     SeasonPlayoffsSummaryDTO,
 )
@@ -60,7 +58,6 @@ from bot.services.cache_service import (
     CacheService,
     calculate_boxscore_ttl,
     calculate_scoreboard_ttl,
-    calculate_team_ratings_ttl,
 )
 
 logger = logging.getLogger(__name__)
@@ -2640,76 +2637,6 @@ class NBAApiAdapter(BaseStatsProvider):
 
         cache_key = f"stats:scoreboard:{target_date}"
         await self.cache.delete(cache_key)
-
-    async def _load_fallback_roster(self, tid: int) -> list[BoxScorePlayerItemDTO]:
-        """Load authentic team roster players marked as DNP when live box score player set is empty."""
-        if not tid:
-            return []
-        players_res: list[BoxScorePlayerItemDTO] = []
-        try:
-            roster = await self.get_team_roster(tid)
-            if roster and roster.players:
-                for idx, p in enumerate(roster.players):
-                    jersey_val = p.jersey_number or ""
-                    if jersey_val in ("N/A", "#N/A", "None"):
-                        jersey_val = ""
-                    players_res.append(
-                        BoxScorePlayerItemDTO(
-                            player_id=p.player_id,
-                            player_name=p.full_name,
-                            jersey_number=jersey_val,
-                            position=p.position or "",
-                            minutes="DNP",
-                            pts=0,
-                            reb=0,
-                            ast=0,
-                            stl=0,
-                            blk=0,
-                            fg_pct=None,
-                            plus_minus=None,
-                            is_starter=(idx < 5),
-                            is_dnp=True,
-                        )
-                    )
-                return players_res
-        except Exception as e:
-            logger.debug(f"get_team_roster fallback error for {tid}: {e}")
-
-        try:
-            from bot.database.session import get_session
-            from bot.database.models import Player
-            from sqlalchemy import select
-
-            async with get_session() as s:
-                stmt = select(Player).where(Player.team_id == tid)
-                res = await s.execute(stmt)
-                db_players = res.scalars().all()
-                for idx, db_p in enumerate(db_players):
-                    jersey_val = db_p.jersey or ""
-                    if jersey_val in ("N/A", "#N/A", "None"):
-                        jersey_val = ""
-                    players_res.append(
-                        BoxScorePlayerItemDTO(
-                            player_id=db_p.id,
-                            player_name=db_p.full_name,
-                            jersey_number=jersey_val,
-                            position=db_p.position or "",
-                            minutes="DNP",
-                            pts=0,
-                            reb=0,
-                            ast=0,
-                            stl=0,
-                            blk=0,
-                            fg_pct=None,
-                            plus_minus=None,
-                            is_starter=(idx < 5),
-                            is_dnp=True,
-                        )
-                    )
-        except Exception as e:
-            logger.debug(f"DB fallback roster error for {tid}: {e}")
-
-        return players_res
 
     async def _fetch_cdn_live_box_score(self, game_id: str) -> Optional[GameBoxScoreDTO]:
         """Fetch real-time live box score from official NBA CDN Live JSON endpoint.

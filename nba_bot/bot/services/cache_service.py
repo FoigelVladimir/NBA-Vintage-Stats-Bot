@@ -109,10 +109,6 @@ class CacheService:
 
             return val, is_stale
 
-    def is_revalidating(self, key: str) -> bool:
-        """Check if background revalidation is in-flight for key."""
-        return key in self._revalidating_keys
-
     @staticmethod
     def calculate_team_ratings_ttl(season: Optional[str] = None) -> int:
         """Calculate adaptive cache TTL for league team ratings."""
@@ -146,16 +142,6 @@ class CacheService:
         async with self._lock:
             self._cache.clear()
             self._revalidating_keys.clear()
-
-    async def size(self) -> int:
-        """Return total number of non-expired cached items."""
-        async with self._lock:
-            # Clean expired items on size check
-            now = time.time()
-            expired_keys = [k for k, v in self._cache.items() if v.expires_at and now > v.expires_at]
-            for k in expired_keys:
-                del self._cache[k]
-            return len(self._cache)
 
 
 def calculate_scoreboard_ttl(scoreboard: Any, now: Optional[Any] = None) -> int:
