@@ -115,8 +115,10 @@ async def test_e2e_scoreboard_game_detail_and_team_jump(test_session_maker):
 
 
 @pytest.mark.asyncio
-async def test_e2e_favorite_team_full_lifecycle(test_session_maker):
+async def test_e2e_favorite_team_full_lifecycle(test_session_maker, monkeypatch):
     """E2E Test: Favorite a team -> open via '⭐ Мой клуб' -> unfavorite."""
+    import bot.database.session as production
+    monkeypatch.setattr(production, "get_session", test_session_maker)
     async with test_session_maker() as session:
         team_repo = TeamRepository(session)
         user_pref_repo = UserPreferenceRepository(session)

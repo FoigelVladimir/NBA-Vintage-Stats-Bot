@@ -46,7 +46,6 @@ def get_teams_hub_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="💰 Платежки", callback_data=TeamNavCallback(action="payroll_rank").pack())],
-            [InlineKeyboardButton(text="📜 Исторические команды", callback_data=TeamNavCallback(action="historical").pack())],
             [InlineKeyboardButton(text="🏀 Все команды", callback_data=TeamNavCallback(action="conf", conference="All").pack())],
             [
                 InlineKeyboardButton(
@@ -125,15 +124,15 @@ def get_conference_teams_kb(conference: str, teams: Sequence[Any]) -> InlineKeyb
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-def get_team_card_kb(team_id: int, conference: str = "East", is_favorite: bool = False) -> InlineKeyboardMarkup:
+def get_team_card_kb(team_id: int, conference: str = "East", is_favorite: bool = False, origin_page: int = 0) -> InlineKeyboardMarkup:
     """Build action keyboard for a single team's primary card with favorite toggle."""
     fav_text = "❌ Удалить из избранного" if is_favorite else "⭐ Сделать любимым клубом"
     fav_action = "fav_remove" if is_favorite else "fav_set"
 
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="💰 Платежка", callback_data=TeamNavCallback(action="payroll", team_id=team_id, conference=conference).pack()),
-             InlineKeyboardButton(text="📜 История", callback_data=TeamNavCallback(action="history", team_id=team_id, conference=conference).pack())],
+            [InlineKeyboardButton(text="↩️ Рейтинг платежек", callback_data=TeamNavCallback(action="payroll_rank", page=origin_page or 1).pack())],
+            [InlineKeyboardButton(text="💰 Платежка", callback_data=TeamNavCallback(action="payroll", team_id=team_id, conference=conference, page=origin_page or 1).pack())],
             [
                 InlineKeyboardButton(
                     text="👥 Текущий состав",
@@ -169,6 +168,7 @@ def get_team_card_kb(team_id: int, conference: str = "East", is_favorite: bool =
                     text=fav_text,
                     callback_data=TeamNavCallback(
                         action=fav_action,
+                        origin_page=origin_page,
                         team_id=team_id,
                         conference=conference,
                     ).pack(),
@@ -177,7 +177,7 @@ def get_team_card_kb(team_id: int, conference: str = "East", is_favorite: bool =
             [
                 InlineKeyboardButton(
                     text="⬅️ К списку команд",
-                    callback_data=TeamNavCallback(action="conf", conference=conference).pack(),
+                    callback_data=TeamNavCallback(action="conf", conference="All").pack(),
                 ),
                 InlineKeyboardButton(
                     text="🏠 Главное меню",

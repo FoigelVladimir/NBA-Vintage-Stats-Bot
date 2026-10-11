@@ -66,3 +66,55 @@ def test_source_health_rejects_expired_current_board_but_not_old_live_day(tmp_pa
     state = storage_health(path)
     assert state['refresh_health'] == 'unknown'
     assert state['operations']['get_scoreboard']['overdue_live_keys'] == 0
+
+
+
+def test_backup_low_space_creates_no_partial(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from scripts import backup_primary as module
+    import pytest
+    source=tmp_path/'source.sqlite'
+    with sqlite3.connect(source) as db:
+        db.execute('CREATE TABLE sample(id INTEGER)')
+    monkeypatch.setattr(module.shutil,'disk_usage',lambda path:SimpleNamespace(free=0))
+    with pytest.raises(OSError,match="Insufficient free space"):
+        module.backup(source,tmp_path/'copies')
+    assert not list((tmp_path/'copies').glob('*.partial*'))
+
+
+def test_cancelled_backup_removes_own_partial_and_preserves_daily(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    from scripts import backup_primary as module
+    import threading
+    import pytest
+    source=tmp_path/'source.sqlite'
+    with sqlite3.connect(source) as db:
+        db.execute('CREATE TABLE sample(id INTEGER)')
+    monkeypatch.setattr(module.shutil,'disk_usage',lambda path:SimpleNamespace(free=20*1024**3))
+    result=module.backup(source,tmp_path/'copies')
+    from pathlib import Path
+    daily=Path(result['backup'])
+    previous=daily.read_bytes()
+    stop=threading.Event();stop.set()
+    with pytest.raises(RuntimeError,match="cancelled"):
+        module.backup(source,tmp_path/'copies',stop_event=stop)
+    assert daily.read_bytes()==previous
+    assert not list((tmp_path/'copies').glob('*.partial*'))
+
+
+def test_scheduled_backup_reuses_verified_day_after_restart(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    from scripts import backup_primary as module
+    monkeypatch.setattr(module.shutil,'disk_usage',lambda path:SimpleNamespace(free=20*1024**3))
+    source=tmp_path/'source.sqlite'
+    with sqlite3.connect(source) as db:
+        db.execute('CREATE TABLE sample(id INTEGER)')
+        db.execute('INSERT INTO sample VALUES(1)')
+    first=module.backup(source,tmp_path/'copies')
+    with sqlite3.connect(source) as db:
+        db.execute('INSERT INTO sample VALUES(2)')
+    repeated=module.backup(source,tmp_path/'copies',reuse_existing=True)
+    assert repeated['reused'] is True
+    assert repeated['backup']==first['backup']
+    with sqlite3.connect(repeated['backup']) as db:
+        assert db.execute('SELECT count(*) FROM sample').fetchone()[0]==1

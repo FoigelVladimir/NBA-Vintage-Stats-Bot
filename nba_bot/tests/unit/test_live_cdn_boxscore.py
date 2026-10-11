@@ -176,8 +176,8 @@ async def test_live_cdn_boxscore_parsing_and_dto_assembly():
 
 
 @pytest.mark.asyncio
-async def test_live_cdn_priority_over_traditional():
-    """Verify that when CDN returns valid data, traditional endpoint is NOT invoked."""
+async def test_web_priority_over_traditional():
+    """Verify that when NBA.com returns valid data, traditional endpoint is NOT invoked."""
     adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
@@ -196,7 +196,7 @@ async def test_live_cdn_priority_over_traditional():
         ),
     )
 
-    with patch.object(adapter, "_fetch_cdn_live_box_score", AsyncMock(return_value=mock_cdn_dto)):
+    with patch.object(adapter, "_fetch_nba_web_box_score", AsyncMock(return_value=mock_cdn_dto)):
         with patch.object(adapter, "_fetch_traditional_box_score", AsyncMock()) as mock_trad:
             res = await adapter.get_game_box_score("0012600009")
             assert res.model_copy(update={"fetched_at": None}) == mock_cdn_dto
@@ -205,8 +205,8 @@ async def test_live_cdn_priority_over_traditional():
 
 
 @pytest.mark.asyncio
-async def test_live_cdn_fallback_to_traditional_when_cdn_fails():
-    """Verify fallback to traditional box score when CDN returns None or fails."""
+async def test_web_final_never_falls_back_to_traditional():
+    """Verify FINAL also uses NBA.com without Stats or CDN."""
     adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
@@ -225,9 +225,9 @@ async def test_live_cdn_fallback_to_traditional_when_cdn_fails():
         ),
     )
 
-    with patch.object(adapter, "_fetch_cdn_live_box_score", AsyncMock(return_value=None)):
+    with patch.object(adapter, "_fetch_nba_web_box_score", AsyncMock(return_value=mock_trad_dto)):
         with patch.object(adapter, "_fetch_traditional_box_score", AsyncMock(return_value=mock_trad_dto)) as mock_trad:
             res = await adapter.get_game_box_score("0012600009")
             assert res.model_copy(update={"fetched_at": None}) == mock_trad_dto
             assert res.fetched_at is not None
-            mock_trad.assert_called_once_with("0012600009")
+            mock_trad.assert_not_called()

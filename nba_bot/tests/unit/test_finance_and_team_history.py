@@ -67,3 +67,12 @@ def test_finance_navigation_round_trips():
     callbacks = [b.callback_data for row in kb.inline_keyboard for b in row]
     target = next(cb for cb in callbacks if cb.startswith("team:payroll:"))
     assert len(target.encode()) <= 64 and TeamNavCallback.unpack(target).page == 2
+
+
+def test_removed_history_is_absent_from_team_navigation():
+    from bot.keyboards.team import get_teams_hub_kb, get_team_card_kb, TeamNavCallback
+    for keyboard in (get_teams_hub_kb(), get_team_card_kb(1610612738)):
+        for row in keyboard.inline_keyboard:
+            for button in row:
+                if button.callback_data and button.callback_data.startswith("team:"):
+                    assert TeamNavCallback.unpack(button.callback_data).action not in {"history", "historical"}

@@ -237,8 +237,11 @@ async def test_live_pipeline_pinned_pages_and_refresh(maker):
     assert await worker.run_once()
     pinned = await local.get_game_box_score("0012600001", snapshot_id=before.snapshot_id)
     latest = await local.get_game_box_score("0012600001")
-    assert pinned.status == "live" and latest.status == "final"
-    assert pinned.home_team.total_score == 10 and latest.home_team.total_score == 20
+    # A button from an old LIVE page follows its newest accepted publication,
+    # including FINAL; freezing it would bring back the stale live score.
+    assert pinned.status == latest.status == "final"
+    assert pinned.snapshot_id == latest.snapshot_id
+    assert pinned.home_team.total_score == latest.home_team.total_score == 20
 
 
 @pytest.mark.asyncio

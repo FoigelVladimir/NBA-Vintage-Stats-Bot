@@ -20,7 +20,7 @@ def _metric(value, *, signed=False, integer=False):
     return int(number) if integer else number
 
 
-def _table(raw):
+def _table(raw, *, allow_empty=False):
     tables = raw.get("resultSets") if isinstance(raw, dict) else None
     matches = [table for table in tables or [] if isinstance(table, dict)
                and table.get("name") == "LeagueDashTeamStats"]
@@ -29,7 +29,7 @@ def _table(raw):
     headers, rows = matches[0].get("headers"), matches[0].get("rowSet")
     if not isinstance(headers, list) or len(headers) != len(set(headers)) or not {"TEAM_ID", "TEAM_NAME", "GP", "W", "L"}.issubset(headers):
         raise ValueError("incomplete team statistics headers")
-    if not isinstance(rows, list) or len(rows) != 30:
+    if not isinstance(rows, list) or (len(rows) != 30 and not (allow_empty and len(rows) == 0)):
         raise ValueError("incomplete NBA team statistics coverage")
     result = {}
     for values in rows:
@@ -43,10 +43,15 @@ def _table(raw):
     return result
 
 
-async def fetch_team_season_batch(transport, season):
+async def fetch_team_season_batch(transport, season, *, empty_teams=()):
     """Require a complete 30-team response; absent measures remain unknown."""
     if not re.fullmatch(r"\d{4}-\d{2}", season) or season[-2:] != f"{(int(season[:4]) + 1) % 100:02d}":
         raise ValueError("invalid team batch season")
+
+    if empty_teams and (len(empty_teams) != 30
+            or {team.team_id for team in empty_teams} != set(range(1610612737, 1610612767))
+            or any(team.season != season or not team.is_preseason_empty for team in empty_teams)):
+        raise ValueError("invalid zero-game team reference")
 
     def fetch(measure):
         return leaguedashteamstats.LeagueDashTeamStats(season=season,
@@ -54,7 +59,10 @@ async def fetch_team_season_batch(transport, season):
             per_mode_detailed="PerGame", league_id_nullable="00",
             proxy=transport._proxy, timeout=10).get_dict()
 
-    advanced = _table(await transport._execute_with_resilience(lambda: fetch("Advanced")))
+    advanced = _table(await transport._execute_with_resilience(lambda: fetch("Advanced")),
+                      allow_empty=len(empty_teams) == 30)
+    if not advanced:
+        return list(empty_teams)
     basic = None
     if any("PTS" not in row for row in advanced.values()):
         basic = _table(await transport._execute_with_resilience(lambda: fetch("Base")))

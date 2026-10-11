@@ -7,6 +7,7 @@ import os
 import shutil
 import sqlite3
 import time
+import threading
 from contextlib import closing
 from zoneinfo import ZoneInfo
 
@@ -78,6 +79,7 @@ class OperationalMonitor:
         self.last_backup=None
         self.backup_error=None
         self.backup_retry_at=0.0
+        self.backup_stop = threading.Event()
 
     async def run(self):
         from bot.config import config, BASE_DIR
@@ -92,10 +94,12 @@ class OperationalMonitor:
                 if config.backup_directory and self.backup_day != day and time.monotonic() >= self.backup_retry_at:
                     from scripts.backup_primary import backup, verify_restore
                     try:
-                        result = await asyncio.to_thread(backup,database,config.backup_directory)
+                        result = await asyncio.to_thread(backup,database,config.backup_directory,
+                            stop_event=self.backup_stop, reuse_existing=True)
                         week = datetime.now(timezone.utc).strftime('%G-%V')
                         if self.restore_week != week:
-                            result['restore'] = await asyncio.to_thread(verify_restore,result['backup'],config.backup_directory)
+                            result['restore'] = await asyncio.to_thread(verify_restore,result['backup'],config.backup_directory,
+                                stop_event=self.backup_stop)
                             self.restore_week = week
                         self.last_backup = result
                         self.backup_day=day
@@ -123,9 +127,11 @@ class OperationalMonitor:
             await asyncio.sleep(self.interval)
 
     def start(self):
+        self.backup_stop.clear()
         self.task=asyncio.create_task(self.run())
 
     async def shutdown(self):
+        self.backup_stop.set()
         if self.task:
             self.task.cancel()
             await asyncio.gather(self.task,return_exceptions=True)

@@ -206,13 +206,12 @@ def money(value: int | Decimal | None) -> str:
 
 def source_note(ledger: FinancialLedger) -> str:
     date = min([ledger.as_of, *(t.accounting_as_of for t in ledger.teams if t.accounting_as_of)])
-    age = datetime.now(timezone.utc) - date
-    notice = ("⚠️ Оценки источника, не официальная отчетность NBA.\n"
+    notice = ("⚠️ Оценочные показатели, не официальная отчетность NBA.\n"
               "Сумма для потолка включает cap holds; бонусы и исключения могут быть неполными.\n"
-              '<a href="https://jjnba.com/">JJNBA / Jeremiah Thomas · CC BY 4.0</a>\n'
               if ledger.accounting_status == "estimated" else "")
-    return notice + (f"Источник: {escape(ledger.source_name)} · данные на {date.astimezone(timezone.utc):%d.%m.%Y %H:%M UTC}\nПроверка источника: {ledger.as_of.astimezone(timezone.utc):%d.%m.%Y %H:%M UTC}" +
-        ("\n⚠️ Данные устарели." if age > timedelta(days=1) else ""))
+    moscow = timezone(timedelta(hours=3))
+    return notice + (f"Данные на {date.astimezone(moscow):%d.%m.%Y %H:%M МСК}\n"
+                     f"Последняя проверка: {ledger.as_of.astimezone(moscow):%d.%m.%Y %H:%M МСК}")
 
 
 def apron_badge(team: TeamPayroll, ledger: FinancialLedger) -> str:

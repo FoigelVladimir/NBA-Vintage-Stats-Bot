@@ -37,6 +37,8 @@ async def test_unverified_finance_refresh_preserves_snapshot_and_defers_to_06_ut
 @pytest.mark.asyncio
 async def test_local_finance_screens_do_not_fetch_or_reopen_jobs(maker,monkeypatch):
     import bot.services.finance_source as source
+    import bot.database.session as database_session
+    monkeypatch.setattr(database_session, "get_session", maker)
     from bot.services.finance import read_finance,team_finance_card_block
     forbidden=AsyncMock(side_effect=AssertionError("network on screen path"))
     monkeypatch.setattr(source,"fetch_team_aggregates",forbidden)

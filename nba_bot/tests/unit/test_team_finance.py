@@ -74,7 +74,9 @@ def test_source_age_thresholds_and_ranking_use_cap_not_apron():
     with pytest.raises(FinanceNotReady): checked_team_ledger(ledger,ledger.as_of+timedelta(days=2))
     no_bracket = ledger.thresholds.model_copy(update={"tax_bracket_amount":None})
     assert checked_team_ledger(ledger.model_copy(update={"thresholds":no_bracket}),ledger.as_of).teams[0].tax_estimate is None
-    assert "устарели" in source_note(ledger.model_copy(update={"as_of":ledger.as_of-timedelta(days=2)}))
+    old = ledger.model_copy(update={"as_of": ledger.as_of-timedelta(days=2)})
+    assert "устарели" not in source_note(old)
+    assert old.as_of.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M МСК") in source_note(old)
     ordered = ranked_payrolls(ledger)
     assert [t.abbreviation for t in ordered] == sorted(t.abbreviation for t in ordered)
     high = ledger.teams[0].model_copy(update={"cap_salary":999,"apron_salary":1})
@@ -175,9 +177,10 @@ async def test_rank_pagination_cap_order_and_mobile_width(monkeypatch):
     await handlers.callback_payroll_rank.__wrapped__(object(),TeamNavCallback(action='payroll_rank',page=2))
     text,kb=edit.await_args.args[1:]
     grid=unescape(re.search(r'<pre>(.*?)</pre>',text,re.S)[1])
-    assert len(grid.splitlines())==11
+    rows = [line for line in grid.splitlines() if re.match(r"\s*\d+\s", line)]
+    assert len(rows) == 10
     assert all(visual_len(line)<=28 for line in grid.splitlines())
-    assert grid.splitlines()[1].lstrip().startswith('11')
+    assert rows[0].lstrip().startswith('11')
     callbacks=[b.callback_data for row in kb.inline_keyboard for b in row]
     pages=[TeamNavCallback.unpack(cb).page for cb in callbacks if cb.startswith('team:payroll_rank:')]
     assert pages==[1,3]

@@ -191,8 +191,8 @@ def format_standings_text(conference: str, standings: Optional[LeagueStandingsDT
         "Срез L10 доступен в индивидуальной карточке команды.</i>",
     ]
     if standings.fetched_at:
-        stamp = standings.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M МСК")
-        lines.append(f"Данные на {stamp}" + (" · устарели" if standings.is_stale else ""))
+        stamp = standings.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M МСК")
+        lines.append(f"Данные на {stamp}")
     if not standings.results_available:
         lines.append("ℹ️ Состав конференций подтверждён. Результаты текущего сезона ещё не подтверждены источником.")
     return "\n".join(lines)
@@ -219,8 +219,8 @@ async def cmd_league_leaders(message: Message) -> None:
         if not rows:
             lines.append("Пока нет квалифицированных участников.")
     if leaders.fetched_at:
-        stamp = leaders.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M МСК")
-        lines.append(f"\nДанные на {stamp}" + (" · устарели" if leaders.is_stale else ""))
+        stamp = leaders.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M МСК")
+        lines.append(f"\nДанные на {stamp}")
     await message.answer("\n".join(lines))
 
 
@@ -281,15 +281,15 @@ async def callback_payroll_rank(callback: CallbackQuery, callback_data: TeamNavC
     buttons = []
     text = f"💰 <b>Платежки · {current_season()}</b>\n"
     if ranked:
-        lines = [" # Клуб   млн $ % cap A"]
+        lines = ["", " № Клуб   млн $  %пот APR", "────────────────────────"]
         for index, team in enumerate(ranked[(page-1)*10:page*10], (page-1)*10+1):
             amount = Decimal(team.cap_salary) / Decimal(1_000_000)
             percent = Decimal(team.cap_salary) * 100 / ledger.thresholds.salary_cap
             badge = "2" if team.apron_salary > ledger.thresholds.second_apron else "1" if team.apron_salary > ledger.thresholds.first_apron else "—"
-            lines.append(f"{index:2} {team.abbreviation:3} {amount:7.2f} {percent:5.1f} {badge}")
+            lines.append(f"{index:2} {team.abbreviation:3} {amount:7.2f} {percent:5.1f} {badge:>3}")
             buttons.append([InlineKeyboardButton(text=f"{team.abbreviation} · платежка",
-                callback_data=TeamNavCallback(action="payroll", team_id=team.team_id).pack())])
-        text += "Сортировка по сумме для потолка зарплат.\n<pre>" + escape("\n".join(lines)) + "</pre>\nA: 1 — выше первого, 2 — выше второго apron."
+                callback_data=TeamNavCallback(action="payroll", team_id=team.team_id, page=page).pack())])
+        text += "Сортировка по сумме для потолка зарплат.\n<pre>" + escape("\n".join(lines)) + "</pre>\nмлн $ — сумма для потолка, включая права на свободных агентов (cap holds).\n%пот — доля потолка зарплат; больше 100% — выше потолка.\nAPR: — не выше первого порога, 1 — выше первого, 2 — выше второго. Apron — порог ограничений на сделки и состав. Он определяется по отдельной базе, поэтому высокая сумма в рейтинге не всегда означает превышение apron."
         if len(ranked) < 30:
             text += f"\nПодтверждённая выборка: {len(ranked)}/30. Остальные команды пока без позиции."
         text += "\n" + source_note(ledger)
@@ -313,50 +313,15 @@ async def callback_team_payroll(callback: CallbackQuery, callback_data: TeamNavC
     buttons = []
     text = team_finance_details(team, ledger) if team and ledger else "💰 Финансовые показатели пока не опубликованы."
     buttons.append([InlineKeyboardButton(text="⬅️ В карточку команды", callback_data=TeamNavCallback(
-        action="card", team_id=callback_data.team_id, conference=callback_data.conference).pack()),
-        InlineKeyboardButton(text="💰 Рейтинг", callback_data=TeamNavCallback(action="payroll_rank").pack())])
+        action="card", team_id=callback_data.team_id, conference=callback_data.conference, origin_page=callback_data.page).pack()),
+        InlineKeyboardButton(text="💰 Рейтинг", callback_data=TeamNavCallback(action="payroll_rank", page=callback_data.page).pack())])
     await safe_edit_content(callback, text, InlineKeyboardMarkup(inline_keyboard=buttons))
 
 
-@router.callback_query(TeamNavCallback.filter(F.action == "historical"))
-@screen_request
-async def callback_historical_teams(callback: CallbackQuery, callback_data: TeamNavCallback):
-    import asyncio
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-    from bot.services.team_history import historical_eras
-    eras = await asyncio.to_thread(historical_eras)
-    pages = max(1, (len(eras) + 7) // 8)
-    page = max(1, min(callback_data.page, pages))
-    buttons = [[InlineKeyboardButton(text=f"{era.name} · {era.first_season}",
-        callback_data=TeamNavCallback(action="history", team_id=era.team_id,
-            season=era.first_season, origin_page=page).pack())] for era in eras[(page-1)*8:page*8]]
-    navigation_buttons = []
-    for target, label in ((page-1, "◀️"), (page+1, "▶️")):
-        if 1 <= target <= pages:
-            navigation_buttons.append(InlineKeyboardButton(text=label,
-                callback_data=TeamNavCallback(action="historical", page=target).pack()))
-    if navigation_buttons:
-        buttons.append(navigation_buttons)
-    buttons.append([InlineKeyboardButton(text="⬅️ Команды", callback_data=TeamNavCallback(action="hub").pack())])
-    await safe_edit_content(callback, f"📜 <b>Исторические команды</b> · {page}/{pages}\nПрежние названия и клубы без текущего профиля.",
-        InlineKeyboardMarkup(inline_keyboard=buttons))
-
-
-@router.callback_query(TeamNavCallback.filter(F.action == "history"))
-@screen_request
-async def callback_team_history(callback: CallbackQuery, callback_data: TeamNavCallback):
-    import asyncio
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-    from bot.services.team_history import format_team_history
-    text = await asyncio.to_thread(format_team_history, callback_data.team_id, callback_data.season)
-    buttons = [[InlineKeyboardButton(text="⬅️ Исторические команды" if callback_data.season else "⬅️ В карточку команды",
-        callback_data=TeamNavCallback(action="historical" if callback_data.season else "card",
-            team_id=None if callback_data.season else callback_data.team_id,
-            page=callback_data.origin_page or 1, conference=callback_data.conference).pack())]]
-    if callback_data.season and 1610612737 <= callback_data.team_id <= 1610612766:
-        buttons.append([InlineKeyboardButton(text="🏀 Текущий профиль", callback_data=TeamNavCallback(
-            action="card", team_id=callback_data.team_id).pack())])
-    await safe_edit_content(callback, text, InlineKeyboardMarkup(inline_keyboard=buttons))
+@router.callback_query(TeamNavCallback.filter(F.action.in_({"history", "historical"})))
+async def callback_removed_team_history(callback: CallbackQuery):
+    """Answer obsolete buttons without keeping the removed screen alive."""
+    await callback.answer("Раздел истории команд отключён", show_alert=True)
 
 
 @router.callback_query(TeamNavCallback.filter(F.action == 'seasons'))
@@ -450,7 +415,7 @@ async def callback_team_card(
     text += await team_finance_card_block(team_id)
     photo_prefix, link_preview_options = build_zero_payload_preview(team_id, is_player=False)
     text = photo_prefix + text
-    kb = get_team_card_kb(team_id=team_id, conference=team.conference, is_favorite=is_fav)
+    kb = get_team_card_kb(team_id=team_id, conference=team.conference, is_favorite=is_fav, origin_page=callback_data.origin_page)
     await safe_edit_content(callback, text=text, reply_markup=kb, link_preview_options=link_preview_options)
 
 
@@ -482,7 +447,7 @@ async def callback_toggle_favorite(
         await callback.answer(f"❌ {team.full_name} удалена из избранного", show_alert=True)
         is_fav = False
 
-    kb = get_team_card_kb(team_id=team_id, conference=team.conference, is_favorite=is_fav)
+    kb = get_team_card_kb(team_id=team_id, conference=team.conference, is_favorite=is_fav, origin_page=callback_data.origin_page)
     if callback.message:
         try:
             await callback.message.edit_reply_markup(reply_markup=kb)
@@ -552,7 +517,7 @@ async def callback_team_roster(
         +
         f"Всего игроков в заявке: <b>{total_players}</b> (Стр. {curr_page}/{total_pages})\n\n"
         f"{players_block}\n\n"
-        + (f"Источник: NBA API · получено {roster.fetched_at:%d.%m.%Y %H:%M} UTC\n" if roster.fetched_at else "")
+        + (f"Получено {roster.fetched_at.astimezone(timezone(timedelta(hours=3))):%d.%m.%Y %H:%M МСК}\n" if roster.fetched_at else "")
         + f"<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>"
     )
     kb = get_team_roster_kb(

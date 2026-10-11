@@ -129,8 +129,9 @@ def test_merged_standings_keep_freshness_and_archive_explanations():
     standings=LeagueStandingsDTO(season='2026-27',east=[entry],results_available=False,
                                 fetched_at=datetime(2026,10,8,4,tzinfo=timezone.utc),is_stale=True)
     text=format_standings_text('East',standings)
-    assert '08.10 07:00' in text
-    assert 'устарели' in text
+    assert '08.10.2026 07:00 МСК' in text
+    assert 'устарели' not in text
+    assert 'МСК' in text
     assert 'ещё не подтверждены' in text
     assert 'официальный порядок не подтверждён' not in text
     assert '№' in text
@@ -178,6 +179,7 @@ async def test_team_card_uses_only_current_results(monkeypatch,period):
     from bot.schemas.team import LeagueStandingsDTO,TeamStandingEntryDTO
     from tests.conftest import create_mock_callback
     monkeypatch.setattr(handler,'current_season',lambda:'2026-27')
+    monkeypatch.setattr('bot.services.finance.team_finance_card_block',AsyncMock(return_value=''))
     entry=TeamStandingEntryDTO(team_id=1610612738,team_name='Celtics',
                               abbreviation='BOS',conference='East',rank=2,wins=10,losses=5)
     provider=SimpleNamespace(get_standings=AsyncMock(return_value=LeagueStandingsDTO(season=period,east=[entry])))

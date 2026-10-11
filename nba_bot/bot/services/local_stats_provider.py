@@ -17,7 +17,7 @@ from bot.database.repositories.season_roster import SeasonRosterRepository
 from bot.database.repositories.sync import SyncRepository
 from bot.schemas.archive import (AllDefensiveTeamDTO, AllNBATeamDTO, AllRookieTeamDTO,
     AllStarGameSummaryDTO, SeasonDraftDTO, SeasonPlayoffsSummaryDTO)
-from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
+from bot.schemas.scoreboard import GameBoxScoreDTO, GameStatus, ScoreboardDTO
 from bot.schemas.leaders import LeagueLeadersDTO
 from bot.schemas.stats import (GameLogEntryDTO, PlayerAdvancedStatsDTO, PlayerBioDTO,
     PlayerCareerStatsDTO, PlayerSeasonStatsDTO, PlayerSeasonSummaryDTO)
@@ -118,6 +118,9 @@ class LocalStatsProvider(BaseStatsProvider):
             snapshot = await repo.latest(key, snapshot_id=snapshot_id)
             if snapshot is None and snapshot_id:
                 snapshot = await repo.latest(key)
+            if operation == "get_game_box_score" and snapshot is not None and snapshot.game_status == "live":
+                # LIVE pagination must follow the latest publication, not pin old scores.
+                snapshot = await repo.latest(key)
             if operation in ("get_current_season_stats", "get_advanced_stats") and snapshot is None:
                 batch_operation = "get_active_player_stats" if operation == "get_current_season_stats" else "get_active_player_advanced"
                 batch = await repo.latest(request_key(batch_operation, {"season": current_season()}))
@@ -156,6 +159,15 @@ class LocalStatsProvider(BaseStatsProvider):
                         raise StatsServiceUnavailableError("Очередь обновления занята. Повторите чуть позже.") from exc
                 if self.notify:
                     self.notify()
+            if operation in ("get_scoreboard", "get_game_box_score"):
+                # A manual refresh can be pending while the old snapshot is fresh.
+                job = await session.scalar(select(SyncJob).where(SyncJob.data_key == key))
+                if job is not None:
+                    error_code = job.last_error
+                    next_retry_at = job.next_attempt_at.replace(tzinfo=timezone.utc)
+                    refresh_state = ("backoff" if job.state in ("pending", "failed")
+                        and next_retry_at > datetime.now(timezone.utc) else job.state)
+                    queued = refresh_state in ("pending", "running")
             if snapshot is not None:
                 result = TypeAdapter(RESULT_TYPES[operation]).validate_python(snapshot.payload["value"])
                 if operation == "get_standings" and not any(
@@ -465,7 +477,47 @@ class LocalStatsProvider(BaseStatsProvider):
 
     async def get_scoreboard(self, game_date=None):
         day = game_date or datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
-        return await self._read("get_scoreboard", {"game_date": day})
+        board = await self._read("get_scoreboard", {"game_date": day})
+        games = []
+        phases = {"scheduled": 1, "live": 2, "final": 3}
+        async with self.session_factory() as session:
+            repo = SyncRepository(session)
+            for game in board.games:
+                saved = await repo.latest(request_key("get_game_box_score", {"game_id": game.game_id}))
+                if saved is None or saved.source_version != "stats-web-v3":
+                    games.append(game)
+                    continue
+                box = GameBoxScoreDTO.model_validate(saved.payload["value"])
+                if (box.status == "scheduled" or box.game_date != board.date_str or
+                        (box.home_team.team_id, box.away_team.team_id) !=
+                        (game.home_team_id, game.away_team_id) or
+                        phases[box.status] < phases[game.status.value]):
+                    games.append(game)
+                    continue
+                # One accepted game-page snapshot supplies every live score
+                # surface. Keep the board's own date/receipt time and schedule.
+                games.append(game.model_copy(update={
+                    "home_score": box.home_team.total_score,
+                    "away_score": box.away_team.total_score,
+                    "status": GameStatus(box.status), "game_clock": box.game_clock,
+                    "home_periods": box.home_team.periods, "away_periods": box.away_team.periods,
+                    "home_ot": box.home_team.ot, "away_ot": box.away_team.ot,
+                    "score_fetched_at": saved.fetched_at,
+                    "score_is_stale": bool(saved.fresh_until and saved.fresh_until <= datetime.now(timezone.utc)),
+                }))
+        return board.model_copy(update={"games": games})
+
+    async def get_game_date(self, game_id: str, fallback_date: str = "") -> str:
+        """Return the match's NBA date from local snapshots without network or enqueue."""
+        async with self.session_factory() as session:
+            repo = SyncRepository(session)
+            board = await repo.scoreboard_for_game(game_id)
+            if board is not None:
+                return board.payload["value"]["date_str"]
+            box = await repo.latest(request_key("get_game_box_score", {"game_id": game_id}))
+            if box is not None and box.payload["value"].get("game_date"):
+                return box.payload["value"]["game_date"]
+        return fallback_date
 
     async def get_game_box_score(self, game_id, *, snapshot_id=None):
         if not isinstance(game_id, str) or len(game_id) != 10 or not game_id.isdigit():
@@ -475,9 +527,19 @@ class LocalStatsProvider(BaseStatsProvider):
     async def invalidate_scoreboard_cache(self, date_str=None):
         day = date_str or datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
         try:
-            await self._read("get_scoreboard", {"game_date": day}, force=True)
+            board = await self.get_scoreboard(day)
+            # Refresh scores through the same durable NBA.com jobs as Box Score,
+            # instead of waiting exclusively on the separate daily-board source.
+            for game in board.games:
+                if game.status == GameStatus.LIVE:
+                    await self.refresh("get_game_box_score", {"game_id": game.game_id},
+                                       priority=100, retry_failed=True, respect_retry_at=True)
         except StatsServiceUnavailableError:
             pass  # enqueue happened; invalidation never waits for a remote answer
+        try:
+            await self._read("get_scoreboard", {"game_date": day}, force=True)
+        except StatsServiceUnavailableError:
+            pass
 
 
 def local_career_dto(record: dict) -> PlayerCareerStatsDTO | None:

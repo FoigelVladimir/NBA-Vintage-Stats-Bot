@@ -136,10 +136,11 @@ async def test_worker_to_local_box_handler_displays_one_honest_stale_notice(stor
         screen_reads.reset(token)
     assert "<pre>" in final_text and "Home (AAA)" in final_text
     assert "Состав: 1" in final_text
-    assert final_text.count("Данные на ") == 1
-    assert final_text.count("Данные устарели") == 1
+    assert final_text.count("Получено от источника: ") == 1
+    assert "Данные устарели" not in final_text
+    assert "МСК" in final_text
     assert final_text.lower().count("в очереди") == 1
-    assert fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M:%S МСК") in final_text
+    assert fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M:%S МСК") in final_text
 
 
 @pytest.mark.asyncio
@@ -588,7 +589,7 @@ async def test_live_screen_caption_edit_and_status_footer_are_applied_once():
     try:
         await service.tick()
         content = bot.edit_message_caption.await_args.kwargs["caption"]
-        assert content.count("Данные устарели") == 1
+        assert "Данные устарели" not in content
         assert content.count("в очереди") == 1
         bot.edit_message_text.assert_not_awaited()
         assert screen_reads.get() == ()
@@ -677,8 +678,8 @@ async def test_live_auto_box_tracks_latest_worker_snapshot_and_finishes_subscrip
         await service.tick()
         content = bot.edit_message_text.await_args.kwargs["text"]
         assert "— 13" in content
-        assert content.count("Данные на ") == 1
-        assert latest.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m %H:%M:%S МСК") in content
+        assert content.count("Получено от источника: ") == 1
+        assert latest.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M:%S МСК") in content
         transport.phase = "final"
         await local.refresh("get_game_box_score", args, priority=100, retry_failed=True)
         assert await worker.run_once()
