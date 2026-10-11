@@ -14,7 +14,7 @@ from bot.presentation.grid_formatter import (
     format_standings_table,
 )
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
-from bot.schemas.ml_features import AIAnalyticsPayloadDTO, OfficialMetricsDTO
+from bot.schemas.metrics import OfficialMetricsDTO
 from bot.schemas.stats import GameLogEntryDTO, PlayerBioDTO
 from bot.schemas.team import TeamStandingEntryDTO
 
@@ -265,13 +265,7 @@ def test_head_to_head_tables_strict_30_chars_exhaustion():
         ),
     )
 
-    stub_ai = AIAnalyticsPayloadDTO(
-        player_id=1628983,
-        season="2023-24",
-        is_ai_available=False,
-        ai_tactical_summary="AI Analysis Pending",
-    )
-    dto = HeadToHeadCompareDTO(player_1=p1, player_2=p2, llm_ai_verdict=stub_ai)
+    dto = HeadToHeadCompareDTO(player_1=p1, player_2=p2)
 
     basic_grid, adv_grid = format_head_to_head_tables(dto)
 

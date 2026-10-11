@@ -21,9 +21,6 @@ def inject_mock_stats_provider(monkeypatch):
     original_provider = player_module.stats_provider
     mock_prov = MockStatsProvider()
     player_module.stats_provider = mock_prov
-    from bot.loader import ai_analytics_service
-    from tests.fixtures.rating_view import install_rating_view
-    install_rating_view(monkeypatch, ai_analytics_service, mock_prov)
     yield mock_prov
     player_module.stats_provider = original_provider
 
@@ -205,47 +202,16 @@ async def test_e2e_branch_5_advanced_stats():
 
 
 @pytest.mark.asyncio
-async def test_e2e_branch_6_ai_insight():
-    """E2E Test: Clicking 'AI Аналитика' opens season selection grid and selecting season renders AI Lab screen."""
+async def test_e2e_branch_6_legacy_ai_callback_safe_fallback():
+    """E2E Test: Clicking legacy 'ai_insight' safely answers with alert without spinner."""
     chat_msg = create_mock_message("placeholder")
     cb_data = PlayerNavCallback(player_id=2544, action="ai_insight")
     callback = create_mock_callback(cb_data.pack(), message=chat_msg)
 
-    # 1. Click AI Analytics button -> opens season selection grid
     await player_module.handle_player_nav_callback(callback, cb_data)
 
-    chat_msg.edit_text.assert_called_once()
-    seasons_text = chat_msg.edit_text.call_args.kwargs["text"]
-    assert "AI LAB: ВЫБОР СЕЗОНА" in seasons_text
-    assert "LeBron James" in seasons_text
-    seasons_kb = chat_msg.edit_text.call_args.kwargs["reply_markup"]
-
-    # 2. Find and select season button
-    season_btn = None
-    for row in seasons_kb.inline_keyboard:
-        for btn in row:
-            if "2024-25" in btn.text:
-                season_btn = btn
-                break
-        if season_btn:
-            break
-
-    assert season_btn is not None
-    season_cb = PlayerNavCallback.unpack(season_btn.callback_data)
-    assert season_cb.action == "ai_season_select"
-    assert season_cb.season == "2024-25"
-
-    # 3. Click season -> renders AI Lab profile screen
-    profile_msg = create_mock_message("placeholder")
-    profile_cb = create_mock_callback(season_btn.callback_data, message=profile_msg)
-    await player_module.handle_player_nav_callback(profile_cb, season_cb)
-
-    profile_msg.edit_text.assert_called_once()
-    text = profile_msg.edit_text.call_args.kwargs["text"]
-    assert "AI LAB: АНАЛИТИЧЕСКИЙ ПРОФИЛЬ" in text
-    assert "LeBron James" in text
-    assert "⭐ OVR:" in text
-    assert "AI Scouting Report:" in text
+    callback.answer.assert_called_with("Раздел недоступен в этой версии", show_alert=True)
+    chat_msg.edit_text.assert_not_called()
 
 
 @pytest.mark.asyncio

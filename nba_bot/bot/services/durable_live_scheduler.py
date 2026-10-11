@@ -45,6 +45,7 @@ class DurableLiveScheduler:
         await self.coverage.tick()
         states = []
         missing = False
+        awaiting_tipoff = False
         for date in (day.isoformat(), (day - timedelta(days=1)).isoformat()):
             try:
                 board = await self.local.get_scoreboard(date)
@@ -70,6 +71,22 @@ class DurableLiveScheduler:
             for game in board.games:
                 phase = game.status.value
                 watched = self.daemon.is_game_watched(game.game_id)
+                if phase == "scheduled":
+                    start = game.start_time_utc
+                    if start is not None and start.tzinfo is None:
+                        start = start.replace(tzinfo=timezone.utc)
+                    if start is not None and not (
+                            now - timedelta(hours=8) <= start <= now + timedelta(minutes=15)):
+                        continue
+                    awaiting_tipoff = True
+                    # The schedule source may remain SCHEDULED after tip-off.
+                    # Check known games on NBA.com without awaiting its transition.
+                    args = {"game_id": game.game_id}
+                    async with self.local.session_factory() as session:
+                        snap = await SyncRepository(session).latest(request_key("get_game_box_score", args))
+                    if snap is None or snap.fresh_until is None or snap.fresh_until <= now:
+                        await self._refresh("get_game_box_score", args, 100 if watched else 90)
+                    continue
                 if phase not in ("live", "final"):
                     continue
                 args = {"game_id": game.game_id}
@@ -98,6 +115,8 @@ class DurableLiveScheduler:
                  LiveFSMState.PRE_GAME, LiveFSMState.IDLE]
         self.daemon.state = next((s for s in order if s in states), LiveFSMState.IDLE)
         self.next_delay = min(60, self.daemon.get_poll_interval()) if missing else self.daemon.get_poll_interval()
+        if awaiting_tipoff:
+            self.next_delay = min(60, self.next_delay)
 
     async def nightly(self):
         async with self.local.session_factory() as session:

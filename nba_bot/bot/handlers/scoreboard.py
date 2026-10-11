@@ -38,6 +38,15 @@ router = Router(name="scoreboard_router")
 stats_provider: BaseStatsProvider = LocalStatsProvider()
 
 
+def score_time(board: ScoreboardDTO) -> Optional[datetime]:
+    """The LIVE header uses the oldest displayed live score, not schedule receipt."""
+    stamps = [game.score_fetched_at or board.fetched_at for game in board.games
+              if game.status == GameStatus.LIVE]
+    if not stamps or any(stamp is None for stamp in stamps):
+        return board.fetched_at if not stamps else None
+    return min(stamp for stamp in stamps if stamp is not None)
+
+
 def set_scoreboard_stats_provider(provider: BaseStatsProvider) -> None:
     """Allow injecting a mock or alternate stats provider (useful for tests)."""
     global stats_provider
@@ -107,7 +116,7 @@ async def cmd_scoreboard(message: Message) -> None:
         live_header = ""
         if has_live:
             from bot.presentation.grid_formatter import format_live_scoreboard_header
-            hdr = format_live_scoreboard_header(scoreboard.fetched_at)
+            hdr = format_live_scoreboard_header(score_time(scoreboard))
             live_header = f"<code>{hdr}</code>\n"
 
         text = f"{live_header}<pre>{table_view}</pre>"
@@ -170,7 +179,7 @@ async def callback_scoreboard_nav(
         live_header = ""
         if has_live:
             from bot.presentation.grid_formatter import format_live_scoreboard_header
-            hdr = format_live_scoreboard_header(scoreboard.fetched_at)
+            hdr = format_live_scoreboard_header(score_time(scoreboard))
             live_header = f"<code>{hdr}</code>\n"
 
         text = f"{live_header}<pre>{table_view}</pre>"
@@ -203,15 +212,24 @@ async def callback_scoreboard_nav(
                 await callback.message.answer(text=text, reply_markup=kb)
 
 
-@router.callback_query(ScoreboardNavCallback.filter(F.action == "game"))
+@router.callback_query(ScoreboardNavCallback.filter(F.action.in_({"game", "game_refresh"})))
 async def callback_scoreboard_game_detail(
     callback: CallbackQuery,
     callback_data: ScoreboardNavCallback,
 ) -> None:
     """Open detail screen for a selected game with links to both team cards."""
-    await callback.answer()
     target_date = callback_data.date_str
     game_id = callback_data.game_id
+    if callback_data.action == "game_refresh":
+        if not refresh_cooldown.allow(callback.from_user.id, "game:" + game_id):
+            await callback.answer("Повторное обновление доступно через 10 секунд.")
+            return
+        if isinstance(stats_provider, LocalStatsProvider):
+            await stats_provider.refresh("get_game_box_score", {"game_id": game_id},
+                priority=100, retry_failed=True, respect_retry_at=True)
+    await callback.answer()
+    if isinstance(stats_provider, LocalStatsProvider):
+        target_date = await stats_provider.get_game_date(game_id, target_date)
 
     # Track interest in this game for live daemon box-score priority
     if game_id:
@@ -265,11 +283,17 @@ async def callback_scoreboard_game_detail(
         return
 
     cur_date_str = scoreboard.date_str if (scoreboard and scoreboard.date_str) else target_date
+    if isinstance(stats_provider, LocalStatsProvider) and callback_data.action == "game_refresh":
+        try:
+            await stats_provider.get_game_box_score(game_id)
+        except StatsServiceUnavailableError:
+            pass  # The queue state remains visible while the saved score is shown.
     text = format_game_detail(game, date_str=cur_date_str)
     kb = get_game_detail_kb(game, date_str=target_date)
-    if callback.message and game.status == GameStatus.LIVE:
+    from bot.services.screen_data_status import refresh_pending
+    if callback.message and (game.status == GameStatus.LIVE or refresh_pending()):
         live_screen_updates.register(callback.message.chat.id, callback.message.message_id,
-            LiveView("game", cur_date_str, game.game_id), caption=bool(callback.message.photo))
+            LiveView("game", target_date, game.game_id), caption=bool(callback.message.photo))
     await safe_edit_content(callback, text=text, reply_markup=kb)
 
 
@@ -297,6 +321,10 @@ def format_game_detail(game: GameScoreEntryDTO, date_str: str) -> str:
     ]
     if game.away_score is not None and game.home_score is not None:
         lines.append(f"<b>Счет:</b> {away_tri} {game.away_score} — {game.home_score} {home_tri}")
+        if game.score_fetched_at:
+            from datetime import timedelta, timezone
+            stamp = game.score_fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M:%S МСК")
+            lines.append(f"Счёт получен: {stamp}")
         linescore_table = format_game_linescore_table(game)
         if linescore_table:
             lines.append(f"\n{linescore_table}\n")
@@ -380,15 +408,18 @@ async def callback_scoreboard_box_score(
     team_side = callback_data.team_side  # "home" | "away"
     page = callback_data.page
     await callback.answer()
+    origin_date = callback_data.date_str
+    if isinstance(stats_provider, LocalStatsProvider):
+        origin_date = await stats_provider.get_game_date(game_id, origin_date)
 
     retry_kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
             text="🔄 Повторить",
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=team_side, page=page, action="refresh").pack(),
+            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=team_side, page=page, action="refresh", date_str=origin_date).pack(),
         )],
         [InlineKeyboardButton(
             text="⬅️ К матчам",
-            callback_data=ScoreboardNavCallback(action="date", date_str=datetime.now().strftime("%Y-%m-%d")).pack(),
+            callback_data=ScoreboardNavCallback(action="date", date_str=origin_date).pack(),
         )],
     ])
 
@@ -404,6 +435,10 @@ async def callback_scoreboard_box_score(
                     return
                 await stats_provider.refresh("get_game_box_score", {"game_id": game_id},
                     priority=100, retry_failed=True)
+                if callback.message:
+                    live_screen_updates.register(callback.message.chat.id, callback.message.message_id,
+                        LiveView("box", origin_date, game_id, team_side, page),
+                        caption=bool(callback.message.photo))
             box_score = await stats_provider.get_game_box_score(game_id,
                 snapshot_id=None if callback_data.action == "refresh" else callback_data.snapshot_id or None)
         else:
@@ -451,16 +486,16 @@ async def callback_scoreboard_box_score(
     if box_score.status == "scheduled":
         box_score = box_score.model_copy(update={"status": "live"})
 
-    rendered = render_box_view(box_score, team_side, page)
+    rendered = render_box_view(box_score, team_side, page, date_str=origin_date or box_score.game_date)
     text = rendered.text
     if callback.message and rendered.live:
         live_screen_updates.register(callback.message.chat.id, callback.message.message_id,
-            LiveView("box", box_score.game_date, game_id, team_side, page),
+            LiveView("box", origin_date or box_score.game_date, game_id, team_side, page),
             caption=bool(callback.message.photo))
     await safe_edit_content(callback, text=text, reply_markup=rendered.reply_markup)
 
 
-def render_box_view(box_score, team_side: str, page: int) -> RenderedLiveView:
+def render_box_view(box_score, team_side: str, page: int, date_str=None) -> RenderedLiveView:
     """Render the same player table for navigation and automatic screen updates."""
     team_box = box_score.home_team if team_side == "home" else box_score.away_team
     per_page = 5
@@ -487,9 +522,10 @@ def render_box_view(box_score, team_side: str, page: int) -> RenderedLiveView:
         current_side=team_side,
         current_page=current_page,
         total_pages=total_pages,
-        current_players=current_players,
+        current_players=current_players, date_str=date_str,
     )
-    return RenderedLiveView(text, kb, box_score.status == "live")
+    from bot.services.screen_data_status import refresh_pending
+    return RenderedLiveView(text, kb, box_score.status == "live" or refresh_pending())
 
 
 async def render_live_view(view: LiveView) -> RenderedLiveView:
@@ -499,17 +535,26 @@ async def render_live_view(view: LiveView) -> RenderedLiveView:
 
     if view.game_id:
         live_daemon.mark_game_watched(view.game_id)
+    game_date = view.game_date
+    if view.game_id and isinstance(stats_provider, LocalStatsProvider):
+        game_date = await stats_provider.get_game_date(view.game_id, game_date)
     if view.kind == "box":
         box = await stats_provider.get_game_box_score(view.game_id)
-        return render_box_view(box, view.side, view.page)
-    board = await stats_provider.get_scoreboard(view.game_date)
+        return render_box_view(box, view.side, view.page, date_str=game_date)
+    board = await stats_provider.get_scoreboard(game_date)
     if view.kind == "scoreboard":
         live = any(game.status == GameStatus.LIVE for game in board.games)
-        header = f"<code>{format_live_scoreboard_header(board.fetched_at)}</code>\n" if live else ""
+        header = f"<code>{format_live_scoreboard_header(score_time(board))}</code>\n" if live else ""
         return RenderedLiveView(f"{header}<pre>{format_scoreboard_view(board)}</pre>",
                                 get_scoreboard_kb(board), live)
     game = next((game for game in board.games if game.game_id == view.game_id), None)
     if game is None:
         return RenderedLiveView("Матч отсутствует в доступном табло.", get_scoreboard_kb(board), False)
+    if isinstance(stats_provider, LocalStatsProvider):
+        try:
+            await stats_provider.get_game_box_score(view.game_id)
+        except StatsServiceUnavailableError:
+            pass
+    from bot.services.screen_data_status import refresh_pending
     return RenderedLiveView(format_game_detail(game, date_str=board.date_str),
-                            get_game_detail_kb(game, date_str=board.date_str), game.status == GameStatus.LIVE)
+        get_game_detail_kb(game, date_str=game_date), game.status == GameStatus.LIVE or refresh_pending())

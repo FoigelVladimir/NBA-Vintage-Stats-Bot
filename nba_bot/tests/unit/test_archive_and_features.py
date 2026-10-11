@@ -11,16 +11,12 @@ from bot.schemas.archive import (
     AllStarPlayerDTO,
     SeasonArchiveDTO,
 )
-from bot.schemas.ml_features import (
-    AIAnalyticsPayloadDTO,
-    OfficialMetricsDTO,
-    PlayerFeatureVectorDTO,
-)
+from bot.schemas.metrics import OfficialMetricsDTO
 from bot.schemas.stats import PlayerAdvancedStatsDTO, PlayerSeasonStatsDTO
 
 
 def test_archive_and_ml_dtos_immutability():
-    """Verify that all Sprint 5.1 official Pydantic DTOs are strictly frozen and immutable."""
+    """Verify that all official Pydantic DTOs are strictly frozen and immutable."""
     metrics = OfficialMetricsDTO(
         game_score=21.4,
         true_shooting_pct=0.642,
@@ -32,26 +28,6 @@ def test_archive_and_ml_dtos_immutability():
     )
     with pytest.raises(ValidationError):
         metrics.game_score = 25.0  # type: ignore[misc]
-
-    vector = PlayerFeatureVectorDTO(
-        player_id=893,
-        player_name="Michael Jordan",
-        season="1995-96",
-        position="G",
-        metrics=metrics,
-        raw_box_score={"PTS": 30.4, "REB": 6.6, "AST": 4.3, "STL": 2.2, "BLK": 0.5, "FG_PCT": 0.495, "FT_PCT": 0.834},
-        team_context={"Pace": 95.0, "Win_PCT": 0.878},
-    )
-    with pytest.raises(ValidationError):
-        vector.player_name = "Kobe Bryant"  # type: ignore[misc]
-
-    ai_payload = AIAnalyticsPayloadDTO(
-        player_id=893,
-        season="1995-96",
-        is_ai_available=False,
-    )
-    with pytest.raises(ValidationError):
-        ai_payload.is_ai_available = True  # type: ignore[misc]
 
     season_dto = SeasonArchiveDTO(
         season_id="1995-96",

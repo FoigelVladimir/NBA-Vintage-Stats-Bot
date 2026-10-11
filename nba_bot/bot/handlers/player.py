@@ -4,7 +4,6 @@ from html import escape
 from typing import Any, Optional
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, LinkPreviewOptions
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,25 +17,17 @@ from bot.presentation.media_preview import (
 from bot.keyboards import (
     PlayerNavCallback,
     get_advanced_stats_kb,
-    get_ai_seasons_paginator_kb,
     get_back_to_card_kb,
     get_gamelog_kb,
-    get_player_ai_insight_kb,
     get_player_card_kb,
-    get_player_rating_kb,
     get_seasons_paginator_kb,
 )
 from bot.presentation.grid_formatter import (
-    RATING_METRICS_TOOLTIPS,
-    format_ai_analytics_screen,
     format_game_log_header,
     format_pct_val,
-    format_player_rating_card,
     format_plus_minus,
     format_traded_team_label,
-    render_bar,
 )
-from bot.schemas.ml_features import AIAnalyticsPayloadDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -664,17 +655,6 @@ def format_advanced_stats(
     return annotate("\n".join(lines), adv or season_stats)
 
 
-def format_ai_insight(bio: PlayerBioDTO, payload: Optional[AIAnalyticsPayloadDTO] = None) -> str:
-    """Format AI Lab screen with deterministic percentile rating and tactical report."""
-    if payload:
-        return format_ai_analytics_screen(payload, player_name=bio.name)
-    dummy_payload = AIAnalyticsPayloadDTO(
-        player_id=bio.player_id,
-        season="2024-25" if bio.is_active else "1995-96",
-    )
-    return format_ai_analytics_screen(dummy_payload, player_name=bio.name)
-
-
 async def safe_edit_content(
     callback: CallbackQuery,
     text: str,
@@ -736,16 +716,6 @@ async def send_player_card(
         career_stats=career_stats,
         adv_stats=adv_stats,
     )
-    if bio.is_active:
-        from bot.services.finance import read_finance, money, source_note
-        from bot.services.local_stats_provider import current_season
-        ledger = await read_finance(current_season())
-        contract = next((c for c in ledger.contracts if c.player_id == player_id and c.status == "active"), None) if ledger else None
-        if contract:
-            year = next((y for y in contract.years if y.season == ledger.season), None)
-            text += f"\n\n💰 Контракт: {money(contract.total_value)} · сезон {ledger.season}: {money(year.salary if year else None)}\n{source_note(ledger)}"
-        else:
-            text += "\n\n💰 Контракт: подтверждённые данные пока не загружены."
     keyboard = get_player_card_kb(
         player_id=player_id,
         is_active=bio.is_active,
@@ -952,57 +922,9 @@ async def handle_player_nav_callback(
             kb = get_glossary_overview_kb(back_player_id=player_id, back_to=back_to)
             await safe_edit_content(callback, text, kb)
 
-        elif action in ("ai_insight", "ai_insights", "ai_seasons"):
-            bio = await stats_provider.get_player_bio(player_id)
-            try:
-                raw_seasons = await stats_provider.get_seasons_list(player_id)
-            except Exception:
-                raw_seasons = []
-
-            # Exclude 'TOT', 'Career' and ensure unique season_id
-            clean_seasons = []
-            seen_ids = set()
-            for s in raw_seasons:
-                sid = (s.season_id or "").strip()
-                if not sid or sid.upper() in ("TOT", "CAREER", "N/A"):
-                    continue
-                if sid not in seen_ids:
-                    seen_ids.add(sid)
-                    clean_seasons.append(s)
-
-            if not clean_seasons:
-                seasons = []
-            else:
-                # Ensure newest seasons first (e.g. 2023-24, 2022-23...)
-                def parse_season_year(s_obj):
-                    try:
-                        return int(s_obj.season_id.split("-")[0])
-                    except Exception:
-                        return 0
-                clean_seasons.sort(key=parse_season_year, reverse=True)
-                seasons = clean_seasons
-
-            text = (
-                f"🧠 <b>AI LAB: ВЫБОР СЕЗОНА</b>\n"
-                + (f"Выберите сезон для расчета аналитического профиля <b>{bio.name}</b>:"
-                   if seasons else f"Подтверждённые сезоны <b>{bio.name}</b> пока недоступны.")
-            )
-            kb = get_ai_seasons_paginator_kb(
-                player_id=player_id,
-                seasons=seasons,
-                page=callback_data.page,
-                back_to=back_to,
-            )
-            await safe_edit_content(callback, text, kb)
-
-        elif action == "ai_season_select":
-            from bot.loader import ai_analytics_service
-            bio = await stats_provider.get_player_bio(player_id)
-            season_id = callback_data.season or callback_data.sub_key or "2024-25"
-            payload = await ai_analytics_service.get_ai_insight(player_id, season=season_id)
-            text = format_ai_analytics_screen(payload, player_name=bio.name)
-            kb = get_player_ai_insight_kb(player_id, back_to=back_to, season=season_id)
-            await safe_edit_content(callback, text, kb)
+        elif action.startswith("ai_") or action in ("ai_insight", "ai_insights", "ai_seasons", "ai_season_select"):
+            await callback.answer("Раздел недоступен в этой версии", show_alert=True)
+            return
 
         elif action == "back_search":
             if callback.message:

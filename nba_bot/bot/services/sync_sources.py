@@ -94,7 +94,7 @@ def validate_standings_snapshot(value, season):
 
 
 async def align_box_with_scoreboard(value, session_factory, *, source_date_verified=False,
-                                    require_phase_reference=True):
+                                    require_phase_reference=True, independent_phase=False):
     """Traditional box endpoints may omit phase/date; a matched saved board attests them."""
     from sqlalchemy import func, select, true
     from bot.database.models import DataSnapshot
@@ -116,12 +116,35 @@ async def align_box_with_scoreboard(value, session_factory, *, source_date_verif
         raise ValueError("boxscore teams conflict with matched scoreboard")
     if source_date_verified and value.game_date != stored.payload["value"]["date_str"]:
         raise ValueError("CDN game date conflicts with matched scoreboard")
+    if independent_phase:
+        # The dated NBA.com game page attests its own phase. An older daily
+        # board cannot gate LIVE or FINAL, but a confirmed FINAL cannot regress.
+        if game["status"] == "final" and value.status != "final":
+            raise ValueError("NBA page would regress a confirmed final game")
+        return value, {"snapshot_id": stored.id, "sha256": stored.content_sha256,
+            "game_id": value.game_id, "game_date": value.game_date,
+            "status": game["status"], "phase_source": "nba_web_boxscore",
+            "fetched_at": stored.fetched_at.replace(tzinfo=timezone.utc).isoformat()}
     updates = {"game_date": stored.payload["value"]["date_str"], "status": game["status"]}
     if (datetime.now(timezone.utc) - stored.fetched_at.replace(tzinfo=timezone.utc)).total_seconds() > 180 \
             and game["status"] != "final":
-        raise ValueError("boxscore phase reference is stale")
+        from bot.database.repositories.sync import SyncRepository
+        async with session_factory() as session:
+            day = stored.payload["value"]["date_str"]
+            await SyncRepository(session).enqueue(request_key("get_scoreboard", {"game_date": day}),
+                "get_scoreboard", {"game_date": day}, priority=100,
+                retry_failed=True, respect_retry_at=True)
+        from bot.services.raw_boxscore import BoxScoreReferencePendingError
+        raise BoxScoreReferencePendingError("boxscore phase reference is stale")
     if source_date_verified and value.status != game["status"]:
-        raise ValueError("CDN phase conflicts with matched scoreboard")
+        from bot.database.repositories.sync import SyncRepository
+        from bot.services.raw_boxscore import BoxScoreReferencePendingError
+        async with session_factory() as session:
+            day = stored.payload["value"]["date_str"]
+            await SyncRepository(session).enqueue(request_key("get_scoreboard", {"game_date":day}),
+                "get_scoreboard", {"game_date":day}, priority=100,
+                retry_failed=True, respect_retry_at=True)
+        raise BoxScoreReferencePendingError("source phase conflicts with matched scoreboard")
     for side in ("home", "away"):
         team = getattr(value, side + "_team")
         if not team.periods and game.get(side + "_score") == team.total_score:
@@ -133,12 +156,48 @@ async def align_box_with_scoreboard(value, session_factory, *, source_date_verif
     return value.model_copy(update=updates), proof
 
 
+async def zero_game_reference(session_factory, season):
+    """A fresh accepted 30-team standings response proves no regular games yet."""
+    if session_factory is None or season != current_season():
+        return None, ()
+    from bot.database.repositories.sync import SyncRepository
+    async with session_factory() as session:
+        stored = await SyncRepository(session).latest(request_key("get_standings", {"season": season}))
+    if stored is None or stored.coverage_status != "complete" or not stored.fresh_until or stored.fresh_until <= datetime.now(timezone.utc):
+        return None, ()
+    board = TypeAdapter(RESULT_TYPES["get_standings"]).validate_python(stored.payload["value"])
+    if board is None:
+        return None, ()
+    validate_standings_snapshot(board, season)
+    rows = board.east + board.west
+    return (stored, rows) if all(row.wins == 0 and row.losses == 0 for row in rows) else (None, ())
+
+
 def source_handlers(transport, *, session_factory=None):
     transport.persist_legacy = False  # Publication happens only after DTO/key/source validation.
+    league_observations = {}
     def handler(operation):
         async def fetch(arguments):
+            from bot.database.repositories.sync import SyncRepository
             base_operation = operation.removesuffix("_fallback")
-            if session_factory is not None and (getattr(transport, "live_source_mode", None) == "stats_only"
+            prefer_web = (base_operation == "get_game_box_score"
+                and callable(getattr(transport, "_fetch_nba_web_box_score", None)))
+
+            async def fetch_web_box():
+                from bot.database.repositories.sync import SyncRepository
+                paused = None
+                if session_factory is not None:
+                    async with session_factory() as session:
+                        paused = await SyncRepository(session).latest("source-pause:nba_web")
+                if paused is not None:
+                    until = datetime.fromisoformat(paused.payload["until"])
+                    if until > datetime.now(timezone.utc):
+                        import math
+                        raise SourceBackpressure(paused.payload["status"],
+                            math.ceil((until-datetime.now(timezone.utc)).total_seconds()),
+                            attempted=False, origin="nba_web")
+                return await transport._fetch_nba_web_box_score(arguments["game_id"])
+            if not prefer_web and session_factory is not None and (getattr(transport, "live_source_mode", None) == "stats_only"
                     or base_operation not in ("get_scoreboard", "get_game_box_score") or operation.endswith("_fallback")):
                 from bot.database.repositories.sync import SyncRepository
                 async with session_factory() as session:
@@ -148,6 +207,45 @@ def source_handlers(transport, *, session_factory=None):
                     if remaining > 0:
                         import math
                         raise SourceBackpressure(pause.payload["status"], math.ceil(remaining), attempted=False)
+            if base_operation == "get_league_leaders":
+                reference, rows = await zero_game_reference(session_factory, arguments["season"])
+                if reference is not None:
+                    from bot.schemas.leaders import LeagueLeadersDTO
+                    from bot.services.league_leaders import CATEGORIES
+                    body = LeagueLeadersDTO(season=arguments["season"],
+                        categories={category: [] for category in CATEGORIES}).model_dump(mode="json")
+                    return SnapshotInput(data_key=request_key(base_operation, arguments), kind=base_operation,
+                        payload={"value": body, "responses": reference.payload.get("responses", []),
+                            "no_results_reference": {"snapshot_id": reference.snapshot_id, "sha256": reference.content_sha256}},
+                        source=reference.source, source_version=reference.source_version, source_family=reference.source_family,
+                        fetched_at=reference.fetched_at, fresh_until=reference.fresh_until,
+                        coverage_status="complete", verification_status=reference.verification_status,
+                        known_fields=frozenset({"value.season", "value.qualification", "value.categories"}))
+            if base_operation == "get_team_stats" and arguments.get("season") == current_season():
+                parent_args = {"season": arguments["season"], "force_refresh": False}
+                parent = league_observations.get(arguments["season"])
+                if session_factory is not None:
+                    async with session_factory() as session:
+                        stored = await SyncRepository(session).latest(request_key("get_league_team_ratings", parent_args))
+                    if stored is not None and (parent is None or stored.fetched_at >= parent.fetched_at):
+                        parent = SnapshotInput(data_key=stored.data_key, kind=stored.kind,
+                            payload=stored.payload, source=stored.source, source_version=stored.source_version,
+                            source_family=stored.source_family, fetched_at=stored.fetched_at,
+                            fresh_until=stored.fresh_until, coverage_status=stored.coverage_status,
+                            verification_status=stored.verification_status, known_fields=stored.known_fields)
+                if parent is None or not parent.fresh_until or parent.fresh_until <= datetime.now(timezone.utc):
+                    parent = await handler("get_league_team_ratings")(parent_args)
+                rows = TypeAdapter(RESULT_TYPES["get_league_team_ratings"]).validate_python(parent.payload["value"])
+                team = next((row for row in rows if row.team_id == arguments["team_id"]), None)
+                if team is None:
+                    raise ValueError("team absent from accepted league batch")
+                body = team.model_dump(mode="json")
+                return parent.model_copy(update={"data_key": request_key(base_operation, arguments),
+                    "kind": base_operation, "payload": {"value": body,
+                        "responses": parent.payload.get("responses", []),
+                        "derived_from": {"data_key": parent.data_key, "fetched_at": parent.fetched_at.isoformat()},
+                        "no_results_reference": parent.payload.get("no_results_reference")},
+                    "known_fields": observed_fields(body)})
             # Bypass only the requested slice; live refreshes preserve other players' caches.
             if "player_id" in arguments:
                 await transport.cache.invalidate_prefix(f"stats:{arguments['player_id']}:")
@@ -167,9 +265,10 @@ def source_handlers(transport, *, session_factory=None):
                 args = dict(arguments)
                 if operation == "get_league_team_ratings":
                     args["force_refresh"] = True
-                value = None
+                value = await fetch_web_box() if prefer_web else None
                 daily_complete = False
-                cdn_lane = getattr(transport, "live_source_mode", "cdn_primary") == "cdn_primary" and session_factory is not None and (
+                no_results_reference = None
+                cdn_lane = not prefer_web and getattr(transport, "live_source_mode", "cdn_primary") == "cdn_primary" and session_factory is not None and (
                     (operation == "get_scoreboard" and hasattr(transport, "fetch_scoreboard_cdn")) or
                     (operation == "get_game_box_score" and hasattr(transport, "_fetch_cdn_live_box_score")))
                 pressure = None
@@ -178,7 +277,7 @@ def source_handlers(transport, *, session_factory=None):
                         candidate = transport.cdn_backpressure()
                         pressure = candidate if isinstance(candidate, SourceBackpressure) else None
                     if pressure is None:
-                        if (getattr(transport, "live_source_mode", "cdn_primary") == "cdn_primary"
+                        if (not prefer_web and getattr(transport, "live_source_mode", "cdn_primary") == "cdn_primary"
                                 and operation == "get_scoreboard" and hasattr(transport, "fetch_scoreboard_cdn")):
                             value = await transport.fetch_scoreboard_cdn(args["game_date"])
                         if operation == "get_game_box_score" and cdn_lane:
@@ -224,7 +323,16 @@ def source_handlers(transport, *, session_factory=None):
                         daily_complete = await validate_daily_games(value, session_factory)
                 if operation == "get_league_team_ratings":
                     from bot.services.team_stats_batch import fetch_team_season_batch
-                    value = await fetch_team_season_batch(transport, args["season"])
+                    empty_teams = ()
+                    standings, rows = await zero_game_reference(session_factory, args["season"])
+                    if standings is not None:
+                        from bot.schemas.team import TeamAdvancedStatsDTO
+                        empty_teams = tuple(TeamAdvancedStatsDTO(team_id=row.team_id,
+                            team_name=row.team_name, team_abbreviation=row.abbreviation,
+                            season=args["season"], is_preseason_empty=True) for row in rows)
+                        no_results_reference = {"snapshot_id": standings.snapshot_id,
+                            "sha256": standings.content_sha256}
+                    value = await fetch_team_season_batch(transport, args["season"], empty_teams=empty_teams)
                 if operation == "get_team_metadata":
                     from bot.services.team_metadata_source import TeamMetadataSource
                     value = await TeamMetadataSource().fetch(transport, args["team_id"], args["season"])
@@ -250,9 +358,16 @@ def source_handlers(transport, *, session_factory=None):
                     raise ValueError("boxscore game mismatch")
                 if session_factory is not None:
                     value, phase_reference = await align_box_with_scoreboard(value, session_factory,
-                        source_date_verified=any(r["source"] == "nba_cdn_boxscore" for r in evidence.responses),
+                        source_date_verified=any(r["source"] in ("nba_cdn_boxscore", "nba_web_boxscore") for r in evidence.responses),
+                        independent_phase=prefer_web,
                         require_phase_reference=isinstance(getattr(transport, "live_source_mode", None), str))
                 validate_box(value)
+                if prefer_web and value.status in ("live", "final") and any(
+                    not team.all_players or sum(p.pts for p in team.all_players) != team.total_score
+                    for team in (value.home_team, value.away_team)
+                ):
+                    from bot.services.nba_web_boxscore import UnsynchronizedBoxScoreError
+                    raise UnsynchronizedBoxScoreError("NBA page team score and player totals disagree")
                 phase = value.status
                 from bot.services.live_policy import configured_live_policy
                 ttl = configured_live_policy().boxscore_seconds if phase == "live" else 180 if phase == "scheduled" else 86400
@@ -319,6 +434,20 @@ def source_handlers(transport, *, session_factory=None):
                     raise ValueError("game log competition mismatch")
             fetched = min(datetime.fromisoformat(r["fetched_at"]) for r in evidence.responses)
             body = adapter.dump_python(value, mode="json")
+            box_observation = {}
+            if base_operation == "get_game_box_score":
+                # Receipt time is not proof that sporting facts changed.
+                previous = None
+                if session_factory is not None:
+                    async with session_factory() as session:
+                        previous = await SyncRepository(session).latest(request_key(base_operation, arguments))
+                def sporting_value(raw):
+                    return {k: v for k, v in raw.items()
+                        if k not in ("fetched_at", "is_stale", "snapshot_id")}
+                unchanged = previous is not None and sporting_value(previous.payload["value"]) == sporting_value(body)
+                observed_at = (previous.payload.get("statistics_observed_at", previous.fetched_at.isoformat())
+                               if unchanged else fetched.isoformat())
+                box_observation = {"statistics_observed_at": observed_at, "statistics_unchanged": unchanged}
             fields = observed_fields(body)
             if base_operation == "get_league_leaders":
                 # Membership of a ranking changes legitimately between publications.
@@ -329,12 +458,15 @@ def source_handlers(transport, *, session_factory=None):
                 # Daily roster membership changes are legitimate. Compare available
                 # columns, rather than requiring yesterday's removed players to remain.
                 fields = frozenset(re.sub(r"\.players\[\d+\]", ".players[]", f) for f in fields)
-            return SnapshotInput(data_key=request_key(base_operation, arguments), kind=base_operation,
-                payload={"value": body, "responses": evidence.responses, "phase_reference": phase_reference},
-                source="nba:upstream", source_version="stats-only-v2" if getattr(transport, "live_source_mode", None) == "stats_only" else "stats-cdn-v1", source_family="nba",
+            result = SnapshotInput(data_key=request_key(base_operation, arguments), kind=base_operation,
+                payload={"value": body, "responses": evidence.responses, "phase_reference": phase_reference, "no_results_reference": no_results_reference, **box_observation},
+                source="nba:upstream", source_version="stats-web-v3" if any(r["source"] == "nba_web_boxscore" for r in evidence.responses) else "stats-only-v2" if getattr(transport, "live_source_mode", None) == "stats_only" else "stats-cdn-v1", source_family="nba",
                 fetched_at=fetched, fresh_until=fetched + timedelta(seconds=ttl),
                 coverage_status=coverage, verification_status="source_matched",
                 game_status=phase, known_fields=fields)
+            if base_operation == "get_league_team_ratings":
+                league_observations[arguments["season"]] = result
+            return result
         return fetch
     handlers = {name: handler(name) for name in RESULT_TYPES}
     from bot.services.finance import fetch_financial_ledger

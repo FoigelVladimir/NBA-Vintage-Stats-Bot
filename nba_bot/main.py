@@ -37,7 +37,6 @@ from bot.services.live_screen_updates import live_screen_updates
 from bot.middlewares.live_view import LiveViewMiddleware
 
 
-from bot.database.repositories.archive import ArchiveRepository
 from bot.database.repositories.league_context_repository import LeagueContextRepository
 
 

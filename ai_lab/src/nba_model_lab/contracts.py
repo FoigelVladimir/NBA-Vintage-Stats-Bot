@@ -1,4 +1,4 @@
-"""Data Transfer Objects for Official NBA Metrics and AI/LLM Extension Points."""
+"""Data Transfer Objects for research models, feature vectors, and deterministic percentile ratings."""
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -40,7 +40,42 @@ class PlayerFeatureVectorDTO(BaseModel):
     )
 
 
-from bot.schemas.rating import PlayerRatingDTO
+class SubMetricsDTO(BaseModel):
+    """5 Core sub-metrics in sports scale 40–99."""
+    model_config = ConfigDict(frozen=True)
+
+    scoring: int = Field(ge=40, le=99, description="Scoring efficiency and volume rating")
+    playmaking: int = Field(ge=40, le=99, description="Playmaking and ball security rating")
+    defense: int = Field(ge=40, le=99, description="Defensive impact and discipline rating")
+    rebounding: int = Field(ge=40, le=99, description="Rebounding productivity rating")
+    impact: int = Field(ge=40, le=99, description="Overall game impact index")
+
+
+class PlayerRatingDTO(BaseModel):
+    """Complete era-adjusted player rating card DTO."""
+    model_config = ConfigDict(frozen=True)
+
+    player_id: int
+    player_name: str
+    season: str
+    position: str
+    overall: int = Field(ge=40, le=99, description="Positional weighted overall rating (40–99)")
+    metrics: SubMetricsDTO
+    era_badge: str  # '🏀 СОВРЕМ.' | '📼 КЛАССИКА' | '📻 РЕТРО'
+    tier_label: str  # 'СУПЕРЗВЕЗДА' | 'ALL-STAR' | 'СТАРТЕР' | 'РОТАЦИЯ' | 'РЕЗЕРВ'
+    games_played: int
+    qualification_met: bool
+
+
+class AwaitablePlayerRatingDTO(PlayerRatingDTO):
+    """PlayerRatingDTO subclass that can be used directly or awaited seamlessly."""
+
+    def __await__(self):
+        async def _resolve():
+            return self
+
+        return _resolve().__await__()
+
 
 DEFAULT_AI_TACTICAL_SUMMARY = (
     "🧠 МОДУЛЬ НЕЙРОСЕТЕВОЙ АНАЛИТИКИ (AI LAB)\n"
@@ -61,7 +96,6 @@ class AIAnalyticsPayloadDTO(BaseModel):
     ai_tactical_summary: str = DEFAULT_AI_TACTICAL_SUMMARY
 
 
-# Legacy compatibility alias
 class MLInferenceResultDTO(BaseModel):
     """Legacy inference DTO preserved for backward compatibility during transition."""
     model_config = ConfigDict(frozen=True)

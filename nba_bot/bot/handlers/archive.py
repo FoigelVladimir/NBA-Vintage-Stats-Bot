@@ -34,7 +34,6 @@ from bot.keyboards import (
     get_archive_standings_kb,
     get_decade_seasons_kb,
     get_decades_kb,
-    get_main_keyboard,
     get_season_card_kb,
 )
 from bot.presentation.grid_formatter import (
@@ -43,14 +42,9 @@ from bot.presentation.grid_formatter import (
     format_playoffs_summary_view,
     format_standings_grid,
     format_team_ratings_table,
-    format_weight,
 )
 from bot.schemas.archive import (
-    AllDefensiveTeamDTO,
     AllNBATeamDTO,
-    AllRookieTeamDTO,
-    AllStarGameFormat,
-    AllStarGameSummaryDTO,
     SeasonAwardsDTO,
     SeasonDraftDTO,
 )

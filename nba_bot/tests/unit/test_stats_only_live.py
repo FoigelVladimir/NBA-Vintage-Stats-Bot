@@ -55,12 +55,15 @@ async def test_boxscore_stats_mode_never_calls_cdn():
     adapter.cache.get = AsyncMock(return_value=None)
     adapter.cache.set = AsyncMock()
     adapter._fetch_cdn_live_box_score = AsyncMock(side_effect=AssertionError("CDN forbidden"))
-    adapter._fetch_traditional_box_score = AsyncMock(return_value=GameBoxScoreDTO(
+    adapter._fetch_traditional_box_score = AsyncMock(side_effect=AssertionError("Stats box forbidden"))
+    adapter._fetch_nba_web_box_score = AsyncMock(return_value=GameBoxScoreDTO(
         game_id="0012600033", game_date="", status="scheduled",
         home_team=TeamBoxScoreDTO(game_id="0012600033", team_id=1610612757, team_name="Portland", team_tri="POR", is_home=True, total_score=0),
         away_team=TeamBoxScoreDTO(game_id="0012600033", team_id=1610612744, team_name="Warriors", team_tri="GSW", is_home=False, total_score=0)))
     assert (await adapter.get_game_box_score("0012600033")).game_date == ""
     adapter._fetch_cdn_live_box_score.assert_not_awaited()
+    adapter._fetch_traditional_box_score.assert_not_awaited()
+    adapter._fetch_nba_web_box_score.assert_awaited_once()
 
 
 @pytest.mark.asyncio

@@ -1,0 +1,766 @@
+{
+  "observations": [
+    {
+      "url": "https://www.salaryswish.com/luxury-tax/2023",
+      "http_status": 200,
+      "fetched_at": "2026-10-10T16:43:46.487190+00:00",
+      "sha256": "75de93ee118a79af300bd676f7e48e6a97cfd6dfe77fdfa18c3808316209387d",
+      "heading": "2022-23 Luxury Tax Tracker",
+      "teams": [
+        {
+          "team": "ATL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "BOS",
+          "reported_tax": "$64,669,126",
+          "reported_repeater": "",
+          "reported_excess": "$25,216,265"
+        },
+        {
+          "team": "BKN",
+          "reported_tax": "$11,436,872",
+          "reported_repeater": "",
+          "reported_excess": "$7,249,641"
+        },
+        {
+          "team": "CHA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CHI",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CLE",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "DAL",
+          "reported_tax": "$56,156,205",
+          "reported_repeater": "",
+          "reported_excess": "$22,974,988"
+        },
+        {
+          "team": "DEN",
+          "reported_tax": "$14,241,065",
+          "reported_repeater": "",
+          "reported_excess": "$8,852,037"
+        },
+        {
+          "team": "DET",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "GSW",
+          "reported_tax": "$130,986,055",
+          "reported_repeater": "",
+          "reported_excess": "$39,235,439"
+        },
+        {
+          "team": "HOU",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "IND",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "LAC",
+          "reported_tax": "$140,302,811",
+          "reported_repeater": "",
+          "reported_excess": "$40,922,228"
+        },
+        {
+          "team": "LAL",
+          "reported_tax": "$35,723,805",
+          "reported_repeater": "",
+          "reported_excess": "$17,145,786"
+        },
+        {
+          "team": "MEM",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "MIA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "MIL",
+          "reported_tax": "$79,333,581",
+          "reported_repeater": "",
+          "reported_excess": "$28,666,725"
+        },
+        {
+          "team": "MIN",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "NOP",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "NYK",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "OKC",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "ORL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "PHI",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "PHX",
+          "reported_tax": "$52,727,704",
+          "reported_repeater": "",
+          "reported_excess": "$22,060,721"
+        },
+        {
+          "team": "POR",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "SAC",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "SAS",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "TOR",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "UTA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "WAS",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        }
+      ],
+      "verified_final_tax_history": false
+    },
+    {
+      "url": "https://www.salaryswish.com/luxury-tax/2024",
+      "http_status": 200,
+      "fetched_at": "2026-10-10T16:43:49.425998+00:00",
+      "sha256": "efdac2b5e9e814051eb8c9954ef16d0451e1e992c9e9acda03bc06a5d96c6429",
+      "heading": "2023-24 Luxury Tax Tracker",
+      "teams": [
+        {
+          "team": "ATL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "BOS",
+          "reported_tax": "$39,752,046",
+          "reported_repeater": "",
+          "reported_excess": "$18,385,245"
+        },
+        {
+          "team": "BKN",
+          "reported_tax": "$0",
+          "reported_repeater": "✓",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CHA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CHI",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CLE",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "DAL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "DEN",
+          "reported_tax": "$22,740,495",
+          "reported_repeater": "",
+          "reported_excess": "$12,596,198"
+        },
+        {
+          "team": "DET",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "GSW",
+          "reported_tax": "$185,265,238",
+          "reported_repeater": "✓",
+          "reported_excess": "$41,520,776"
+        },
+        {
+          "team": "HOU",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "IND",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "LAC",
+          "reported_tax": "$142,409,186",
+          "reported_repeater": "✓",
+          "reported_excess": "$34,766,815"
+        },
+        {
+          "team": "LAL",
+          "reported_tax": "$7,049,960",
+          "reported_repeater": "✓",
+          "reported_excess": "$2,819,984"
+        },
+        {
+          "team": "MEM",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "MIA",
+          "reported_tax": "$15,203,206",
+          "reported_repeater": "",
+          "reported_excess": "$9,401,832"
+        },
+        {
+          "team": "MIL",
+          "reported_tax": "$51,963,508",
+          "reported_repeater": "✓",
+          "reported_excess": "$16,932,590"
+        },
+        {
+          "team": "MIN",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "NOP",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "NYK",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "OKC",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "ORL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "PHI",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "PHX",
+          "reported_tax": "$68,158,648",
+          "reported_repeater": "",
+          "reported_excess": "$26,037,329"
+        },
+        {
+          "team": "POR",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "SAC",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "SAS",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "TOR",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "UTA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "WAS",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        }
+      ],
+      "verified_final_tax_history": false
+    },
+    {
+      "url": "https://www.salaryswish.com/luxury-tax/2025",
+      "http_status": 200,
+      "fetched_at": "2026-10-10T16:43:52.399007+00:00",
+      "sha256": "d2fdfe0d15c696273d98c6aadce80f25b10f632810e360cc094f4851471de250",
+      "heading": "2024-25 Luxury Tax Tracker",
+      "teams": [
+        {
+          "team": "ATL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "BOS",
+          "reported_tax": "$53,496,169",
+          "reported_repeater": "",
+          "reported_excess": "$22,534,445"
+        },
+        {
+          "team": "BKN",
+          "reported_tax": "$0",
+          "reported_repeater": "✓",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CHA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CHI",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CLE",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "DAL",
+          "reported_tax": "$6,888,737",
+          "reported_repeater": "",
+          "reported_excess": "$4,592,491"
+        },
+        {
+          "team": "DEN",
+          "reported_tax": "$20,356,788",
+          "reported_repeater": "",
+          "reported_excess": "$11,760,315"
+        },
+        {
+          "team": "DET",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "GSW",
+          "reported_tax": "$15,116,939",
+          "reported_repeater": "✓",
+          "reported_excess": "$5,966,887"
+        },
+        {
+          "team": "HOU",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "IND",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "LAC",
+          "reported_tax": "$0",
+          "reported_repeater": "✓",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "LAL",
+          "reported_tax": "$53,477,202",
+          "reported_repeater": "✓",
+          "reported_excess": "$17,446,871"
+        },
+        {
+          "team": "MEM",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "MIA",
+          "reported_tax": "$3,411,258",
+          "reported_repeater": "",
+          "reported_excess": "$2,274,172"
+        },
+        {
+          "team": "MIL",
+          "reported_tax": "$34,381,666",
+          "reported_repeater": "✓",
+          "reported_excess": "$12,407,333"
+        },
+        {
+          "team": "MIN",
+          "reported_tax": "$93,377,899",
+          "reported_repeater": "",
+          "reported_excess": "$32,170,505"
+        },
+        {
+          "team": "NOP",
+          "reported_tax": "$777,038",
+          "reported_repeater": "",
+          "reported_excess": "$518,025"
+        },
+        {
+          "team": "NYK",
+          "reported_tax": "$38,034,863",
+          "reported_repeater": "",
+          "reported_excess": "$18,063,650"
+        },
+        {
+          "team": "OKC",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "ORL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "PHI",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "PHX",
+          "reported_tax": "$152,262,705",
+          "reported_repeater": "",
+          "reported_excess": "$43,557,340"
+        },
+        {
+          "team": "POR",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "SAC",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "SAS",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "TOR",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "UTA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "WAS",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        }
+      ],
+      "verified_final_tax_history": false
+    },
+    {
+      "url": "https://www.salaryswish.com/luxury-tax/2026",
+      "http_status": 200,
+      "fetched_at": "2026-10-10T16:43:55.336264+00:00",
+      "sha256": "9b81406fe7975e1f132bcbd162e073cae83a3fae9ebb9d8831a9447b584b5a9a",
+      "heading": "2025-26 Luxury Tax Tracker",
+      "teams": [
+        {
+          "team": "ATL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "BOS",
+          "reported_tax": "$0",
+          "reported_repeater": "✓",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "BKN",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CHA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CHI",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "CLE",
+          "reported_tax": "$67,598,627",
+          "reported_repeater": "",
+          "reported_excess": "$24,245,929"
+        },
+        {
+          "team": "DAL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "DEN",
+          "reported_tax": "$0",
+          "reported_repeater": "✓",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "DET",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "GSW",
+          "reported_tax": "$67,909,145",
+          "reported_repeater": "✓",
+          "reported_excess": "$17,219,503"
+        },
+        {
+          "team": "HOU",
+          "reported_tax": "$7,174,301",
+          "reported_repeater": "",
+          "reported_excess": "$6,876,441"
+        },
+        {
+          "team": "IND",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "LAC",
+          "reported_tax": "$6,665,742",
+          "reported_repeater": "✓",
+          "reported_excess": "$2,221,914"
+        },
+        {
+          "team": "LAL",
+          "reported_tax": "$22,728,132",
+          "reported_repeater": "✓",
+          "reported_excess": "$7,430,579"
+        },
+        {
+          "team": "MEM",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "MIA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "MIL",
+          "reported_tax": "$0",
+          "reported_repeater": "✓",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "MIN",
+          "reported_tax": "$6,263,303",
+          "reported_repeater": "",
+          "reported_excess": "$6,147,642"
+        },
+        {
+          "team": "NOP",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "NYK",
+          "reported_tax": "$44,583,990",
+          "reported_repeater": "",
+          "reported_excess": "$19,559,261"
+        },
+        {
+          "team": "OKC",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "ORL",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "PHI",
+          "reported_tax": "$5,610,169",
+          "reported_repeater": "",
+          "reported_excess": "$5,610,169"
+        },
+        {
+          "team": "PHX",
+          "reported_tax": "$0",
+          "reported_repeater": "✓",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "POR",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "SAC",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "SAS",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "TOR",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "UTA",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        },
+        {
+          "team": "WAS",
+          "reported_tax": "$0",
+          "reported_repeater": "",
+          "reported_excess": "$0"
+        }
+      ],
+      "verified_final_tax_history": false
+    }
+  ],
+  "release_ready": false,
+  "reason": "historical webpage observations do not attest final audited tax payroll; independent final history required"
+}

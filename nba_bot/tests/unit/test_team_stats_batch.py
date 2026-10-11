@@ -74,3 +74,19 @@ async def test_disagreeing_base_and_advanced_not_published(monkeypatch):
     with pytest.raises(ValueError, match="disagree"):
         await service.fetch_team_season_batch(SimpleNamespace(_proxy=None,
             _execute_with_resilience=execute), "2026-27")
+
+
+@pytest.mark.asyncio
+async def test_empty_league_requires_confirmed_zero_game_team_identities(monkeypatch):
+    from bot.schemas.team import TeamAdvancedStatsDTO
+    data=raw();data["resultSets"][0]["rowSet"]=[]
+    monkeypatch.setattr(service.leaguedashteamstats,"LeagueDashTeamStats",lambda **kwargs:
+        SimpleNamespace(get_dict=lambda:data))
+    async def execute(fetch):return fetch()
+    transport=SimpleNamespace(_proxy=None,_execute_with_resilience=execute)
+    with pytest.raises(ValueError,match="coverage"):
+        await service.fetch_team_season_batch(transport,"2026-27")
+    teams=tuple(TeamAdvancedStatsDTO(team_id=tid,team_name="NBA",season="2026-27",
+        is_preseason_empty=True) for tid in range(1610612737,1610612767))
+    result=await service.fetch_team_season_batch(transport,"2026-27",empty_teams=teams)
+    assert len(result)==30 and all(team.ortg is None and team.pts_per_game is None for team in result)

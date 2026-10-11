@@ -10,7 +10,6 @@ from bot.presentation.grid_formatter import (
     format_weight,
 )
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
-from bot.schemas.ml_features import AIAnalyticsPayloadDTO, OfficialMetricsDTO
 from bot.services.nba_api_adapter import NBAApiAdapter
 from bot.services.official_analytics_service import OfficialAnalyticsService
 from tests.conftest import MockStatsProvider
@@ -79,7 +78,6 @@ async def test_career_totals_block_structure_and_indicators():
     dto = HeadToHeadCompareDTO(
         player_1=p1,
         player_2=p2,
-        llm_ai_verdict=AIAnalyticsPayloadDTO(player_id=2544, season="Career"),
         compare_mode="career",
     )
 

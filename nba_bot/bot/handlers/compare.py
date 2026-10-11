@@ -19,7 +19,6 @@ from bot.keyboards.player import (
     get_compare_screen_kb,
 )
 from bot.presentation.grid_formatter import (
-    format_comparison_table,
     format_head_to_head_screen,
 )
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
@@ -278,24 +277,6 @@ async def handle_compare_mode_choice(
         await render_and_send_comparison(
             callback.message, p1_id, p2_id, compare_mode="career", is_edit=True
         )
-
-
-async def handle_compare_career_mode(
-    callback: CallbackQuery,
-    callback_data: CompareNavCallback,
-    state: FSMContext,
-) -> None:
-    """Explicit handler for career comparison mode."""
-    await handle_compare_mode_choice(callback, callback_data, state)
-
-
-async def handle_compare_season_mode(
-    callback: CallbackQuery,
-    callback_data: CompareNavCallback,
-    state: FSMContext,
-) -> None:
-    """Explicit handler for season comparison mode."""
-    await handle_compare_mode_choice(callback, callback_data.model_copy(update={'action': 'season'}), state)
 
 
 @router.callback_query(CompareNavCallback.filter(F.action.in_({"modes", "mode_select"})))

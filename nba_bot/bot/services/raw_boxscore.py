@@ -13,6 +13,10 @@ class IncompleteBoxScoreError(BoxScoreResponseError):
     """A started game has no observed player statistics on either side."""
 
 
+class BoxScoreReferencePendingError(BoxScoreResponseError):
+    """A current scoreboard observation is needed before publishing this box."""
+
+
 class RawBoxScoreClient:
     endpoint = "boxscoretraditionalv3"
 

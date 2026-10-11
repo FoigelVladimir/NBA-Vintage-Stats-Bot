@@ -12,7 +12,6 @@ from nba_api.stats.endpoints import (
     boxscoretraditionalv2,
     commonplayerinfo,
     commonteamroster,
-    drafthistory,
     leaguestandingsv3,
     playercareerstats,
     playergamelog,
@@ -22,12 +21,11 @@ from nba_api.stats.endpoints import (
 )
 
 from bot.analytics.rules.era_registry import EraRegistry
-from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry, TEAM_ID_TO_ABBR
+from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 from bot.config import config
 from bot.schemas.archive import (
     AllNBATeamDTO,
     AllStarGameSummaryDTO,
-    DraftPickDTO,
     SeasonDraftDTO,
     SeasonPlayoffsSummaryDTO,
 )
@@ -60,7 +58,6 @@ from bot.services.cache_service import (
     CacheService,
     calculate_boxscore_ttl,
     calculate_scoreboard_ttl,
-    calculate_team_ratings_ttl,
 )
 
 logger = logging.getLogger(__name__)
@@ -2641,76 +2638,6 @@ class NBAApiAdapter(BaseStatsProvider):
         cache_key = f"stats:scoreboard:{target_date}"
         await self.cache.delete(cache_key)
 
-    async def _load_fallback_roster(self, tid: int) -> list[BoxScorePlayerItemDTO]:
-        """Load authentic team roster players marked as DNP when live box score player set is empty."""
-        if not tid:
-            return []
-        players_res: list[BoxScorePlayerItemDTO] = []
-        try:
-            roster = await self.get_team_roster(tid)
-            if roster and roster.players:
-                for idx, p in enumerate(roster.players):
-                    jersey_val = p.jersey_number or ""
-                    if jersey_val in ("N/A", "#N/A", "None"):
-                        jersey_val = ""
-                    players_res.append(
-                        BoxScorePlayerItemDTO(
-                            player_id=p.player_id,
-                            player_name=p.full_name,
-                            jersey_number=jersey_val,
-                            position=p.position or "",
-                            minutes="DNP",
-                            pts=0,
-                            reb=0,
-                            ast=0,
-                            stl=0,
-                            blk=0,
-                            fg_pct=None,
-                            plus_minus=None,
-                            is_starter=(idx < 5),
-                            is_dnp=True,
-                        )
-                    )
-                return players_res
-        except Exception as e:
-            logger.debug(f"get_team_roster fallback error for {tid}: {e}")
-
-        try:
-            from bot.database.session import get_session
-            from bot.database.models import Player
-            from sqlalchemy import select
-
-            async with get_session() as s:
-                stmt = select(Player).where(Player.team_id == tid)
-                res = await s.execute(stmt)
-                db_players = res.scalars().all()
-                for idx, db_p in enumerate(db_players):
-                    jersey_val = db_p.jersey or ""
-                    if jersey_val in ("N/A", "#N/A", "None"):
-                        jersey_val = ""
-                    players_res.append(
-                        BoxScorePlayerItemDTO(
-                            player_id=db_p.id,
-                            player_name=db_p.full_name,
-                            jersey_number=jersey_val,
-                            position=db_p.position or "",
-                            minutes="DNP",
-                            pts=0,
-                            reb=0,
-                            ast=0,
-                            stl=0,
-                            blk=0,
-                            fg_pct=None,
-                            plus_minus=None,
-                            is_starter=(idx < 5),
-                            is_dnp=True,
-                        )
-                    )
-        except Exception as e:
-            logger.debug(f"DB fallback roster error for {tid}: {e}")
-
-        return players_res
-
     async def _fetch_cdn_live_box_score(self, game_id: str) -> Optional[GameBoxScoreDTO]:
         """Fetch real-time live box score from official NBA CDN Live JSON endpoint.
 
@@ -3311,6 +3238,20 @@ class NBAApiAdapter(BaseStatsProvider):
             away_team=away_box,
         )
 
+    async def _fetch_nba_web_box_score(self, game_id: str) -> GameBoxScoreDTO:
+        """Use the official game page under the shared request gate and job budget."""
+        from bot.services.nba_web_boxscore import NBAWebBoxScoreClient
+        if not hasattr(self, "_web_box_client"):
+            self._web_box_client = NBAWebBoxScoreClient()
+        async with self._stats_gate.acquire(self._min_request_interval):
+            raw = await self._web_box_client.fetch(game_id, proxy=self._proxy)
+        value = await self._parse_cdn_or_v3_boxscore_data(raw, game_id)
+        if value is None:
+            raise StatsServiceUnavailableError("NBA game page has no usable box score")
+        return value.model_copy(update={"game_clock": self._format_cdn_game_clock(
+            str(raw.get("gameClock") or ""), int(raw.get("period") or 0),
+            str(raw.get("gameStatusText") or ""), int(raw["gameStatus"]))})
+
     async def _fetch_traditional_box_score(self, game_id: str) -> GameBoxScoreDTO:
         """Fetch traditional box score via BoxScoreTraditionalV3 or BoxScoreTraditionalV2."""
         # 1. Attempt BoxScoreTraditionalV3 (modern 2025-26 format with player stats)
@@ -3370,8 +3311,8 @@ class NBAApiAdapter(BaseStatsProvider):
     async def get_game_box_score(self, game_id: str) -> GameBoxScoreDTO:
         """Fetch detailed traditional box score for a specific game with adaptive TTL caching.
 
-        Stats-only defaults to TraditionalV3 followed by a bounded V2 fallback.
-        CDN is requested only in the explicitly selected legacy mode.
+        All phases use the official NBA.com game page. Source failures preserve
+        an explicitly stale prior observation without changing its timestamp.
         """
         cache_key = f"stats:game:{game_id}:boxscore"
         stale = await self.cache.get(cache_key, allow_stale=True)
@@ -3381,40 +3322,14 @@ class NBAApiAdapter(BaseStatsProvider):
                 return cached
             return GameBoxScoreDTO.model_validate(cached)
 
-        game_box: Optional[GameBoxScoreDTO] = None
-        partial_cdn: Optional[GameBoxScoreDTO] = None
-
-        # Step 1: Try Live CDN
         try:
-            cdn_box = (await self._fetch_cdn_live_box_score(game_id)
-                       if self.live_source_mode == "cdn_primary" else None)
-            if cdn_box and (len(cdn_box.home_team.all_players) > 0 or len(cdn_box.away_team.all_players) > 0):
-                game_box = cdn_box
-                logger.info(f"[BOXSCORE CDN] Successfully retrieved live box score for game {game_id}")
-            elif cdn_box and cdn_box.status in ("live", "final"):
-                partial_cdn = cdn_box
-        except Exception as e:
-            logger.debug(f"[BOXSCORE CDN] Live CDN fetch failed for {game_id}: {e}")
-
-        # Step 2: Fallback to BoxScoreTraditionalV3 or BoxScoreTraditionalV2 if CDN didn't return players
-        if not game_box:
-            logger.info(f"[BOXSCORE FALLBACK] Invoking traditional box score for game {game_id}")
-            try:
-                traditional = await self._fetch_traditional_box_score(game_id)
-                if (traditional.home_team.all_players or traditional.away_team.all_players
-                        or partial_cdn is None):
-                    game_box = traditional
-            except StatsServiceUnavailableError:
-                if partial_cdn is None and stale is not None:
-                    old = stale if isinstance(stale, GameBoxScoreDTO) else GameBoxScoreDTO.model_validate(stale)
-                    if old.status in ("live", "final") and old.fetched_at is not None:
-                        return old.model_copy(update={"is_stale": True})
-                if partial_cdn is None:
-                    raise
-            game_box = game_box or partial_cdn
-
-        if not game_box:
-            raise StatsServiceUnavailableError("Не удалось получить протокол матча NBA")
+            game_box = await self._fetch_nba_web_box_score(game_id)
+        except Exception:
+            if stale is not None:
+                old = stale if isinstance(stale, GameBoxScoreDTO) else GameBoxScoreDTO.model_validate(stale)
+                if old.status in ("live", "final") and old.fetched_at is not None:
+                    return old.model_copy(update={"is_stale": True})
+            raise
 
         game_box = game_box.model_copy(update={"fetched_at": datetime.now(timezone.utc), "is_stale": False})
         ttl = 10 if not (game_box.home_team.all_players or game_box.away_team.all_players) else calculate_boxscore_ttl(game_box)

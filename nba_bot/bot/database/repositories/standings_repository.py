@@ -123,22 +123,3 @@ class StandingsRepository(BaseRepository[HistoricalStanding]):
         await self._execute_write([stmt_w, stmt_l])
         return True
 
-    async def record_game_result(
-        self,
-        game_id: str,
-        home_team_id: int,
-        home_score: int,
-        away_team_id: int,
-        away_score: int,
-        season: str = "2026-27",
-    ) -> bool:
-        """Alias for update_standings_from_game."""
-        return await self.update_standings_from_game(
-            game_id=game_id,
-            home_team_id=home_team_id,
-            home_score=home_score,
-            away_team_id=away_team_id,
-            away_score=away_score,
-            season=season,
-        )
-

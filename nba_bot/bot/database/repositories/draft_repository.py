@@ -31,42 +31,6 @@ class DraftRepository(BaseRepository[HistoricalDraftPick]):
                 deduped.append(r)
         return deduped
 
-    async def get_by_year(self, draft_year: int) -> Sequence[HistoricalDraftPick]:
-        """Fetch all draft picks for a given draft year ordered by overall pick."""
-        stmt = (
-            select(HistoricalDraftPick)
-            .where(HistoricalDraftPick.draft_year == draft_year)
-            .order_by(HistoricalDraftPick.overall_pick)
-        )
-        result = await self.session.execute(stmt)
-        rows = result.scalars().all()
-        seen = set()
-        deduped = []
-        for r in rows:
-            if r.overall_pick not in seen:
-                seen.add(r.overall_pick)
-                deduped.append(r)
-        return deduped
-
-    async def get_by_year_and_round(self, draft_year: int, round_num: int) -> Sequence[HistoricalDraftPick]:
-        """Fetch draft picks for target calendar year and round strictly ordered by overall pick."""
-        stmt = (
-            select(HistoricalDraftPick)
-            .where(
-                HistoricalDraftPick.draft_year == draft_year,
-                HistoricalDraftPick.round_num == round_num,
-            )
-            .order_by(HistoricalDraftPick.overall_pick.asc())
-        )
-        result = await self.session.execute(stmt)
-        rows = result.scalars().all()
-        seen = set()
-        deduped = []
-        for r in rows:
-            if r.overall_pick not in seen:
-                seen.add(r.overall_pick)
-                deduped.append(r)
-        return deduped
 
     async def bulk_upsert(self, picks_data: list[dict[str, Any]]) -> int:
         """Insert or update historical draft picks with idempotency."""

@@ -19,7 +19,7 @@ ScreenKey = tuple[int, int]
 _current: ContextVar[tuple[ScreenKey, int] | None] = ContextVar("screen_request", default=None)
 _screens: dict[ScreenKey, ScreenState] = {}
 _loading_actions = {"current", "career", "seasons", "season_detail", "gamelog", "advanced",
-                    "ai_season_select", "roster", "stats", "standings"}
+                    "roster", "stats", "standings"}
 REQUEST_TIMEOUT = 60.0
 LOADING_DELAY = 0.25
 
@@ -102,7 +102,7 @@ def screen_request(handler: Callable[..., Awaitable[Any]]) -> Callable[..., Awai
             await callback.answer("⏳ Этот запрос уже выполняется.")
             return
         action = getattr(callback_data, "action", "menu")
-        if len(state["active"]) >= 3 and action in (_loading_actions | {"card", "ai_insight", "ai_insights", "ai_seasons"}):
+        if len(state["active"]) >= 3 and action in (_loading_actions | {"card"}):
             await callback.answer("⏳ Подождите завершения запроса или вернитесь назад.")
             return
         state["generation"] += 1

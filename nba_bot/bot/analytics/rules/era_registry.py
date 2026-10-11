@@ -1,16 +1,6 @@
 """Centralized static registry of NBA historical eras covering 80 seasons (1946–2026)."""
 from dataclasses import dataclass
-from typing import Final, Optional
-
-from bot.analytics.rules.era_flags import (
-    EraRuleFlag,
-    ERA_PRE_SHOTCLOCK_MASK,
-    ERA_EARLY_MASK,
-    ERA_MERGER_MASK,
-    ERA_3PT_CLASSIC_MASK,
-    ERA_MODERN_MASK,
-    ERA_CONTEMPORARY_MASK,
-)
+from bot.analytics.rules.era_flags import EraRuleFlag
 
 
 @dataclass(frozen=True, slots=True)

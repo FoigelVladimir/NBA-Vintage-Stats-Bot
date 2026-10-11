@@ -65,9 +65,3 @@ async def test_official_analytics_service_build_compare_payload():
     assert dto.player_2.team_abbreviation == "DAL"
     assert dto.player_2.pts == 33.9
     assert dto.player_2.tov == 3.1
-
-    # Verify AI Lab stub payload
-    assert dto.llm_ai_verdict is not None
-    assert dto.llm_ai_verdict.is_ai_available is False
-    assert "AI LAB" in dto.llm_ai_verdict.ai_tactical_summary
-    assert "Спринте 6" in dto.llm_ai_verdict.ai_tactical_summary

@@ -4,8 +4,6 @@ from sqlalchemy import desc, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.analytics.rules.era_flags import EraRuleFlag
-from bot.analytics.rules.era_registry import EraRegistry
 from bot.database.models import SeasonLeagueContext
 from bot.database.repositories.base import BaseRepository
 from bot.schemas.league_context import EraCapabilitiesDTO, SeasonLeagueContextDTO
@@ -90,17 +88,6 @@ class LeagueContextRepository(BaseRepository[SeasonLeagueContext]):
         if season != current_season():
             self._cache[season] = dto
         return dto
-
-    async def get_by_season_id(self, season_id: str) -> Optional[SeasonLeagueContextDTO]:
-        """Alias for get_by_season for backward compatibility.
-
-        Args:
-            season_id: Season identifier.
-
-        Returns:
-            SeasonLeagueContextDTO if found, None otherwise.
-        """
-        return await self.get_by_season(season_id)
 
     async def get_or_create_default(self, season: str) -> Optional[SeasonLeagueContextDTO]:
         """Return stored context only; never synthesize missing season facts."""

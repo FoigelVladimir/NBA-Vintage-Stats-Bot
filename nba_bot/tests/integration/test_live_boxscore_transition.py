@@ -45,18 +45,18 @@ async def test_scheduled_cache_refreshes_after_ttl(monkeypatch):
     monkeypatch.setattr(cache_module.time, "time", lambda: clock[0])
     adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache = CacheService()
-    adapter._fetch_cdn_live_box_score = AsyncMock(side_effect=[None, box("live", players=True)])
+    adapter._fetch_nba_web_box_score = AsyncMock(side_effect=[box("scheduled"), box("live", players=True)])
     adapter._fetch_traditional_box_score = AsyncMock(return_value=box("scheduled"))
 
     assert (await adapter.get_game_box_score(GAME_ID)).status == "scheduled"
     clock[0] += 5
     assert (await adapter.get_game_box_score(GAME_ID)).status == "scheduled"
-    assert adapter._fetch_cdn_live_box_score.await_count == 1
+    assert adapter._fetch_nba_web_box_score.await_count == 1
     clock[0] += 6
     refreshed = await adapter.get_game_box_score(GAME_ID)
     assert refreshed.status == "live"
     assert refreshed.home_team.all_players[0].pts == 8
-    assert adapter._fetch_cdn_live_box_score.await_count == 2
+    assert adapter._fetch_nba_web_box_score.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -67,15 +67,13 @@ async def test_partial_live_response_does_not_mask_later_player_stats(monkeypatc
     monkeypatch.setattr(cache_module.time, "time", lambda: clock[0])
     adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache = CacheService()
-    adapter._fetch_cdn_live_box_score = AsyncMock(side_effect=[box("live"), box("live", players=True)])
+    adapter._fetch_nba_web_box_score = AsyncMock(side_effect=[StatsServiceUnavailableError("source not ready"), box("live", players=True)])
     adapter._fetch_traditional_box_score = AsyncMock(
         side_effect=StatsServiceUnavailableError("source timeout")
     )
 
-    first = await adapter.get_game_box_score(GAME_ID)
-    assert first.status == "live"
-    assert not first.home_team.all_players
-    assert not first.away_team.all_players
+    with pytest.raises(StatsServiceUnavailableError):
+        await adapter.get_game_box_score(GAME_ID)
     clock[0] += 11
     second = await adapter.get_game_box_score(GAME_ID)
     assert second.home_team.all_players[0].pts == 8
@@ -89,7 +87,7 @@ async def test_stale_live_snapshot_keeps_real_timestamp(monkeypatch):
     monkeypatch.setattr(cache_module.time, "time", lambda: clock[0])
     adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache = CacheService()
-    adapter._fetch_cdn_live_box_score = AsyncMock(side_effect=[box("live", players=True), None])
+    adapter._fetch_nba_web_box_score = AsyncMock(side_effect=[box("live", players=True), StatsServiceUnavailableError("source timeout")])
     adapter._fetch_traditional_box_score = AsyncMock(
         side_effect=StatsServiceUnavailableError("source timeout")
     )
@@ -106,7 +104,7 @@ async def test_stale_live_snapshot_keeps_real_timestamp(monkeypatch):
 async def test_live_callback_uses_source_players_before_final(monkeypatch):
     adapter = NBAApiAdapter(live_source_mode="cdn_primary")
     adapter.cache = CacheService()
-    adapter._fetch_cdn_live_box_score = AsyncMock(return_value=box("live", players=True))
+    adapter._fetch_nba_web_box_score = AsyncMock(return_value=box("live", players=True))
     adapter._fetch_traditional_box_score = AsyncMock()
     monkeypatch.setattr(scoreboard, "stats_provider", adapter)
     callback = MagicMock()
@@ -138,7 +136,7 @@ async def test_callback_revalidates_scheduled_box_when_scoreboard_is_live(monkey
         )],
     )
     await adapter.cache.set("stats:scoreboard:2026-10-06", live_board, ttl=30)
-    adapter._fetch_cdn_live_box_score = AsyncMock(return_value=box("live", players=True))
+    adapter._fetch_nba_web_box_score = AsyncMock(return_value=box("live", players=True))
     adapter._fetch_traditional_box_score = AsyncMock()
     monkeypatch.setattr(scoreboard, "stats_provider", adapter)
     callback = MagicMock()
@@ -150,4 +148,4 @@ async def test_callback_revalidates_scheduled_box_when_scoreboard_is_live(monkey
         callback, BoxScoreNavCallback(game_id=GAME_ID, team_side="home", page=1)
     )
     assert "R.Player" in callback.message.edit_text.call_args.kwargs["text"]
-    adapter._fetch_cdn_live_box_score.assert_awaited_once_with(GAME_ID)
+    adapter._fetch_nba_web_box_score.assert_awaited_once_with(GAME_ID)

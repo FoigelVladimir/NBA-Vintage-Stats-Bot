@@ -1,13 +1,11 @@
 """Handlers for the NBA Metrics Knowledge Hub and Glossary."""
-import html
 import logging
-from typing import Optional
 
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
-from bot.analytics.glossary import get_all_explanations, get_metric_explanation
+from bot.analytics.glossary import get_metric_explanation
 from bot.keyboards.glossary import (
     GlossaryNavCallback,
     get_glossary_overview_kb,

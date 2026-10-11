@@ -24,7 +24,7 @@ def coverage_registry() -> dict[str, str]:
     policies = {operation: "archive:local" for operation in STATIC_OPERATIONS}
     policies.update({operation: "daily:league_batch" for operation in BATCH_OPERATIONS})
     policies.update({"get_player_bio": "weekly:all_active", "get_career_stats": "daily:all_active;archive:retired",
-        "get_financial_ledger": "daily:configured_verified_import",
+        "get_financial_ledger": "daily:06_utc;startup:missing;release:30_verified_teams",
         "get_team_roster": "daily:30_teams", "get_team_metadata": "daily:30_teams",
         "get_scoreboard": "adaptive:30_seconds_live", "get_game_box_score": "60_seconds:all_live",
         "get_scoreboard_fallback": "legacy:canonical", "get_game_box_score_fallback": "legacy:canonical"})
@@ -53,8 +53,15 @@ class DailyCoverageScheduler:
             requests += [(op, {"team_id": tid, "season": season}, 86400)
                          for tid in teams for op in ("get_team_roster", "get_team_metadata")]
             from bot.config import config
-            if config.finance_import_file:
-                requests.append(("get_financial_ledger", {"season": season}, 86400))
+            if config.finance_source != "disabled":
+                key = request_key("get_financial_ledger", {"season": season})
+                job = await session.scalar(select(SyncJob).where(SyncJob.data_key == key))
+                cutoff = now.replace(hour=6, minute=0, second=0, microsecond=0)
+                if now < cutoff:
+                    cutoff -= timedelta(days=1)
+                attempted_today = job is not None and job.state in ("completed", "failed") and job.updated_at >= cutoff.replace(tzinfo=None)
+                if not attempted_today:
+                    requests.insert(0, ("get_financial_ledger", {"season": season}, 0))
             requests += [("get_player_bio", {"player_id": pid}, 7 * 86400) for pid in players]
             requests += [("get_career_stats", {"player_id": pid}, 86400) for pid in players]
             enqueued = 0

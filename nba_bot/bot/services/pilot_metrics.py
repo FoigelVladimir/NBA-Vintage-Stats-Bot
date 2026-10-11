@@ -1,8 +1,5 @@
-"""Aggregate section counts only. No IDs, query text, callback payloads or tokens."""
-import asyncio
 from collections import Counter
 from datetime import datetime, timezone
-import logging
 from sqlalchemy import text
 
 counts = Counter()

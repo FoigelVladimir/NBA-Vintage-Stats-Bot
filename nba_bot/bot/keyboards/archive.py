@@ -9,7 +9,6 @@ from bot.schemas.archive import (
     AllRookieTeamDTO,
     AllStarGameSummaryDTO,
     PlayoffsSeriesEntryDTO,
-    SeasonArchiveDTO,
     SeasonDraftDTO,
 )
 

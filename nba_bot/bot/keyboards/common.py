@@ -1,6 +1,6 @@
 """Common keyboards for bot navigation and main menu."""
 from typing import Any, Optional, Sequence
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.schemas.player import PlayerSearchResult

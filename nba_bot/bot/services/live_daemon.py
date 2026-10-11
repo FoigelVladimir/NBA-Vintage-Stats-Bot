@@ -13,7 +13,7 @@ import logging
 import time as time_module
 from typing import Optional
 
-from bot.schemas.scoreboard import GameStatus, ScoreboardDTO
+from bot.schemas.scoreboard import ScoreboardDTO
 from bot.services.base_stats_provider import BaseStatsProvider
 from bot.services.cache_service import CacheService
 

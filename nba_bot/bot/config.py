@@ -1,4 +1,3 @@
-import os
 from typing import Literal
 from pathlib import Path
 from pydantic import Field
@@ -20,6 +19,7 @@ class Settings(BaseSettings):
     feedback_url: str | None = Field(default=None, validation_alias="FEEDBACK_URL")
     backup_directory: str | None = Field(default=str(BASE_DIR / "data" / "backups" / "runtime"), validation_alias="BACKUP_DIRECTORY")
     finance_import_file: str | None = Field(default=None, validation_alias="FINANCE_IMPORT_FILE")
+    finance_source: Literal["hoopshype", "salaryswish", "jjnba", "file", "disabled"] = Field(default="jjnba", validation_alias="FINANCE_SOURCE")
 
     model_config = SettingsConfigDict(
         # Stable precedence for both tgbot.py and direct main.py launch.

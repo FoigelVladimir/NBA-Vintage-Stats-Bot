@@ -1,5 +1,6 @@
 """Exact USD amounts; missing financial information is never a zero salary."""
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, model_validator
@@ -67,14 +68,32 @@ class TeamPayroll(FinanceDTO):
     team_name: str = Field(min_length=1)
     abbreviation: str = Field(min_length=2, max_length=3)
     entries: tuple[PayrollEntry, ...] = ()
+    gross_salary: Money | None = None
+    reported_cap_allocation: Money | None = None
+    cap_adjustment: int | None = Field(default=None, strict=True)
+    tax_adjustment: int | None = Field(default=None, strict=True)
+    apron_adjustment: int | None = Field(default=None, strict=True)
     cap_salary: Money | None = Field(default=None, ge=0)
+    cap_verified: bool = False
     tax_salary: Money | None = Field(default=None, ge=0)
+    tax_verified: bool = False
+    tax_repeater: bool | None = None
+    tax_estimate: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
+    accounting_source_url: HttpUrl | None = None
+    accounting_as_of: datetime | None = None
+    accounting_components: frozenset[str] = frozenset()
     apron_salary: Money | None = Field(default=None, ge=0)
     apron_verified: bool = False
     coverage: Literal["partial", "complete"] = "partial"
 
     @model_validator(mode="after")
     def validate_apron(self) -> Self:
+        if self.cap_verified and self.cap_salary is None:
+            raise ValueError("verified cap basis is missing")
+        if self.tax_verified and self.tax_salary is None:
+            raise ValueError("verified tax basis is missing")
+        if self.tax_estimate is not None and (not self.tax_verified or self.tax_repeater is None):
+            raise ValueError("tax estimate requires verified basis and repeater status")
         if self.apron_verified and (self.apron_salary is None or self.coverage != "complete"):
             raise ValueError("apron classification requires a complete verified accounting basis")
         identities = [(entry.player_id, entry.category) for entry in self.entries if entry.player_id]
@@ -89,6 +108,8 @@ class SalaryThresholds(FinanceDTO):
     tax_line: Money = Field(gt=0)
     first_apron: Money = Field(gt=0)
     second_apron: Money = Field(gt=0)
+    tax_bracket_amount: Money | None = Field(default=None, gt=0)
+    tax_bracket_source_url: HttpUrl | None = None
 
     @model_validator(mode="after")
     def validate_order(self) -> Self:
@@ -98,6 +119,8 @@ class SalaryThresholds(FinanceDTO):
 
 
 class FinancialLedger(FinanceDTO):
+    accounting_status: Literal["verified", "estimated"] = "verified"
+    source_updated_at: datetime | None = None
     season: Season
     as_of: datetime
     source_url: HttpUrl
@@ -111,6 +134,8 @@ class FinancialLedger(FinanceDTO):
     def validate_ledger(self) -> Self:
         if self.as_of.utcoffset() is None:
             raise ValueError("financial source date must include timezone")
+        if self.source_updated_at is not None and self.source_updated_at.utcoffset() is None:
+            raise ValueError("financial update date must include timezone")
         ids = [team.team_id for team in self.teams]
         if len(set(ids)) != len(ids):
             raise ValueError("duplicate payroll teams")

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 
-from sqlalchemy import and_, delete, exists, func, or_, select, update
+from sqlalchemy import and_, delete, exists, func, or_, select, true, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,8 +33,27 @@ def publication_fields(kind, payload, fields):
         return frozenset(f for f in fields if not f.endswith(optional) and not any(
             re.match(r"value\.games\[" + gid + r"\]\.(home|away)_periods\[", f)
             for gid in scheduled))
+    if kind == "get_team_stats":
+        value = payload.get("value", {})
+        if isinstance(value, dict) and value.get("is_preseason_empty") is True:
+            metrics = {"pace", "ortg", "drtg", "net_rating", "pace_rank", "ortg_rank",
+                       "drtg_rank", "pts_per_game", "opp_pts_per_game"}
+            # Legacy zero placeholders from a season without games are not observations.
+            placeholders = {"value." + key for key in metrics if value.get(key) in (None, 0)}
+            return frozenset(fields - placeholders)
     if kind == "get_game_box_score":
-        return frozenset(f for f in fields if ".starters[" not in f and ".bench[" not in f)
+        # NBA.com may remove a listed non-participant during a game. Such a
+        # row has no observed playing statistics to lose; played rows remain guarded.
+        value = payload.get("value", {})
+        nonparticipants = set()
+        for side in ("home_team", "away_team"):
+            for player in value.get(side, {}).get("all_players", []):
+                if (player.get("is_dnp") is True and player.get("minutes") == "DNP"
+                        and all(player.get(k) in (None, 0) for k in
+                            ("pts", "reb", "ast", "stl", "blk", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "plus_minus", "fg_pct"))):
+                    nonparticipants.add(f"value.{side}.all_players[{player['player_id']}].")
+        return frozenset(f for f in fields if ".starters[" not in f and ".bench[" not in f
+            and not any(f.startswith(prefix) for prefix in nonparticipants))
     return fields
 
 
@@ -100,6 +119,15 @@ class SyncRepository:
         if max_pending_jobs < 1:
             raise ValueError("positive queue capacity required")
         self.max_pending_jobs = max_pending_jobs
+
+    async def scoreboard_for_game(self, game_id: str) -> StoredSnapshot | None:
+        """Resolve the NBA date from accepted local sporting facts, including old buttons."""
+        games = func.json_each(DataSnapshot.payload, "$.value.games").table_valued("value").alias("game")
+        row = await self.session.scalar(select(DataSnapshot).join(games, true()).where(
+            DataSnapshot.kind == "get_scoreboard", DataSnapshot.accepted.is_(True), unblocked(),
+            func.json_extract(games.c.value, "$.game_id") == game_id,
+        ).order_by(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()).limit(1))
+        return snapshot_dto(row) if row is not None else None
 
     async def latest(self, data_key: str, snapshot_id: int | None = None) -> StoredSnapshot | None:
         query = select(DataSnapshot).where(

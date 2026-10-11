@@ -29,13 +29,6 @@ from bot.keyboards.archive import (
     ArchiveStandingsCallback,
 )
 from bot.keyboards.player import PlayerNavCallback
-from bot.schemas.ml_features import (
-    AIAnalyticsPayloadDTO,
-    OfficialMetricsDTO,
-    PlayerFeatureVectorDTO,
-)
-from bot.services.official_analytics_service import OfficialAnalyticsService
-from bot.services.stub_ai_analytics_service import StubAIAnalyticsService
 from tests.conftest import (
     MockStatsProvider,
     SAMPLE_SEASONS_DATA,
@@ -356,29 +349,6 @@ async def test_e2e_archive_global_menu_button():
     assert reply_markup is not None
 
 
-@pytest.mark.asyncio
-async def test_e2e_official_analytics_and_stub_ai_pipeline():
-    """E2E Test: Feature Store pipeline extracts official NBA metrics and stub AI returns pending status."""
-    mock_provider = MockStatsProvider()
-    official_service = OfficialAnalyticsService(stats_provider=mock_provider)
-    ai_service = StubAIAnalyticsService(stats_provider=mock_provider, official_service=official_service)
-
-    # 1. Official Feature extraction
-    feature_vector = await official_service.assemble_feature_vector(player_id=2544, season="2024-25")
-    assert isinstance(feature_vector, PlayerFeatureVectorDTO)
-    assert feature_vector.player_id == 2544
-    assert feature_vector.season == "2024-25"
-    assert feature_vector.metrics.game_score > 0.0
-    assert feature_vector.metrics.true_shooting_pct > 0.0
-    assert feature_vector.metrics.stocks_per_game > 0.0
-
-    # 2. Stub AI Analytics extension point with integrated percentile rating
-    ai_payload = await ai_service.get_ai_insight(player_id=2544, season="2024-25")
-    assert isinstance(ai_payload, AIAnalyticsPayloadDTO)
-    assert ai_payload.is_ai_available is True
-    assert ai_payload.rating is None
-    assert ai_payload.ai_power_rating is None
-    assert "AI-скаутинг" in ai_payload.ai_tactical_summary
 
 
 @pytest.mark.asyncio

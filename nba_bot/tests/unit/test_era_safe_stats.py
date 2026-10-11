@@ -1,7 +1,7 @@
 """Unit tests for Era-Safe Nullable DTOs and Statistical Extraction."""
 import pytest
 from bot.analytics.feature_extractor import FeatureExtractor
-from bot.schemas.ml_features import OfficialMetricsDTO
+from bot.schemas.metrics import OfficialMetricsDTO
 from bot.schemas.stats import PlayerAdvancedStatsDTO, PlayerSeasonStatsDTO
 
 

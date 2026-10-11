@@ -57,7 +57,8 @@ class BackgroundSyncWorker:
         if job is None:
             return False
         from bot.services.request_budget import RefreshBudget, refresh_budget
-        budget_token = refresh_budget.set(RefreshBudget(priority=job.priority))
+        budget_token = refresh_budget.set(RefreshBudget(
+            remaining=7 if job.operation == "get_league_leaders" else 3, priority=job.priority))
         try:
             if job.arguments.get('team_id', 1) <= 0:
                 async with self.session_factory() as session:
@@ -120,9 +121,26 @@ class BackgroundSyncWorker:
         except Exception as exc:
             # Raw request errors can contain URLs/credentials; persist only the class name.
             from bot.services.source_policy import SourceBackpressure
+            from bot.services.finance import FinanceNotReady
             logger.warning("Refresh failed job=%s operation=%s arguments=%s attempt=%s error=%s",
                            job.job_id, job.operation, job.arguments, job.attempts, type(exc).__name__)
             async with self.session_factory() as session:
+                from bot.services.nba_web_boxscore import UnsynchronizedBoxScoreError
+                from bot.services.raw_boxscore import BoxScoreReferencePendingError
+                if isinstance(exc, (UnsynchronizedBoxScoreError, BoxScoreReferencePendingError)):
+                    await SyncRepository(session).finish(job, error_code=type(exc).__name__,
+                        retry_seconds=30, max_attempts=self.max_attempts)
+                    return True
+                if isinstance(exc, FinanceNotReady):
+                    from datetime import datetime, timedelta, timezone
+                    from math import ceil
+                    now = datetime.now(timezone.utc)
+                    retry = now.replace(hour=6, minute=0, second=0, microsecond=0)
+                    if retry <= now:
+                        retry += timedelta(days=1)
+                    await SyncRepository(session).finish(job, error_code="finance_accounting_unverified",
+                        retry_seconds=max(1, ceil((retry - now).total_seconds())), max_attempts=1)
+                    return True
                 if isinstance(exc, SourceBackpressure) and exc.attempted:
                     from datetime import datetime, timedelta, timezone
                     now = datetime.now(timezone.utc)

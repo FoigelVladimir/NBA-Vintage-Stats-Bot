@@ -35,6 +35,8 @@ class GameScoreEntryDTO(BaseModel):
     away_periods: list[int] = Field(default_factory=list)
     home_ot: list[int] = Field(default_factory=list)
     away_ot: list[int] = Field(default_factory=list)
+    score_fetched_at: Optional[datetime] = None
+    score_is_stale: bool = False
 
 
 class ScoreboardDTO(BaseModel):
@@ -187,6 +189,7 @@ class GameBoxScoreDTO(BaseModel):
     status: str  # "scheduled" | "live" | "final"
     home_team: TeamBoxScoreDTO
     away_team: TeamBoxScoreDTO
+    game_clock: Optional[str] = None
     fetched_at: Optional[datetime] = None
     snapshot_id: Optional[int] = None
     is_stale: bool = False
