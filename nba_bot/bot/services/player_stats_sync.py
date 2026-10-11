@@ -13,7 +13,7 @@ from sqlalchemy.dialects.sqlite import insert
 from bot.database.models import DataSnapshot, LivePlayerGame, LivePlayerSeason, Player, SourceIssue
 from bot.schemas.scoreboard import GameBoxScoreDTO, _parse_boxscore_minutes_to_seconds
 
-FIELDS = ("pts", "reb", "ast", "stl", "blk", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta")
+FIELDS = ("pts", "reb", "ast", "stl", "blk", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "tov", "oreb", "dreb", "pf", "plus_minus")
 
 
 class PlayerStatsIncrementalUpdater:
@@ -44,11 +44,19 @@ class PlayerStatsIncrementalUpdater:
             if previous and not fields.issuperset(publication_fields(previous.kind, previous.payload, previous.known_fields)):
                 continue
             body = {"value": stats, "responses": observation.payload.get("responses", [])}
+            if operation == "get_current_season_stats":
+                from bot.services.season_coverage import certify_game_ids
+                ids = await certify_game_ids(session, pid, stats)
+                if ids is not None:
+                    body["coverage_game_ids"] = ids
+                    body["coverage_responses"] = observation.payload.get("responses", [])
+
             encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
             session.add(DataSnapshot(data_key=key, kind=operation, payload=body,
                 source=observation.source, source_version=observation.source_version,
                 source_family=observation.source_family, content_sha256=hashlib.sha256(encoded.encode()).hexdigest(),
-                fetched_at=utc_naive(observation.fetched_at), fresh_until=utc_naive(observation.fresh_until),
+                fetched_at=utc_naive(observation.fetched_at),
+                fresh_until=utc_naive(observation.fresh_until) if observation.fresh_until else None,
                 coverage_status="complete", verification_status=observation.verification_status,
                 known_fields=sorted(fields), game_status=None, accepted=True))
 
@@ -68,13 +76,12 @@ class PlayerStatsIncrementalUpdater:
         competition = "Playoffs" if box.game_id.startswith("004") else "Regular Season"
         old = list((await session.execute(select(LivePlayerGame.player_id, LivePlayerGame.season,
             LivePlayerGame.competition).where(LivePlayerGame.game_id == box.game_id))).all())
-        active = set(await session.scalars(select(Player.id).where(Player.is_active.is_(True))))
         affected = set(old)
         await session.execute(delete(LivePlayerGame).where(LivePlayerGame.game_id == box.game_id))
         for team in (box.home_team, box.away_team):
             for player in team.all_players:
                 seconds = _parse_boxscore_minutes_to_seconds(player.minutes)
-                if player.player_id not in active or player.is_dnp or seconds <= 0:
+                if player.player_id <= 0 or player.is_dnp or seconds <= 0:
                     continue
                 stats = {field: getattr(player, field) for field in FIELDS}
                 for made, attempted in (("fgm", "fga"), ("fg3m", "fg3a"), ("ftm", "fta")):
@@ -97,3 +104,9 @@ class PlayerStatsIncrementalUpdater:
                 competition=season_type, totals=totals, updated_at=observation.fetched_at.astimezone(timezone.utc).replace(tzinfo=None))
                 .on_conflict_do_update(index_elements=["player_id", "season", "competition"],
                     set_={"totals": totals, "updated_at": observation.fetched_at.astimezone(timezone.utc).replace(tzinfo=None)}))
+
+        if competition == "Regular Season":
+            from bot.services.season_coverage import publish_certified_season
+            for pid, period, season_type in affected:
+                if season_type == "Regular Season":
+                    await publish_certified_season(session, pid, period, observation)

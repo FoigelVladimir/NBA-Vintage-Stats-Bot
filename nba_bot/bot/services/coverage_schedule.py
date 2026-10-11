@@ -3,9 +3,10 @@ from datetime import datetime, timedelta, timezone
 import time
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from bot.database.models import Player, Team, SyncJob
+from bot.database.models import DataSnapshot, LivePlayerGame, Player, Team, SyncJob
+from bot.services.refresh_policy import refresh_policy
 from bot.database.repositories.sync import SyncRepository
 from bot.services.local_stats_provider import RESULT_TYPES, current_season, request_key
 
@@ -23,9 +24,9 @@ BATCH_OPERATIONS = frozenset({"get_current_season_stats", "get_game_log", "get_t
 def coverage_registry() -> dict[str, str]:
     policies = {operation: "archive:local" for operation in STATIC_OPERATIONS}
     policies.update({operation: "daily:league_batch" for operation in BATCH_OPERATIONS})
-    policies.update({"get_player_bio": "weekly:all_active", "get_career_stats": "daily:all_active;archive:retired",
+    policies.update({"get_player_bio": "weekly:all_active", "get_career_stats": "weekly:all_active;final:regular_participants;archive:retired",
         "get_financial_ledger": "daily:06_utc;startup:missing;release:30_verified_teams",
-        "get_team_roster": "daily:30_teams", "get_team_metadata": "daily:30_teams",
+        "get_team_roster": "daily:30_teams", "get_team_metadata": "monthly:30_teams",
         "get_scoreboard": "adaptive:30_seconds_live", "get_game_box_score": "60_seconds:all_live",
         "get_scoreboard_fallback": "legacy:canonical", "get_game_box_score_fallback": "legacy:canonical"})
     if set(policies) != set(RESULT_TYPES):
@@ -49,8 +50,7 @@ class DailyCoverageScheduler:
                 if state in ("pending", "running") or (state == "failed" and retry > now.replace(tzinfo=None))}
             players = list(await session.scalars(select(Player.id).where(Player.is_active.is_(True), Player.id > 0)))
             teams = list(await session.scalars(select(Team.id).where(Team.id.between(1610612737, 1610612766))))
-            requests = [("get_active_player_advanced", {"season": season}, 86400)]
-            requests += [(op, {"team_id": tid, "season": season}, 86400)
+            requests = [(op, {"team_id": tid, "season": season}, refresh_policy(op).interval_seconds)
                          for tid in teams for op in ("get_team_roster", "get_team_metadata")]
             from bot.config import config
             if config.finance_source != "disabled":
@@ -62,8 +62,21 @@ class DailyCoverageScheduler:
                 attempted_today = job is not None and job.state in ("completed", "failed") and job.updated_at >= cutoff.replace(tzinfo=None)
                 if not attempted_today:
                     requests.insert(0, ("get_financial_ledger", {"season": season}, 0))
-            requests += [("get_player_bio", {"player_id": pid}, 7 * 86400) for pid in players]
-            requests += [("get_career_stats", {"player_id": pid}, 86400) for pid in players]
+            # A game's accepted revision invalidates only the participating careers.
+            played = dict((await session.execute(select(LivePlayerGame.player_id,
+                func.max(DataSnapshot.fetched_at)).join(DataSnapshot,
+                    DataSnapshot.id == LivePlayerGame.snapshot_id).where(
+                        LivePlayerGame.competition == "Regular Season",
+                        LivePlayerGame.season == season, DataSnapshot.accepted.is_(True))
+                .group_by(LivePlayerGame.player_id))).all())
+            for pid in players:
+                op = "get_career_stats"
+                snapshot = await SyncRepository(session).latest(request_key(op, {"player_id": pid}))
+                changed = pid in played and (snapshot is None or
+                    played[pid] > snapshot.fetched_at.replace(tzinfo=None))
+                requests.append((op, {"player_id": pid}, 0 if changed else refresh_policy(op).interval_seconds))
+            requests += [("get_player_bio", {"player_id": pid}, refresh_policy("get_player_bio").interval_seconds)
+                         for pid in players]
             enqueued = 0
             for operation, arguments, ttl in requests:
                 if enqueued >= 100:
@@ -76,7 +89,7 @@ class DailyCoverageScheduler:
                 if snapshot and now - snapshot.fetched_at < timedelta(seconds=ttl):
                     continue
                 await repo.enqueue(key, operation, arguments,
-                    priority=5, retry_failed=True, respect_retry_at=True)
+                    priority=refresh_policy(operation).priority, retry_failed=True, respect_retry_at=True)
                 enqueued += 1
         self._last_tick = time.monotonic()
         if self.local.notify:

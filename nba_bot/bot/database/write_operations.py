@@ -12,9 +12,11 @@ async def write_transaction(
     wait: bool = True,
 ) -> None:
     """Commit a mutation in the production queue or the caller's offline/test DB."""
-    from bot.database.session import db_writer, engine
+    from bot.database.session import db_writer
 
-    if session.bind is engine and db_writer.has_started:
+    if session.info.get("use_database_writer"):
+        if not db_writer.has_started:
+            raise RuntimeError("production writer is not running")
         await db_writer.submit(callback, wait=wait)
         # Reads must not keep ORM values from before the separate writer commit.
         session.expire_all()

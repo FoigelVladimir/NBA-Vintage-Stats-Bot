@@ -42,6 +42,7 @@ def configure_sqlite_pragmas(dbapi_connection, connection_record):
     """Configure high-concurrency SQLite pragmas (WAL mode, busy timeout, memory cache)."""
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA journal_mode=WAL;")
+    cursor.execute("PRAGMA foreign_keys=ON;")
     cursor.execute("PRAGMA synchronous=NORMAL;")
     cursor.execute("PRAGMA busy_timeout=10000;")     # Ожидание 10с при параллельных транзакциях
     cursor.execute("PRAGMA cache_size=-64000;")      # 64 МБ кэша страниц в RAM
@@ -50,6 +51,7 @@ def configure_sqlite_pragmas(dbapi_connection, connection_record):
 
 async_session_maker = async_sessionmaker(
     bind=engine,
+    info={"use_database_writer": True},
     class_=AsyncSession,
     expire_on_commit=False,
     autoflush=False
@@ -73,6 +75,7 @@ def configure_write_pragmas(dbapi_connection, connection_record):
     """Apply WAL pragmas to the dedicated write connection."""
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA journal_mode=WAL;")
+    cursor.execute("PRAGMA foreign_keys=ON;")
     cursor.execute("PRAGMA synchronous=NORMAL;")
     cursor.execute("PRAGMA busy_timeout=10000;")
     cursor.execute("PRAGMA cache_size=-64000;")
@@ -102,32 +105,8 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
             await session.close()
 
 async def init_db():
-    """Create all database tables and ensure backward-compatible column migrations."""
-    async with engine.begin() as conn:
+    """Single write connection, explicit ordered schema versions and integrity checks."""
+    async with write_engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-
-        def _migrate_columns(sync_conn):
-            # Fail visibly if a migration cannot be applied; never report a broken schema as ready.
-            migrations = {
-                "players": [
-                    ("position", "TEXT"), ("jersey", "TEXT"), ("height", "TEXT"),
-                    ("weight", "TEXT"), ("draft_info", "TEXT"), ("college", "TEXT"),
-                    ("pts_career", "REAL"), ("reb_career", "REAL"), ("ast_career", "REAL"),
-                    ("gp_career", "INTEGER"), ("fg_pct", "REAL"), ("fg3_pct", "REAL"),
-                    ("ft_pct", "REAL"), ("career_payload", "JSON"),
-                ],
-                "historical_standings": [("points_pg", "REAL"), ("opp_points_pg", "REAL")],
-            }
-            for table, columns in migrations.items():
-                existing = {
-                    row[1] for row in sync_conn.exec_driver_sql(f"PRAGMA table_info({table});")
-                }
-                for name, column_type in columns:
-                    if name not in existing:
-                        sync_conn.exec_driver_sql(
-                            f"ALTER TABLE {table} ADD COLUMN {name} {column_type};"
-                        )
-
-        await conn.run_sync(_migrate_columns)
-        from bot.database.schema_migrations import migrate_unknown_values
-        await conn.run_sync(lambda sync_conn: migrate_unknown_values(sync_conn.exec_driver_sql))
+        from bot.database.schema_migrations import migrate_versioned
+        await conn.run_sync(migrate_versioned)

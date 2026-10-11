@@ -22,6 +22,11 @@ class OfficialAnalyticsService:
     def get_player_career_accolades(cls, player_id: int) -> PlayerAccoladesDTO:
         """Return accolades held in the primary DB; uncovered archive fields stay empty."""
         from bot.analytics.rules.championships_history import get_player_championships
+        from bot.database.session import get_database_file_path
+        from bot.database.archive_identity import unverified_source_ids
+        database = get_database_file_path()
+        if database is not None and database.is_file() and player_id in unverified_source_ids(str(database.resolve())):
+            return PlayerAccoladesDTO()
 
         from bot.database.primary_history import rows
         honors=rows('SELECT award_type,team_num FROM historical_honors_rosters WHERE player_id=?',(player_id,))
@@ -71,11 +76,6 @@ class OfficialAnalyticsService:
 
             adv = None
             stats = None
-            if actual_mode != "career" and not (isinstance(self.stats_provider, LocalStatsProvider) and target_season):
-                try:
-                    adv = await self.stats_provider.get_advanced_stats(pid)
-                except Exception:
-                    pass
 
             c_gp: Optional[int] = None
             c_pts: Optional[int] = None
@@ -96,9 +96,12 @@ class OfficialAnalyticsService:
                 ft_pct = getattr(career, "ft_pct", None)
                 min_pg = getattr(career, "min_per_game", None)
                 tov = None
-                adv = adv if adv is not None and adv.season == "Career" else None
-                if isinstance(self.stats_provider, LocalStatsProvider):
-                    adv = await self.stats_provider.get_advanced_stats(pid, season='Career')
+                try:
+                    adv = await self.stats_provider.get_advanced_stats(pid, season="Career")
+                except StatsServiceUnavailableError:
+                    adv = None
+                if adv is not None and adv.season != "Career":
+                    adv = None
                 season_label = "Career"
                 raw_team = getattr(bio, "team_name", "NBA") or "NBA"
                 team_abbr = raw_team
@@ -128,10 +131,10 @@ class OfficialAnalyticsService:
                 )
 
                 metric_inputs = dummy_stats
-                if isinstance(self.stats_provider, LocalStatsProvider):
-                    from bot.database.archive_read_repository import get_player_career_metric_inputs
-                    metric_inputs = await asyncio.to_thread(get_player_career_metric_inputs, pid)
-                    tov = metric_inputs.tov_per_game if metric_inputs else None
+                attested_inputs = await self.stats_provider.get_career_metric_inputs(pid)
+                if isinstance(attested_inputs, PlayerSeasonStatsDTO):
+                    metric_inputs = attested_inputs
+                    tov = metric_inputs.tov_per_game
                 metrics = FeatureExtractor.extract_available_metrics(metric_inputs, adv)
 
                 # EraGuard: check if historical career (draft year before 1996)
@@ -158,11 +161,11 @@ class OfficialAnalyticsService:
                         raise StatsServiceUnavailableError("Данные выбранного сезона недоступны.")
                 else:
                     stats = await self.stats_provider.get_current_season_stats(pid)
-                if isinstance(self.stats_provider, LocalStatsProvider) and stats is not None:
-                    from bot.database.archive_read_repository import get_player_archive_advanced
-                    archived_adv = await asyncio.to_thread(get_player_archive_advanced, pid, stats.season)
-                    if archived_adv is not None:
-                        adv = archived_adv
+                if stats is not None:
+                    try:
+                        adv = await self.stats_provider.get_advanced_stats(pid, season=stats.season)
+                    except StatsServiceUnavailableError:
+                        adv = None
 
                 metrics = FeatureExtractor.extract_available_metrics(
                     season_stats=stats,

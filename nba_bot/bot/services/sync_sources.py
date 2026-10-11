@@ -6,28 +6,13 @@ import json
 from pydantic import TypeAdapter
 
 from bot.schemas.sync import SnapshotInput
+from bot.domain.publication import observed_fields
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.local_stats_provider import RESULT_TYPES, request_key, current_season
 from bot.services.source_observation import TransportEvidence, transport_evidence
 from bot.services.source_policy import SourceBackpressure
 
 
-def observed_fields(value, path="value") -> frozenset[str]:
-    """Presence includes entity identity, so a truncated roster cannot replace a fuller one."""
-    fields = set()
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if key in ("fetched_at", "is_stale", "snapshot_id", "game_clock"):
-                continue
-            fields.update(observed_fields(item, path + "." + key))
-    elif isinstance(value, list):
-        for index, item in enumerate(value):
-            identity = next((item[k] for k in ("player_id", "game_id", "team_id")
-                if isinstance(item, dict) and k in item), index)
-            fields.update(observed_fields(item, f"{path}[{identity}]"))
-    elif value is not None:
-        fields.add(path)
-    return frozenset(fields)
 
 
 def validate_box(box):
@@ -448,6 +433,11 @@ def source_handlers(transport, *, session_factory=None):
                 observed_at = (previous.payload.get("statistics_observed_at", previous.fetched_at.isoformat())
                                if unchanged else fetched.isoformat())
                 box_observation = {"statistics_observed_at": observed_at, "statistics_unchanged": unchanged}
+            if base_operation in ("get_career_stats", "get_player_bio", "get_team_roster", "get_team_metadata"):
+                from bot.services.refresh_policy import refresh_policy
+                ttl = refresh_policy(base_operation).interval_seconds
+                if base_operation == "get_career_stats":
+                    coverage = "complete"
             fields = observed_fields(body)
             if base_operation == "get_league_leaders":
                 # Membership of a ranking changes legitimately between publications.

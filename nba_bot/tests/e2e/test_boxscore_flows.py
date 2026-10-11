@@ -41,7 +41,7 @@ async def test_e2e_game_detail_has_boxscore_button_and_opens_home_team():
     assert kb is not None
 
     # Verify '📊 Протокол матча (Box Score)' button is present in row 0
-    box_btn = kb.inline_keyboard[0][0]
+    box_btn = next(button for row in kb.inline_keyboard for button in row if "Протокол матча" in button.text)
     assert "Протокол матча" in box_btn.text
     cb_box_data = BoxScoreNavCallback.unpack(box_btn.callback_data)
     assert cb_box_data.game_id == "0022400101"

@@ -261,9 +261,14 @@ def test_legacy_export_cannot_override_accepted_database(engine, authentic_leagu
 
 
 @pytest.mark.asyncio
-async def test_full_pipeline_run_unfinalized_season(engine):
+async def test_full_pipeline_run_unfinalized_season(engine, test_session, monkeypatch):
     """Verify full pipeline execution on unfinalized season without hallucinations."""
     test_season = "2026-27"
+    from contextlib import asynccontextmanager
+    @asynccontextmanager
+    async def isolated_session():
+        yield test_session
+    monkeypatch.setattr("scripts.ingest_season_official_data.get_session", isolated_session)
     with patch.object(engine, "fetch_awards_and_teams", return_value=(None, [], None, None)), \
          patch.object(engine, "fetch_scoring_leader", return_value=None), \
          patch.object(engine, "fetch_playoffs", return_value=SeasonPlayoffsSummaryDTO(

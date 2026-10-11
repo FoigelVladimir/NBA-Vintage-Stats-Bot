@@ -86,6 +86,10 @@ class BoxScorePlayerItemDTO(BaseModel):
     fg3a: Optional[int] = Field(default=None, ge=0)
     ftm: Optional[int] = Field(default=None, ge=0)
     fta: Optional[int] = Field(default=None, ge=0)
+    tov: Optional[int] = Field(default=None, ge=0)
+    oreb: Optional[int] = Field(default=None, ge=0)
+    dreb: Optional[int] = Field(default=None, ge=0)
+    pf: Optional[int] = Field(default=None, ge=0)
     plus_minus: Optional[int] = None
     is_starter: bool = False
     is_dnp: bool = False

@@ -234,6 +234,11 @@ async def test_live_pipeline_pinned_pages_and_refresh(maker):
     assert refresh.snapshot_id == 0 and refresh.action == "refresh"
     transport.value = box("final", 20)
     await local.refresh("get_game_box_score", {"game_id": "0012600001"})
+    assert not await worker.run_once()
+    async with maker() as session:
+        job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
+        job.next_attempt_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        await session.commit()
     assert await worker.run_once()
     pinned = await local.get_game_box_score("0012600001", snapshot_id=before.snapshot_id)
     latest = await local.get_game_box_score("0012600001")
@@ -255,7 +260,12 @@ async def test_source_fallback_cannot_stamp_old_data_fresh(maker):
     before = await local.get_game_box_score(args["game_id"])
     transport.observe = False
     await local.refresh("get_game_box_score", args)
-    await worker.run_once()
+    assert not await worker.run_once()
+    async with maker() as session:
+        job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
+        job.next_attempt_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        await session.commit()
+    assert await worker.run_once()
     assert (await local.get_game_box_score(args["game_id"])).snapshot_id == before.snapshot_id
     async with maker() as session:
         job = await session.scalar(select(SyncJob))

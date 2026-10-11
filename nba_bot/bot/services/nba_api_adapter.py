@@ -202,7 +202,7 @@ class CircuitBreaker:
         """Record failed invocation. Opens circuit when failure threshold reached."""
         self.failure_count += 1
         self.last_failure_time = time.time()
-        if self.failure_count >= self.failure_threshold:
+        if self.state == CircuitState.HALF_OPEN or self.failure_count >= self.failure_threshold:
             self.state = CircuitState.OPEN
 
     def reset(self) -> None:
@@ -315,7 +315,7 @@ class NBAApiAdapter(BaseStatsProvider):
     """Resilient statistics provider adapter integrating nba_api with rate-limiting and caching."""
 
     def __init__(self, cache_service: Optional[CacheService] = None, proxy: Optional[str] = None,
-                 *, live_source_mode: str | None = None) -> None:
+                 *, live_source_mode: str | None = None, prefer_local_history: bool = True) -> None:
         """Initialize adapter with optional caching service, proxy, circuit breaker and rate limiter."""
         self.cache = cache_service or CacheService()
         self.live_source_mode = live_source_mode or config.live_source_mode
@@ -323,6 +323,8 @@ class NBAApiAdapter(BaseStatsProvider):
             raise ValueError("invalid live source mode")
         from bot.services.request_budget import PriorityRequestGate
         self._stats_gate = PriorityRequestGate()
+        self._web_gate = PriorityRequestGate()
+        self.prefer_local_history = prefer_local_history
         from bot.services.stats_live import install_checked_stats_session
         install_checked_stats_session()
         self._proxy = proxy or getattr(config, "nba_proxy", None)
@@ -344,68 +346,15 @@ class NBAApiAdapter(BaseStatsProvider):
         self._blocked_until = 0.0
         self._blocked_status = 429
 
-    async def _execute_with_resilience(self, sync_func, *args, **kwargs) -> Any:
-        """Execute a blocking nba_api callable in a worker thread with backoff, rate limiting and circuit breaker."""
-        from bot.services.source_policy import SourceBackpressure, http_backpressure
-        if time.time() < self._blocked_until:
-            raise SourceBackpressure(self._blocked_status, max(1, int(self._blocked_until-time.time())), attempted=False)
-        if not self.circuit_breaker.can_execute():
-            logger.warning("[CircuitBreaker OPEN] Rejecting request immediately to protect worker thread pool.")
-            raise SourceBackpressure(None, 120, attempted=False)
+    async def close(self) -> None:
+        client = getattr(self, "_web_box_client", None)
+        if client is not None:
+            await client.close()
+        await self.cache.close()
 
-        # Each retry re-enters priority admission; a long batch cannot monopolize LIVE.
-        max_attempts = 3
-        backoff_base = 1.5
-        for attempt in range(1, max_attempts + 1):
-            async with self._stats_gate.acquire(self._min_request_interval):
-                if time.time() < self._blocked_until:
-                    raise SourceBackpressure(self._blocked_status, max(1, int(self._blocked_until-time.time())), attempted=False)
-                if not self.circuit_breaker.can_execute():
-                    raise SourceBackpressure(None, 120, attempted=False)
-                # Respect rate limiter interval
-                try:
-                    self._last_request_time = time.time()
-                    # Execute synchronous requests call in worker thread
-                    request_task = asyncio.create_task(asyncio.to_thread(sync_func, *args, **kwargs))
-                    try:
-                        result = await asyncio.shield(request_task)
-                    except asyncio.CancelledError:
-                        # Do not release the request budget while a synchronous request still runs.
-                        await asyncio.gather(request_task, return_exceptions=True)
-                        raise
-                    from bot.services.source_observation import observe_response
-                    observe_response("nba_stats", result)
-                    self.circuit_breaker.record_success()
-                    return result
-                except (requests.exceptions.RequestException, TimeoutError) as exc:
-                    pressure = http_backpressure(getattr(exc, 'response', None))
-                    if pressure:
-                        self._blocked_until = time.time()+pressure.retry_seconds
-                        self._blocked_status = pressure.status
-                        raise pressure from exc
-                    logger.warning(
-                        f"[NBA API Attempt {attempt}/{max_attempts}] Request failed: {type(exc).__name__}. "
-                        f"Retrying..."
-                    )
-                    if attempt == max_attempts:
-                        self.circuit_breaker.record_failure()
-                        logger.error(f"[NBA API Error] All {max_attempts} attempts failed.")
-                        raise StatsServiceUnavailableError() from exc
-
-                    jitter = random.uniform(0.1, 0.5)
-                    delay = (backoff_base ** attempt) + jitter
-                    # The gate is released before waiting for the next attempt.
-                except StatsServiceUnavailableError:
-                    raise
-                except Exception as exc:
-                    # Malformed/empty response parsing errors will not improve by
-                    # repeating the same request; return control to the fallback.
-                    self.circuit_breaker.record_failure()
-                    logger.error("[NBA API Error] Non-retryable response failure: %s", type(exc).__name__)
-                    raise StatsServiceUnavailableError(
-                        "NBA API вернул ответ, который не удалось обработать"
-                    ) from exc
-            await asyncio.sleep(delay)
+    async def _execute_with_resilience(self, sync_func, *args, **kwargs):
+        from bot.services.nba_stats_transport import execute_stats_request
+        return await execute_stats_request(self, sync_func, *args, **kwargs)
 
     def cdn_backpressure(self):
         """Expose the remaining transport pause without attempting another request."""
@@ -801,8 +750,6 @@ class NBAApiAdapter(BaseStatsProvider):
             return dto
 
         # Zero-Network I/O check for retired/historical players
-        from unittest.mock import Mock
-        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(commonplayerinfo.CommonPlayerInfo, Mock)
 
         local_p = self._get_local_player_row(player_id)
         from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
@@ -814,7 +761,7 @@ class NBAApiAdapter(BaseStatsProvider):
         elif self._is_player_retired_static(player_id):
             is_retired = True
 
-        if is_retired and not is_custom_mock:
+        if is_retired and self.prefer_local_history:
             h = local_p.get("height") if local_p else None
             w = local_p.get("weight") if local_p else None
             pos = local_p.get("position") if local_p else None
@@ -900,8 +847,6 @@ class NBAApiAdapter(BaseStatsProvider):
         if cached:
             return cached
 
-        from unittest.mock import Mock
-        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(playercareerstats.PlayerCareerStats, Mock)
 
         local_p = self._get_local_player_row(player_id)
         from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
@@ -911,7 +856,7 @@ class NBAApiAdapter(BaseStatsProvider):
             or self._is_player_retired_static(player_id)
         )
 
-        if is_retired and not is_custom_mock:
+        if is_retired and self.prefer_local_history:
             local_gp = local_p.get("gp_career") if local_p else None
             fg_pct = local_p.get("fg_pct") if local_p else None
             fg3_pct = local_p.get("fg3_pct") if local_p else None
@@ -1136,9 +1081,7 @@ class NBAApiAdapter(BaseStatsProvider):
             or (local_p is not None and local_p.get("is_active") is False)
             or self._is_player_retired_static(player_id)
         )
-        from unittest.mock import Mock
-        is_custom_mock = isinstance(self._execute_with_resilience, Mock) or isinstance(playergamelog.PlayerGameLog, Mock)
-        if is_retired and not is_custom_mock and season is None:
+        if is_retired and self.prefer_local_history and season is None:
             return []
 
         def _fetch(target_season: Optional[str] = None):
@@ -2828,6 +2771,8 @@ class NBAApiAdapter(BaseStatsProvider):
                         fgm=stats.get("fieldGoalsMade"), fga=stats.get("fieldGoalsAttempted"),
                         fg3m=stats.get("threePointersMade"), fg3a=stats.get("threePointersAttempted"),
                         ftm=stats.get("freeThrowsMade"), fta=stats.get("freeThrowsAttempted"),
+                        tov=stats.get("turnovers"), oreb=stats.get("reboundsOffensive"),
+                        dreb=stats.get("reboundsDefensive"), pf=stats.get("foulsPersonal"),
                         plus_minus=plus_minus,
                         is_starter=is_starter,
                         is_dnp=is_dnp,
@@ -3239,11 +3184,11 @@ class NBAApiAdapter(BaseStatsProvider):
         )
 
     async def _fetch_nba_web_box_score(self, game_id: str) -> GameBoxScoreDTO:
-        """Use the official game page under the shared request gate and job budget."""
+        """Use the official game page under its own request gate and the shared job budget."""
         from bot.services.nba_web_boxscore import NBAWebBoxScoreClient
         if not hasattr(self, "_web_box_client"):
             self._web_box_client = NBAWebBoxScoreClient()
-        async with self._stats_gate.acquire(self._min_request_interval):
+        async with self._web_gate.acquire(self._min_request_interval):
             raw = await self._web_box_client.fetch(game_id, proxy=self._proxy)
         value = await self._parse_cdn_or_v3_boxscore_data(raw, game_id)
         if value is None:
@@ -3335,5 +3280,3 @@ class NBAApiAdapter(BaseStatsProvider):
         ttl = 10 if not (game_box.home_team.all_players or game_box.away_team.all_players) else calculate_boxscore_ttl(game_box)
         await self.cache.set(cache_key, game_box, ttl=ttl)
         return game_box
-
-

@@ -37,6 +37,10 @@ class StatsServiceUnavailableError(Exception):
 class BaseStatsProvider(ABC):
     """Abstract base class establishing the async API contract for statistics providers (Adapter Pattern)."""
 
+    async def get_career_metric_inputs(self, player_id: int) -> Optional[PlayerSeasonStatsDTO]:
+        """Optional attested counting inputs, independent of concrete providers."""
+        return None
+
     @abstractmethod
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO:
         """Retrieve biographical and physical attributes for a player.

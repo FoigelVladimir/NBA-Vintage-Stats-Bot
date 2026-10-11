@@ -57,9 +57,16 @@ class BackgroundSyncWorker:
         if job is None:
             return False
         from bot.services.request_budget import RefreshBudget, refresh_budget
-        budget_token = refresh_budget.set(RefreshBudget(
-            remaining=7 if job.operation == "get_league_leaders" else 3, priority=job.priority))
+        from bot.services.refresh_policy import POLICIES
+        limit = POLICIES[job.operation].attempts if job.operation in POLICIES else 3
+        initial = max(0, limit - job.network_attempts)
+        budget = RefreshBudget(remaining=initial, priority=job.priority)
+        budget_token = refresh_budget.set(budget)
         try:
+            if initial == 0:
+                async with self.session_factory() as session:
+                    await SyncRepository(session).finish(job, error_code="network_attempt_limit", max_attempts=1)
+                return True
             if job.arguments.get('team_id', 1) <= 0:
                 async with self.session_factory() as session:
                     await SyncRepository(session).finish(job, error_code='internal_team_id', max_attempts=1)
@@ -72,7 +79,7 @@ class BackgroundSyncWorker:
                 from bot.database.models import PlayerStatusEvidence
                 async with self.session_factory() as session:
                     evidence = await session.get(PlayerStatusEvidence, job.arguments['player_id'])
-                    if evidence is not None and evidence.status in ('retired','historical','never_played_nba'):
+                    if evidence is not None and evidence.status in ('retired','historical'):
                         await SyncRepository(session).finish(job, error_code='confirmed_retirement', max_attempts=1)
                         return True
             handler = self.handlers.get(job.operation)
@@ -98,6 +105,7 @@ class BackgroundSyncWorker:
                 if reason == "lease_lost":
                     return True
                 await SyncRepository(session).finish(job, error_code=None if accepted else reason,
+                    network_attempts=initial - budget.remaining,
                     retry_seconds=60 * (2 ** min(job.attempts - 1, 5)),
                     max_attempts=1 if reason == "source_disputed" else self.max_attempts)
                 # Apply storage limits continuously, including rejected observations.
@@ -116,7 +124,7 @@ class BackgroundSyncWorker:
                     logger.warning("Local cache invalidation failed: %s", type(exc).__name__)
         except asyncio.CancelledError:
             async with self.session_factory() as session:
-                await SyncRepository(session).release(job)
+                await SyncRepository(session).release(job, network_attempts=initial - budget.remaining)
             raise
         except Exception as exc:
             # Raw request errors can contain URLs/credentials; persist only the class name.
@@ -127,8 +135,15 @@ class BackgroundSyncWorker:
             async with self.session_factory() as session:
                 from bot.services.nba_web_boxscore import UnsynchronizedBoxScoreError
                 from bot.services.raw_boxscore import BoxScoreReferencePendingError
+                from bot.services.active_career_source import CareerAbsenceUnconfirmedError
+                if isinstance(exc, CareerAbsenceUnconfirmedError):
+                    await SyncRepository(session).finish(job, error_code="career_absence_unconfirmed",
+                        network_attempts=initial - budget.remaining,
+                        retry_seconds=7 * 86400, max_attempts=1)
+                    return True
                 if isinstance(exc, (UnsynchronizedBoxScoreError, BoxScoreReferencePendingError)):
                     await SyncRepository(session).finish(job, error_code=type(exc).__name__,
+                        network_attempts=initial - budget.remaining,
                         retry_seconds=30, max_attempts=self.max_attempts)
                     return True
                 if isinstance(exc, FinanceNotReady):
@@ -139,18 +154,23 @@ class BackgroundSyncWorker:
                     if retry <= now:
                         retry += timedelta(days=1)
                     await SyncRepository(session).finish(job, error_code="finance_accounting_unverified",
+                        network_attempts=initial - budget.remaining,
                         retry_seconds=max(1, ceil((retry - now).total_seconds())), max_attempts=1)
                     return True
-                if isinstance(exc, SourceBackpressure) and exc.attempted:
+                if isinstance(exc, SourceBackpressure):
                     from datetime import datetime, timedelta, timezone
                     now = datetime.now(timezone.utc)
-                    await SyncRepository(session).publish(SnapshotInput(
-                        data_key="source-pause:" + exc.origin, kind="source_pause",
-                        payload={"status": exc.status, "until": (now + timedelta(seconds=exc.retry_seconds)).isoformat()},
-                        source="internal:transport", source_version="1", source_family="internal", fetched_at=now))
+                    pause_key = "source-pause:" + exc.origin
+                    previous_pause = await SyncRepository(session).latest(pause_key)
+                    if previous_pause is None or datetime.fromisoformat(previous_pause.payload["until"]) <= now:
+                        await SyncRepository(session).publish(SnapshotInput(
+                            data_key=pause_key, kind="source_pause",
+                            payload={"status": exc.status, "until": (now + timedelta(seconds=exc.retry_seconds)).isoformat()},
+                            source="internal:transport", source_version="1", source_family="internal", fetched_at=now))
                 await SyncRepository(session).finish(job, error_code=f"source_http_{exc.status}" if isinstance(exc, SourceBackpressure) and exc.status else type(exc).__name__,
+                    network_attempts=initial - budget.remaining,
                     retry_seconds=exc.retry_seconds if isinstance(exc, SourceBackpressure) else int(60 * 2 ** min(job.attempts - 1, 5) + random.uniform(0, 5)),
-                    max_attempts=self.max_attempts,
+                    max_attempts=1 if budget.remaining == 0 else self.max_attempts,
                     consume_attempt=not isinstance(exc, SourceBackpressure) or exc.attempted)
         finally:
             refresh_budget.reset(budget_token)

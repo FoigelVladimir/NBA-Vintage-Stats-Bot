@@ -6,6 +6,7 @@ import logging
 import re
 import time
 
+import asyncio
 import aiohttp
 from pydantic import JsonValue, TypeAdapter
 
@@ -66,8 +67,15 @@ def parse_game_page(html: str, game_id: str) -> dict[str, JsonValue]:
 
 class NBAWebBoxScoreClient:
     def __init__(self) -> None:
+        self._session: aiohttp.ClientSession | None = None
         self.paused_until = 0.0
         self.paused_status: int | None = None
+        self._failures = 0
+
+    async def close(self) -> None:
+        if self._session is not None:
+            await self._session.close()
+            self._session = None
 
     async def fetch(self, game_id: str, *, proxy: str | None = None) -> dict[str, JsonValue]:
         if not re.fullmatch(r"\d{10}", game_id):
@@ -79,8 +87,10 @@ class NBAWebBoxScoreClient:
         started = time.monotonic()
         status = None
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
-                async with session.get(f"https://www.nba.com/game/{game_id}/box-score",
+            if self._session is None or self._session.closed:
+                self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
+            if self._session is not None:
+                async with self._session.get(f"https://www.nba.com/game/{game_id}/box-score",
                         proxy=proxy, allow_redirects=False, headers={
                             "User-Agent": "Mozilla/5.0", "Accept": "text/html",
                         }) as response:
@@ -111,8 +121,15 @@ class NBAWebBoxScoreClient:
                         len(game["homeTeam"]["players"]), len(game["awayTeam"]["players"]),
                         game["homeTeam"].get("score"), game["awayTeam"].get("score"),
                         game.get("period"), game.get("gameClock"))
+                    self._failures = 0
                     return game
         except Exception as exc:
+            if not isinstance(exc, SourceBackpressure) and isinstance(exc, (aiohttp.ClientError, asyncio.TimeoutError)):
+                self._failures += 1
+                if self._failures >= 3:
+                    self.paused_until = time.monotonic() + 120
+                    self.paused_status = status
+                    raise SourceBackpressure(status, 120, origin="nba_web") from exc
             logger.warning("[NBA WEB BOXSCORE] game=%s http=%s duration_ms=%d error=%s",
                 game_id, status, (time.monotonic()-started)*1000, type(exc).__name__)
             raise

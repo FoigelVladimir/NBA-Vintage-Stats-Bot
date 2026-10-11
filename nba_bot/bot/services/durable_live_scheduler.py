@@ -32,7 +32,7 @@ class DurableLiveScheduler:
                 payload=payload, source="internal:scheduler", source_version="2",
                 source_family="internal", fetched_at=datetime.now(timezone.utc)))
 
-    async def schedule_daily_batch(self, day, *, delay=600):
+    async def schedule_daily_batch(self, day, *, delay=900):
         return await self.postgame.schedule(day, delay=delay)
 
     async def tick(self):
@@ -135,10 +135,7 @@ class DurableLiveScheduler:
             args = json.loads(key.split(":", 2)[2])
             if args["game_id"][3:5] == current_season()[2:4]:
                 await self._refresh("get_game_box_score", args, 10)
-        for team_id in team_ids:
-            await self._refresh("get_team_roster", {"team_id": team_id, "season": current_season()}, 10)
-        await self._refresh("get_league_team_ratings",
-            {"season": current_season(), "force_refresh": False}, 10)
+        await self.coverage.tick(force=True)
         # No per-player fan-out: daily official standings/leaders are the verification lane.
         # At 07:30 MSK it is already the next calendar date in New York.
         # Audit the completed NBA date; tick still tracks games that finish late.

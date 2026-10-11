@@ -48,16 +48,16 @@ def configure_stats_provider(provider: NBAApiAdapter) -> BackgroundSyncWorker:
     from bot.handlers.scoreboard import set_scoreboard_stats_provider
     from bot.handlers.team import set_team_stats_provider
 
-    worker = BackgroundSyncWorker(source_handlers(provider, session_factory=get_session), concurrency=3,
-        live_operations=CDN_OPERATIONS, fallback_operations=FALLBACK_OPERATIONS)
-    local = LocalStatsProvider(notify=worker.notify)
+    from bot.services.application_services import build_application_services
+    services = build_application_services(provider, live_daemon, get_session)
+    worker, local = services.worker, services.local
     set_archive_stats_provider(local)
     set_compare_stats_provider(local)
     set_player_stats_provider(local)
     set_scoreboard_stats_provider(local)
     set_team_stats_provider(local)
     live_daemon.stats_provider = local
-    live_daemon.sync_scheduler = DurableLiveScheduler(local, live_daemon)
+    live_daemon.sync_scheduler = services.scheduler
     return worker
 
 
@@ -70,6 +70,11 @@ async def on_startup() -> None:
     # Start the single-writer queue BEFORE any writes happen
     db_writer.start()
     logging.info("AsyncDatabaseWriter started.")
+    database = get_database_file_path()
+    if database is not None:
+        from bot.database.archive_identity import fingerprint_links
+        verified = await asyncio.to_thread(fingerprint_links, str(database.resolve()))
+        logging.info("Archive identity candidates corroborated by unique season fingerprints: %s", len(verified))
     from bot.database.repositories.player_game_logs import PlayerGameLogRepository
     reused = await PlayerGameLogRepository.bootstrap_recent(get_session)
     logging.info("Recent player games restored from %s accepted final observations", reused)
@@ -129,11 +134,13 @@ async def main() -> None:
 
     sync_worker = None
     monitor = None
+    source_provider = None
     bot.session.middleware(DataStatusMiddleware())
     try:
         # Include startup in the cleanup boundary: a failed preload must not leak workers.
         await on_startup()
-        sync_worker = configure_stats_provider(NBAApiAdapter())
+        source_provider = NBAApiAdapter()
+        sync_worker = configure_stats_provider(source_provider)
         sync_worker.start()
         live_daemon.start()
         from bot.handlers.scoreboard import render_live_view
@@ -179,6 +186,8 @@ async def main() -> None:
             await live_daemon.shutdown()
             if sync_worker is not None:
                 await sync_worker.shutdown()
+            if source_provider is not None:
+                await source_provider.close()
             await db_writer.stop(timeout=30.0)
             logging.info("AsyncDatabaseWriter stopped.")
         finally:

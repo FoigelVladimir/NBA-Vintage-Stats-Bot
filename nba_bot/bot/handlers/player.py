@@ -288,6 +288,8 @@ def format_career_view(bio: PlayerBioDTO, career: Optional[PlayerCareerStatsDTO]
     """Format full career statistics summary."""
     if career is None:
         return f"🏆 <b>Карьера в NBA: {bio.name}</b>\n\nНет данных в новой базе."
+    if career.no_regular_season_games:
+        return f"🏆 <b>Карьера в NBA: {bio.name}</b>\n\nПока не сыграл матчей регулярного сезона НБА."
     number = lambda value: f"{value:.1f}" if value is not None else "Нет данных"
     total = lambda value: f"{int(value):,}" if value is not None else "Нет данных"
     lines = [
@@ -904,8 +906,7 @@ async def handle_player_nav_callback(
                 adv = await stats_provider.get_advanced_stats(player_id)
             except StatsServiceUnavailableError:
                 adv = PlayerAdvancedStatsDTO()
-            if current_stats is None and isinstance(stats_provider, LocalStatsProvider):
-                from bot.database.archive_read_repository import get_player_archive_advanced
+            if current_stats is None:
                 seasons = await stats_provider.get_seasons_list(player_id)
                 if seasons:
                     current_stats = await stats_provider.get_season_detail(player_id, seasons[0].season_id)

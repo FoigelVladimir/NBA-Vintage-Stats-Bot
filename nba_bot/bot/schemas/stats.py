@@ -151,6 +151,7 @@ class PlayerSeasonSummaryDTO(BaseModel):
 class PlayerCareerStatsDTO(BaseModel):
     """Aggregated career statistics (both totals and per-game averages)."""
     model_config = ConfigDict(frozen=True)
+    no_regular_season_games: bool = False
 
     gp_total: int = Field(default=0, description="Total career games played")
     min_total: Optional[float] = Field(default=None, description="Total minutes played, if known")

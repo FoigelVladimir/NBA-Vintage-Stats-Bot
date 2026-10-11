@@ -82,7 +82,7 @@ async def test_boxscore_adapter_resolves_real_teams_without_inventing_dnp():
 
     with patch.object(adapter, "_execute_with_resilience", AsyncMock(return_value=raw_box_data)):
         with patch.object(adapter, "get_team_roster", side_effect=mock_get_team_roster):
-            box_score = await adapter.get_game_box_score("0012600001")
+            box_score = await adapter._fetch_traditional_box_score("0012600001")
 
     # Verify team metadata has zero HOM/AWY or Home Team mocks
     assert box_score.home_team.team_tri == "MIA"

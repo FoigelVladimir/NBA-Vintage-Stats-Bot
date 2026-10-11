@@ -659,6 +659,11 @@ async def test_live_auto_box_tracks_latest_worker_snapshot_and_finishes_subscrip
     monkeypatch.setattr(handlers, "stats_provider", local)
     args = {"game_id": "0012600001"}
     worker = BackgroundSyncWorker(source_handlers(transport, session_factory=storage), session_factory=storage)
+    async def elapse_refresh_interval():
+        async with storage() as session:
+            job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
+            job.next_attempt_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            await session.commit()
     await local.refresh("get_game_box_score", args, priority=100)
     assert await worker.run_once()
     initial = await local.get_game_box_score(args["game_id"])
@@ -672,6 +677,8 @@ async def test_live_auto_box_tracks_latest_worker_snapshot_and_finishes_subscrip
         assert "— 10" in bot.edit_message_text.await_args.kwargs["text"]
         transport.points = 13
         await local.refresh("get_game_box_score", args, priority=100, retry_failed=True)
+        assert not await worker.run_once()
+        await elapse_refresh_interval()
         assert await worker.run_once()
         latest = await local.get_game_box_score(args["game_id"])
         assert latest.snapshot_id != initial.snapshot_id
@@ -682,6 +689,8 @@ async def test_live_auto_box_tracks_latest_worker_snapshot_and_finishes_subscrip
         assert latest.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M:%S МСК") in content
         transport.phase = "final"
         await local.refresh("get_game_box_score", args, priority=100, retry_failed=True)
+        assert not await worker.run_once()
+        await elapse_refresh_interval()
         assert await worker.run_once()
         await service.tick()
         assert not service.subscriptions

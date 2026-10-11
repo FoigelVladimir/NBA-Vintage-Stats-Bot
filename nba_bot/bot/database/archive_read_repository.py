@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from bot.schemas.archive import DraftPickDTO, SeasonDraftDTO
-from bot.schemas.stats import PlayerCareerStatsDTO, PlayerSeasonStatsDTO, PlayerSeasonSummaryDTO
+from bot.schemas.stats import PlayerBioDTO, PlayerCareerStatsDTO, PlayerSeasonStatsDTO, PlayerSeasonSummaryDTO
 
 
 def _database_path() -> Path | None:
@@ -35,21 +35,53 @@ def _connect(path: Path | None = None) -> sqlite3.Connection | None:
 
 
 def _bref_player_id(connection: sqlite3.Connection, player_id: int) -> str | None:
-    if player_id < 0 and connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_identity'").fetchone():
-        identity = connection.execute('SELECT bref_player_id FROM archive_player_identity WHERE internal_id=?', (player_id,)).fetchone()
-        return identity[0] if identity else None
+    from bot.database.archive_identity import linked_by_fingerprint, source_identities
+    if player_id < 0:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_identity'").fetchone():
+            identity = connection.execute('SELECT bref_player_id FROM archive_player_identity WHERE internal_id=?', (player_id,)).fetchone()
+            if identity:
+                return identity[0]
+        database = connection.execute("PRAGMA database_list").fetchone()[2]
+        return source_identities(database).get(player_id) if database else None
     if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_id_crosswalk'").fetchone():
         return None
     row = connection.execute(
-        "SELECT bref_player_id FROM archive_player_id_crosswalk "
-        "WHERE nba_person_id=? AND mapping_status IN ('unique_name_candidate','verified_biography_match')",
+        "SELECT bref_player_id,mapping_status FROM archive_player_id_crosswalk "
+        "WHERE nba_person_id=? AND mapping_status IN ('verified_biography_match','unique_name_candidate')",
         (str(player_id),),
     ).fetchone()
-    return row["bref_player_id"] if row else None
+    if row and (row["mapping_status"] == "verified_biography_match" or
+                linked_by_fingerprint(connection, row["bref_player_id"], player_id)):
+        return row["bref_player_id"]
+    return None
 
 
 def _season_label(end_year: int) -> str:
     return f"{end_year - 1}-{end_year % 100:02d}"
+
+
+def get_source_player_bio(player_id: int) -> PlayerBioDTO | None:
+    """A source-qualified negative identity must never borrow an NBA biography."""
+    if player_id >= 0:
+        return None
+    connection = _connect()
+    if connection is None:
+        return None
+    try:
+        bref = _bref_player_id(connection, player_id)
+        if not bref:
+            return None
+        row = connection.execute("SELECT * FROM candidate_player WHERE bref_player_id=?", (bref,)).fetchone()
+        if row is None:
+            return None
+        inches, pounds = row["height_inches"], row["weight_pounds"]
+        height = f"{inches * .0254:.2f} м ({inches // 12}'{inches % 12}\")" if inches else "N/A"
+        weight = f"{round(pounds * .45359237)} кг ({pounds} lbs)" if pounds else "N/A"
+        return PlayerBioDTO(player_id=player_id, name=row["full_name"], position=row["position"] or "N/A",
+            height=height, weight=weight, college_or_country=row["college"] or "N/A", photo_url="",
+            is_active=None, team_name="Архивная запись", nba_status="unconfirmed")
+    finally:
+        connection.close()
 
 
 def _season_end_year(season: str) -> int | None:
@@ -470,17 +502,22 @@ def get_archive_draft(
             player_id = None
             if row["bref_player_id"]:
                 mapping = connection.execute(
-                    "SELECT nba_person_id FROM archive_player_id_crosswalk "
-                    "WHERE bref_player_id=? AND mapping_status IN ('unique_name_candidate','verified_biography_match')",
+                    "SELECT nba_person_id,mapping_status FROM archive_player_id_crosswalk "
+                    "WHERE bref_player_id=? AND mapping_status IN ('verified_biography_match','unique_name_candidate')",
                     (row["bref_player_id"],),
                 ).fetchone()
-                if mapping:
+                from bot.database.archive_identity import linked_by_fingerprint
+                if mapping and mapping["nba_person_id"] is not None and (mapping["mapping_status"] == "verified_biography_match" or linked_by_fingerprint(
+                        connection, row["bref_player_id"], mapping["nba_person_id"])):
                     player_id = mapping["nba_person_id"]
             if player_id is None and connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_identity'").fetchone():
                 identity = connection.execute('SELECT internal_id FROM archive_player_identity WHERE source_key=?',
                     (row['bref_player_id'] or f"draft:{draft_year}:{row['observation_id']}",)).fetchone()
                 if identity:
                     player_id = identity[0]
+            if player_id is None and row["bref_player_id"]:
+                from bot.database.archive_identity import internal_id
+                player_id = internal_id(row["bref_player_id"])
             label = (row["team_label"] or "").strip()
             team_id = None
             team_name, team_tri = label or "Team not identified", None

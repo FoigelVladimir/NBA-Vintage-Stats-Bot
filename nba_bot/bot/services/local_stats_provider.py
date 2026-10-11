@@ -77,6 +77,10 @@ def request_key(operation: str, arguments: dict) -> str:
 
 
 class LocalStatsProvider(BaseStatsProvider):
+    async def get_career_metric_inputs(self, player_id: int) -> PlayerSeasonStatsDTO | None:
+        from bot.database.archive_read_repository import get_player_career_metric_inputs
+        return await asyncio.to_thread(get_player_career_metric_inputs, player_id)
+
     async def get_team_metadata(self, team_id):
         return await self._read("get_team_metadata", {"team_id": team_id, "season": current_season()})
 
@@ -152,7 +156,7 @@ class LocalStatsProvider(BaseStatsProvider):
                         error_code = job.last_error
                         next_retry_at = job.next_attempt_at.replace(tzinfo=timezone.utc)
                         refresh_state = ("backoff" if job.state in ("pending", "failed")
-                            and next_retry_at > datetime.now(timezone.utc) else job.state)
+                            and error_code and next_retry_at > datetime.now(timezone.utc) else job.state)
                         queued = refresh_state in ("pending", "running")
                 except ValueError as exc:
                     if snapshot is None:
@@ -166,7 +170,7 @@ class LocalStatsProvider(BaseStatsProvider):
                     error_code = job.last_error
                     next_retry_at = job.next_attempt_at.replace(tzinfo=timezone.utc)
                     refresh_state = ("backoff" if job.state in ("pending", "failed")
-                        and next_retry_at > datetime.now(timezone.utc) else job.state)
+                        and error_code and next_retry_at > datetime.now(timezone.utc) else job.state)
                     queued = refresh_state in ("pending", "running")
             if snapshot is not None:
                 result = TypeAdapter(RESULT_TYPES[operation]).validate_python(snapshot.payload["value"])
@@ -225,6 +229,9 @@ class LocalStatsProvider(BaseStatsProvider):
         if operation in ("get_player_bio", "get_career_stats"):
             row = await session.get(Player, args["player_id"])
             if row is None:
+                if operation == "get_player_bio" and args["player_id"] < 0:
+                    from bot.database.archive_read_repository import get_source_player_bio
+                    return await asyncio.to_thread(get_source_player_bio, args["player_id"])
                 return None
             if operation == "get_player_bio":
                 return PlayerBioDTO(player_id=row.id, name=row.full_name,

@@ -73,7 +73,7 @@ class TeamSeasonAppearanceDTO(BaseModel):
     team_id: int = Field(gt=0)
     team_name: str = Field(min_length=1)
     team_tri: str = Field(min_length=2)
-    player_id: int = Field(gt=0)
+    player_id: int = Field(description="Official NBA ID or negative source-qualified archive ID")
     player_name: str = Field(min_length=1)
     games_played: int = Field(gt=0)
     points: Optional[int] = Field(default=None, ge=0)
@@ -88,6 +88,8 @@ class TeamSeasonAppearanceDTO(BaseModel):
 
     @model_validator(mode="after")
     def _validate_evidence(self) -> "TeamSeasonAppearanceDTO":
+        if self.player_id == 0:
+            raise ValueError("player identity must be nonzero")
         if self.team_tri.upper() == "TOT":
             raise ValueError("TOT is a total, not a team")
         if self.fgm is not None and self.fga is not None and self.fgm > self.fga:

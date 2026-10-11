@@ -537,7 +537,9 @@ class MockStatsProvider(BaseStatsProvider):
             GameLogEntryDTO(game_date="Nov 10, 2024", matchup="LAL vs. DAL", wl="L (-2)", min=38, pts=26, reb=7, ast=6, stl=0, blk=1, fg_pct=0.500, season_type="Regular Season", game_badge="🏀 РЕГ"),
         ][:limit]
 
-    async def get_advanced_stats(self, player_id: int, season: Optional[str] = None) -> PlayerAdvancedStatsDTO:
+    async def get_advanced_stats(self, player_id: int, season: Optional[str] = None) -> Optional[PlayerAdvancedStatsDTO]:
+        if season == "Career":
+            return None
         return PlayerAdvancedStatsDTO(
             season=season or '2024-25',
             ts_pct=0.612,

@@ -36,8 +36,8 @@ async def test_daily_coverage_enqueues_all_active_and_deduplicates(maker):
     await scheduler.tick(force=True)
     async with maker() as session:
         jobs = list(await session.scalars(select(SyncJob)))
-    assert len(jobs) == 4
-    assert {job.operation for job in jobs} == {"get_player_bio","get_career_stats","get_active_player_advanced","get_financial_ledger"}
+    assert len(jobs) == 3
+    assert {job.operation for job in jobs} == {"get_player_bio","get_career_stats","get_financial_ledger"}
     assert all(job.arguments.get("player_id") != 43 for job in jobs)
 
 
