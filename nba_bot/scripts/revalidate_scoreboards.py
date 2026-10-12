@@ -1,7 +1,6 @@
 """Append revalidated observations; never flip historical accepted flags."""
 import argparse
 import asyncio
-from datetime import timezone
 import json
 import os
 import sys

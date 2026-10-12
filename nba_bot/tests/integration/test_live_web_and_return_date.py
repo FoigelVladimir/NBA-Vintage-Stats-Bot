@@ -375,7 +375,7 @@ async def test_game_refresh_enqueues_web_job_and_preserves_return_date(maker, mo
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("until_start", [None, -60, 600, 7200])
+@pytest.mark.parametrize("until_start", [None, -60, 179, 181, 600, 7200])
 async def test_tipoff_checks_web_even_if_schedule_stays_scheduled(maker, until_start):
     from datetime import timedelta
     from zoneinfo import ZoneInfo
@@ -405,6 +405,7 @@ async def test_tipoff_checks_web_even_if_schedule_stays_scheduled(maker, until_s
     await scheduler.tick()
     async with maker() as session:
         jobs=list(await session.scalars(select(SyncJob).where(SyncJob.operation=="get_game_box_score")))
-    assert len(jobs) == (0 if until_start==7200 else 1)
-    if until_start!=7200:
+    expected = until_start is not None and until_start <= 180
+    assert len(jobs) == int(expected)
+    if expected:
         assert scheduler.next_delay <= 60

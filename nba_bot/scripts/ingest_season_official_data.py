@@ -18,9 +18,7 @@ import argparse
 import asyncio
 import json
 import logging
-import os
 from pathlib import Path
-import re
 import sys
 import time
 import types
@@ -37,7 +35,6 @@ if str(PROJECT_ROOT) not in sys.path:
 from nba_api.stats.endpoints._base import Endpoint
 from nba_api.stats.endpoints import leaguegamefinder, leagueleaders
 from nba_api.stats.library.http import NBAStatsHTTP
-from nba_api.stats.library.parameters import LeagueID, Season
 from nba_api.stats.static import players as nba_players_static
 from nba_api.stats.static import teams as nba_teams_static
 
@@ -50,7 +47,6 @@ from bot.schemas.archive import (
     AllRookieTeamDTO,
     AllStarPlayerPerformanceDTO,
     PlayoffsSeriesEntryDTO,
-    SeasonArchiveDTO,
     SeasonAwardsDTO,
     SeasonPlayoffsSummaryDTO,
 )

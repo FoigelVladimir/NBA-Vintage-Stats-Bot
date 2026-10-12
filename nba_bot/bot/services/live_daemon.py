@@ -53,8 +53,8 @@ TOP_50_STARS: list[int] = [
 
 class LiveFSMState(str, Enum):
     IDLE = "IDLE"                # No games today / off-season (poll every 3600s)
-    PRE_GAME = "PRE_GAME"        # First game < 2h away (poll every 300s)
-    LIVE_ACTION = "LIVE_ACTION"  # At least one game LIVE (poll every 20s)
+    PRE_GAME = "PRE_GAME"        # First known game <= 3min away
+    LIVE_ACTION = "LIVE_ACTION"  # At least one game LIVE (configured cadence)
     FINAL_BURST = "FINAL_BURST"  # All games just finished (final fetch, ttl=None)
 
 
@@ -93,7 +93,6 @@ class LiveDaemon:
         all_final = True
         has_upcoming = False
         soonest_upcoming_seconds = float("inf")
-        unknown_start_time = False
 
         now_utc = datetime.now(timezone.utc)
 
@@ -108,7 +107,7 @@ class LiveDaemon:
                 all_final = False
                 has_upcoming = True
                 if g.start_time_utc is None:
-                    unknown_start_time = True
+                    continue
                 else:
                     start = g.start_time_utc
                     if start.tzinfo is None:
@@ -127,7 +126,9 @@ class LiveDaemon:
                 else LiveFSMState.FINAL_BURST
             )
 
-        if has_upcoming and (unknown_start_time or soonest_upcoming_seconds <= 7200):
+        from bot.services.live_policy import PREGAME_LEAD
+
+        if has_upcoming and soonest_upcoming_seconds <= PREGAME_LEAD.total_seconds():
             return LiveFSMState.PRE_GAME
 
         return LiveFSMState.IDLE
@@ -139,7 +140,7 @@ class LiveDaemon:
             from bot.services.live_policy import configured_live_policy
             return configured_live_policy().scoreboard_seconds
         elif target == LiveFSMState.PRE_GAME:
-            return 300
+            return 60
         elif target == LiveFSMState.FINAL_BURST:
             return 60
         return 3600
@@ -339,7 +340,12 @@ class LiveDaemon:
         while self.is_running:
             await asyncio.sleep(self.seconds_until_nightly_audit())
             if self.is_running:
-                await self.nightly_audit()
+                try:
+                    await self.nightly_audit()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("Nightly audit failed; next scheduled audit remains active")
 
     def start(self) -> None:
         """Start the live background daemon task."""

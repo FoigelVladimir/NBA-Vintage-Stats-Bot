@@ -7,7 +7,6 @@ import argparse
 import asyncio
 from contextlib import closing
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 import sqlite3

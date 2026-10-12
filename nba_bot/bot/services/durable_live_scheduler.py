@@ -1,18 +1,19 @@
 """Local scheduling with durable final confirmation and delayed daily batches."""
 
-import json
 import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
-
-from bot.database.models import DataSnapshot
 from bot.database.repositories.sync import SyncRepository
-from bot.schemas.operations import current_season, request_key
+from bot.schemas.operations import request_key
 from bot.schemas.sync import SnapshotInput
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.live_daemon import LiveFSMState
+from bot.services.live_policy import (
+    FINAL_CONFIRMATION_WINDOW,
+    PREGAME_LEAD,
+    tipoff_window_open,
+)
 
 
 class DurableLiveScheduler:
@@ -66,11 +67,15 @@ class DurableLiveScheduler:
         states = []
         missing = False
         awaiting_tipoff = False
+        next_tipoff = None
+        confirming_final = False
         for date in (day.isoformat(), (day - timedelta(days=1)).isoformat()):
             try:
-                board = await self.local.get_scoreboard(date)
+                # Scheduling owns remote refreshes; local reads must not reopen FINAL jobs.
+                board = await self.local.get_scoreboard(date, enqueue_refresh=False)
             except StatsServiceUnavailableError:
                 missing = missing or date == day.isoformat()
+                await self._refresh("get_scoreboard", {"game_date": date})
                 continue
             state = self.daemon.compute_next_state(board)
             if date == day.isoformat() or state == LiveFSMState.LIVE_ACTION:
@@ -81,6 +86,14 @@ class DurableLiveScheduler:
                 async with self.local.session_factory() as session:
                     marker = await SyncRepository(session).latest(key)
                 count = marker.payload["count"] if marker else 0
+                first = (
+                    datetime.fromisoformat(marker.payload["first_final"])
+                    if marker and "first_final" in marker.payload
+                    else max(
+                        (g.score_fetched_at or board.fetched_at or now)
+                        for g in board.games
+                    )
+                )
                 stamp = board.fetched_at.isoformat() if board.fetched_at else None
                 if (
                     count < 3
@@ -88,13 +101,36 @@ class DurableLiveScheduler:
                     and (not marker or marker.payload["stamp"] != stamp)
                 ):
                     count += 1
-                    await self._marker(key, {"count": count, "stamp": stamp})
-                if count >= 3:
+                    await self._marker(
+                        key,
+                        {
+                            "count": count,
+                            "stamp": stamp,
+                            "first_final": first.isoformat(),
+                        },
+                    )
+                if marker is None and stamp is None:
+                    await self._marker(
+                        key,
+                        {
+                            "count": count,
+                            "stamp": stamp,
+                            "first_final": first.isoformat(),
+                        },
+                    )
+                if count >= 3 or now > first + FINAL_CONFIRMATION_WINDOW:
                     self.daemon._final_burst_date = date
                     states = [
                         LiveFSMState.IDLE if s == LiveFSMState.FINAL_BURST else s
                         for s in states
                     ]
+                else:
+                    confirming_final = True
+                    await self._refresh("get_scoreboard", {"game_date": date})
+            elif date == day.isoformat() or state == LiveFSMState.LIVE_ACTION:
+                # Discovery of the daily schedule is sparse until the 3-minute window.
+                if board.is_stale:
+                    await self._refresh("get_scoreboard", {"game_date": date})
             for game in board.games:
                 phase = game.status.value
                 watched = self.daemon.is_game_watched(game.game_id)
@@ -102,13 +138,14 @@ class DurableLiveScheduler:
                     start = game.start_time_utc
                     if start is not None and start.tzinfo is None:
                         start = start.replace(tzinfo=timezone.utc)
-                    if start is not None and not (
-                        now - timedelta(hours=8) <= start <= now + timedelta(minutes=15)
-                    ):
-                        continue
-                    awaiting_tipoff = True
-                    # The schedule source may remain SCHEDULED after tip-off.
-                    # Check known games on NBA.com without awaiting its transition.
+                    if start is not None and start > now + PREGAME_LEAD:
+                        until_window = (start - PREGAME_LEAD - now).total_seconds()
+                        next_tipoff = (
+                            min(next_tipoff, until_window)
+                            if next_tipoff is not None
+                            else until_window
+                        )
+                    # A persisted protocol outranks the schedule's delayed status.
                     args = {"game_id": game.game_id}
                     async with self.local.session_factory() as session:
                         snap = await SyncRepository(session).latest(
@@ -116,7 +153,12 @@ class DurableLiveScheduler:
                         )
                     if snap is not None and snap.game_status in ("live", "final"):
                         phase = snap.game_status
+                    elif not tipoff_window_open(start, now):
+                        continue
+                    # The schedule source may remain SCHEDULED after tip-off.
+                    # Check known games on NBA.com without awaiting its transition.
                     else:
+                        awaiting_tipoff = True
                         if (
                             snap is None
                             or snap.fresh_until is None
@@ -144,17 +186,32 @@ class DurableLiveScheduler:
                         or (now - snap.fetched_at).total_seconds()
                         >= configured_live_policy().boxscore_seconds
                     )
-                if phase == "final" and snap and snap.game_status == "final":
+                if phase == "final":
                     if origin is None:
                         await self._marker(
                             "final-origin:" + game.game_id,
-                            {"first_final": snap.fetched_at.isoformat()},
+                            {
+                                "first_final": (
+                                    snap.fetched_at
+                                    if snap and snap.game_status == "final"
+                                    else game.score_fetched_at
+                                    or board.fetched_at
+                                    or now
+                                ).isoformat()
+                            },
                         )
-                        first = snap.fetched_at
+                        first = (
+                            snap.fetched_at
+                            if snap and snap.game_status == "final"
+                            else game.score_fetched_at or board.fetched_at or now
+                        )
                     else:
                         first = datetime.fromisoformat(origin.payload["first_final"])
+                    if now > first + FINAL_CONFIRMATION_WINDOW:
+                        continue
+                    confirming_final = True
                     due = due or any(
-                        snap.fetched_at < first + timedelta(seconds=m) <= now
+                        snap and snap.fetched_at < first + timedelta(seconds=m) <= now
                         for m in (60, 120, 180)
                     )
                 # Schedule ahead; the router enforces cadence and source backoff.
@@ -178,32 +235,15 @@ class DurableLiveScheduler:
         )
         if awaiting_tipoff:
             self.next_delay = min(60, self.next_delay)
+        if confirming_final:
+            self.next_delay = min(60, self.next_delay)
+        if next_tipoff is not None:
+            self.next_delay = max(1, min(self.next_delay, next_tipoff))
 
     async def nightly(self):
         async with self.local.session_factory() as session:
             repo = SyncRepository(session)
             await repo.cleanup()
-            recent = datetime.now(timezone.utc) - timedelta(days=3)
-            snapshots = list(
-                await session.scalars(
-                    select(DataSnapshot).where(
-                        DataSnapshot.accepted.is_(True),
-                        DataSnapshot.game_status == "final",
-                        DataSnapshot.kind == "get_game_box_score",
-                        DataSnapshot.fetched_at >= recent.replace(tzinfo=None),
-                    )
-                )
-            )
-            keys = {
-                snapshot.data_key
-                for snapshot in snapshots
-                if snapshot.payload["value"].get("game_date", "")[:10]
-                >= recent.date().isoformat()
-            }
-        for key in keys:
-            args = json.loads(key.split(":", 2)[2])
-            if args["game_id"][3:5] == current_season()[2:4]:
-                await self._refresh("get_game_box_score", args, 10)
         await self.coverage.tick(force=True)
         # No per-player fan-out: daily official standings/leaders are the verification lane.
         # At 07:30 MSK it is already the next calendar date in New York.

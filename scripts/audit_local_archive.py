@@ -5,7 +5,6 @@ Does not import or repair production data. Reference matching is reported separa
 from collections import Counter, defaultdict
 import csv
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 import sqlite3

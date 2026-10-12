@@ -8,7 +8,6 @@ from typing import ParamSpec, Protocol, TypeVar
 import requests
 from bot.services.request_budget import PriorityRequestGate
 from bot.services.base_stats_provider import StatsServiceUnavailableError
-from bot.services.source_policy import SourceBackpressure, http_backpressure
 logger = logging.getLogger(__name__)
 
 P = ParamSpec("P")

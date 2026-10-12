@@ -160,8 +160,6 @@ def connect_sections(path, metadata_path=None):
                    (section, season(year), total, accepted, total-accepted,
                     'complete' if total == accepted else 'partial' if accepted else 'unresolved'))
 
-    players = {r['bref_player_id']: r['nba_person_id'] for r in db.execute(
-        "SELECT * FROM archive_player_id_crosswalk WHERE mapping_status='unique_name_candidate'")}
     id_asset=dict(db.execute("SELECT * FROM source_assets WHERE source_id='eoin_v515' AND artifact_path LIKE '%PlayerStatistics%' LIMIT 1").fetchone())
     period_players = defaultdict(set)
     for r in db.execute("SELECT * FROM candidate_player_identity_crosswalk WHERE match_status='unique_name_candidate'"):
@@ -413,9 +411,11 @@ def connect_sections(path, metadata_path=None):
     for g in games:
         if g['source_competition_label']!='Playoffs': continue
         year=g['season_end_year']; label=g['source_competition_subtype'] or ''
-        raw=json.loads(g['raw_values_json']); match=re.fullmatch(r'(?:Game )?(\d+)(?:\.0)?',str(raw.get('seriesGameNumber','')))
+        raw=json.loads(g['raw_values_json'])
+        match=re.fullmatch(r'(?:Game )?(\d+)(?:\.0)?',str(raw.get('seriesGameNumber','')))
         pair=tuple(sorted([int(g['home_team_id']),int(g['away_team_id'])]))
-        if not label and inferred_finals.get(year)==pair: label='NBA Finals'
+        if not label and inferred_finals.get(year)==pair:
+            label='NBA Finals'
         if not label or not match:
             issue('playoffs',year,g['game_id'],'round_or_series_game_number_missing'); continue
         series[(year,label,pair)][g['game_id']]=g

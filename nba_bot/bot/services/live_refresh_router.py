@@ -10,10 +10,14 @@ from bot.services.live_policy import CDN_OPERATIONS
 class LiveRefreshRouter:
     async def enqueue(self, repository, operation: str, arguments: dict, *,
                       priority: int, retry_failed: bool = True,
-                      respect_retry_at: bool = True) -> int:
+                      respect_retry_at: bool = True) -> int | None:
         from bot.schemas.operations import request_key
 
         key = request_key(operation, arguments)
+        from bot.services.live_request_window import live_request_allowed
+
+        if not await live_request_allowed(repository, operation, arguments):
+            return await repository.session.scalar(select(SyncJob.id).where(SyncJob.data_key == key))
         at = None
         canonical = operation.removesuffix("_fallback")
         if canonical in CDN_OPERATIONS:

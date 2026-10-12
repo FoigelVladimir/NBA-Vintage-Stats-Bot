@@ -16,12 +16,10 @@ are imported only from the existing precomputed archive.
 from __future__ import annotations
 
 import argparse
-import asyncio
 from contextlib import closing
 import gzip
 import json
 import logging
-import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -29,7 +27,7 @@ import sys
 import tempfile
 import time
 import urllib.request
-from typing import Any, Optional
+from typing import Any
 
 # Ensure UTF-8 output on Windows consoles
 if sys.platform == "win32":
@@ -43,11 +41,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from nba_api.stats.static import players as nba_players
 
-from bot.analytics.rules.draft_history import get_historical_draft
-from bot.analytics.rules.standings_history import get_historical_standings
-from bot.database.models import HistoricalDraftPick, HistoricalPlayoffSeries, HistoricalStanding, Player
 from bot.database.career_integrity import clean_career_record
 from bot.database.repositories.draft_repository import DraftRepository
 from bot.database.repositories.playoffs_repository import PlayoffsRepository
@@ -215,115 +209,6 @@ def download_and_extract_archive(dest_path: Path) -> bool:
         return False
 
 
-def extract_and_calculate_historical_team_ratings(
-    source_path: Path = DEFAULT_DB_PATH,
-) -> dict[str, list[dict[str, Any]]]:
-    """Connect to physical data/nba.sqlite, extract real team aggregates, and compute authentic ratings.
-
-    Formula:
-        Poss = 0.96 * (FGA - OREB + TOV + 0.44 * FTA)
-        (If pre-1973 where OREB/TOV are missing: 0.96 * (FGA + 0.44 * FTA))
-        ortg = round((PTS / Poss) * 100, 1)
-        drtg = round((OPP_PTS / Poss) * 100, 1)
-        net_rating = round(ortg - drtg, 1)
-        pace = round((Poss / (MIN / 5)) * 48, 1)
-    """
-    logger.info(f"📊 Извлечение и расчет аутентичных командных рейтингов из {source_path}...")
-    if not verify_sqlite_file(source_path):
-        raise ValueError("Untrusted SQLite source; historical ratings were not imported")
-    conn = sqlite3.connect(str(source_path))
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-
-    tables = [r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()]
-    if "team_season_stats" not in tables:
-        conn.close()
-        raise ValueError("Verified team_season_stats are unavailable; automatic generation is disabled")
-
-    from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
-
-    rows = cursor.execute("SELECT * FROM team_season_stats ORDER BY season, team_id;").fetchall()
-    conn.close()
-
-    by_season: dict[str, list[sqlite3.Row]] = {}
-    for r in rows:
-        s = str(r["season"])
-        if s not in by_season:
-            by_season[s] = []
-        by_season[s].append(r)
-
-    ratings_by_season: dict[str, list[dict[str, Any]]] = {}
-
-    for season_str, s_rows in by_season.items():
-        season_results: list[dict[str, Any]] = []
-        for r in s_rows:
-            tid = int(r["team_id"])
-            pts = int(r["pts"])
-            opp_pts = int(r["opp_pts"])
-            fga = int(r["fga"])
-            fta = int(r["fta"])
-            oreb = int(r["oreb"])
-            tov = int(r["tov"])
-            gp = int(r["gp"]) if r["gp"] else 82
-            if gp <= 0:
-                gp = 82
-
-            raw_min = float(r["min"]) if r["min"] else (gp * 240.0)
-            if raw_min < 10000:
-                player_min = raw_min * 5.0
-            else:
-                player_min = raw_min
-
-            ident = FranchiseLineageRegistry.get_team_identity(tid, season_str)
-            tname = ident.team_name or str(r["team_name"])
-            ttri = ident.abbreviation or str(r["team_abbreviation"]) or "NBA"
-
-            if fga <= 0:
-                continue
-            poss = 0.96 * (fga - oreb + tov + 0.44 * fta)
-            if poss <= 0:
-                continue
-
-            ortg = round((pts / poss) * 100.0, 1)
-            drtg = round((opp_pts / poss) * 100.0, 1)
-            net_rating = round(ortg - drtg, 1)
-            pace = round((poss / (player_min / 5.0)) * 48.0, 1)
-            ppg = round(pts / gp, 1)
-            opp_ppg = round(opp_pts / gp, 1)
-
-            season_results.append({
-                "season": season_str,
-                "team_id": tid,
-                "team_name": tname,
-                "team_abbreviation": ttri,
-                "pace": pace,
-                "ortg": ortg,
-                "drtg": drtg,
-                "net_rating": net_rating,
-                "pts_per_game": ppg,
-                "opp_pts_per_game": opp_ppg,
-                "is_preseason_empty": False,
-            })
-
-        season_results.sort(key=lambda x: (-(x["ortg"] or 0.0), x["team_id"]))
-        for rk, item in enumerate(season_results, 1):
-            item["ortg_rank"] = rk
-
-        season_results.sort(key=lambda x: (x["drtg"] if x["drtg"] is not None else 999.0, x["team_id"]))
-        for rk, item in enumerate(season_results, 1):
-            item["drtg_rank"] = rk
-
-        season_results.sort(key=lambda x: (-(x["pace"] or 0.0), x["team_id"]))
-        for rk, item in enumerate(season_results, 1):
-            item["pace_rank"] = rk
-
-        season_results.sort(key=lambda x: x["ortg_rank"])
-        ratings_by_season[season_str] = season_results
-
-    # Season 2026-27 preseason isolation: 0 games played in regular season
-    ratings_by_season["2026-27"] = []
-
-    return ratings_by_season
 
 
 async def ingest_historical_team_ratings(

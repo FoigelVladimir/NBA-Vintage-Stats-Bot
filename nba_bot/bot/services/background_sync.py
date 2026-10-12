@@ -95,6 +95,16 @@ class BackgroundSyncWorker:
                 async with self.session_factory() as session:
                     await SyncRepository(session).finish(job, error_code="unsupported_operation", max_attempts=1)
                 return True
+            from bot.services.live_request_window import live_request_allowed
+
+            async with self.session_factory() as session:
+                repo = SyncRepository(session)
+                # PostGameRefreshScheduler uses priority 20 for bounded calendar
+                # verification. It is independent of the continuous LIVE lane.
+                verification = job.operation.removesuffix("_fallback") == "get_scoreboard" and job.priority <= 20
+                if not verification and not await live_request_allowed(repo, job.operation, job.arguments):
+                    await repo.finish(job, error_code="live_window_closed", max_attempts=1)
+                    return True
             if job.attempts > self.max_attempts:
                 async with self.session_factory() as session:
                     await SyncRepository(session).finish(job, error_code="attempt_limit", max_attempts=1)

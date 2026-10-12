@@ -1,7 +1,7 @@
 """Keyboards package exposing all navigation layouts."""
-from typing import Any, Optional, Sequence
+from typing import Any, Sequence
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.keyboards.archive import (
     ArchiveDefensiveCallback,

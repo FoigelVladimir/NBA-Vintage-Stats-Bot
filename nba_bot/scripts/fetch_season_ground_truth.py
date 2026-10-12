@@ -9,9 +9,7 @@ Zero Hallucinations Guarantee:
 """
 import argparse
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
 import logging
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -62,8 +60,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from nba_api.stats.endpoints import leaguegamefinder, leagueleaders, playerawards
-from nba_api.stats.static import teams as nba_teams
+from nba_api.stats.endpoints import leaguegamefinder, leagueleaders
 
 from bot.database.session import get_session, init_db
 from bot.database.repositories.archive import ArchiveRepository
@@ -190,14 +187,6 @@ class SeasonGroundTruthSeeder:
 
     def __init__(self, pause_between_requests: float = 1.5) -> None:
         self.pause = pause_between_requests
-        self._all_teams = {t["id"]: t for t in nba_teams.get_teams()}
-        self._abbr_to_team = {t["abbreviation"]: t for t in nba_teams.get_teams()}
-
-    def get_team_by_id(self, team_id: int) -> Optional[dict[str, Any]]:
-        return self._all_teams.get(team_id)
-
-    def get_team_by_abbr(self, abbr: str) -> Optional[dict[str, Any]]:
-        return self._abbr_to_team.get(abbr)
 
     def fetch_scoring_leader(self, season: str) -> tuple[Optional[str], Optional[int]]:
         """Fetch regular season scoring champion from LeagueLeaders."""

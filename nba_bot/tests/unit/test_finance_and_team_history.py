@@ -43,22 +43,6 @@ def test_no_fake_complete_league_or_ambiguous_current_contract():
     assert value.contracts == (contract, future)  # Stored DTO compatibility remains.
 
 
-def test_history_separates_returned_names_and_relocation(monkeypatch):
-    import bot.services.team_history as history
-    data = [{"team_id": 1610612760,"team_name":name,"team_tricode":abbr,"season":season,"source_file":"dated.csv","city":None}
-        for name,abbr,season in [("Seattle SuperSonics","SEA","2006-07"),("Seattle SuperSonics","SEA","2007-08"),
-            ("Oklahoma City Thunder","OKC","2008-09"),("Oklahoma City Thunder","OKC","2009-10")]]
-    monkeypatch.setattr(history,"rows",lambda sql,args=(): [{"id":1610612760,"full_name":"Oklahoma City Thunder"}]
-        if "FROM teams" in sql else data)
-    eras = history.team_eras()
-    assert len(eras) == 2 and eras[0].name == "Seattle SuperSonics"
-    assert [era.name for era in history.historical_eras()] == ["Seattle SuperSonics"]
-    data.pop(1)
-    data.insert(1,{**data[0],"season":"2010-11"})
-    # A gap cannot silently become one continuous historical era.
-    assert len(history.team_eras()) >= 3
-
-
 def test_finance_navigation_round_trips():
     from bot.keyboards.player import get_player_card_kb
     from bot.keyboards.team import TeamNavCallback

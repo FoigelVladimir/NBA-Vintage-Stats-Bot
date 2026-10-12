@@ -1,5 +1,5 @@
 """Fetch one short league-wide player game window without per-player fan-out."""
-from datetime import date, datetime
+from datetime import datetime
 import math
 
 from nba_api.stats.endpoints import playergamelogs

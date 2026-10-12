@@ -20,9 +20,14 @@ import tempfile
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    database_options = parser.add_mutually_exclusive_group()
+    database_options.add_argument(
         "--database-copy", type=Path,
         help="Use this SQLite snapshot instead of the current working database",
+    )
+    database_options.add_argument(
+        "--empty-database", action="store_true",
+        help="Create an empty isolated schema without reading any project database",
     )
     parser.add_argument("--season-context-copy", type=Path,
                         help="Validate staged season metadata in the isolated runtime path")
@@ -31,6 +36,7 @@ def main() -> int:
     source = Path(__file__).resolve().parents[1]
     ignored = shutil.ignore_patterns(
         ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
+        ".ruff_cache", ".mypy_cache", "dist", "build",
         "staging", "backups", "device_transfer",
         ".env", ".env.*", ".aws", "cookies.txt", "*.cookie",
         "*.db", "*.db-shm", "*.db-wal", "*.sqlite", "*.sqlite3", "*.sqlite-wal", "*.sqlite-shm", "*.sqlite3-wal", "*.sqlite3-shm", "*.log",
@@ -45,7 +51,7 @@ def main() -> int:
             shutil.copyfile(options.season_context_copy.resolve(strict=True),
                             checkout / "nba_bot/data/season_player_context.json")
         database_files = []
-        for directory, folders, files in os.walk(source):
+        for directory, folders, files in ([] if options.empty_database else os.walk(source)):
             folders[:] = [folder for folder in folders if folder not in {
                 ".git", ".venv", "venv", "__pycache__", ".aws",
                 "staging", "backups", "device_transfer",

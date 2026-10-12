@@ -1,5 +1,4 @@
 """Team identity lookups backed by the primary database."""
-from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 from bot.database.primary_history import team_identity, team_id_by_name
 

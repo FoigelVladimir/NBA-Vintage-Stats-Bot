@@ -217,7 +217,7 @@ def test_valid_standings_and_refresh_budget(monkeypatch):
 
 def test_new_fsm_and_moscow_cron():
     daemon = LiveDaemon()
-    assert [daemon.get_poll_interval(s) for s in LiveFSMState] == [3600, 300, 30, 60]
+    assert [daemon.get_poll_interval(s) for s in LiveFSMState] == [3600, 60, 30, 60]
     assert daemon.seconds_until_nightly_audit(datetime(2026, 10, 8, 4, 29, tzinfo=timezone.utc)) == 60
 
 

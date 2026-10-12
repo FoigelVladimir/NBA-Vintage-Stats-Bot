@@ -76,6 +76,7 @@ __all__ = [
     "PlayoffsSeriesEntryDTO",
     "SeasonPlayoffsSummaryDTO",
     "SeasonArchiveDTO",
+    "SeasonAwardsDTO",
     "PlayerCompareItemDTO",
     "HeadToHeadCompareDTO",
     "EraCapabilitiesDTO",

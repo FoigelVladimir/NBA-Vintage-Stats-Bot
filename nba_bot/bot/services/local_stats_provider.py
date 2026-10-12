@@ -53,7 +53,7 @@ class LocalStatsProvider(BaseStatsProvider):
         self.notify = notify
         self.refresh_router = LiveRefreshRouter()
 
-    async def _read(self, operation, arguments, *, force=False, snapshot_id=None):
+    async def _read(self, operation, arguments, *, force=False, snapshot_id=None, enqueue_refresh=True):
         from sqlalchemy import select
         queued = False
         refresh_state = None
@@ -100,7 +100,7 @@ class LocalStatsProvider(BaseStatsProvider):
                 legacy = await self._legacy(session, operation, arguments)
                 if legacy is not None and await self._static_local(session, operation, arguments):
                     return legacy
-            if snapshot is None or stale or force:
+            if enqueue_refresh and (snapshot is None or stale or force):
                 try:
                     refresh_operation, refresh_args = operation, arguments
                     if operation in ("get_current_season_stats", "get_advanced_stats"):
@@ -294,9 +294,9 @@ class LocalStatsProvider(BaseStatsProvider):
     async def get_draft_history(self, season):
         return await self._read("get_draft_history", {"season": season})
 
-    async def get_scoreboard(self, game_date=None):
+    async def get_scoreboard(self, game_date=None, *, enqueue_refresh=True):
         day = game_date or datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
-        board = await self._read("get_scoreboard", {"game_date": day})
+        board = await self._read("get_scoreboard", {"game_date": day}, enqueue_refresh=enqueue_refresh)
         games = []
         phases = {"scheduled": 1, "live": 2, "final": 3}
         async with self.session_factory() as session:

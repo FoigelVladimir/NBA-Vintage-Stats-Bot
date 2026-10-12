@@ -52,3 +52,9 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local build products and quality-check caches
+dist/
+build/
+.ruff_cache/
+.mypy_cache/

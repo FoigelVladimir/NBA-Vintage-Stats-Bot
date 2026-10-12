@@ -1,6 +1,6 @@
 """Unit tests for adaptive Live Daemon, interest-driven queue, and Nightly Audit service."""
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import time as time_module
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
@@ -47,9 +47,16 @@ def test_fsm_idle_state_no_games():
 def test_fsm_pre_game_state_upcoming_games():
     """Scoreboard with upcoming games must transition to PRE_GAME."""
     daemon = LiveDaemon()
-    games = [_build_dummy_game("00224001", GameStatus.SCHEDULED)]
+    games = [_build_dummy_game("00224001", GameStatus.SCHEDULED).model_copy(
+        update={"start_time_utc": datetime.now(timezone.utc) + timedelta(minutes=2)}
+    )]
     sb = ScoreboardDTO(date_str="2025-10-22", games=games)
     assert daemon.compute_next_state(sb) == LiveFSMState.PRE_GAME
+
+
+def test_unknown_tipoff_does_not_enable_frequent_polling():
+    board = ScoreboardDTO(date_str="2026-10-12", games=[_build_dummy_game("0022600001", GameStatus.SCHEDULED)])
+    assert LiveDaemon().compute_next_state(board) == LiveFSMState.IDLE
 
 
 def test_fsm_live_action_state_when_game_live():
@@ -79,7 +86,7 @@ def test_adaptive_poll_intervals():
     """Validate polling intervals for all FSM states."""
     daemon = LiveDaemon()
     assert daemon.get_poll_interval(LiveFSMState.LIVE_ACTION) == 30
-    assert daemon.get_poll_interval(LiveFSMState.PRE_GAME) == 300
+    assert daemon.get_poll_interval(LiveFSMState.PRE_GAME) == 60
     assert daemon.get_poll_interval(LiveFSMState.FINAL_BURST) == 60
     assert daemon.get_poll_interval(LiveFSMState.IDLE) == 3600
 

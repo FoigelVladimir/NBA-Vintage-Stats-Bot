@@ -3,3 +3,6 @@ DATABASE_URL=sqlite+aiosqlite:////var/lib/nba-bot/nba_bot_primary.sqlite
 PUBLIC_NAME=NBA Stats Bot
 FEEDBACK_URL=
 BACKUP_DIRECTORY=/mnt/nba-backups
+LIVE_SOURCE_MODE=stats_only
+LIVE_SCOREBOARD_SECONDS=30
+LIVE_BOXSCORE_SECONDS=60

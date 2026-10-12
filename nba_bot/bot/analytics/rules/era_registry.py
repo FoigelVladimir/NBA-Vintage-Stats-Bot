@@ -221,8 +221,6 @@ class EraRegistry:
                 has_ts_pct: whether True Shooting Percentage can be calculated (requires PTS, FGA, FTA)
         """
         spec = cls.get_rule_spec(season)
-        year = cls.parse_start_year(season)
-
         # Hollinger Game Score strictly requires PTS, FGM, FGA, FTM, FTA, OREB, DREB, AST, STL, BLK, PF, TOV
         has_game_score = spec.blocks_steals_tracked and spec.rebounds_split_tracked and spec.turnovers_tracked
 

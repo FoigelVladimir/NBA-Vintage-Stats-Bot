@@ -30,6 +30,8 @@ files = [
   "nba_bot/bot/services/local_legacy_readers.py",
   "nba_bot/bot/services/source_publication.py",
   "nba_bot/bot/services/sync_validators.py",
+  "nba_bot/bot/services/live_policy.py",
+  "nba_bot/bot/services/live_request_window.py",
   "nba_bot/bot/presentation/formatters",
   "nba_bot/bot/presentation/season_sections.py",
   "nba_bot/bot/database/adapter_history_reads.py",

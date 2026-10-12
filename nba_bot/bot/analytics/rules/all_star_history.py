@@ -8,7 +8,6 @@ from bot.schemas.archive import (
     AllStarGameFormat,
     AllStarGameSummaryDTO,
     AllStarPlayerPerformanceDTO,
-    resolve_all_star_format,
 )
 
 ASG_PLAYED = "played"

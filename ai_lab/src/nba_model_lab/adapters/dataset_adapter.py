@@ -1,7 +1,7 @@
 """Read-only dataset adapter for loading versioned research datasets (JSON / JSONL)."""
 import json
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 from nba_model_lab.contracts import PlayerFeatureVectorDTO
 

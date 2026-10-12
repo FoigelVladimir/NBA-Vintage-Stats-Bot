@@ -48,10 +48,10 @@ def game(status=GameStatus.SCHEDULED, **overrides):
     )
 
 
-def test_daemon_only_enters_pregame_within_two_hours():
+def test_daemon_only_enters_pregame_within_three_minutes():
     daemon = LiveDaemon()
     far = game(start_time_utc=datetime.now(timezone.utc) + timedelta(hours=4))
-    near = game(start_time_utc=datetime.now(timezone.utc) + timedelta(minutes=90))
+    near = game(start_time_utc=datetime.now(timezone.utc) + timedelta(minutes=2))
     assert daemon.compute_next_state(ScoreboardDTO(date_str="2026-10-05", games=[far])) == LiveFSMState.IDLE
     assert daemon.compute_next_state(ScoreboardDTO(date_str="2026-10-05", games=[near])) == LiveFSMState.PRE_GAME
 

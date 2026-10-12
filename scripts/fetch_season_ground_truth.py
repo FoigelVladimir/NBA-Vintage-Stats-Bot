@@ -1,5 +1,4 @@
 """Root shortcut launcher for fetch_season_ground_truth.py with automatic venv detection."""
-import os
 from pathlib import Path
 import subprocess
 import sys

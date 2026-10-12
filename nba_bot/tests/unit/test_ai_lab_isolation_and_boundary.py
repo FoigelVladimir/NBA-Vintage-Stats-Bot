@@ -39,7 +39,7 @@ def get_all_nba_bot_py_files() -> list[Path]:
     """Collect all python source files in nba_bot runtime (excluding tests, venv, data/staging)."""
     return [
         p for p in NBA_BOT_DIR.rglob("*.py")
-        if ".venv" not in p.parts and "tests" not in p.parts and "data" not in p.parts and "__pycache__" not in p.parts
+        if not {".venv", "tests", "data", "__pycache__"}.intersection(p.relative_to(NBA_BOT_DIR).parts)
     ]
 
 
