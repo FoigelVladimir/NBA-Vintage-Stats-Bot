@@ -30,8 +30,8 @@
     {
       "path": "README.md",
       "category": "configuration_or_documentation",
-      "bytes": 29045,
-      "sha256": "1f29d8311e5412f6bfca800e3c77a336dde2fdb6c2e976db65b4f49f351e197d",
+      "bytes": 29912,
+      "sha256": "237c23411fde3c271ca260e9597c46a2e140819029fb7df4471ee4f4b3e53ce1",
       "python_parsed": false,
       "definitions": []
     },
@@ -22303,8 +22303,8 @@
     {
       "path": "ОПИСАНИЕ_ПРОЕКТА.txt",
       "category": "configuration_or_documentation",
-      "bytes": 164790,
-      "sha256": "e8d97b0343d975fdf0f91b39b44c22c6ba7e6689fb74aee8542eae4c4f9b79d7",
+      "bytes": 167113,
+      "sha256": "4f484fe58ba09e8f1038829b8dbe72a8fd796031c9abff55a843ac86e20a27b5",
       "python_parsed": false,
       "definitions": []
     }
