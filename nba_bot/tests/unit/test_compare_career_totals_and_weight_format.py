@@ -22,7 +22,7 @@ def test_unknown_total_does_not_imply_comparison_win():
 
 
 @pytest.mark.asyncio
-async def test_jokic_and_doncic_not_synthetic_hardcoded_metrics():
+async def test_jokic_and_doncic_not_synthetic_hardcoded_metrics(production_writer):
     """Test 1: Verify Jokic and Doncic do NOT have identical synthetic metrics (28.5%, 5.4, 11.2)."""
     from bot.services.local_stats_provider import LocalStatsProvider
     adapter = LocalStatsProvider()

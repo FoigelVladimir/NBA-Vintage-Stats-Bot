@@ -1,5 +1,6 @@
 """Data Transfer Objects (DTO) and schemas for NBA player statistics."""
 from typing import Optional
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -151,12 +152,18 @@ class PlayerSeasonSummaryDTO(BaseModel):
 class PlayerCareerStatsDTO(BaseModel):
     """Aggregated career statistics (both totals and per-game averages)."""
     model_config = ConfigDict(frozen=True)
+    no_regular_season_games: bool = False
+    data_source: Optional[str] = None
+    covered_seasons: tuple[str, ...] = ()
+    complete_fields: Optional[frozenset[str]] = None
+    coverage_note: Optional[str] = None
+    no_games_evidence: Optional[str] = None
 
     gp_total: int = Field(default=0, description="Total career games played")
     min_total: Optional[float] = Field(default=None, description="Total minutes played, if known")
     pts_total: float = Field(default=0.0, description="Total points scored")
-    reb_total: float = Field(default=0.0, description="Total rebounds")
-    ast_total: float = Field(default=0.0, description="Total assists")
+    reb_total: Optional[float] = Field(default=None, description="Total rebounds, if known")
+    ast_total: Optional[float] = Field(default=None, description="Total assists")
     stl_total: Optional[float] = Field(default=None, description="Total steals, if known")
     blk_total: Optional[float] = Field(default=None, description="Total blocks, if known")
     fg_pct: Optional[float] = Field(default=None, description="Career field goal percentage")
@@ -164,8 +171,8 @@ class PlayerCareerStatsDTO(BaseModel):
     ft_pct: Optional[float] = Field(default=None, description="Career free throw percentage")
 
     pts_per_game: float = Field(default=0.0, description="Career points per game")
-    reb_per_game: float = Field(default=0.0, description="Career rebounds per game")
-    ast_per_game: float = Field(default=0.0, description="Career assists per game")
+    reb_per_game: Optional[float] = Field(default=None, description="Career rebounds per game, if known")
+    ast_per_game: Optional[float] = Field(default=None, description="Career assists per game")
     stl_per_game: Optional[float] = Field(default=None, description="Career steals per game")
     blk_per_game: Optional[float] = Field(default=None, description="Career blocks per game")
     min_per_game: Optional[float] = Field(default=None, description="Career minutes per game")

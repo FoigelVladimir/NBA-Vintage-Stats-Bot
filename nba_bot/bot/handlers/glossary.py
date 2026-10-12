@@ -1,4 +1,5 @@
 """Handlers for the NBA Metrics Knowledge Hub and Glossary."""
+
 import logging
 
 from aiogram import F, Router
@@ -12,6 +13,7 @@ from bot.keyboards.glossary import (
     get_metric_detail_kb,
 )
 from bot.schemas.glossary import MetricExplanationDTO
+from bot.services.handler_services import HandlerServices
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,7 @@ def format_glossary_hub() -> str:
         "не дает полного представления об эффективности игрока. Настоящий импакт "
         "измеряется через метрики скоринг-эффективности (TS%, eFG%), комплексную "
         "продуктивность (Game Score), контроль мяча (AST/TOV) и влияние на команду (+/-, On/Off Diff).\n\n"
+        "Оценки показателей: границы — 25-й и 75-й перцентили квалифицированных игроков выбранного сезона; равенство границе относится к среднему уровню. При неполной выборке оценки не показываются. Высокая нагрузка не означает высокую эффективность.\n\n"
         "Средние за сезон: проценты и отношения — из суммарных компонентов; показатели за матч — по участиям. "
         "PER/BPM и подобные ориентиры — по минутам; WS/VORP — по уникальным игрокам. "
         "Позиции берутся из выбранного сезона. Расчётные ориентиры не являются официальными средними NBA.\n\n"
@@ -48,15 +51,27 @@ def format_metric_detail(metric: MetricExplanationDTO) -> str:
         f"🎯 <b>Ориентиры и бенчмарки лиги:</b>\n{metric.benchmark}",
     ]
     if metric.era_note:
-        lines.extend([
-            "",
-            f"⏳ <b>Исторический контекст и эры:</b>\n<i>{metric.era_note}</i>",
-        ])
+        lines.extend(
+            [
+                "",
+                f"⏳ <b>Исторический контекст и эры:</b>\n<i>{metric.era_note}</i>",
+            ]
+        )
     return "\n".join(lines)
 
 
 @router.message(Command("glossary"))
-@router.message(F.text.in_(["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary", "Глоссарий", "База знаний"]))
+@router.message(
+    F.text.in_(
+        [
+            "💡 Справка по статам",
+            "📚 База знаний / Глоссарий",
+            "/glossary",
+            "Глоссарий",
+            "База знаний",
+        ]
+    )
+)
 async def handle_glossary_command(message: Message) -> None:
     """Handle /glossary command or menu button click."""
     text = format_glossary_hub()
@@ -98,7 +113,9 @@ async def handle_glossary_callback(
             return
 
         text = format_metric_detail(metric)
-        kb = get_metric_detail_kb(code=code, back_player_id=back_player_id, back_to=back_to)
+        kb = get_metric_detail_kb(
+            code=code, back_player_id=back_player_id, back_to=back_to
+        )
         if callback.message:
             await callback.message.edit_text(text=text, reply_markup=kb)
 
@@ -143,15 +160,22 @@ async def handle_glossary_raw_callback(callback: CallbackQuery) -> None:
         await callback.message.edit_text(text=text, reply_markup=kb)
 
 
-@router.callback_query(F.data.startswith('cmpback:'))
-async def handle_compare_glossary_return(callback: CallbackQuery) -> None:
-    from bot.presentation.compare_context import unpack_context
+@router.callback_query(F.data.startswith("cmpback:"))
+async def handle_compare_glossary_return(
+    callback: CallbackQuery, *, services: HandlerServices
+) -> None:
     from bot.handlers.compare import render_and_send_comparison
+    from bot.presentation.compare_context import unpack_context
+
     try:
-        context = unpack_context((callback.data or '').split(':', 1)[1])
+        context = unpack_context((callback.data or "").split(":", 1)[1])
     except (ValueError, IndexError):
-        await callback.answer('Не удалось восстановить сравнение. Откройте его заново.', show_alert=True)
+        await callback.answer(
+            "Не удалось восстановить сравнение. Откройте его заново.", show_alert=True
+        )
         return
     await callback.answer()
     if callback.message:
-        await render_and_send_comparison(callback.message, **context, is_edit=True)
+        await render_and_send_comparison(
+            callback.message, **context, is_edit=True, services=services
+        )

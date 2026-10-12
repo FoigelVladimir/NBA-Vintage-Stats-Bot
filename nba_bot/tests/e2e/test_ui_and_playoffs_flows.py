@@ -112,21 +112,13 @@ async def test_e2e_player_official_advanced_profile_view():
     chat_msg.edit_text.assert_called_once()
     text = chat_msg.edit_text.call_args.kwargs["text"]
 
-    # Verify Header
-    assert "ОФИЦИАЛЬНАЯ РАСШИРЕННАЯ СТАТИСТИКА: LeBron James" in text
+    assert "LeBron James" in text and "Влияние" in text
+    for page, labels in ((2, ("TS%", "eFG%", "3PAr", "FTr")), (3, ("GmSc", "AST/TOV", "Stocks"))):
+        data = PlayerNavCallback(player_id=2544, action="season_detail", sub_key="2024-25", page=page)
+        await player_module.handle_player_nav_callback(create_mock_callback(data.pack(), message=chat_msg), data)
+        text = chat_msg.edit_text.call_args.kwargs["text"]
+        assert all(label in text for label in labels)
 
-    # Verify Attack Efficiency
-    assert "Эффективность бросков:" in text
-    assert "True Shooting (TS%):" in text
-    assert "Effective FG (eFG%):" in text
-    assert "3P Attempt Rate (3PAr):" in text
-    assert "FT Attempt Rate (FTr):" in text
-
-    # Verify Productivity & Playmaking
-    assert "Продуктивность и розыгрыш:" in text
-    assert "Game Score (Hollinger):" in text
-    assert "AST/TOV Ratio:" in text
-    assert "Stocks (STL + BLK):" in text
 
 
 @pytest.mark.asyncio

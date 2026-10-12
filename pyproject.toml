@@ -1,0 +1,38 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+follow_imports = "silent"
+ignore_missing_imports = true
+mypy_path = "nba_bot"
+files = [
+  "nba_bot/bot/domain/metric_bands.py",
+  "nba_bot/bot/database/season_benchmarks.py",
+  "nba_bot/bot/domain/historical_evidence.py",
+  "nba_bot/bot/database/history_repair.py",
+  "nba_bot/bot/domain/field_coverage.py",
+  "nba_bot/bot/domain/game_time.py",
+  "nba_bot/bot/domain/errors.py",
+  "nba_bot/bot/domain/operation_registry.py",
+  "nba_bot/bot/schemas/operations.py",
+  "nba_bot/bot/schemas/providers.py",
+  "nba_bot/bot/services/handler_services.py",
+  "nba_bot/bot/services/menu_preferences.py",
+  "nba_bot/bot/services/snapshot_publication.py",
+  "nba_bot/bot/schemas/team_ids.py",
+  "nba_bot/bot/services/nba_response_parsers.py",
+  "nba_bot/bot/services/local_legacy_readers.py",
+  "nba_bot/bot/services/source_publication.py",
+  "nba_bot/bot/services/sync_validators.py",
+  "nba_bot/bot/presentation/formatters",
+  "nba_bot/bot/presentation/season_sections.py",
+  "nba_bot/bot/database/adapter_history_reads.py",
+  "nba_bot/bot/database/career_dto.py",
+  "nba_bot/bot/database/projections",
+]

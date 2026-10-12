@@ -1,6 +1,7 @@
 """Data Transfer Objects (DTO) and schemas for Team entities."""
-from typing import Any, Optional, Literal
 from datetime import datetime
+from typing import Any, Literal, Optional
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
@@ -70,10 +71,10 @@ class TeamSeasonAppearanceDTO(BaseModel):
 
     season: str
     season_type: Literal["Regular Season", "Playoffs", "Preseason"]
-    team_id: int = Field(gt=0)
+    team_id: int = Field(description="NBA team ID or negative archive identity")
     team_name: str = Field(min_length=1)
     team_tri: str = Field(min_length=2)
-    player_id: int = Field(gt=0)
+    player_id: int = Field(description="Official NBA ID or negative source-qualified archive ID")
     player_name: str = Field(min_length=1)
     games_played: int = Field(gt=0)
     points: Optional[int] = Field(default=None, ge=0)
@@ -88,6 +89,10 @@ class TeamSeasonAppearanceDTO(BaseModel):
 
     @model_validator(mode="after")
     def _validate_evidence(self) -> "TeamSeasonAppearanceDTO":
+        if self.team_id == 0:
+            raise ValueError("team identity must be nonzero")
+        if self.player_id == 0:
+            raise ValueError("player identity must be nonzero")
         if self.team_tri.upper() == "TOT":
             raise ValueError("TOT is a total, not a team")
         if self.fgm is not None and self.fga is not None and self.fgm > self.fga:
@@ -204,5 +209,5 @@ class TeamAdvancedStatsDTO(BaseModel):
         """Helper property to get abbreviation or derive from team_name/id."""
         if self.team_abbreviation:
             return self.team_abbreviation
-        from bot.services.nba_api_adapter import TEAM_ID_TO_ABBR
+        from bot.schemas.team_ids import TEAM_ID_TO_ABBR
         return TEAM_ID_TO_ABBR.get(self.team_id, "NBA")

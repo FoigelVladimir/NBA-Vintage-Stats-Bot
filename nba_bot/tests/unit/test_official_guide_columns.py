@@ -38,6 +38,7 @@ def test_champion_photo_keeps_staff_titles_and_explicit_dual_role():
             'Front Row (L-R): Sam Jones, Head Coach Retired Player, Player/Coach Bill Russell.\n'
             'Back Row (L-R): Assistant Coaches Former Player, Another Former Player.\n\nFINAL STANDINGS')
     people = list(parse_champion_caption(text))
-    assert [person[2] for person in people] == ['Sam Jones','Head Coach Retired Player','Bill Russell']
+    assert [person[2] for person in people] == ['Sam Jones','Bill Russell']
+    assert 'Head Coach Retired Player' not in {person[2] for person in people}
     assert all(person[0] == '1967-68' for person in people)
     assert 'Another Former Player' not in {person[2] for person in people}

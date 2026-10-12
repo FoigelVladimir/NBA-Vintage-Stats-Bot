@@ -80,6 +80,25 @@ class OperationalMonitor:
         self.backup_error=None
         self.backup_retry_at=0.0
         self.backup_stop = threading.Event()
+        self.backup_task = None
+
+    async def _perform_backup(self, database, directory, day):
+        from scripts.backup_primary import backup, verify_restore
+        try:
+            result = await asyncio.to_thread(backup, database, directory,
+                stop_event=self.backup_stop, reuse_existing=True)
+            week = datetime.now(timezone.utc).strftime('%G-%V')
+            if self.restore_week != week:
+                result['restore'] = await asyncio.to_thread(verify_restore, result['backup'], directory,
+                    stop_event=self.backup_stop)
+                self.restore_week = week
+            self.last_backup = result
+            self.backup_day = day
+            self.backup_error = None
+        except Exception as exc:
+            self.backup_error = type(exc).__name__
+            self.backup_retry_at = time.monotonic() + 3600
+            logging.warning('Scheduled backup failed: %s', self.backup_error)
 
     async def run(self):
         from bot.config import config, BASE_DIR
@@ -91,23 +110,11 @@ class OperationalMonitor:
             try:
                 await flush()
                 day=datetime.now(timezone.utc).date().isoformat()
-                if config.backup_directory and self.backup_day != day and time.monotonic() >= self.backup_retry_at:
-                    from scripts.backup_primary import backup, verify_restore
-                    try:
-                        result = await asyncio.to_thread(backup,database,config.backup_directory,
-                            stop_event=self.backup_stop, reuse_existing=True)
-                        week = datetime.now(timezone.utc).strftime('%G-%V')
-                        if self.restore_week != week:
-                            result['restore'] = await asyncio.to_thread(verify_restore,result['backup'],config.backup_directory,
-                                stop_event=self.backup_stop)
-                            self.restore_week = week
-                        self.last_backup = result
-                        self.backup_day=day
-                        self.backup_error=None
-                    except Exception as exc:
-                        self.backup_error=type(exc).__name__
-                        self.backup_retry_at=time.monotonic()+3600
-                        logging.warning('Scheduled backup failed: %s',self.backup_error)
+                if (config.backup_directory and self.backup_day != day
+                        and time.monotonic() >= self.backup_retry_at
+                        and (self.backup_task is None or self.backup_task.done())):
+                    self.backup_task = asyncio.create_task(
+                        self._perform_backup(database, config.backup_directory, day))
                 state=await asyncio.to_thread(storage_health,database)
                 state.update(pid=os.getpid(),heartbeat=datetime.now(timezone.utc).isoformat(),
                     uptime_seconds=int(time.time()-self.started),writer_running=db_writer.is_running,
@@ -135,6 +142,10 @@ class OperationalMonitor:
         if self.task:
             self.task.cancel()
             await asyncio.gather(self.task,return_exceptions=True)
+        if self.backup_task:
+            # Backup/copy/integrity loops honor backup_stop. Join them rather
+            # than cancelling to_thread and leaving an untracked writer alive.
+            await asyncio.gather(self.backup_task, return_exceptions=True)
         from bot.services.pilot_metrics import flush
         try:
             await flush()

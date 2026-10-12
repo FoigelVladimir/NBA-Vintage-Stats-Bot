@@ -190,7 +190,7 @@ async def test_e2e_archive_historical_champion_roster_and_cross_link(test_sessio
         pnav_cb_data = PlayerNavCallback.unpack(pippen_btn.callback_data)
         assert pnav_cb_data.player_id == 255
         assert pnav_cb_data.action == "card"
-        assert "hist_roster_1610612741_1995_96" in pnav_cb_data.back_to
+        assert pnav_cb_data.back_to == f"ar{1610612741:x}.1995.1"
 
         cb_player = create_mock_callback(pippen_btn.callback_data)
         await handle_player_nav_callback(cb_player, pnav_cb_data)

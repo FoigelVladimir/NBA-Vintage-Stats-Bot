@@ -144,7 +144,8 @@ async def test_refresh_shows_pending_then_new_publication_and_live_pagination(ma
         value = await local.get_game_box_score(gid)
         assert value.home_team.total_score == 2
         text = append_data_status("Protocol")
-        assert "в очереди" in text and "сохранённый снимок" in text
+        assert "Данные на" in text and "в очереди" not in text
+        assert screen_reads.get()[-1][3] is True
         async with maker() as session:
             await SyncRepository(session).publish(observation(5,now+timedelta(seconds=1)))
         # Even a button packed from the old screen must use new LIVE statistics.
@@ -183,8 +184,8 @@ async def test_identical_page_does_not_claim_statistics_changed(maker):
     try:
         note_read(saved)
         text = append_data_status("Protocol")
-        assert "Источник вернул прежнюю статистику." in text
-        assert "Получено от источника:" in text and "Данные на" not in text
+        assert "Источник вернул прежнюю статистику." not in text
+        assert "Данные на" in text and "Получено от источника:" not in text
     finally:
         screen_reads.reset(token)
 

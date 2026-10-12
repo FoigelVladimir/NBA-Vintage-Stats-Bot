@@ -1,5 +1,5 @@
 """Route canonical refreshes around a persisted CDN pause without bypassing backoff."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
@@ -11,9 +11,18 @@ class LiveRefreshRouter:
     async def enqueue(self, repository, operation: str, arguments: dict, *,
                       priority: int, retry_failed: bool = True,
                       respect_retry_at: bool = True) -> int:
-        from bot.services.local_stats_provider import request_key
+        from bot.schemas.operations import request_key
 
         key = request_key(operation, arguments)
+        at = None
+        canonical = operation.removesuffix("_fallback")
+        if canonical in CDN_OPERATIONS:
+            from bot.services.live_policy import configured_live_policy
+            snapshot = await repository.latest(request_key(canonical, arguments))
+            if snapshot is not None:
+                policy = configured_live_policy()
+                interval = policy.scoreboard_seconds if canonical == "get_scoreboard" else policy.boxscore_seconds
+                at = max(datetime.now(timezone.utc), snapshot.fetched_at + timedelta(seconds=interval))
         if operation in CDN_OPERATIONS:
             job = await repository.session.scalar(select(SyncJob).where(SyncJob.data_key == key))
             from bot.config import config
@@ -23,5 +32,5 @@ class LiveRefreshRouter:
                 operation += "_fallback"
                 key = request_key(operation, arguments)
             respect_retry_at = True  # A click is not permission to bypass HTTP backoff.
-        return await repository.enqueue(key, operation, arguments, priority=priority,
+        return await repository.enqueue(key, operation, arguments, priority=priority, at=at,
                                         retry_failed=retry_failed, respect_retry_at=respect_retry_at)

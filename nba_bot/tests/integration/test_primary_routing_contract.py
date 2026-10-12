@@ -144,8 +144,8 @@ def test_player_and_team_formatters_do_not_invent_missing_values():
     from bot.handlers.team import format_team_card_text, format_standings_text
     from bot.schemas.stats import PlayerBioDTO
     bio = PlayerBioDTO(player_id=123, name="DB Player", photo_url="")
-    assert "Нет данных" in format_career_view(bio, None)
-    assert "Нет данных" in format_season_detail(bio, None)
+    assert "Подтверждённые данные пока недоступны" in format_career_view(bio, None)
+    assert "Подтверждённые данные пока недоступны" in format_season_detail(bio, None)
     assert "Период неизвестен" in format_advanced_stats(bio, None, None)
     assert "Нет данных" in format_standings_text("East", None)
     card = format_team_card_text("DB Club", "DB", "", "", team_id=123)

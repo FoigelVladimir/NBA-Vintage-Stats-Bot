@@ -82,7 +82,7 @@ async def test_boxscore_adapter_resolves_real_teams_without_inventing_dnp():
 
     with patch.object(adapter, "_execute_with_resilience", AsyncMock(return_value=raw_box_data)):
         with patch.object(adapter, "get_team_roster", side_effect=mock_get_team_roster):
-            box_score = await adapter.get_game_box_score("0012600001")
+            box_score = await adapter._fetch_traditional_box_score("0012600001")
 
     # Verify team metadata has zero HOM/AWY or Home Team mocks
     assert box_score.home_team.team_tri == "MIA"
@@ -156,6 +156,7 @@ async def test_callback_scoreboard_box_score_direct_routing_no_scoreboard_depend
     )
 
     mock_provider.get_game_box_score.return_value = box_dto
+    mock_provider.get_game_date.return_value = box_dto.game_date
     set_scoreboard_stats_provider(mock_provider)
 
     callback = AsyncMock()
@@ -166,7 +167,7 @@ async def test_callback_scoreboard_box_score_direct_routing_no_scoreboard_depend
     await callback_scoreboard_box_score(callback, callback_data)
 
     # Must invoke get_game_box_score directly with the passed game_id
-    mock_provider.get_game_box_score.assert_called_once_with("0012600001")
+    mock_provider.get_game_box_score.assert_called_once_with("0012600001", snapshot_id=None)
     assert callback.message.edit_text.called
     edited_text = callback.message.edit_text.call_args[1]["text"]
     assert "MIA" in edited_text

@@ -17,8 +17,8 @@ TEAM_ID_TO_ABBR = {}
 
 class FranchiseLineageRegistry:
     @classmethod
-    def get_team_identity(cls, team_id, season=None):
-        from bot.services.local_stats_provider import current_season
+    def get_team_identity(cls, team_id: int, season: str | None = None) -> TeamEraIdentityDTO:
+        from bot.schemas.operations import current_season
         row = team_identity(team_id, season)
         return TeamEraIdentityDTO(team_id=team_id, season=season or current_season(),
             team_name=row['team_name'] if row else 'Нет данных',
@@ -27,5 +27,5 @@ class FranchiseLineageRegistry:
     resolve_identity = get_team_identity
 
     @classmethod
-    def get_team_id_by_name(cls, name):
+    def get_team_id_by_name(cls, name: str) -> int | None:
         return team_id_by_name(name)

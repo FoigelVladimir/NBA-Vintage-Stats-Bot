@@ -1,5 +1,6 @@
 """Keyboard builders and typed CallbackData for player card navigation."""
 from typing import Any, Optional, Sequence
+
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from pydantic import model_validator
@@ -256,6 +257,14 @@ def get_player_card_kb(
                 decade=decade,
             ).pack(),
         )
+    elif back_to.startswith("ar"):
+        from bot.keyboards.archive import ArchiveRosterCallback
+        parts = back_to[2:].split(".")
+        team_id, year, roster_page = int(parts[0], 16), int(parts[1]), int(parts[2])
+        period = f"{year}-{(year + 1) % 100:02d}"
+        back_btn = InlineKeyboardButton(text=f"⬅️ В ростер сезона {period}",
+            callback_data=ArchiveRosterCallback(team_id=team_id, season_id=period,
+                decade=_resolve_decade_from_season(period), page=roster_page).pack())
     elif back_to.startswith("hist_roster_") or back_to.startswith("hist_roster:"):
         from bot.keyboards.archive import ArchiveRosterCallback
         clean_back = back_to.replace("hist_roster:", "hist_roster_")
@@ -684,6 +693,13 @@ def get_season_detail_kb(player_id, season, page=1, total_pages=1, back_to=""):
                 controls.append(InlineKeyboardButton(text=label,callback_data=PlayerNavCallback(
                     player_id=player_id,action="season_detail",sub_key=season,page=target,back_to=back_to).pack()))
         rows.append(controls)
+    from bot.presentation.season_sections import SECTION_TITLES
+    if total_pages == 5:
+        for target, title in enumerate(SECTION_TITLES, 1):
+            rows.append([InlineKeyboardButton(
+                text=("• " if target == page else "") + title,
+                callback_data=PlayerNavCallback(player_id=player_id,action="season_detail",
+                    sub_key=season,page=target,back_to=back_to).pack())])
     rows.append([InlineKeyboardButton(text="💡 Что означают метрики?",callback_data="glossary:hub:"+f"s.{player_id}.{season[:4]}.{page}")])
     rows.append([InlineKeyboardButton(text="⬅️ К сезонам игрока",callback_data=PlayerNavCallback(
         player_id=player_id,action="seasons",back_to=back_to).pack())])

@@ -1,4 +1,5 @@
 """Recent games from accepted observations; archive facts are never mutated."""
+from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timezone
 
 from sqlalchemy import select, exists, or_
@@ -9,7 +10,7 @@ from bot.schemas.stats import GameLogEntryDTO
 
 
 class PlayerGameLogRepository:
-    def __init__(self, session):
+    def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
     @classmethod
@@ -69,7 +70,7 @@ class PlayerGameLogRepository:
         if observation.kind == "get_player_game_batch":
             from bot.schemas.player_game_batch import PlayerGameBatch
             batch = PlayerGameBatch.model_validate(observation.payload["value"])
-            from bot.services.local_stats_provider import request_key
+            from bot.schemas.operations import request_key
             from bot.database.repositories.sync import SyncRepository
             blocked_games = set()
             stamp = observation.fetched_at.astimezone(timezone.utc).replace(tzinfo=None)

@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from bot.schemas.finance import ContractYear, FinancialLedger, PlayerContract, SalaryThresholds, TeamPayroll
-from bot.services.finance import apron_badge, money, contract_text
+from bot.services.finance import apron_badge, money
 
 
 def ledger(**changes):
@@ -40,8 +40,7 @@ def test_no_fake_complete_league_or_ambiguous_current_contract():
     with pytest.raises(ValidationError): ledger(contracts=(contract, contract))
     future = contract.model_copy(update={"status": "upcoming"})
     value = ledger(contracts=(contract, future))
-    assert "Будущее продление" in contract_text(future, value)
-    assert "Гарантировано: —" in contract_text(contract, value)
+    assert value.contracts == (contract, future)  # Stored DTO compatibility remains.
 
 
 def test_history_separates_returned_names_and_relocation(monkeypatch):

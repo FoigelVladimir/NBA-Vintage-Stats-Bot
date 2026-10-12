@@ -1,13 +1,19 @@
 """Persist verified game appearances and dated roster snapshots separately."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from typing import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.database.models import Player, TeamRosterSnapshot, TeamSeasonAppearance, SourceIssue
+from bot.database.models import (
+    Player,
+    SourceIssue,
+    TeamRosterSnapshot,
+    TeamSeasonAppearance,
+)
 from bot.database.write_operations import write_transaction
 from bot.schemas.team import TeamRosterSnapshotDTO, TeamSeasonAppearanceDTO
 
@@ -43,6 +49,44 @@ class SeasonRosterRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def _source_ids(self) -> dict[int, int]:
+        from bot.database.archive_identity import unverified_source_ids
+        from bot.database.session import get_database_file_path
+        path = get_database_file_path()
+        return await asyncio.to_thread(unverified_source_ids, str(path.resolve())) if path is not None and path.is_file() else {}
+
+    async def _query_id(self, player_id: int) -> int:
+        if player_id >= 0:
+            return player_id
+        from bot.database.archive_identity import resolve_archive_player_id
+        from bot.database.archive_read_repository import _bref_player_id, _connect
+
+        def confirmed_alias() -> int:
+            connection = _connect()
+            if connection is None:
+                return player_id
+            try:
+                bref = _bref_player_id(connection, player_id)
+                return resolve_archive_player_id(connection, bref) if bref else player_id
+            except ValueError:
+                return player_id
+            finally:
+                connection.close()
+
+        canonical = await asyncio.to_thread(confirmed_alias)
+        if canonical != player_id:
+            return canonical
+        ids = await self._source_ids()
+        return next((nba for nba, source in ids.items() if source == player_id), player_id)
+
+    async def _appearances(self, records) -> list[TeamSeasonAppearanceDTO]:
+        ids = await self._source_ids()
+        return [TeamSeasonAppearanceDTO.model_validate({
+            **{key: getattr(row, key) for key in TeamSeasonAppearanceDTO.model_fields},
+            "player_id": ids.get(row.player_id, row.player_id) if row.source == 'bref_v56' else row.player_id,
+            "fetched_at": _from_sqlite_utc(row.fetched_at),
+        }) for row in records]
+
     async def get_positions(self, player_ids: Sequence[int], team_id: int, season: str) -> dict[int, str]:
         """A dated season roster can attest position; generic bio is explicitly labelled."""
         if not player_ids:
@@ -63,6 +107,10 @@ class SeasonRosterRepository:
                 positions[player_id] = observed
         return positions
 
+    async def get_jerseys(self, player_ids: Sequence[int], team_id: int, season: str) -> dict[int, str]:
+        from bot.database.season_player_context import jerseys_for
+        return await asyncio.to_thread(jerseys_for, player_ids, team_id, season)
+
     async def has_excluded_appearances(self, team_id: int, season: str,
                                        season_type: str = "Regular Season") -> bool:
         return bool(await self.session.scalar(select(TeamSeasonAppearance.id).where(
@@ -73,22 +121,18 @@ class SeasonRosterRepository:
         self, player_id: int, season_type: str = "Regular Season"
     ) -> list[TeamSeasonAppearanceDTO]:
         """Return the player's verified team rows for local season navigation."""
+        query_id = await self._query_id(player_id)
         result = await self.session.execute(
             select(TeamSeasonAppearance)
             .where(
-                TeamSeasonAppearance.player_id == player_id,
+                TeamSeasonAppearance.player_id.in_({player_id, query_id}),
                 TeamSeasonAppearance.season_type == season_type,
                 trusted_participation(),
             )
             .order_by(TeamSeasonAppearance.season.desc(), TeamSeasonAppearance.team_tri)
         )
-        return [
-            TeamSeasonAppearanceDTO.model_validate({
-                **{key: getattr(row, key) for key in TeamSeasonAppearanceDTO.model_fields},
-                "fetched_at": _from_sqlite_utc(row.fetched_at),
-            })
-            for row in result.scalars()
-        ]
+        return [row.model_copy(update={"player_id": player_id}) for row in await self._appearances(result.scalars())
+                if row.player_id in {player_id, query_id}]
 
     async def get_appearances(
         self, team_id: int, season: str, season_type: str = "Regular Season"
@@ -103,61 +147,64 @@ class SeasonRosterRepository:
             )
             .order_by(TeamSeasonAppearance.player_name, TeamSeasonAppearance.player_id)
         )
-        return [
-            TeamSeasonAppearanceDTO.model_validate({
-                **{key: getattr(row, key) for key in TeamSeasonAppearanceDTO.model_fields},
-                "fetched_at": _from_sqlite_utc(row.fetched_at),
-            })
-            for row in result.scalars()
-        ]
+        return await self._appearances(result.scalars())
 
     async def get_player_teams(
         self, player_id: int, season: str, season_type: str = "Regular Season"
     ) -> list[TeamSeasonAppearanceDTO]:
+        query_id = await self._query_id(player_id)
         result = await self.session.execute(
             select(TeamSeasonAppearance)
             .where(
-                TeamSeasonAppearance.player_id == player_id,
+                TeamSeasonAppearance.player_id.in_({player_id, query_id}),
                 TeamSeasonAppearance.season == season,
                 TeamSeasonAppearance.season_type == season_type,
                 trusted_participation(),
             )
             .order_by(TeamSeasonAppearance.team_tri, TeamSeasonAppearance.team_id)
         )
-        return [
-            TeamSeasonAppearanceDTO.model_validate({
-                **{key: getattr(row, key) for key in TeamSeasonAppearanceDTO.model_fields},
-                "fetched_at": _from_sqlite_utc(row.fetched_at),
-            })
-            for row in result.scalars()
-        ]
+        return [row.model_copy(update={"player_id": player_id}) for row in await self._appearances(result.scalars())
+                if row.player_id in {player_id, query_id}]
 
     async def get_multi_team_player_ids(
         self, player_ids: Sequence[int], season: str, season_type: str = "Regular Season"
     ) -> set[int]:
         if not player_ids:
             return set()
+        ids = await self._source_ids()
+        aliases = {await self._query_id(pid): pid for pid in player_ids}
+        query_ids = list(set(player_ids) | set(aliases))
         result = await self.session.execute(
-            select(TeamSeasonAppearance.player_id)
+            select(TeamSeasonAppearance.player_id, TeamSeasonAppearance.team_id, TeamSeasonAppearance.source)
             .where(
-                TeamSeasonAppearance.player_id.in_(player_ids),
+                TeamSeasonAppearance.player_id.in_(query_ids),
                 TeamSeasonAppearance.season == season,
                 TeamSeasonAppearance.season_type == season_type,
                 trusted_participation(),
             )
-            .group_by(TeamSeasonAppearance.player_id)
-            .having(func.count(func.distinct(TeamSeasonAppearance.team_id)) >= 2)
         )
-        return set(result.scalars())
+        teams = {}
+        for pid, team, source in result:
+            resolved = ids.get(pid, pid) if source == 'bref_v56' else pid
+            resolved = aliases.get(resolved, resolved)
+            if resolved in player_ids:
+                teams.setdefault(resolved, set()).add(team)
+        return {pid for pid, clubs in teams.items() if len(clubs) >= 2}
 
     async def get_season_clubs(self, player_ids: Sequence[int], season: str) -> dict[int, list[str]]:
+        ids = await self._source_ids()
+        aliases = {await self._query_id(pid): pid for pid in player_ids}
+        query_ids = list(set(player_ids) | set(aliases))
         records = (await self.session.execute(select(TeamSeasonAppearance.player_id,
-            TeamSeasonAppearance.team_name).where(TeamSeasonAppearance.player_id.in_(player_ids),
+            TeamSeasonAppearance.team_name, TeamSeasonAppearance.source).where(TeamSeasonAppearance.player_id.in_(query_ids),
             TeamSeasonAppearance.season == season,
             TeamSeasonAppearance.season_type == "Regular Season", trusted_participation()))).all()
         result = {}
-        for pid, name in records:
-            result.setdefault(pid, set()).add(name)
+        for pid, name, source in records:
+            resolved = ids.get(pid, pid) if source == 'bref_v56' else pid
+            resolved = aliases.get(resolved, resolved)
+            if resolved in player_ids:
+                result.setdefault(resolved, set()).add(name)
         return {pid: sorted(names) for pid, names in result.items()}
 
     async def get_latest_snapshot(

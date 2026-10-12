@@ -13,7 +13,7 @@ from bot.services.screen_data_status import note_read
 async def read_recent_player_games(provider, player_id, limit, season, competition):
     from bot.database.primary_history import game_log
     from bot.database.archive_read_repository import get_player_season_summaries
-    from bot.services.local_stats_provider import current_season, request_key
+    from bot.schemas.operations import current_season, request_key
     if competition not in ("Regular Season", "Playoffs", "Pre Season"):
         raise ValueError("unsupported competition")
     limit = max(0, min(limit, 100))

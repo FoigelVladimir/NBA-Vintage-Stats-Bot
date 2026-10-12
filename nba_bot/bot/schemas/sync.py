@@ -46,8 +46,10 @@ class ClaimedJob(BaseModel):
     operation: str
     arguments: dict
     attempts: int
+    network_attempts: int = Field(default=0, ge=0)
     priority: int = 10
     lease_owner: str
+    scheduled_at: datetime | None = None
 
 
 class RetentionPolicy(BaseModel):

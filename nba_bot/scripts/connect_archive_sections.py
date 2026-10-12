@@ -140,10 +140,17 @@ def connect_sections(path, metadata_path=None):
         if label and values.get('player_id'):
             bref=source.get('bref_player_id') or source.get('player_id')
             if bref:
-                evidence(table,key,{'player_id':values['player_id']},
-                    dict(source_table='candidate_player_identity_crosswalk',source_rows=[[int(label[:4])+1,bref]],
-                         source_file=id_asset['artifact_path'],source_sha256=id_asset['sha256']),
-                    'unique normalized name and season crosswalk; global unique-name fallback')
+                if values['player_id'] < 0:
+                    subject = dict(db.execute('SELECT * FROM candidate_player WHERE bref_player_id=?', (bref,)).fetchone())
+                    evidence(table,key,{'player_id':values['player_id']},
+                        dict(source_table='candidate_player',source_rows=[subject['source_row']],
+                             source_file=subject['source_file'],source_sha256=subject['source_sha256']),
+                        'stable source-qualified identity; proposed official NBA ID not borrowed')
+                else:
+                    evidence(table,key,{'player_id':values['player_id']},
+                        dict(source_table='archive_player_id_crosswalk',source_rows=[bref],
+                             source_file=id_asset['artifact_path'],source_sha256=id_asset['sha256']),
+                        'explicit source identity; independently verified NBA biography/counting fingerprint; no name-only merge')
 
     def source(row, table):
         return dict(row, source_table=table)
@@ -161,8 +168,8 @@ def connect_sections(path, metadata_path=None):
         period_players[(int(r['season_end_year']), r['bref_player_id'])].add(int(r['nba_person_id']))
 
     def player(year, bref):
-        ids = period_players[(int(year), bref)]
-        return next(iter(ids)) if len(ids) == 1 else players.get(bref) if not ids else None
+        from bot.database.archive_identity import resolve_archive_player_id
+        return resolve_archive_player_id(db, bref)
 
     # Exact dated city+nickname from game observations gives team IDs, including
     # defunct clubs. B-Ref abbreviations are matched by full name, not guessed.

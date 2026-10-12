@@ -32,3 +32,50 @@ def migrate_unknown_values(execute):
         execute(f'ALTER TABLE "{replacement}" RENAME TO "{table}"')
         for statement in artifacts:
             execute(statement)
+
+
+def migrate_legacy_columns(sync_conn):
+    # Fail visibly if a migration cannot be applied; never report a broken schema as ready.
+    migrations = {
+        "players": [
+            ("position", "TEXT"), ("jersey", "TEXT"), ("height", "TEXT"),
+            ("weight", "TEXT"), ("draft_info", "TEXT"), ("college", "TEXT"),
+            ("pts_career", "REAL"), ("reb_career", "REAL"), ("ast_career", "REAL"),
+            ("gp_career", "INTEGER"), ("fg_pct", "REAL"), ("fg3_pct", "REAL"),
+            ("ft_pct", "REAL"), ("career_payload", "JSON"),
+        ],
+        "historical_standings": [("points_pg", "REAL"), ("opp_points_pg", "REAL")],
+    }
+    for table, columns in migrations.items():
+        existing = {
+            row[1] for row in sync_conn.exec_driver_sql(f"PRAGMA table_info({table});")
+        }
+        for name, column_type in columns:
+            if name not in existing:
+                sync_conn.exec_driver_sql(
+                    f"ALTER TABLE {table} ADD COLUMN {name} {column_type};"
+                )
+
+
+def migrate_request_budget(sync_conn):
+    columns = {row[1] for row in sync_conn.exec_driver_sql('PRAGMA table_info(sync_jobs)')}
+    if 'network_attempts' not in columns:
+        sync_conn.exec_driver_sql('ALTER TABLE sync_jobs ADD COLUMN network_attempts INTEGER NOT NULL DEFAULT 0')
+
+
+def migrate_versioned(sync_conn):
+    """Record ordered, transactional upgrades; backup restore is the rollback path."""
+    sync_conn.exec_driver_sql("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)")
+    versions = {row[0] for row in sync_conn.exec_driver_sql("SELECT version FROM schema_version")}
+    if versions - {1, 2, 3}:
+        raise ValueError("database schema is newer than this application")
+    migrations = ((1, "legacy-additive-columns", migrate_legacy_columns),
+                  (2, "nullable-unknown-values", lambda conn: migrate_unknown_values(conn.exec_driver_sql)),
+                  (3, "durable-network-attempt-budget", migrate_request_budget))
+    for version, name, migration in migrations:
+        if version not in versions:
+            migration(sync_conn)
+            sync_conn.exec_driver_sql("INSERT INTO schema_version(version, name, applied_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))", (version, name))
+    violation = sync_conn.exec_driver_sql("PRAGMA foreign_key_check").first()
+    if violation is not None:
+        raise ValueError("foreign key integrity check failed; restore backup, do not delete rows")

@@ -1,11 +1,10 @@
 """Unit tests for player career accolades aggregation and presentation (Sprint 7.2)."""
 import pytest
-from pydantic import ValidationError
-
 from bot.handlers.player import format_bio_summary, format_player_accolades_block
 from bot.schemas.player import PlayerAccoladesDTO
 from bot.schemas.stats import PlayerBioDTO
 from bot.services.official_analytics_service import OfficialAnalyticsService
+from pydantic import ValidationError
 
 
 def test_player_accolades_dto_immutability():
@@ -129,9 +128,11 @@ def test_role_players_and_legends_championship_rings():
 @pytest.mark.asyncio
 async def test_relational_champion_roster_database_integrity():
     """Verify relational database integrity of historical champion rosters."""
-    from bot.database.session import get_session
-    from bot.database.repositories.champion_roster_repository import ChampionRosterRepository
     from bot.database.repositories.archive import ArchiveRepository
+    from bot.database.repositories.champion_roster_repository import (
+        ChampionRosterRepository,
+    )
+    from bot.database.session import get_session
 
     async with get_session() as session:
         repo = ChampionRosterRepository(session)
@@ -197,7 +198,7 @@ def test_format_player_accolades_block_formatting():
     block = format_player_accolades_block(accolades)
     full_text = "\n".join(block)
 
-    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" in full_text
+    assert "🏆 <b>Карьерные достижения:</b>" in full_text
     assert "• 4× Чемпион NBA (2012, 2013, 2016, 2020)" in full_text
     assert "4× MVP лиги │ 4× MVP Финала" in full_text
     assert "21× All-NBA (13× 1st, 4× 2nd, 4× 3rd)" in full_text
@@ -219,8 +220,8 @@ def test_format_bio_summary_with_and_without_accolades():
         weight="113 кг",
         draft="2003, Round 1, Pick 1",
     )
-    text_lbj = format_bio_summary(bio=bio_lbj)
-    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" in text_lbj
+    text_lbj = format_bio_summary(bio=bio_lbj, accolades=OfficialAnalyticsService.get_player_career_accolades(bio_lbj.player_id))
+    assert "🏆 <b>Карьерные достижения:</b>" in text_lbj
     assert "4× Чемпион NBA" in text_lbj
     assert "4× MVP лиги" in text_lbj
 
@@ -231,5 +232,5 @@ def test_format_bio_summary_with_and_without_accolades():
         is_active=True,
     )
     text_unknown = format_bio_summary(bio=bio_unknown)
-    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" not in text_unknown
+    assert "🏆 <b>Карьерные достижения:</b>" not in text_unknown
     assert "Чемпион NBA" not in text_unknown

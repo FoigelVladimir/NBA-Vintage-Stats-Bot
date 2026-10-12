@@ -45,7 +45,12 @@ def test_titles_require_final_evidence_not_regular_season_membership():
                 AND g.record_key=CAST(r.player_id AS TEXT)
                 AND g.source_sha256 IS NOT NULL
                 AND json_extract(g.values_json, '$[0]')=r.player_id
-                AND json_extract(g.values_json, '$[2]')=r.team_id)''').fetchone()[0]==0
+                AND json_extract(g.values_json, '$[2]')=r.team_id)
+            AND NOT EXISTS (SELECT 1 FROM section_import_evidence e
+                WHERE e.target_table='historical_champion_rosters'
+                AND e.target_key=r.season || '|' || CAST(r.player_id AS TEXT)
+                AND e.field='player_id' AND e.source_table='verified_champion_source'
+                AND e.source_sha256 IS NOT NULL)''').fetchone()[0]==0
     assert get_player_championships(2544)==['2012','2013','2016','2020']
     assert get_player_championships(893)==['1991','1992','1993','1996','1997','1998']
     assert get_player_championships(-1)==[]

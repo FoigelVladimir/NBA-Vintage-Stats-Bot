@@ -132,7 +132,7 @@ def test_get_historical_draft_fallback_for_all_historical_years():
 
 
 @pytest.mark.asyncio
-async def test_draft_repository_bulk_upsert_and_retrieve():
+async def test_draft_repository_bulk_upsert_and_retrieve(test_session):
     """Verify DraftRepository can upsert and retrieve historical draft picks correctly."""
     from bot.database.session import get_session
     from bot.database.repositories.draft_repository import DraftRepository
@@ -152,7 +152,11 @@ async def test_draft_repository_bulk_upsert_and_retrieve():
         }
     ]
 
-    async with get_session() as session:
+    from contextlib import asynccontextmanager
+    @asynccontextmanager
+    async def isolated_session():
+        yield test_session
+    async with isolated_session() as session:
         repo = DraftRepository(session)
         cnt = await repo.bulk_upsert(sample_picks)
         assert cnt == 1

@@ -2,6 +2,9 @@
 from abc import ABC, abstractmethod
 from typing import Optional
 
+from bot.domain.errors import (
+    StatsServiceUnavailableError as StatsServiceUnavailableError,
+)
 from bot.schemas.archive import (
     AllDefensiveTeamDTO,
     AllNBATeamDTO,
@@ -26,16 +29,29 @@ from bot.schemas.team import (
 )
 
 
-class StatsServiceUnavailableError(Exception):
-    """Exception raised when stats provider fails due to rate-limiting, network timeout, or server error."""
-
-    def __init__(self, message: str = "Сервер статистики NBA временно перегружен, попробуйте через пару минут.") -> None:
-        super().__init__(message)
-        self.user_friendly_message = message
-
-
 class BaseStatsProvider(ABC):
     """Abstract base class establishing the async API contract for statistics providers (Adapter Pattern)."""
+
+    async def refresh(self, operation: str, arguments: dict, *, priority: int = 50,
+                      retry_failed: bool = False, respect_retry_at: bool = False) -> None:
+        """Optional refresh command for offline implementations."""
+        return None
+
+    async def get_game_date(self, game_id: str, fallback_date: str = "") -> str:
+        """Resolve a game date when a provider has no persisted date index."""
+        return fallback_date
+
+    async def invalidate_scoreboard_cache(self, date_str: str | None = None) -> None:
+        """Optional durable refresh command for offline implementations."""
+        return None
+
+    async def get_team_metadata(self, team_id: int):
+        """Metadata may be unavailable independently of other team statistics."""
+        raise StatsServiceUnavailableError("Метаданные команды недоступны.")
+
+    async def get_career_metric_inputs(self, player_id: int) -> Optional[PlayerSeasonStatsDTO]:
+        """Optional attested counting inputs, independent of concrete providers."""
+        return None
 
     @abstractmethod
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO:
@@ -318,7 +334,7 @@ class BaseStatsProvider(ABC):
         pass
 
     @abstractmethod
-    async def get_game_box_score(self, game_id: str) -> GameBoxScoreDTO:
+    async def get_game_box_score(self, game_id: str, *, snapshot_id: int | None = None) -> GameBoxScoreDTO:
         """Retrieve detailed traditional box score for a specific game.
 
         Args:
@@ -331,12 +347,3 @@ class BaseStatsProvider(ABC):
             StatsServiceUnavailableError: On external network failure or rate limits.
         """
         pass
-
-    async def invalidate_scoreboard_cache(self, date_str: Optional[str] = None) -> None:
-        """Evict cached scoreboard for a given date.
-
-        Args:
-            date_str: Target date string ('YYYY-MM-DD') or None for default date.
-        """
-        pass
-

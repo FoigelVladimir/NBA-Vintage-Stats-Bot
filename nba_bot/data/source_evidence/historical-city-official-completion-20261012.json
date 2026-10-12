@@ -1,0 +1,67 @@
+{
+  "retrieved_at": "2026-10-11T20:50:35.564138+00:00",
+  "capture": "Selected facts reviewed with web tools; machine extraction, not a raw HTML/PDF download. Exact dated source franchise identity required; no present-day franchise substitution.",
+  "facts": [
+    {
+      "team_name": "Anderson Packers",
+      "city": "Anderson",
+      "first_season": "1949-50",
+      "last_season": "1949-50",
+      "url": "https://www.nba.com/pacers/news/pacers-found-happy-home-anderson",
+      "fact": "Anderson housed the Packers; NBA membership was limited to 1949-50."
+    },
+    {
+      "team_name": "Sheboygan Red Skins",
+      "city": "Sheboygan",
+      "first_season": "1949-50",
+      "last_season": "1949-50",
+      "url": "https://www.nba.com/news/history-nba-legend-dolph-schayes",
+      "fact": "Sheboygan and Waterloo left the NBA before 1950-51; dated archive names supply the exact clubs."
+    },
+    {
+      "team_name": "Waterloo Hawks",
+      "city": "Waterloo",
+      "first_season": "1949-50",
+      "last_season": "1949-50",
+      "url": "https://www.nba.com/news/history-nba-legend-dolph-schayes",
+      "fact": "Dated archive franchise matches the named market in the official retrospective."
+    },
+    {
+      "team_name": "Baltimore Bullets",
+      "city": "Baltimore",
+      "first_season": "1947-48",
+      "last_season": "1954-55",
+      "url": "https://www.nba.com/nba-teams-that-joined-championship-club",
+      "fact": "Baltimore title in 1948; franchise closed November 1954, independently of the Wizards; exact dated archive entries bound the range."
+    },
+    {
+      "team_name": "Denver Nuggets",
+      "city": "Denver",
+      "first_season": "1949-50",
+      "last_season": "1949-50",
+      "url": "https://www.nba.com/nuggets/features/behind_the_name.html",
+      "fact": "Separate Denver club played one NBA season, 1949-50."
+    },
+    {
+      "team_name": "Indianapolis Jets",
+      "city": "Indianapolis",
+      "first_season": "1948-49",
+      "last_season": "1948-49",
+      "url": "https://cdn.nba.com/teams/uploads/sites/1610612754/2022/10/2022-23-Pacers-Media-Guide-compressed.pdf",
+      "pdf_page": 176,
+      "printed_page": 177,
+      "fact": "Other professional teams in Indianapolis: Jets, 1948-49."
+    },
+    {
+      "team_name": "Indianapolis Olympians",
+      "city": "Indianapolis",
+      "first_season": "1949-50",
+      "last_season": "1952-53",
+      "url": "https://cdn.nba.com/teams/uploads/sites/1610612754/2022/10/2022-23-Pacers-Media-Guide-compressed.pdf",
+      "pdf_page": 176,
+      "printed_page": 177,
+      "fact": "Other professional teams in Indianapolis: Olympians, 1949-50 through 1952-53."
+    }
+  ],
+  "capture_time_scope": "Time of the selected-fact artifact, not an HTTP server timestamp."
+}

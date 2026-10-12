@@ -151,22 +151,17 @@ async def test_force_ratings_refresh_bypasses_cache_and_sqlite(monkeypatch):
 
 def test_ui_and_daemon_share_the_same_provider(monkeypatch):
     import main
-    from bot.handlers import archive, compare, player, scoreboard, team
-
-    for module in [archive, player, scoreboard, team]:
-        monkeypatch.setattr(module, "stats_provider", module.stats_provider)
-    monkeypatch.setattr(compare, "_stats_provider", compare._stats_provider)
-    monkeypatch.setattr(compare, "_analytics_service", compare._analytics_service)
+    from bot.services.player_search import PlayerSearchService
     monkeypatch.setattr(main.live_daemon, "stats_provider", main.live_daemon.stats_provider)
+    monkeypatch.setattr(main.dp, "workflow_data", dict(main.dp.workflow_data))
     provider = NBAApiAdapter()
     monkeypatch.setattr(main.live_daemon, "sync_scheduler", main.live_daemon.sync_scheduler)
-    worker = main.configure_stats_provider(provider)
+    worker = main.configure_stats_provider(provider, PlayerSearchService())
     from bot.services.local_stats_provider import LocalStatsProvider
     local = main.live_daemon.stats_provider
     assert isinstance(local, LocalStatsProvider)
-    assert all(module.stats_provider is local for module in [archive, player, scoreboard, team])
-    assert compare._stats_provider is local
-    assert compare._analytics_service.stats_provider is local
+    assert main.dp["services"].stats is local
+    assert main.dp["services"].analytics.stats_provider is local
     assert main.live_daemon.sync_scheduler.local is local
     assert "get_game_box_score" in worker.handlers
 

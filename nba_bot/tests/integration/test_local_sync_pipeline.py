@@ -85,7 +85,8 @@ async def test_nightly_uses_bounded_game_window_instead_of_entire_season(maker):
     async with maker() as session:
         job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
         assert job is None
-        daily = list(await session.scalars(select(SyncJob).where(SyncJob.operation == "get_player_game_batch")))
+        assert not list(await session.scalars(select(SyncJob).where(SyncJob.operation == "get_player_game_batch")))
+        daily = list(await session.scalars(select(SyncJob).where(SyncJob.operation == "get_scoreboard")))
         assert len(daily) == 3
         assert all(row.state == "pending" for row in daily)
 
@@ -234,6 +235,11 @@ async def test_live_pipeline_pinned_pages_and_refresh(maker):
     assert refresh.snapshot_id == 0 and refresh.action == "refresh"
     transport.value = box("final", 20)
     await local.refresh("get_game_box_score", {"game_id": "0012600001"})
+    assert not await worker.run_once()
+    async with maker() as session:
+        job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
+        job.next_attempt_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        await session.commit()
     assert await worker.run_once()
     pinned = await local.get_game_box_score("0012600001", snapshot_id=before.snapshot_id)
     latest = await local.get_game_box_score("0012600001")
@@ -255,7 +261,12 @@ async def test_source_fallback_cannot_stamp_old_data_fresh(maker):
     before = await local.get_game_box_score(args["game_id"])
     transport.observe = False
     await local.refresh("get_game_box_score", args)
-    await worker.run_once()
+    assert not await worker.run_once()
+    async with maker() as session:
+        job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
+        job.next_attempt_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        await session.commit()
+    assert await worker.run_once()
     assert (await local.get_game_box_score(args["game_id"])).snapshot_id == before.snapshot_id
     async with maker() as session:
         job = await session.scalar(select(SyncJob))
@@ -301,6 +312,7 @@ def test_status_never_invents_observation_time():
     try:
         note_read(unavailable=True,queued=True)
         text = append_data_status("Статистика")
-        assert "очереди" in text and "UTC" not in text
+        assert text == "Статистика"  # No observation means no invented timestamp.
+        assert screen_reads.get()[0][3] is True  # Scheduling evidence is retained internally.
     finally:
         screen_reads.reset(token)

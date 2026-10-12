@@ -80,6 +80,7 @@ class SyncJob(Base):
     state: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    network_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

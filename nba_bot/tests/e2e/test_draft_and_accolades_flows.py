@@ -140,7 +140,7 @@ async def test_e2e_player_card_with_accolades_lebron():
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
     assert "LeBron James" in sent_text
-    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" in sent_text
+    assert "🏆 <b>Карьерные достижения:</b>" in sent_text
     assert "4× Чемпион NBA" in sent_text
     assert "4× MVP лиги" in sent_text
     assert "21× All-NBA" in sent_text
@@ -158,7 +158,7 @@ async def test_e2e_player_card_without_accolades_clean():
     edit_mock = cb.message.edit_text if cb.message.edit_text.called else cb.message.edit_caption
     sent_text = edit_mock.call_args.kwargs.get("text") or edit_mock.call_args.kwargs.get("caption") or ""
     assert "Role Player" in sent_text
-    assert "🏆 <b>Подтверждённые карьерные достижения:</b>" not in sent_text
+    assert "🏆 <b>Карьерные достижения:</b>" not in sent_text
     assert "Чемпион NBA" not in sent_text
 
 

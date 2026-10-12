@@ -1,4 +1,5 @@
 """Handlers for the Historical Seasons Archive Hub, All-NBA teams, and All-Star games."""
+
 import logging
 from typing import Optional, Union
 
@@ -14,6 +15,7 @@ from bot.analytics.rules.all_rookie_history import get_all_rookie_team
 from bot.analytics.rules.awards_history import get_season_awards
 from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
 from bot.database.repositories.archive import ArchiveRepository
+from bot.database.repositories.season_roster import SeasonRosterRepository
 from bot.keyboards import (
     ArchiveDefensiveCallback,
     ArchiveDraftCallback,
@@ -48,19 +50,13 @@ from bot.schemas.archive import (
     SeasonAwardsDTO,
     SeasonDraftDTO,
 )
-from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
-from bot.services.local_stats_provider import LocalStatsProvider, current_season
+from bot.schemas.operations import current_season
+from bot.services.base_stats_provider import StatsServiceUnavailableError
+from bot.services.handler_services import HandlerServices
 
 logger = logging.getLogger(__name__)
 
 router = Router(name="archive_router")
-stats_provider: BaseStatsProvider = LocalStatsProvider()
-
-
-def set_archive_stats_provider(provider: BaseStatsProvider) -> None:
-    """Allow injecting a mock or alternate stats provider (useful for tests)."""
-    global stats_provider
-    stats_provider = provider
 
 
 async def safe_edit_content(
@@ -107,7 +103,9 @@ def format_season_card_text(
     except Exception:
         pass
 
-    if (start_year is not None and start_year >= int(current_season()[:4])) or (champion_name and ("TBD" in champion_name or finals_score == "TBD")):
+    if (start_year is not None and start_year >= int(current_season()[:4])) or (
+        champion_name and ("TBD" in champion_name or finals_score == "TBD")
+    ):
         lines = [
             f"🏆 <b>ИТОГИ СЕЗОНА NBA {season_id}</b>",
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
@@ -147,7 +145,14 @@ def format_season_card_text(
         if awards.coty:
             lines.append(f"👔 <b>Тренер года:</b> {awards.coty}")
         if awards.scoring_leader:
-            lines.append(f"🎯 <b>Лидер по очкам:</b> {awards.scoring_leader}" + (f" — {awards.scoring_ppg:.1f} PPG" if awards.scoring_ppg is not None else ""))
+            lines.append(
+                f"🎯 <b>Лидер по очкам:</b> {awards.scoring_leader}"
+                + (
+                    f" — {awards.scoring_ppg:.1f} PPG"
+                    if awards.scoring_ppg is not None
+                    else ""
+                )
+            )
     else:
         if season_mvp and season_mvp != "Не вручался":
             lines.append(f"👑 <b>MVP регулярного сезона:</b> {season_mvp}")
@@ -215,14 +220,16 @@ async def callback_archive_season_card(
     """Display primary historical card for a specific season."""
     await callback.answer()
     season_id = callback_data.season_id or "1995-96"
-    decade = callback_data.decade or "1990s"
+    _decade = callback_data.decade or "1990s"
 
     season = await archive_repo.get_season(season_id)
     if not season:
         await callback.message.answer(f"⚠️ Сезон {season_id} не найден в архиве.")
         return
 
-    champ_id = season.champion_team_id or FranchiseLineageRegistry.get_team_id_by_name(season.champion_name)
+    champ_id = season.champion_team_id or FranchiseLineageRegistry.get_team_id_by_name(
+        season.champion_name
+    )
     runner_id = FranchiseLineageRegistry.get_team_id_by_name(season.runner_up_name)
 
     text = format_season_card_text(
@@ -250,6 +257,7 @@ async def callback_archive_season_card(
 async def callback_archive_roster(
     callback: CallbackQuery,
     callback_data: ArchiveRosterCallback,
+    season_roster_repo: SeasonRosterRepository,
 ) -> None:
     """Display historical team roster for a specific season with clickable player profiles."""
     await callback.answer()
@@ -262,28 +270,39 @@ async def callback_archive_roster(
     identity = FranchiseLineageRegistry.get_team_identity(team_id, season_id)
 
     try:
-        from bot.database.session import get_session
-        from bot.database.repositories.season_roster import SeasonRosterRepository
         from bot.schemas.team import RosterPlayerDTO
 
-        async with get_session() as session:
-            repo = SeasonRosterRepository(session)
-            appearances = await repo.get_appearances(team_id, season_id)
-            positions = await repo.get_positions([row.player_id for row in appearances], team_id, season_id)
-            excluded = await repo.has_excluded_appearances(team_id, season_id)
-            multi_team = await repo.get_multi_team_player_ids(
-                [item.player_id for item in appearances], season_id
-            )
-            clubs = await repo.get_season_clubs([row.player_id for row in appearances], season_id)
+        appearances = await season_roster_repo.get_appearances(team_id, season_id)
+        player_ids = [row.player_id for row in appearances]
+        positions = await season_roster_repo.get_positions(
+            player_ids, team_id, season_id
+        )
+        jerseys = await season_roster_repo.get_jerseys(player_ids, team_id, season_id)
+        excluded = await season_roster_repo.has_excluded_appearances(team_id, season_id)
+        multi_team = await season_roster_repo.get_multi_team_player_ids(
+            player_ids, season_id
+        )
+        clubs = await season_roster_repo.get_season_clubs(player_ids, season_id)
     except Exception as exc:
-        logger.error(f"Failed to load season players for {team_id} ({season_id}): {exc}", exc_info=True)
+        logger.error(
+            f"Failed to load season players for {team_id} ({season_id}): {exc}",
+            exc_info=True,
+        )
         await callback.message.answer("⚠️ Ошибка при загрузке игроков сезона.")
         return
 
     if appearances and identity.team_name == "Нет данных":
-        identity = identity.model_copy(update={"team_name": appearances[0].team_name,
-                                               "abbreviation": appearances[0].team_tri})
-    team_badge = "🟢" if identity.abbreviation == "SEA" else ("🔴" if identity.abbreviation == "CHI" else "🏀")
+        identity = identity.model_copy(
+            update={
+                "team_name": appearances[0].team_name,
+                "abbreviation": appearances[0].team_tri,
+            }
+        )
+    team_badge = (
+        "🟢"
+        if identity.abbreviation == "SEA"
+        else ("🔴" if identity.abbreviation == "CHI" else "🏀")
+    )
 
     lines = [
         f"{team_badge} <b>{identity.team_name} ({identity.abbreviation})</b>",
@@ -295,21 +314,37 @@ async def callback_archive_roster(
         lines.append("Данные об игроках этого сезона пока недоступны.")
     else:
         current_page = max(1, min(page, (len(appearances) + 7) // 8))
-        selected = appearances[(current_page - 1) * 8:current_page * 8]
-        lines.append(f"👥 Подтверждено игроков: <b>{len(appearances)}</b> · стр. {current_page}")
+        selected = appearances[(current_page - 1) * 8 : current_page * 8]
+        lines.append(
+            f"👥 Подтверждено игроков: <b>{len(appearances)}</b> · стр. {current_page}"
+        )
         if excluded:
-            lines.append("⚠️ Не удалось открыть карточки части участников исходного списка.")
+            lines.append(
+                "⚠️ Не удалось открыть карточки части участников исходного списка."
+            )
         lines.append("")
         for row in selected:
             mark = " ↔" if row.player_id in multi_team else ""
-            lines.append(f"• <b>{row.player_name}</b>{mark} · {positions.get(row.player_id, '—')} · {row.games_played} игр")
+            jersey = f" #{jerseys[row.player_id]}" if row.player_id in jerseys else ""
+            lines.append(
+                f"• <b>{row.player_name}</b>{jersey}{mark} · {positions.get(row.player_id, '—')} · {row.games_played} игр"
+            )
             if mark:
-                lines.append("  Клубы сезона: " + ", ".join(clubs.get(row.player_id, [])))
+                lines.append(
+                    "  Клубы сезона: " + ", ".join(clubs.get(row.player_id, []))
+                )
         lines.append("\n↔ — несколько клубов, не обязательно обмен.")
 
     text = "\n".join(lines)
-    player_links = [RosterPlayerDTO(player_id=row.player_id, full_name=row.player_name,
-        position=positions.get(row.player_id, "—")) for row in appearances]
+    player_links = [
+        RosterPlayerDTO(
+            player_id=row.player_id,
+            full_name=row.player_name,
+            position=positions.get(row.player_id, "—"),
+            jersey_number=jerseys.get(row.player_id, "N/A"),
+        )
+        for row in appearances
+    ]
     kb = get_archive_roster_kb(
         team_id=team_id,
         season_id=season_id,
@@ -325,6 +360,8 @@ async def callback_archive_roster(
 async def callback_archive_all_nba(
     callback: CallbackQuery,
     callback_data: ArchiveNavCallback,
+    *,
+    services: HandlerServices,
 ) -> None:
     """Display All-NBA 1st and 2nd teams with clickable player profiles."""
     await callback.answer()
@@ -332,7 +369,9 @@ async def callback_archive_all_nba(
     decade = callback_data.decade or "1990s"
 
     try:
-        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        start_year = (
+            int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        )
     except Exception:
         start_year = 2000
 
@@ -344,13 +383,17 @@ async def callback_archive_all_nba(
         return
 
     try:
-        teams = await stats_provider.get_historical_all_nba(season_id)
+        teams = await services.archive.get_historical_all_nba(season_id)
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
         return
     except Exception as exc:
-        logger.error(f"Failed to load All-NBA teams for {season_id}: {exc}", exc_info=True)
-        await callback.message.answer("⚠️ Ошибка при загрузке символических сборных All-NBA.")
+        logger.error(
+            f"Failed to load All-NBA teams for {season_id}: {exc}", exc_info=True
+        )
+        await callback.message.answer(
+            "⚠️ Ошибка при загрузке символических сборных All-NBA."
+        )
         return
 
     # Strictly filter out any mock dummy players like "All-NBA Guard 1"
@@ -386,7 +429,9 @@ async def callback_archive_all_nba(
             team_title = "🥉 3-я сборная All-NBA:"
         lines.append(f"\n<b>{team_title}</b>")
         for p in team.players:
-            lines.append(f"• <b>{p.full_name}</b> ({p.position}, {p.team_abbreviation})")
+            lines.append(
+                f"• <b>{p.full_name}</b> ({p.position}, {p.team_abbreviation})"
+            )
 
     lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
     text = "\n".join(lines)
@@ -400,6 +445,8 @@ async def callback_archive_all_nba(
 async def callback_archive_all_rookie(
     callback: CallbackQuery,
     callback_data: Union[ArchiveRookieCallback, ArchiveNavCallback],
+    *,
+    services: HandlerServices,
 ) -> None:
     """Display All-Rookie 1st team with clickable player profiles."""
     await callback.answer()
@@ -407,7 +454,9 @@ async def callback_archive_all_rookie(
     decade = getattr(callback_data, "decade", None) or "1990s"
 
     try:
-        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        start_year = (
+            int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        )
     except Exception:
         start_year = 2000
 
@@ -430,12 +479,14 @@ async def callback_archive_all_rookie(
         return
 
     try:
-        rookie_team = await stats_provider.get_all_rookie_team(season_id)
+        rookie_team = await services.archive.get_all_rookie_team(season_id)
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
         return
     except Exception as exc:
-        logger.error(f"Failed to load All-Rookie team for {season_id}: {exc}", exc_info=True)
+        logger.error(
+            f"Failed to load All-Rookie team for {season_id}: {exc}", exc_info=True
+        )
         rookie_team = get_all_rookie_team(season_id)
 
     if not rookie_team or not rookie_team.players:
@@ -459,9 +510,11 @@ async def callback_archive_all_rookie(
         team_str = f", {tm}" if tm else ""
         lines.append(f"• <b>{p.full_name}</b> ({p.position}{team_str})")
     if rookie_team.second_team:
-        lines.append('\n<b>🥈 2-я сборная новичков:</b>')
+        lines.append("\n<b>🥈 2-я сборная новичков:</b>")
         for p in rookie_team.second_team:
-            lines.append(f'• <b>{p.full_name}</b> ({p.position}, {p.team_abbreviation})')
+            lines.append(
+                f"• <b>{p.full_name}</b> ({p.position}, {p.team_abbreviation})"
+            )
 
     lines.append("\n<i>Нажмите на игрока ниже, чтобы открыть его карточку:</i>")
     text = "\n".join(lines)
@@ -475,6 +528,8 @@ async def callback_archive_all_rookie(
 async def callback_archive_all_defensive(
     callback: CallbackQuery,
     callback_data: Union[ArchiveDefensiveCallback, ArchiveNavCallback],
+    *,
+    services: HandlerServices,
 ) -> None:
     """Display All-Defensive 1st and 2nd teams with clickable player profiles."""
     await callback.answer()
@@ -482,7 +537,9 @@ async def callback_archive_all_defensive(
     decade = getattr(callback_data, "decade", None) or "1990s"
 
     try:
-        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        start_year = (
+            int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        )
     except Exception:
         start_year = 2000
 
@@ -505,12 +562,14 @@ async def callback_archive_all_defensive(
         return
 
     try:
-        def_team = await stats_provider.get_all_defensive_team(season_id)
+        def_team = await services.archive.get_all_defensive_team(season_id)
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
         return
     except Exception as exc:
-        logger.error(f"Failed to load All-Defensive team for {season_id}: {exc}", exc_info=True)
+        logger.error(
+            f"Failed to load All-Defensive team for {season_id}: {exc}", exc_info=True
+        )
         def_team = get_all_defensive_team(season_id)
 
     if not def_team or (not def_team.first_team and not def_team.second_team):
@@ -551,6 +610,8 @@ async def callback_archive_all_defensive(
 async def callback_archive_all_star(
     callback: CallbackQuery,
     callback_data: ArchiveNavCallback,
+    *,
+    services: HandlerServices,
 ) -> None:
     """Display All-Star Game summary, score, and rosters with polymorphic formats."""
     await callback.answer()
@@ -602,12 +663,14 @@ async def callback_archive_all_star(
         return
 
     try:
-        summary = await stats_provider.get_all_star_game_summary(season_id)
+        summary = await services.archive.get_all_star_game_summary(season_id)
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
         return
     except Exception as exc:
-        logger.error(f"Failed to load All-Star summary for {season_id}: {exc}", exc_info=True)
+        logger.error(
+            f"Failed to load All-Star summary for {season_id}: {exc}", exc_info=True
+        )
         await callback.message.answer("⚠️ Ошибка при загрузке данных Матча Звезд.")
         return
 
@@ -622,6 +685,8 @@ async def callback_archive_all_star(
 async def callback_archive_standings(
     callback: CallbackQuery,
     callback_data: Union[ArchiveStandingsCallback, ArchiveNavCallback],
+    *,
+    services: HandlerServices,
 ) -> None:
     """Display regular season standings for historical season with conference pagination."""
     await callback.answer()
@@ -635,20 +700,24 @@ async def callback_archive_standings(
         decade = callback_data.decade or "1990s"
 
     try:
-        standings = await stats_provider.get_standings(season_id)
+        standings = await services.teams.get_standings(season_id)
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
         return
     except Exception as exc:
-        logger.error(f"Failed to load historical standings for {season_id}: {exc}", exc_info=True)
+        logger.error(
+            f"Failed to load historical standings for {season_id}: {exc}", exc_info=True
+        )
         await callback.message.answer("⚠️ Ошибка при загрузке турнирной таблицы сезона.")
         return
 
     if standings is None:
         await safe_edit_content(
-            callback, text=f"📊 <b>Таблица сезона {season_id}</b>\n\nНет данных в новой базе.",
-            reply_markup=get_archive_standings_kb(season_id, conf="East", decade=decade,
-                                                 east_count=0, west_count=0),
+            callback,
+            text=f"📊 <b>Таблица сезона {season_id}</b>\n\nТаблица этого сезона пока недоступна.",
+            reply_markup=get_archive_standings_kb(
+                season_id, conf="East", decade=decade, east_count=0, west_count=0
+            ),
         )
         return
 
@@ -656,10 +725,13 @@ async def callback_archive_standings(
     if conf == "default":
         conf = "East"
         try:
-            summary = await stats_provider.get_playoffs_summary(season_id)
+            summary = await services.archive.get_playoffs_summary(season_id)
             if summary and summary.champion:
                 c_name = summary.champion.lower()
-                if any(c_name in t.team_name.lower() or t.abbreviation.lower() in c_name for t in standings.west):
+                if any(
+                    c_name in t.team_name.lower() or t.abbreviation.lower() in c_name
+                    for t in standings.west
+                ):
                     conf = "West"
         except Exception:
             pass
@@ -667,20 +739,35 @@ async def callback_archive_standings(
     east_count = len(standings.east)
     west_count = len(standings.west)
 
-    groups = {"East": standings.east, "West": standings.west,
-              "Central": standings.central, "Unknown": standings.unclassified}
+    groups = {
+        "East": standings.east,
+        "West": standings.west,
+        "Central": standings.central,
+        "Unknown": standings.unclassified,
+    }
     if not groups.get(conf):
         conf = next((key for key, group in groups.items() if group), "East")
     raw_teams = groups[conf]
-    conf_title = {"East": "Восток", "West": "Запад", "Central": "Центр",
-                  "Unknown": "Группа не подтверждена источником"}[conf]
-    if int(season_id[:4]) >= 1970 and conf in ('East', 'West'):
-        conf_title = 'Восточная конференция' if conf == 'East' else 'Западная конференция'
+    conf_title = {
+        "East": "Восток",
+        "West": "Запад",
+        "Central": "Центр",
+        "Unknown": "Группа не подтверждена источником",
+    }[conf]
+    if int(season_id[:4]) >= 1970 and conf in ("East", "West"):
+        conf_title = (
+            "Восточная конференция" if conf == "East" else "Западная конференция"
+        )
     conf_badge = "📋"
     # Source ranks remain unknown when only wins/losses establish display order.
-    sorted_teams = sorted(raw_teams, key=lambda x: (
-        x.rank if x.rank is not None else 999,
-        -(x.win_pct if x.win_pct is not None else -1), x.team_name))
+    sorted_teams = sorted(
+        raw_teams,
+        key=lambda x: (
+            x.rank if x.rank is not None else 999,
+            -(x.win_pct if x.win_pct is not None else -1),
+            x.team_name,
+        ),
+    )
     conf_teams = sorted_teams
 
     lines = [
@@ -692,7 +779,9 @@ async def callback_archive_standings(
     else:
         lines.append("<i>В архиве нет таблицы для выбранной группы.</i>")
     if not standings.results_available:
-        lines.append('ℹ️ Состав конференций подтверждён. Результаты текущего сезона ещё не подтверждены источником.')
+        lines.append(
+            "ℹ️ Состав конференций подтверждён. Результаты текущего сезона ещё не подтверждены источником."
+        )
 
     text = "\n".join(lines)
     kb = get_archive_standings_kb(
@@ -713,6 +802,8 @@ async def callback_archive_standings(
 async def callback_archive_playoffs(
     callback: CallbackQuery,
     callback_data: Union[ArchivePlayoffsCallback, ArchiveNavCallback],
+    *,
+    services: HandlerServices,
 ) -> None:
     """Display playoffs series bracket for historical season with round navigation."""
     await callback.answer()
@@ -726,7 +817,9 @@ async def callback_archive_playoffs(
         decade = callback_data.decade or "1990s"
 
     try:
-        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        start_year = (
+            int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        )
     except Exception:
         start_year = 2000
 
@@ -738,12 +831,14 @@ async def callback_archive_playoffs(
         return
 
     try:
-        summary = await stats_provider.get_playoffs_summary(season_id)
+        summary = await services.archive.get_playoffs_summary(season_id)
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
         return
     except Exception as exc:
-        logger.error(f"Failed to load playoffs summary for {season_id}: {exc}", exc_info=True)
+        logger.error(
+            f"Failed to load playoffs summary for {season_id}: {exc}", exc_info=True
+        )
         await callback.message.answer("⚠️ Ошибка при загрузке сетки плей-офф.")
         return
 
@@ -763,6 +858,8 @@ async def callback_archive_playoffs(
 async def callback_archive_draft(
     callback: CallbackQuery,
     callback_data: ArchiveDraftCallback,
+    *,
+    services: HandlerServices,
 ) -> None:
     """Display NBA Draft selections for historical season with round toggle and pagination."""
     await callback.answer()
@@ -772,12 +869,14 @@ async def callback_archive_draft(
     decade = callback_data.decade or "2020s"
 
     try:
-        start_year = int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        start_year = (
+            int(season_id.split("-")[0]) if "-" in season_id else int(season_id[:4])
+        )
     except Exception:
         start_year = 2024
 
     try:
-        draft = await stats_provider.get_draft_history(season_id)
+        draft = await services.archive.get_draft_history(season_id)
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
         return
@@ -804,6 +903,8 @@ async def callback_archive_draft(
 async def callback_archive_ratings(
     callback: CallbackQuery,
     callback_data: ArchiveRatingsCallback,
+    *,
+    services: HandlerServices,
 ) -> None:
     """Display offensive and defensive ratings leaderboards for a historical season."""
     await callback.answer()
@@ -813,7 +914,7 @@ async def callback_archive_ratings(
     decade = callback_data.decade
 
     try:
-        ratings = await stats_provider.get_league_team_ratings(season=season_id)
+        ratings = await services.teams.get_league_team_ratings(season=season_id)
     except StatsServiceUnavailableError as exc:
         if callback.message:
             await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
@@ -855,6 +956,7 @@ async def callback_arch_global_menu(
         await state.clear()
     user_id = callback.from_user.id if callback.from_user else None
     from bot.keyboards.common import get_main_menu_kb_for_user
+
     reply_kb = await get_main_menu_kb_for_user(user_id=user_id, session=session)
     if callback.message:
         await callback.message.answer(
@@ -876,6 +978,3 @@ callback_archive_global_menu = callback_arch_global_menu
 callback_archive_rookie_view = callback_archive_all_rookie
 callback_archive_defensive_view = callback_archive_all_defensive
 callback_archive_ratings_view = callback_archive_ratings
-
-
-

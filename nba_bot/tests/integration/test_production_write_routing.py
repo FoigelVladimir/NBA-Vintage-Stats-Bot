@@ -28,7 +28,7 @@ async def test_mixed_repositories_use_one_writer_for_file_database(tmp_path, mon
     async with readers.begin() as connection:
         await connection.exec_driver_sql("PRAGMA journal_mode=WAL")
         await connection.run_sync(Base.metadata.create_all)
-    factory = async_sessionmaker(readers, expire_on_commit=False)
+    factory = async_sessionmaker(readers, expire_on_commit=False, info={"use_database_writer": True})
     writer = AsyncDatabaseWriter(async_sessionmaker(writes, expire_on_commit=False), maxsize=5)
     monkeypatch.setattr(database, "engine", readers)
     monkeypatch.setattr(database, "db_writer", writer)

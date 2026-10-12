@@ -1,15 +1,19 @@
 """Database session middleware providing Dependency Injection for handlers."""
 from typing import Any, Awaitable, Callable, Dict
+
 from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject
-from bot.services.screen_data_status import screen_reads
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from bot.database.repositories.archive import ArchiveRepository
 from bot.database.repositories.league_context_repository import LeagueContextRepository
 from bot.database.repositories.player import PlayerRepository
+from bot.database.repositories.season_roster import SeasonRosterRepository
 from bot.database.repositories.team import TeamRepository
-from bot.database.repositories.user_preference_repository import UserPreferenceRepository
+from bot.database.repositories.user_preference_repository import (
+    UserPreferenceRepository,
+)
+from bot.services.screen_data_status import screen_reads
 
 
 class DatabaseSessionMiddleware(BaseMiddleware):
@@ -36,6 +40,7 @@ class DatabaseSessionMiddleware(BaseMiddleware):
             data["player_repo"] = PlayerRepository(session)
             data["team_repo"] = TeamRepository(session)
             data["archive_repo"] = ArchiveRepository(session)
+            data["season_roster_repo"] = SeasonRosterRepository(session)
             data["league_context_repo"] = LeagueContextRepository(session)
             user_pref_repo = UserPreferenceRepository(session)
             data["user_pref_repo"] = user_pref_repo

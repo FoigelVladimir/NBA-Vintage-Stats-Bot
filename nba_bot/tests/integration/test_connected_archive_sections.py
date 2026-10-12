@@ -55,7 +55,7 @@ async def test_all_2008_rounds_are_visible_and_clubs_named():
 
 
 @pytest.mark.asyncio
-async def test_career_comparison_has_metrics_without_current_advanced_request(monkeypatch):
+async def test_career_comparison_has_metrics_without_current_advanced_request(monkeypatch, production_writer):
     from bot.services.official_analytics_service import OfficialAnalyticsService
     provider = LocalStatsProvider()
     read_advanced = provider.get_advanced_stats
@@ -167,7 +167,8 @@ def test_queue_footer_requires_actual_pending_job():
         note_read(unavailable=True)
         assert 'очереди' not in append_data_status('Нет данных')
         note_read(unavailable=True,queued=True)
-        assert 'очереди' in append_data_status('Нет данных')
+        assert 'очереди' not in append_data_status('Нет данных')
+        assert screen_reads.get()[-1][3] is True
     finally: screen_reads.reset(token)
 
 

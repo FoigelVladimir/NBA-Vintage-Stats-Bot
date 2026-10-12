@@ -1,4 +1,5 @@
 """Route production mutations through the writer while preserving isolated sessions."""
+
 from collections.abc import Awaitable, Callable, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,9 +13,16 @@ async def write_transaction(
     wait: bool = True,
 ) -> None:
     """Commit a mutation in the production queue or the caller's offline/test DB."""
-    from bot.database.session import db_writer, engine
+    if session.info.get("writer_transaction"):
+        # Nested repository mutations belong to the queued job's transaction.
+        # Only the writer commits or rolls back the complete job.
+        await callback(session)
+        return
+    from bot.database.session import db_writer
 
-    if session.bind is engine and db_writer.has_started:
+    if session.info.get("use_database_writer"):
+        if not db_writer.has_started:
+            raise RuntimeError("production writer is not running")
         await db_writer.submit(callback, wait=wait)
         # Reads must not keep ORM values from before the separate writer commit.
         session.expire_all()
@@ -27,7 +35,9 @@ async def write_transaction(
         raise
 
 
-async def write_statements(session: AsyncSession, statements: Sequence[Executable]) -> None:
+async def write_statements(
+    session: AsyncSession, statements: Sequence[Executable]
+) -> None:
     """Commit a sequence of SQL statements atomically."""
     if not statements:
         return

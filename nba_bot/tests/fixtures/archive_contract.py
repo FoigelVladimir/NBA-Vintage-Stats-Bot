@@ -8,7 +8,7 @@ def honor_periods(award):
 
 
 def assert_saved_honor_identity(player):
-    assert player.player_id >= 0
+    assert isinstance(player.player_id, int)
     name = player.full_name
     assert name and not any(token in name.casefold() for token in ('mock', 'placeholder', 'all-nba guard'))
     saved = rows('SELECT player_id FROM historical_honors_rosters WHERE player_name=?', (name,))
@@ -16,3 +16,10 @@ def assert_saved_honor_identity(player):
     # A missing crosswalk stays zero and must never become a guessed NBA ID.
     if player.player_id == 0:
         assert any(row['player_id'] in (None, 0) for row in saved)
+
+
+def assert_saved_all_star_identity(player):
+    assert isinstance(player.player_id, int) and player.full_name
+    if player.player_id < 0:
+        saved = rows('SELECT player_id FROM archive_all_star_selections WHERE player_name=?', (player.full_name,))
+        assert any(row['player_id'] == player.player_id for row in saved)

@@ -57,11 +57,12 @@ async def test_corrected_final_is_atomic_idempotent_and_archive_safe(storage):
         repo = SyncRepository(session)
         for offset, points in enumerate((10, 10, 13)):
             assert (await repo.publish(observation(protocol(pts=points), offset=offset)))[1]
-        assert await session.scalar(select(func.count()).select_from(LivePlayerGame)) == 1
+        assert await session.scalar(select(func.count()).select_from(LivePlayerGame)) == 2
         aggregate = await session.get(LivePlayerSeason, (1, "2026-27", "Regular Season"))
         assert aggregate.totals["gp"] == 1 and aggregate.totals["pts"] == 13
         assert (await session.get(Player, 2)).is_active is False
-        assert await session.get(LivePlayerSeason, (2, "2026-27", "Regular Season")) is None
+        retired = await session.get(LivePlayerSeason, (2, "2026-27", "Regular Season"))
+        assert retired.totals["gp"] == 1 and retired.totals["pts"] == 13
 
 
 @pytest.mark.asyncio
@@ -175,9 +176,9 @@ async def test_delayed_batch_survives_scheduler_restart(storage):
     async with storage() as session:
         repo = SyncRepository(session)
         assert await repo.claim("test") is None
-        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 8
-        job = await repo.claim("test", at=datetime.now(timezone.utc) + timedelta(minutes=11))
-        assert job.operation in ("get_player_game_batch", "get_standings", "get_league_leaders")
+        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 3
+        job = await repo.claim("test", at=datetime.now(timezone.utc) + timedelta(minutes=16))
+        assert job.operation == "get_scoreboard"
 
 
 def standings():
@@ -318,7 +319,8 @@ async def test_jordan_and_curry_history_unchanged_by_live_ingestion(storage):
         rows = list(await session.scalars(select(TeamSeasonAppearance)))
         assert len(rows) == 2 and all(row.games_played == 82 and row.points == 1000 for row in rows)
         assert [(await session.get(Player, pid)).gp_career for pid in (893, 201939)] == [100, 100]
-        assert await session.get(LivePlayerSeason, (893, "2026-27", "Regular Season")) is None
+        assert (await session.get(LivePlayerSeason, (893, "2026-27", "Regular Season"))).totals["gp"] == 1
+        assert await SyncRepository(session).latest(request_key("get_current_season_stats", {"player_id": 893})) is None
         assert (await session.get(LivePlayerSeason, (201939, "2026-27", "Regular Season"))).totals["gp"] == 1
 
 

@@ -182,7 +182,9 @@ async def test_team_card_uses_only_current_results(monkeypatch,period):
     monkeypatch.setattr('bot.services.finance.team_finance_card_block',AsyncMock(return_value=''))
     entry=TeamStandingEntryDTO(team_id=1610612738,team_name='Celtics',
                               abbreviation='BOS',conference='East',rank=2,wins=10,losses=5)
-    provider=SimpleNamespace(get_standings=AsyncMock(return_value=LeagueStandingsDTO(season=period,east=[entry])))
+    from bot.services.base_stats_provider import StatsServiceUnavailableError
+    provider=SimpleNamespace(get_standings=AsyncMock(return_value=LeagueStandingsDTO(season=period,east=[entry])),
+        get_team_metadata=AsyncMock(side_effect=StatsServiceUnavailableError("No metadata")))
     monkeypatch.setattr(handler,'stats_provider',provider)
     repo=SimpleNamespace(get_by_id=AsyncMock(return_value=Team(id=1610612738,
         full_name='Boston Celtics',abbreviation='BOS',conference='East',division='Atlantic')))

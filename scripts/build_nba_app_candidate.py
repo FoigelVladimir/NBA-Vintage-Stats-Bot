@@ -14,11 +14,14 @@ import json
 import re
 import shutil
 import sqlite3
+import sys
 import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "nba_bot"))
+from bot.domain.field_coverage import field_applicability
 STAGING = ROOT / "nba_bot" / "data" / "staging"
 SOURCE_DB = STAGING / "nba-archive-composition-v2.sqlite"
 OUTPUT = STAGING / "nba-archive-app-candidate-v13.sqlite"
@@ -382,8 +385,9 @@ def build(output: Path) -> dict[str, object]:
     for (sid,dataset,year,league,field),(rows,nonnull) in coverage.items():
         status=("no_source_records" if rows==0 else "no_values_in_source" if nonnull==0 else
                 "present_in_all_rows" if nonnull==rows else "partially_present")
-        db.execute("INSERT INTO candidate_field_season_coverage VALUES(?,?,?,?,?,?,?,?,?, 'not_assessed')",
-                   (sid,dataset,year,league,field,rows,nonnull,rows-nonnull,status))
+        db.execute("INSERT INTO candidate_field_season_coverage VALUES(?,?,?,?,?,?,?,?,?,?)",
+                   (sid,dataset,year,league,field,rows,nonnull,rows-nonnull,status,
+                    field_applicability(field, league, year, rows, nonnull, dataset)))
 
     db.executescript("""
       CREATE INDEX ix_candidate_season_player ON candidate_player_season_stats(season_end_year,league,bref_player_id);
@@ -422,7 +426,7 @@ def build(output: Path) -> dict[str, object]:
       "unmatched_exclusion_hash_rows": db.execute("""SELECT count(*) FROM source_exclusions x
         WHERE NOT EXISTS (SELECT 1 FROM source_assets a WHERE a.source_id=x.source_id AND a.sha256=x.source_sha256)""").fetchone()[0],
       "eoin_game_rows_missing_season": db.execute("SELECT count(*) FROM candidate_game_player_observation WHERE source_id='eoin_v515' AND season_end_year IS NULL").fetchone()[0],
-      "field_applicability_unassessed_rows": db.execute("SELECT count(*) FROM candidate_field_season_coverage WHERE applicability_status!='not_assessed'").fetchone()[0],
+      "field_applicability_unassessed_rows": db.execute("SELECT count(*) FROM candidate_field_season_coverage WHERE applicability_status='not_assessed'").fetchone()[0],
       "preseason_records_in_candidate": db.execute("""SELECT
         (SELECT count(*) FROM candidate_game_player_observation WHERE source_id='eoin_v515' AND replace(lower(source_competition_label),' ','')='preseason')
         +(SELECT count(*) FROM candidate_game_observation WHERE source_id='eoin_v515' AND replace(lower(source_competition_label),' ','')='preseason')

@@ -11,7 +11,7 @@ from bot.schemas.league_context import EraCapabilitiesDTO, SeasonLeagueContextDT
 
 def current_season() -> str:
     # The provider imports repositories while its package is initialized.
-    from bot.services.local_stats_provider import current_season as resolve
+    from bot.schemas.operations import current_season as resolve
     return resolve()
 
 
