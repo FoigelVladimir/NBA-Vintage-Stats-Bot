@@ -13,8 +13,9 @@ background task, multiple coroutines race to write and the losers receive
 Solution
 --------
 ``AsyncDatabaseWriter`` serialises *all* writes through a single
-``asyncio.Queue`` processed by one long-lived background task that holds
-the only write-capable ``AsyncSession``.
+``asyncio.Queue`` processed by one long-lived background task. Each job owns
+a fresh ``AsyncSession`` and one transaction; the write engine still has one
+connection. ORM and transaction state cannot leak between jobs.
 
 Usage
 -----
@@ -42,6 +43,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Optional
@@ -63,6 +65,7 @@ class _WriteJob:
 
     callback: _Callback
     future: Optional[asyncio.Future] = field(default=None, compare=False)
+    enqueued_at: float = field(default_factory=time.monotonic, compare=False)
 
 
 # ---------------------------------------------------------------------------
@@ -93,6 +96,9 @@ class AsyncDatabaseWriter:
         self._worker_task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
         self._submitting = 0
+        self.last_wait_seconds = 0.0
+        self.last_transaction_seconds = 0.0
+        self.completed_jobs = 0
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -282,22 +288,38 @@ class AsyncDatabaseWriter:
     # ------------------------------------------------------------------
 
     async def _worker_loop(self) -> None:
-        """Long-running task: drain the queue inside a single write session."""
+        """Long-running task: drain FIFO with a fresh session for each transaction."""
         log.debug("AsyncDatabaseWriter worker loop starting")
         try:
-            async with self._session_maker() as session:
-                while True:
-                    if (self._stop_event.is_set() and self._queue.empty()
-                            and self._submitting == 0):
-                        break
-                    try:
-                        job = await asyncio.wait_for(self._queue.get(), timeout=1.0)
-                    except asyncio.TimeoutError:
-                        continue
-                    try:
+            while True:
+                if (
+                    self._stop_event.is_set()
+                    and self._queue.empty()
+                    and self._submitting == 0
+                ):
+                    break
+                try:
+                    job = await asyncio.wait_for(self._queue.get(), timeout=1.0)
+                except asyncio.TimeoutError:
+                    continue
+                self.last_wait_seconds = time.monotonic() - job.enqueued_at
+                started = time.monotonic()
+                try:
+                    async with self._session_maker() as session:
                         await self._process_job(session, job)
-                    finally:
-                        self._queue.task_done()
+                    self.completed_jobs += 1
+                except Exception as exc:
+                    if job.future is not None and not job.future.done():
+                        job.future.set_exception(exc)
+                    raise
+                finally:
+                    self.last_transaction_seconds = time.monotonic() - started
+                    log.debug(
+                        "Database write wait=%.3fs transaction=%.3fs",
+                        self.last_wait_seconds,
+                        self.last_transaction_seconds,
+                    )
+                    self._queue.task_done()
         finally:
             # A cancellation or a failed connection must not strand awaitable jobs.
             self._fail_pending_jobs()
@@ -315,6 +337,7 @@ class AsyncDatabaseWriter:
     @staticmethod
     async def _process_job(session: AsyncSession, job: _WriteJob) -> None:
         """Execute one job; commit on success, rollback and propagate on error."""
+        session.info["writer_transaction"] = True
         try:
             await job.callback(session)
             await session.commit()

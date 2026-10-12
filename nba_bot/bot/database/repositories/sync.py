@@ -1,15 +1,27 @@
 """Persistent observations and a leased refresh queue, using the single writer."""
-from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, delete, exists, func, or_, select, true, union, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
-from bot.database.models import DataSnapshot, LivePlayerGame, PlayerGameLogRecord, PlayerStatusEvidence, SourceIssue, SyncJob
+from bot.database.models import (
+    DataSnapshot,
+    LivePlayerGame,
+    PlayerGameLogRecord,
+    PlayerStatusEvidence,
+    SourceIssue,
+    SyncJob,
+)
 from bot.database.write_operations import write_transaction
-from bot.domain.publication import publication_fields, retain_scoreboard_start_times, rejection_reason
+from bot.domain.publication import (
+    rejection_reason,
+    retain_scoreboard_start_times,
+)
 from bot.schemas.sync import ClaimedJob, RetentionPolicy, SnapshotInput, StoredSnapshot
 
 
@@ -39,7 +51,7 @@ def snapshot_dto(row: DataSnapshot) -> StoredSnapshot:
 
 
 
-def unblocked():
+def unblocked() -> ColumnElement[bool]:
     return ~exists(select(SourceIssue.id).where(
         SourceIssue.blocks_publication.is_(True),
         SourceIssue.source == DataSnapshot.source,
@@ -76,14 +88,19 @@ class SyncRepository:
         ).limit(1))).scalar_one_or_none()
         return snapshot_dto(row) if row else None
 
-    async def publish(self, observation: SnapshotInput, *,
-                      job: ClaimedJob | None = None) -> tuple[int, bool, str | None]:
+    async def publish(
+        self,
+        observation: SnapshotInput,
+        *,
+        job: ClaimedJob | None = None,
+        projector: Callable[[AsyncSession, SnapshotInput, int, str], Awaitable[None]]
+        | None = None,
+    ) -> tuple[int, bool, str | None]:
         """Keep immutable evidence; an older/less complete/disputed result cannot publish."""
         body = json.dumps(observation.payload, sort_keys=True, separators=(",", ":"),
                           ensure_ascii=False, allow_nan=False)
         if len(body.encode("utf-8")) > self.policy.max_payload_bytes:
             raise ValueError("snapshot payload exceeds bounded storage policy")
-        digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
         original_observation = observation
         result = []
 
@@ -124,16 +141,16 @@ class SyncRepository:
             session.add(row)
             await session.flush()
             if row.accepted:
-                from bot.database.repositories.player_game_logs import PlayerGameLogRepository
-                await PlayerGameLogRepository(session).publish(observation, row.id)
-                from bot.database.team_metadata import apply_team_metadata
-                await apply_team_metadata(session, observation)
-                from bot.services.player_status_sync import apply_roster_status, apply_regular_debut
-                await apply_roster_status(session, observation, row.id, effective_digest)
-                await apply_regular_debut(session, observation, effective_digest)
-                from bot.services.player_stats_sync import PlayerStatsIncrementalUpdater
-                await PlayerStatsIncrementalUpdater.batch_upsert_game_performance(session, observation, row.id)
-                await PlayerStatsIncrementalUpdater.publish_official_batch(session, observation)
+                if projector is None:
+                    from bot.database.projections.accepted import (
+                        apply_accepted_snapshot,
+                    )
+
+                    await apply_accepted_snapshot(
+                        session, observation, row.id, effective_digest
+                    )
+                else:
+                    await projector(session, observation, row.id, effective_digest)
             result.append((row.id, row.accepted, reason))
 
         await write_transaction(self.session, operation)
@@ -240,11 +257,11 @@ class SyncRepository:
             ).values(state="running", attempts=SyncJob.attempts + 1,
                 lease_owner=owner, lease_until=current + timedelta(seconds=lease_seconds),
                 updated_at=current).returning(
-                    SyncJob.id, SyncJob.data_key, SyncJob.operation, SyncJob.arguments, SyncJob.attempts, SyncJob.network_attempts, SyncJob.priority,
+                    SyncJob.id, SyncJob.data_key, SyncJob.operation, SyncJob.arguments, SyncJob.attempts, SyncJob.network_attempts, SyncJob.priority, SyncJob.next_attempt_at,
                 ).execution_options(synchronize_session=False))).first()
             result.append(ClaimedJob(job_id=row.id, data_key=row.data_key,
                 operation=row.operation, arguments=row.arguments, attempts=row.attempts, network_attempts=row.network_attempts, priority=row.priority,
-                lease_owner=owner) if row else None)
+                lease_owner=owner, scheduled_at=row.next_attempt_at.replace(tzinfo=timezone.utc)) if row else None)
 
         await write_transaction(self.session, mutation)
         return result[0]
@@ -293,8 +310,10 @@ class SyncRepository:
         await write_transaction(self.session, mutation)
         return result[0]
 
-    async def cleanup(self, *, at: datetime | None = None) -> dict[str, int]:
+    async def cleanup(self, *, at: datetime | None = None, batch_size: int = 200) -> dict[str, int]:
         """Bound expendable versions; preserve latest accepted, finals and issue evidence."""
+        if batch_size < 1 or batch_size > 1000:
+            raise ValueError("cleanup batch_size must be between 1 and 1000")
         current = utc_naive(at or now_utc())
         policy = self.policy
         result = {}
@@ -327,25 +346,68 @@ class SyncRepository:
                 partition_by=DataSnapshot.data_key,
                 order_by=(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()),
             ).label("rank")).where(DataSnapshot.accepted.is_(True), unblocked()).subquery()
-            removed = await session.execute(delete(DataSnapshot).where(DataSnapshot.id.in_(
-                select(ranked.c.id).where(ranked.c.key_rank > 1, or_(live, final, ordinary)),
-            ), DataSnapshot.id.not_in(select(good.c.id).where(good.c.rank == 1)), expendable)
-              .execution_options(synchronize_session=False))
+            candidates = (
+                select(DataSnapshot.id)
+                .join(ranked, ranked.c.id == DataSnapshot.id)
+                .where(
+                    ranked.c.key_rank > 1,
+                    or_(live, final, ordinary),
+                    DataSnapshot.id.not_in(select(good.c.id).where(good.c.rank == 1)),
+                    expendable,
+                )
+                .limit(batch_size)
+            )
+            removed = await session.execute(
+                delete(DataSnapshot)
+                .where(DataSnapshot.id.in_(candidates))
+                .execution_options(synchronize_session=False)
+            )
             result["versions"] = removed.rowcount
             diagnostics = select(DataSnapshot.id, DataSnapshot.fetched_at,
                 func.row_number().over(order_by=(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()))
                 .label("rank")).where(DataSnapshot.accepted.is_(False)).subquery()
-            removed = await session.execute(delete(DataSnapshot).where(DataSnapshot.id.in_(
-                select(diagnostics.c.id).where(or_(diagnostics.c.rank > policy.diagnostic_limit,
-                    diagnostics.c.fetched_at < current - timedelta(days=policy.diagnostic_days))),
-            ), expendable).execution_options(synchronize_session=False))
+            diagnostic_candidates = (
+                select(DataSnapshot.id)
+                .join(diagnostics, diagnostics.c.id == DataSnapshot.id)
+                .where(
+                    or_(
+                        diagnostics.c.rank > policy.diagnostic_limit,
+                        diagnostics.c.fetched_at
+                        < current - timedelta(days=policy.diagnostic_days),
+                    ),
+                    expendable,
+                )
+                .limit(batch_size)
+            )
+            removed = await session.execute(
+                delete(DataSnapshot)
+                .where(DataSnapshot.id.in_(diagnostic_candidates))
+                .execution_options(synchronize_session=False)
+            )
             result["diagnostics"] = removed.rowcount
-            removed = await session.execute(delete(SyncJob).where(or_(
-                and_(SyncJob.state == "completed",
-                     SyncJob.updated_at < current - timedelta(days=policy.completed_job_days)),
-                and_(SyncJob.state == "failed",
-                     SyncJob.updated_at < current - timedelta(days=policy.failed_job_days)),
-            )).execution_options(synchronize_session=False))
+            expired_jobs = (
+                select(SyncJob.id)
+                .where(
+                    or_(
+                        and_(
+                            SyncJob.state == "completed",
+                            SyncJob.updated_at
+                            < current - timedelta(days=policy.completed_job_days),
+                        ),
+                        and_(
+                            SyncJob.state == "failed",
+                            SyncJob.updated_at
+                            < current - timedelta(days=policy.failed_job_days),
+                        ),
+                    )
+                )
+                .limit(batch_size)
+            )
+            removed = await session.execute(
+                delete(SyncJob)
+                .where(SyncJob.id.in_(expired_jobs))
+                .execution_options(synchronize_session=False)
+            )
             result["jobs"] = removed.rowcount
 
         await write_transaction(self.session, mutation)

@@ -7,11 +7,12 @@ from bot.services.base_stats_provider import StatsServiceUnavailableError
 
 
 async def validate_daily_games(batch, session_factory):
-    from bot.services.local_stats_provider import request_key
-    from bot.schemas.scoreboard import ScoreboardDTO, GameStatus
+    from bot.schemas.operations import request_key
+    from bot.schemas.scoreboard import GameStatus, ScoreboardDTO
     prefix = {"Regular Season": "002", "Playoffs": "004", "Pre Season": "001"}[batch.competition]
     games = defaultdict(list)
     confirmed = set()
+    all_days_complete = True
     for row in batch.rows:
         games[row.entry.game_id].append(row)
     async with session_factory() as session:
@@ -19,6 +20,7 @@ async def validate_daily_games(batch, session_factory):
         end = batch.date_to
         while day <= end:
             saved = await SyncRepository(session).latest(request_key("get_scoreboard", {"game_date": day.isoformat()}))
+            all_days_complete = all_days_complete and bool(saved and saved.coverage_status == "complete")
             if saved:
                 recent = saved.fetched_at >= datetime.now(timezone.utc) - timedelta(minutes=5)
                 board = ScoreboardDTO.model_validate(saved.payload["value"])
@@ -37,6 +39,7 @@ async def validate_daily_games(batch, session_factory):
                         continue
                     found = games.get(game.game_id, [])
                     if game.status.value != "final":
+                        all_days_complete = False
                         if found and game_recent:
                             raise StatsServiceUnavailableError("Game logs include an unconfirmed final game")
                         continue
@@ -52,4 +55,4 @@ async def validate_daily_games(batch, session_factory):
                     if game_recent and game.home_score is not None and game.away_score is not None:
                         confirmed.add(game.game_id)
             day += timedelta(days=1)
-    return bool(games) and set(games).issubset(confirmed)
+    return all_days_complete and set(games).issubset(confirmed)

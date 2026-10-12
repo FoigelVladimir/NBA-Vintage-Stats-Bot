@@ -37,6 +37,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from bot.database.base import Base
 from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.team import TeamRepository
+from tests.handler_harness import install
+_handler_test_modules = install()
 from bot.handlers.common import player_search_service, router as common_router
 from bot.middlewares.db import DatabaseSessionMiddleware
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
@@ -304,6 +306,7 @@ def create_mock_message(text: str, user_id: int = 123456) -> Message:
     msg.answer_photo = AsyncMock()
     msg.edit_caption = AsyncMock()
     msg.edit_text = AsyncMock()
+    msg.edit_reply_markup = AsyncMock()
     return msg
 
 
@@ -370,6 +373,7 @@ class MockStatsProvider(BaseStatsProvider):
         return PlayerBioDTO(
             player_id=player_id,
             name=name,
+            nba_status="active" if is_active else "retired" if player_id in (255,893) else "unknown",
             position=pos,
             jersey_number=num,
             team_name=team if is_active else "Retired",
@@ -849,7 +853,7 @@ class MockStatsProvider(BaseStatsProvider):
             total_games=len(games),
         )
 
-    async def get_game_box_score(self, game_id: str):
+    async def get_game_box_score(self, game_id: str, *, snapshot_id: int | None = None):
         from bot.schemas.scoreboard import BoxScorePlayerItemDTO, GameBoxScoreDTO, TeamBoxScoreDTO
         if game_id == "0022400103":
             return GameBoxScoreDTO(
@@ -1002,3 +1006,30 @@ def pytest_collection_finish(session):
         Path(target).write_text(json.dumps([item.nodeid for item in session.items],
                                           ensure_ascii=False, indent=2), encoding="utf-8")
 
+
+@pytest_asyncio.fixture
+async def production_writer(monkeypatch):
+    """Provide the real writer lifecycle for reads that enqueue stale-data refreshes."""
+    from bot.database import session as database
+    from bot.database.writer import AsyncDatabaseWriter
+    db_writer = AsyncDatabaseWriter(database.write_session_maker)
+    monkeypatch.setattr(database, "db_writer", db_writer)
+    db_writer.start()
+    try:
+        yield db_writer
+    finally:
+        await db_writer.stop()
+
+
+
+@pytest.fixture(autouse=True)
+def isolate_legacy_handler_dependencies():
+    """Restore fixture adapters so test scenarios never leak providers to neighbours."""
+    names = ("stats_provider", "_stats_provider", "_analytics_service", "_search_service",
+             "_player_repo", "player_search_service")
+    original = [(module, {name: getattr(module, name) for name in names})
+                for module in _handler_test_modules]
+    yield
+    for module, attributes in original:
+        for name, value in attributes.items():
+            setattr(module, name, value)

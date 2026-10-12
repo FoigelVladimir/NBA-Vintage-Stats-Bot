@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 from typing import Any, Optional, Union
+
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,6 +54,10 @@ class TeamRatingsRepository(BaseRepository[TeamRating]):
             for r in rows
         ]
 
+    async def latest_before(self, season: str) -> str | None:
+        return await self.session.scalar(select(TeamRating.season).where(
+            TeamRating.season < season).order_by(TeamRating.season.desc()).limit(1))
+
     async def get_last_updated(self, season: str) -> Optional[datetime]:
         """Get the latest update timestamp for team ratings of a given season."""
         stmt = (
@@ -90,15 +95,15 @@ class TeamRatingsRepository(BaseRepository[TeamRating]):
                 team_id=r.team_id,
                 team_name=r.team_name,
                 team_abbreviation=r.team_abbreviation or r.abbreviation or "NBA",
-                pace=float(r.pace or 0.0),
-                ortg=float(r.ortg or 0.0),
-                drtg=float(r.drtg or 0.0),
-                net_rating=float(r.net_rating or 0.0),
-                pace_rank=int(r.pace_rank or 0),
-                ortg_rank=int(r.ortg_rank or 0),
-                drtg_rank=int(r.drtg_rank or 0),
-                pts_per_game=float(r.pts_per_game or 0.0),
-                opp_pts_per_game=float(r.opp_pts_per_game or 0.0),
+                pace=r.pace,
+                ortg=r.ortg,
+                drtg=r.drtg,
+                net_rating=r.net_rating,
+                pace_rank=r.pace_rank,
+                ortg_rank=r.ortg_rank,
+                drtg_rank=r.drtg_rank,
+                pts_per_game=r.pts_per_game,
+                opp_pts_per_game=r.opp_pts_per_game,
                 is_preseason_empty=bool(r.is_preseason_empty),
                 updated_at=now_utc,
             )
@@ -123,15 +128,15 @@ class TeamRatingsRepository(BaseRepository[TeamRating]):
                 "team_id": int(r["team_id"]),
                 "team_name": str(r["team_name"]),
                 "team_abbreviation": str(r.get("team_abbreviation") or r.get("team_tri") or "NBA"),
-                "pace": float(r.get("pace") or 0.0),
-                "ortg": float(r.get("ortg") or 0.0),
-                "drtg": float(r.get("drtg") or 0.0),
-                "net_rating": float(r.get("net_rating") or 0.0),
-                "pace_rank": int(r.get("pace_rank") or 0),
-                "ortg_rank": int(r.get("ortg_rank") or 0),
-                "drtg_rank": int(r.get("drtg_rank") or 0),
-                "pts_per_game": float(r.get("pts_per_game") or 0.0),
-                "opp_pts_per_game": float(r.get("opp_pts_per_game") or 0.0),
+                "pace": float(r["pace"]) if r.get("pace") is not None else None,
+                "ortg": float(r["ortg"]) if r.get("ortg") is not None else None,
+                "drtg": float(r["drtg"]) if r.get("drtg") is not None else None,
+                "net_rating": float(r["net_rating"]) if r.get("net_rating") is not None else None,
+                "pace_rank": int(r["pace_rank"]) if r.get("pace_rank") is not None else None,
+                "ortg_rank": int(r["ortg_rank"]) if r.get("ortg_rank") is not None else None,
+                "drtg_rank": int(r["drtg_rank"]) if r.get("drtg_rank") is not None else None,
+                "pts_per_game": float(r["pts_per_game"]) if r.get("pts_per_game") is not None else None,
+                "opp_pts_per_game": float(r["opp_pts_per_game"]) if r.get("opp_pts_per_game") is not None else None,
                 "is_preseason_empty": bool(r.get("is_preseason_empty", False)),
                 "updated_at": now_utc,
             })

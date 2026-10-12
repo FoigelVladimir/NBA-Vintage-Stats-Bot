@@ -1,21 +1,24 @@
 """Common command and message handlers for user interaction."""
-from typing import Optional
+
 from html import escape
-from bot.config import config
+from typing import Optional
+
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
-
-from bot.database.repositories.player import PlayerRepository
-from bot.database.repositories.team import TeamRepository
-from bot.database.repositories.user_preference_repository import UserPreferenceRepository
-from bot.keyboards import get_main_menu_kb_for_user, get_players_inline_keyboard
-from bot.services.player_search import PlayerSearchService
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bot.config import config
+from bot.database.repositories.player import PlayerRepository
+from bot.database.repositories.team import TeamRepository
+from bot.database.repositories.user_preference_repository import (
+    UserPreferenceRepository,
+)
+from bot.keyboards import get_main_menu_kb_for_user, get_players_inline_keyboard
+from bot.services.handler_services import HandlerServices
+
 router = Router(name="common_router")
-player_search_service = PlayerSearchService()
 
 
 @router.message(CommandStart())
@@ -65,9 +68,9 @@ async def handle_cmd_help(message: Message) -> None:
         "   • <code>Дончич</code>, <code>Йокич</code>, <code>Вембаньяма</code>\n\n"
         "2. Выберите нужного игрока из предложенного списка для просмотра статистики."
     )
-    help_text += '\n\nИсторические данные могут иметь пробелы; они обозначены на экранах. Live экспериментальный.'
+    help_text += "\n\nИсторические данные могут иметь пробелы; они обозначены на экранах. Live экспериментальный."
     if config.feedback_url:
-        help_text += f'\nОбратная связь: {escape(config.feedback_url)}'
+        help_text += f"\nОбратная связь: {escape(config.feedback_url)}"
     await message.answer(help_text)
 
 
@@ -87,6 +90,7 @@ async def handle_search_button(message: Message) -> None:
 async def handle_teams_button(message: Message) -> None:
     """Delegate to Teams Hub handler."""
     from bot.handlers.team import cmd_teams_hub
+
     await cmd_teams_hub(message)
 
 
@@ -94,20 +98,26 @@ async def handle_teams_button(message: Message) -> None:
 async def handle_archive_button(message: Message) -> None:
     """Delegate to Historical Archive Hub handler."""
     from bot.handlers.archive import cmd_archive_menu
+
     await cmd_archive_menu(message)
 
 
-@router.message(F.text.in_(["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary"]))
+@router.message(
+    F.text.in_(["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary"])
+)
 async def handle_glossary_button(message: Message) -> None:
     """Delegate to Metrics Glossary Hub handler."""
     from bot.handlers.glossary import handle_glossary_command
+
     await handle_glossary_command(message)
 
 
 @router.callback_query(F.data.startswith("player_"))
 async def handle_player_callback(
     callback: CallbackQuery,
-    player_repo: Optional[PlayerRepository] = None
+    player_repo: Optional[PlayerRepository] = None,
+    *,
+    services: HandlerServices,
 ) -> None:
     """Handle user click on a player inline button and display interactive card.
 
@@ -127,13 +137,18 @@ async def handle_player_callback(
 
     await callback.answer()
     from bot.handlers.player import send_player_card
-    await send_player_card(callback.message, player_id=player_id, is_edit=False)
+
+    await send_player_card(
+        callback.message, player_id=player_id, is_edit=False, services=services
+    )
 
 
 @router.message(F.text)
 async def handle_player_search_message(
     message: Message,
-    player_repo: Optional[PlayerRepository] = None
+    player_repo: Optional[PlayerRepository] = None,
+    *,
+    services: HandlerServices,
 ) -> None:
     """Handle text input by executing fuzzy search against NBA players dataset.
 
@@ -142,14 +157,14 @@ async def handle_player_search_message(
         player_repo: Injected PlayerRepository from middleware (optional).
     """
     # Lazy load players if cache is empty
-    if not player_search_service.players and player_repo:
-        await player_search_service.load_from_repository(player_repo)
+    if not services.search.players and player_repo:
+        await services.search.load_from_repository(player_repo)
 
     query = (message.text or "").strip()
     if not query:
         return
 
-    results = player_search_service.search(query, limit=5)
+    results = services.search.search(query, limit=5)
 
     if not results:
         await message.answer(
@@ -159,13 +174,14 @@ async def handle_player_search_message(
         return
 
     reply_text = f"🔍 <b>Результаты поиска для «{query}»:</b>\nВыберите игрока:"
-    await message.answer(
-        reply_text,
-        reply_markup=get_players_inline_keyboard(results)
+    await message.answer(reply_text, reply_markup=get_players_inline_keyboard(results))
+
+
+@router.callback_query(
+    F.data.in_(
+        ["main_menu", "nav:main_menu", "to_main_menu", "arch_main_menu", "menu_home"]
     )
-
-
-@router.callback_query(F.data.in_(["main_menu", "nav:main_menu", "to_main_menu", "arch_main_menu", "menu_home"]))
+)
 async def handle_callback_main_menu(
     callback: CallbackQuery,
     state: Optional[FSMContext] = None,

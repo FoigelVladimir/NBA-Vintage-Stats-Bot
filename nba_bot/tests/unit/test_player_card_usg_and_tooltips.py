@@ -105,11 +105,11 @@ def test_player_card_includes_metrics_tooltips_block(
     )
 
     assert "💡 <b>Краткая справка:</b>" in card_text
-    assert "• <b>USG%</b> — доля завершенных атак команды" in card_text
-    assert "• <b>TS%</b> — истинный процент попаданий" in card_text
+    assert "• <b>USG%</b> — доля завершённых атак команды" in card_text
+    assert "• <b>TS%</b> — эффективность бросков" in card_text
     assert "• <b>eFG%</b> — эффективность бросков с дуги" in card_text
-    assert "• <b>GmSc</b> — продуктивность матча" in card_text
-    assert "• <b>AST/TOV</b> — передач на потерю" in card_text
+    assert "• <b>GmSc</b> — продуктивность по протоколу матча" in card_text
+    assert "• <b>AST/TOV</b> — число передач на потерю" in card_text
     assert "• <b>+/-</b> — баланс очков команды" in card_text
 
 
@@ -160,6 +160,7 @@ def test_player_card_safe_handling_inactive_and_missing_usg():
     inactive_bio = PlayerBioDTO(
         player_id=101,
         name="Reggie Miller",
+        nba_status="retired",
         jersey_number="31",
         position="G",
         height="6-7",
@@ -174,8 +175,8 @@ def test_player_card_safe_handling_inactive_and_missing_usg():
         bio=inactive_bio,
         career_stats=career_stats,
     )
-    assert "⚪ <b>Статус:</b> Завершил карьеру" in text
-    assert "🏆 <b>Итоги карьеры в NBA (1000 матчей):</b>" in text
+    assert "Завершил карьеру" in text and "Статус:" not in text
+    assert "🏆 <b>Статистика за всю карьеру (1,000 матчей):</b>" in text
     # Should not crash and should format cleanly without season header
     assert "Текущий сезон" not in text
 

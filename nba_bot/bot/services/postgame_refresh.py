@@ -1,11 +1,8 @@
 """Durable, bounded league-wide refresh plans and recovery of missed game days."""
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import select
-from bot.database.models import DataSnapshot
 from bot.database.repositories.sync import SyncRepository
 from bot.schemas.sync import SnapshotInput
-
 
 COMPETITIONS = ("Regular Season", "Playoffs", "Pre Season")
 
@@ -15,7 +12,7 @@ class PostGameRefreshScheduler:
         self.local = local
 
     async def schedule(self, day: str, *, delay: int = 900):
-        from bot.services.local_stats_provider import current_season, request_key
+        from bot.schemas.operations import current_season, request_key
         target = date.fromisoformat(day.removeprefix("cron:"))
         year = target.year if target.month >= 7 else target.year - 1
         season = f"{year}-{(year + 1) % 100:02d}"
@@ -31,6 +28,7 @@ class PostGameRefreshScheduler:
                 board = await repo.latest(request_key("get_scoreboard", {"game_date": day_cursor.isoformat()}))
                 if board is None or board.coverage_status != "complete":
                     known = False
+                    requests.append(("get_scoreboard", {"game_date": day_cursor.isoformat()}))
                 else:
                     rows = board.payload["value"]["games"]
                     games.update({row["game_id"]: row for row in rows})
@@ -50,10 +48,10 @@ class PostGameRefreshScheduler:
         for competition in COMPETITIONS:
             missing = any(gid.startswith(prefixes[competition]) and row["status"] == "final"
                           and gid not in finals for gid, row in games.items())
-            if not known or missing:
+            if known and missing:
                 requests.append(("get_player_game_batch", {"season": season, "competition": competition,
                     "date_from": start.isoformat(), "date_to": target.isoformat()}))
-        regular_day = not known or any(gid.startswith(("002", "004")) for gid in target_games)
+        regular_day = known and any(gid.startswith(("002", "004")) for gid in target_games)
         if season == current_season() and regular_day:
             requests += [(operation, {"season": season}) for operation in
                          ("get_standings", "get_league_leaders", "get_active_player_stats", "get_active_player_advanced")]
@@ -66,7 +64,7 @@ class PostGameRefreshScheduler:
                 return True
             scheduled = (datetime.fromisoformat(marker.payload["scheduled_at"]) if marker else
                          datetime.now(timezone.utc) + timedelta(seconds=delay))
-            completed = True
+            completed = known
             for operation, args in requests:
                 key = request_key(operation, args)
                 snapshot = await repo.latest(key)
@@ -87,7 +85,7 @@ class PostGameRefreshScheduler:
 
     async def catch_up(self, today: date):
         """At most one missed day per cycle; cursor advances only on accepted results."""
-        from bot.services.local_stats_provider import current_season
+        from bot.schemas.operations import current_season
         season_start = date(int(current_season()[:4]), 7, 1)
         key = "player-day-cursor:" + current_season()
         async with self.local.session_factory() as session:

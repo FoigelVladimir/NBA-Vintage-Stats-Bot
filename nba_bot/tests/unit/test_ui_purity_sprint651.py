@@ -1,16 +1,14 @@
 """Unit tests for Sprint 6.5.1: UI/UX Hardening (All-NBA purity, paginated standings & bracket rounds)."""
-import pytest
 from unittest.mock import AsyncMock
 
+import pytest
+from tests.fixtures.archive_contract import assert_saved_all_star_identity, assert_saved_honor_identity
 from bot.analytics.rules.playoffs_history import (
-    CURATED_PLAYOFFS_SERIES,
     build_playoffs_summary,
     resolve_team_tricode,
 )
-from tests.fixtures.seed_all_nba_data import build_default_all_nba
 from bot.handlers.archive import (
     callback_archive_all_nba,
-    callback_archive_playoffs,
     callback_archive_standings,
 )
 from bot.keyboards.archive import (
@@ -25,7 +23,6 @@ from bot.presentation.grid_formatter import format_playoffs_summary_view
 from bot.schemas.archive import (
     AllNBAPlayerDTO,
     AllNBATeamDTO,
-    PlayoffsSeriesEntryDTO,
     SeasonPlayoffsSummaryDTO,
 )
 from bot.schemas.team import (
@@ -33,6 +30,7 @@ from bot.schemas.team import (
     TeamStandingEntryDTO,
 )
 from tests.conftest import create_mock_callback
+from tests.fixtures.seed_all_nba_data import build_default_all_nba
 
 
 def test_all_nba_mock_players_completely_absent():
@@ -50,7 +48,7 @@ def test_all_nba_mock_players_completely_absent():
         assert len(team.players) == 5
         for p in team.players:
             assert "all-nba" not in p.full_name.lower()
-            assert p.player_id >= 0
+            assert_saved_honor_identity(p)
             # Unresolved source identities stay visible; their ID is not invented.
 
     # Verify curated All-NBA teams have real players without mock strings
@@ -60,7 +58,7 @@ def test_all_nba_mock_players_completely_absent():
             assert len(team.players) == 5, f"Team {team.team_number} in {season_id} should have 5 players"
             for p in team.players:
                 assert "all-nba" not in p.full_name.lower()
-                assert p.player_id >= 0
+                assert_saved_honor_identity(p)
 
     # Verify curated All-Star summaries have real rosters
     for season_id, summary in CURATED_ALL_STAR.items():
@@ -69,7 +67,7 @@ def test_all_nba_mock_players_completely_absent():
             assert len(players) >= 5, f"Conference {conf_name} in {season_id} should have at least 5 players"
             for p in players:
                 assert "all-star" not in p.full_name.lower()
-                assert p.player_id >= 0
+                assert_saved_all_star_identity(p)
 
 
 def test_get_all_nba_kb_filters_mock_players_and_hides_player_buttons_when_empty():
@@ -357,8 +355,9 @@ def test_resolve_team_tricode_full_names_and_historical():
 
 def test_database_playoffs_series_2017_18_all_rounds():
     """The same full-round scenario reads the accepted DB, not a retired dictionary."""
-    from bot.presentation.playoff_stage import describe_stage
     from collections import Counter
+
+    from bot.presentation.playoff_stage import describe_stage
     summary = build_playoffs_summary('2017-18', 'Golden State Warriors', 'Cleveland Cavaliers', '4-0')
     stages = Counter(describe_stage(entry.round_name, '2017-18').key for entry in summary.series)
     assert len(summary.series) == 15

@@ -1,11 +1,13 @@
 """Current team classifications from an accepted, dated upstream snapshot."""
+from sqlalchemy.ext.asyncio import AsyncSession
+from bot.schemas.sync import SnapshotInput
 import json
 from sqlalchemy import text
 from bot.database.write_operations import write_transaction
 
 
 async def publish_standings_metadata(session, observation):
-    from bot.services.local_stats_provider import current_season
+    from bot.schemas.operations import current_season
     body=observation.payload.get('value',{})
     if body.get('season') != current_season(): return
     async def mutation(write_session):
@@ -22,7 +24,7 @@ async def publish_standings_metadata(session, observation):
     await write_transaction(session,mutation)
 
 
-async def apply_team_metadata(write_session, observation):
+async def apply_team_metadata(write_session: AsyncSession, observation: SnapshotInput) -> None:
     """Join metadata and its accepted source snapshot in the same writer transaction."""
     if observation.kind != "get_team_metadata":
         return

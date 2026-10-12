@@ -89,7 +89,7 @@ class StatsBoard(BaseModel):
 
 
 def parse_stats_board(body: dict[str, JsonValue], requested_date: str) -> ScoreboardDTO:
-    from bot.services.nba_api_adapter import NBAApiAdapter, _parse_cdn_periods
+    from bot.services.nba_response_parsers import format_game_clock, _parse_cdn_periods
     board = StatsBoard.model_validate(body.get("scoreboard"))
     if board.gameDate[:10] != requested_date:
         raise ValueError("scoreboard date mismatch")
@@ -108,8 +108,8 @@ def parse_stats_board(body: dict[str, JsonValue], requested_date: str) -> Scoreb
             home_score=game.homeTeam.score if status != GameStatus.SCHEDULED else None,
             away_score=game.awayTeam.score if status != GameStatus.SCHEDULED else None,
             start_time_utc=game.gameTimeUTC,
-            game_clock=NBAApiAdapter._format_cdn_game_clock(game.gameClock, game.period,
-                game.gameStatusText, game.gameStatus),
+            game_clock=(None if status == GameStatus.SCHEDULED else format_game_clock(game.gameClock, game.period,
+                game.gameStatusText, game.gameStatus)),
             home_periods=hp, away_periods=ap, home_ot=ho, away_ot=ao))
     if len({game.game_id for game in games}) != len(games):
         raise ValueError("duplicate scoreboard games")

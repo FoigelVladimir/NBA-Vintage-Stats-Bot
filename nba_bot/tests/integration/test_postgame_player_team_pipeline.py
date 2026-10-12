@@ -36,6 +36,40 @@ def observed(batch, stamp=None):
 
 
 @pytest.mark.asyncio
+async def test_confirmed_empty_days_complete_without_competition_fanout(storage):
+    day = date.today() - timedelta(days=1)
+    for offset in range(3):
+        target = (day - timedelta(days=offset)).isoformat()
+        async with storage() as session:
+            await SyncRepository(session).publish(SnapshotInput(
+                data_key=request_key("get_scoreboard", {"game_date": target}), kind="get_scoreboard",
+                payload={"value": {"date_str": target, "games": []}}, source="nba_stats:scoreboardv3",
+                source_family="nba", source_version="1", fetched_at=datetime.now(timezone.utc),
+                coverage_status="complete"))
+    local = LocalStatsProvider(session_factory=storage)
+    assert await PostGameRefreshScheduler(local).schedule(day.isoformat(), delay=0)
+    async with storage() as session:
+        assert not list(await session.scalars(select(SyncJob)))
+    empty = make_batch().model_copy(update={"rows": [], "date_from": day, "date_to": day})
+    from bot.services.player_batch_validation import validate_daily_games
+    assert await validate_daily_games(empty, storage)
+
+
+@pytest.mark.asyncio
+async def test_current_roster_projects_catalog_and_membership(storage):
+    from bot.database.projections.player_status_sync import apply_roster_status
+    async with storage() as session:
+        observation = SnapshotInput(data_key="test-roster", kind="get_team_roster",
+            source_family="nba", source="test", source_version="1", coverage_status="complete",
+            fetched_at=datetime.now(timezone.utc), payload={"value": {"season": current_season(),
+                "team_id": 1610612747, "players": [{"player_id": 42, "full_name": "New Player"}]}})
+        await apply_roster_status(session, observation, 1, "a" * 64)
+        await session.commit()
+        player = await session.get(Player, 42)
+        assert player.full_name == "New Player" and player.team_id == 1610612747
+
+
+@pytest.mark.asyncio
 async def test_league_rows_appear_without_individual_player_job_and_correct_in_place(storage, monkeypatch):
     import bot.database.primary_history as archive
     import bot.database.archive_read_repository as summaries
@@ -101,8 +135,8 @@ async def test_daily_plan_requeues_failed_job_after_restart_and_respects_backoff
         failed = await session.get(SyncJob, job.job_id)
         assert failed.state == "failed" and failed.next_attempt_at == deadline
         operations = set(await session.scalars(select(SyncJob.operation)))
-        assert {"get_player_game_batch", "get_active_player_stats", "get_league_team_ratings"} <= operations
-        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 8
+        assert operations == {"get_scoreboard"}
+        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 3
 
 
 @pytest.mark.asyncio
@@ -167,7 +201,7 @@ async def test_cursor_does_not_advance_on_enqueue_only(storage):
         jobs_before = await session.scalar(select(func.count()).select_from(SyncJob))
     await PostGameRefreshScheduler(scheduler.local).catch_up(day)
     async with storage() as session:
-        assert await session.scalar(select(func.count()).select_from(SyncJob)) == jobs_before == 8
+        assert await session.scalar(select(func.count()).select_from(SyncJob)) == jobs_before == 3
 
 
 @pytest.mark.asyncio

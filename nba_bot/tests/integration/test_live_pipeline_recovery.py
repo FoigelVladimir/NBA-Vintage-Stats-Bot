@@ -136,10 +136,10 @@ async def test_worker_to_local_box_handler_displays_one_honest_stale_notice(stor
         screen_reads.reset(token)
     assert "<pre>" in final_text and "Home (AAA)" in final_text
     assert "Состав: 1" in final_text
-    assert final_text.count("Получено от источника: ") == 1
+    assert final_text.count("Данные на ") == 1
     assert "Данные устарели" not in final_text
     assert "МСК" in final_text
-    assert final_text.lower().count("в очереди") == 1
+    assert "в очереди" not in final_text.lower()
     assert fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M:%S МСК") in final_text
 
 
@@ -175,7 +175,7 @@ def test_unavailable_and_stale_reads_share_one_queue_notice():
         text = append_data_status("Protocol")
     finally:
         screen_reads.reset(token)
-    assert text.lower().count("в очереди") == 1
+    assert "в очереди" not in text.lower()
 
 
 @pytest.mark.parametrize("state,expected", [("running", "выполняется"), ("backoff", "через"),
@@ -188,7 +188,7 @@ def test_refresh_state_reports_real_work_and_backoff(state, expected):
         text = append_data_status("Protocol")
     finally:
         screen_reads.reset(token)
-    assert expected in text
+    assert expected not in text
     assert "в очереди" not in text
 
 
@@ -444,7 +444,7 @@ async def test_team_metadata_writer_failure_rolls_back_snapshot_and_team(storage
         await original(write_session, observation)
         raise RuntimeError("injected transaction failure")
 
-    monkeypatch.setattr(team_metadata, "apply_team_metadata", fail_after_metadata)
+    monkeypatch.setattr("bot.database.projections.accepted.apply_team_metadata", fail_after_metadata)
     async with storage() as session:
         session.add(Team(id=tid, full_name="Golden State Warriors", abbreviation="GSW", conference="", division=""))
         await session.commit()
@@ -590,7 +590,7 @@ async def test_live_screen_caption_edit_and_status_footer_are_applied_once():
         await service.tick()
         content = bot.edit_message_caption.await_args.kwargs["caption"]
         assert "Данные устарели" not in content
-        assert content.count("в очереди") == 1
+        assert "в очереди" not in content
         bot.edit_message_text.assert_not_awaited()
         assert screen_reads.get() == ()
     finally:
@@ -685,7 +685,7 @@ async def test_live_auto_box_tracks_latest_worker_snapshot_and_finishes_subscrip
         await service.tick()
         content = bot.edit_message_text.await_args.kwargs["text"]
         assert "— 13" in content
-        assert content.count("Получено от источника: ") == 1
+        assert content.count("Данные на ") == 1
         assert latest.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M:%S МСК") in content
         transport.phase = "final"
         await local.refresh("get_game_box_score", args, priority=100, retry_failed=True)

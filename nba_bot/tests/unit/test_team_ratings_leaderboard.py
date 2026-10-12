@@ -304,7 +304,7 @@ async def test_team_ratings_preseason_status_2026_27():
 
     # Handler verification
     from bot.keyboards.team import get_team_ratings_preseason_kb
-    kb = get_team_ratings_preseason_kb(metric="ortg")
+    kb = get_team_ratings_preseason_kb(metric="ortg", previous="2025-26")
     all_buttons = [btn for row in kb.inline_keyboard for btn in row]
     history_btn = next((b for b in all_buttons if "Итоги сезона 2025-26" in b.text), None)
     assert history_btn is not None

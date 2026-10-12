@@ -119,7 +119,8 @@ def test_player_jersey_no_na_formatting(db_conn):
             assert "#N/A" not in header, f"Found '#N/A' in header: {header}"
             assert "N/A" not in header, f"Found 'N/A' in header: {header}"
             assert "| #" not in header, f"Found stray jersey pipe in header: {header}"
-            assert header == f"👤 <b>{row[1]}</b>", f"Unexpected header format: {header}"
+            from html import unescape
+            assert unescape(header) == f"👤 <b>{row[1]}</b>", f"Unexpected header format: {header}"
 
 
 @pytest.mark.asyncio

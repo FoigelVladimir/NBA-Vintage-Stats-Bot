@@ -1,18 +1,18 @@
 """Unit tests for authentic All-Star historical records, clean MVPs, starters/reserves, and era rules (Sprint 6.5.2)."""
 import pytest
+from tests.fixtures.archive_contract import assert_saved_all_star_identity
 from bot.analytics.rules.all_star_history import (
-    ALL_STAR_HISTORICAL_REGISTRY,
     ASG_CANCELLED_LOCKOUT,
     ASG_NOT_ESTABLISHED,
     ASG_PLAYED,
     get_all_star_history_record,
     get_all_star_summary,
 )
-from tests.fixtures.seed_all_nba_data import build_default_all_star
+from bot.database.primary_history import rows
 from bot.keyboards.archive import get_all_star_kb
 from bot.presentation.grid_formatter import format_all_star_summary_view
 from bot.schemas.archive import AllStarConferenceRosterDTO
-from bot.database.primary_history import rows
+from tests.fixtures.seed_all_nba_data import build_default_all_star
 
 ALL_STAR_HISTORICAL_REGISTRY = {row['season']: get_all_star_history_record(row['season'])
     for row in rows('SELECT DISTINCT season FROM historical_all_star_games')}
@@ -137,7 +137,8 @@ def test_all_star_zero_in_progress_stubs_all_seasons():
         for roster in (summary.rosters or {}).values():
             assert not roster.starters and not roster.reserves
             assert roster.selections
-            assert all(player.player_id >= 0 and player.full_name for player in roster.selections)
+            for player in roster.selections:
+                assert_saved_all_star_identity(player)
 
 
 def test_all_star_2024_25_three_teams_and_curry_mvp():

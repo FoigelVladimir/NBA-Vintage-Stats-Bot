@@ -5,8 +5,15 @@ from contextvars import ContextVar
 from functools import wraps
 from inspect import signature
 from typing import Any, Awaitable, Callable, TypedDict
+
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    LinkPreviewOptions,
+)
+
 
 class ScreenState(TypedDict, total=False):
     generation: int

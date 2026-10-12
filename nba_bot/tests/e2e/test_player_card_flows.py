@@ -82,7 +82,7 @@ async def test_e2e_branch_2_career_totals():
 
     chat_msg.edit_text.assert_called_once()
     text = chat_msg.edit_text.call_args.kwargs["text"]
-    assert "Карьера в NBA: LeBron James" in text
+    assert "Статистика за всю карьеру: LeBron James" in text
     assert "40,000" in text
     assert "27.1" in text
 
@@ -111,7 +111,7 @@ async def test_e2e_branch_3_seasons_list_and_detail():
     chat_msg.edit_text.assert_called_once()
     detail_text = chat_msg.edit_text.call_args.kwargs["text"]
     assert "Сезон 2012-13" in detail_text
-    assert "Очки (PTS): <b>26.0</b>" in detail_text
+    assert "Очки: <b>26</b>" in detail_text
 
 
 @pytest.mark.asyncio
@@ -153,15 +153,15 @@ async def test_local_season_archive_works_without_stats_api(test_session, inject
     assert any("2022-23 (ATL/MEM)" in button.text for row in keyboard.inline_keyboard for button in row)
 
     message.edit_text.reset_mock()
-    detail_data = PlayerNavCallback(player_id=2544, action="season_detail", sub_key="2022-23")
+    detail_data = PlayerNavCallback(player_id=2544, action="season_detail", sub_key="2022-23", page=5)
     await player_module.handle_player_nav_callback(
         create_mock_callback(detail_data.pack(), message=message), detail_data, session=test_session
     )
     detail = message.edit_text.call_args.kwargs["text"]
     assert "52 игр" in detail and "21 игр" in detail
     assert "730" in detail
-    assert "FG 50.0%" in detail
-    assert "FT 83.3%" in detail and "FT 80.0%" in detail
+    assert "FG 50%" in detail
+    assert "FT 83.3%" in detail and "FT 80%" in detail
 
 
 @pytest.mark.asyncio
@@ -192,13 +192,16 @@ async def test_e2e_branch_5_advanced_stats():
 
     chat_msg.edit_text.assert_called_once()
     text = chat_msg.edit_text.call_args.kwargs["text"]
-    assert "ОФИЦИАЛЬНАЯ РАСШИРЕННАЯ СТАТИСТИКА: LeBron James" in text
-    assert "True Shooting (TS%)" in text
-    assert "Effective FG (eFG%)" in text
-    assert "3P Attempt Rate (3PAr)" in text
-    assert "Game Score (Hollinger)" in text
-    assert "AST/TOV Ratio" in text
-    assert "Stocks (STL + BLK)" in text
+    assert "LeBron James" in text and "Влияние" in text
+    assert "On/Off" in text
+    keyboard = chat_msg.edit_text.call_args.kwargs["reply_markup"]
+    assert any("Броски" in button.text for row in keyboard.inline_keyboard for button in row)
+    for page, labels in ((2, ("TS%", "eFG%", "3PAr", "FTr")), (3, ("GmSc", "AST/TOV", "Stocks"))):
+        data = PlayerNavCallback(player_id=2544, action="season_detail", sub_key="2024-25", page=page)
+        await player_module.handle_player_nav_callback(create_mock_callback(data.pack(), message=chat_msg), data)
+        text = chat_msg.edit_text.call_args.kwargs["text"]
+        assert all(label in text for label in labels)
+
 
 
 @pytest.mark.asyncio

@@ -130,7 +130,7 @@ def all_star(season):
             team_2_name=labels[1] if len(labels)>1 else '', mvp_name=award_name, mvp_player_id=award_id, status='selections_only',
             rosters=groups, injury_notes=None)
     if not records:
-        from bot.services.local_stats_provider import current_season
+        from bot.schemas.operations import current_season
         return AllStarGameSummaryDTO(season=season, team_1_name="", team_2_name="",
             team_1_score=None, team_2_score=None, mvp_name="",
             status='asg_upcoming' if season >= current_season() else 'unavailable',

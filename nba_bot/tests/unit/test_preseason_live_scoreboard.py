@@ -134,6 +134,7 @@ async def test_preseason_live_box_score_opened_without_scheduled_alert():
         away_team=away_team_box,
     )
     mock_provider.get_game_box_score.return_value = box_score_dto
+    mock_provider.get_game_date.return_value = box_score_dto.game_date
 
     mock_scoreboard = ScoreboardDTO(
         date_str="2026-10-04",

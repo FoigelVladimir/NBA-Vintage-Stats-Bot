@@ -48,7 +48,7 @@ def missing_metric_text(metric, season, value=None):
     return "нет записи в архиве"
 
 
-def historical_ratings_absence(season):
+def historical_ratings_absence(season: str) -> str:
     try:
         early = int(season[:4]) < 1973
     except (ValueError, TypeError):

@@ -1,0 +1,63 @@
+{
+  "source_url": "https://www.nba.com/news/what-were-the-original-nba-teams",
+  "retrieved_via": "web page extraction; direct HTTP from local host returned 403",
+  "retrieved_on": "2026-10-12",
+  "scope": "Published historical names and operating years; city is explicit geographic prefix of that name",
+  "teams": [
+    [
+      "Chicago Stags",
+      "Chicago",
+      1946,
+      1949
+    ],
+    [
+      "Cleveland Rebels",
+      "Cleveland",
+      1946,
+      1946
+    ],
+    [
+      "Detroit Falcons",
+      "Detroit",
+      1946,
+      1946
+    ],
+    [
+      "Pittsburgh Ironmen",
+      "Pittsburgh",
+      1946,
+      1946
+    ],
+    [
+      "Providence Steamrollers",
+      "Providence",
+      1946,
+      1948
+    ],
+    [
+      "St. Louis Bombers",
+      "St. Louis",
+      1946,
+      1949
+    ],
+    [
+      "Toronto Huskies",
+      "Toronto",
+      1946,
+      1946
+    ],
+    [
+      "Washington Capitols",
+      "Washington",
+      1946,
+      1950
+    ]
+  ],
+  "pistons": {
+    "source_url": "https://www.nba.com/news/history-season-review-1957-58",
+    "team_name": "Fort Wayne Pistons",
+    "city": "Fort Wayne",
+    "last_season": "1956-57",
+    "statement": "NBA season recap records the move from Fort Wayne to Detroit in 1957–58."
+  }
+}

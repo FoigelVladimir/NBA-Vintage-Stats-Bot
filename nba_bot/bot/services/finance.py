@@ -1,13 +1,13 @@
 """Validated financial imports and local-only screen reads. No paid service is enabled."""
 import asyncio
+import logging
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from html import escape
 from pathlib import Path
-import logging
 
 from bot.database.repositories.sync import SyncRepository
-from bot.schemas.finance import FinancialLedger, PlayerContract, TeamPayroll
+from bot.schemas.finance import FinancialLedger, TeamPayroll
 from bot.schemas.sync import SnapshotInput
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,7 @@ def checked_team_ledger(ledger: FinancialLedger, now: datetime, *, require_fresh
 
 
 def finance_key(season: str) -> str:
-    from bot.services.local_stats_provider import request_key
+    from bot.schemas.operations import request_key
     return request_key("get_financial_ledger", {"season": season})
 
 
@@ -177,7 +177,7 @@ def team_finance_summary(team: TeamPayroll, ledger: FinancialLedger) -> str:
 
 
 async def team_finance_card_block(team_id: int) -> str:
-    from bot.services.local_stats_provider import current_season
+    from bot.schemas.operations import current_season
     ledger = await read_finance(current_season())
     team = next((t for t in ledger.teams if t.team_id == team_id), None) if ledger else None
     return "\n\n" + team_finance_summary(team, ledger) if team and ledger else "\n\n💰 Финансовые показатели пока не опубликованы."
@@ -206,12 +206,11 @@ def money(value: int | Decimal | None) -> str:
 
 def source_note(ledger: FinancialLedger) -> str:
     date = min([ledger.as_of, *(t.accounting_as_of for t in ledger.teams if t.accounting_as_of)])
-    notice = ("⚠️ Оценочные показатели, не официальная отчетность NBA.\n"
-              "Сумма для потолка включает cap holds; бонусы и исключения могут быть неполными.\n"
+    notice = ("Оценка платежки.\n"
+              "Сумма для потолка включает права на свободных агентов (cap holds).\n"
               if ledger.accounting_status == "estimated" else "")
     moscow = timezone(timedelta(hours=3))
-    return notice + (f"Данные на {date.astimezone(moscow):%d.%m.%Y %H:%M МСК}\n"
-                     f"Последняя проверка: {ledger.as_of.astimezone(moscow):%d.%m.%Y %H:%M МСК}")
+    return notice + f"Данные на {date.astimezone(moscow):%d.%m.%Y %H:%M МСК}"
 
 
 def apron_badge(team: TeamPayroll, ledger: FinancialLedger) -> str:
@@ -222,16 +221,3 @@ def apron_badge(team: TeamPayroll, ledger: FinancialLedger) -> str:
     if team.apron_salary > ledger.thresholds.first_apron:
         return "🟠 Выше первого apron"
     return "🟢 Не выше первого apron"
-
-
-def contract_text(contract: PlayerContract, ledger: FinancialLedger) -> str:
-    years = sorted(contract.years, key=lambda year: year.season)
-    lines = [f"💰 <b>Контракт: {escape(contract.player_name)}</b>",
-        "Действующий" if contract.status == "active" else "Будущее продление" if contract.status == "upcoming" else "Расторгнут",
-        f"Общая сумма: {money(contract.total_value)}",
-        f"Гарантировано: {money(contract.total_guaranteed)}"]
-    for year in years:
-        option = {"player": " · опция игрока", "team": " · опция команды", "early_termination": " · досрочное прекращение"}.get(year.option, "")
-        lines.append(f"{year.season}: {money(year.salary)}{option}")
-    lines += ["", source_note(ledger)]
-    return "\n".join(lines)

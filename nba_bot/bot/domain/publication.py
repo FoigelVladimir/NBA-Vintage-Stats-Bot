@@ -1,3 +1,4 @@
+from typing import Any
 """Publication decisions have no SQL, HTTP or source-adapter dependencies."""
 from bot.schemas.sync import SnapshotInput, StoredSnapshot
 
@@ -19,7 +20,7 @@ def observed_fields(value, path="value") -> frozenset[str]:
     return frozenset(fields)
 
 
-def publication_fields(kind, payload, fields):
+def publication_fields(kind: str, payload: dict[str, Any], fields: frozenset[str]) -> frozenset[str]:
     """Compare source facts, excluding presentation and scheduled zero placeholders."""
     import re
     if kind == "get_current_season_stats":

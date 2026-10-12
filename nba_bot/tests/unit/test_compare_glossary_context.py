@@ -27,9 +27,15 @@ async def test_glossary_return_keeps_players_and_seasons(monkeypatch):
     from unittest.mock import AsyncMock
     from bot.handlers.glossary import handle_compare_glossary_return
     from tests.conftest import create_mock_callback
+    from tests.conftest import MockStatsProvider
+    from bot.services.handler_services import HandlerServices
+    from bot.services.official_analytics_service import OfficialAnalyticsService
+    from bot.services.player_search import PlayerSearchService
+    provider = MockStatsProvider()
+    services = HandlerServices(provider, OfficialAnalyticsService(provider), PlayerSearchService())
     render=AsyncMock()
     monkeypatch.setattr('bot.handlers.compare.render_and_send_comparison',render)
     callback=create_mock_callback('cmpback:'+pack_context(2544,1629029,'season','2015-16','2025-26'))
-    await handle_compare_glossary_return(callback)
+    await handle_compare_glossary_return(callback, services=services)
     render.assert_awaited_once_with(callback.message,p1_id=2544,p2_id=1629029,
-        compare_mode='season',season1='2015-16',season2='2025-26',is_edit=True)
+        compare_mode='season',season1='2015-16',season2='2025-26',is_edit=True,services=services)

@@ -1,5 +1,6 @@
 """Keyboards and CallbackData for the Historical Seasons Archive Hub."""
 from typing import Any, Optional, Sequence
+
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -11,7 +12,6 @@ from bot.schemas.archive import (
     PlayoffsSeriesEntryDTO,
     SeasonDraftDTO,
 )
-
 
 
 class ArchiveDraftCallback(CallbackData, prefix="arch_draft"):
@@ -358,7 +358,7 @@ def get_season_card_kb(
     ])
 
     # Unannounced season-end results are unavailable; the saved draft and standings stay accessible.
-    from bot.services.local_stats_provider import current_season
+    from bot.schemas.operations import current_season
     if start_year >= int(current_season()[:4]):
         season_end_labels = {"🎖 All-NBA", "🛡 All-Defensive", "👶 All-Rookie", "🏆 Сетка плей-офф"}
         buttons = [[button for button in row if button.text not in season_end_labels]
@@ -382,7 +382,6 @@ def get_archive_roster_kb(
     """Build interactive paginated keyboard for historical team roster with player links."""
     from bot.keyboards.player import PlayerNavCallback
 
-    clean_season = season_id.replace("-", "_")
     total_players = len(players)
     total_pages = max(1, (total_players + page_size - 1) // page_size)
     current_page = max(1, min(page, total_pages))
@@ -394,11 +393,10 @@ def get_archive_roster_kb(
     buttons: list[list[InlineKeyboardButton]] = []
     current_row: list[InlineKeyboardButton] = []
 
-    from bot.database.primary_history import rows
-    known={r['id'] for r in rows('SELECT id FROM players')}
     for p in page_players:
         p_id = getattr(p, "player_id", getattr(p, "id", 0))
-        if p_id not in known: continue
+        if not p_id:
+            continue
         p_name = getattr(p, "full_name", getattr(p, "name", "Игрок"))
         p_pos = getattr(p, "position", "")
         p_pos = p_pos if p_pos and p_pos != "N/A" else "—"
@@ -409,7 +407,7 @@ def get_archive_roster_kb(
                 callback_data=PlayerNavCallback(
                     player_id=p_id,
                     action="card",
-                    back_to=f"hist_roster_{team_id}_{clean_season}",
+                    back_to=f"ar{team_id:x}.{season_id[:4]}.{current_page}",
                 ).pack(),
             )
         )
@@ -485,9 +483,9 @@ def get_all_nba_kb(
     decade: str,
 ) -> InlineKeyboardMarkup:
     """Build interactive keyboard with clickable player buttons leading to player cards."""
+    clean_season = season_id.replace("-", "_")
     from bot.keyboards.player import PlayerNavCallback
 
-    clean_season = season_id.replace("-", "_")
     buttons: list[list[InlineKeyboardButton]] = []
 
     # Player buttons grouped 2 per row
@@ -539,9 +537,9 @@ def get_all_star_kb(
     summary: Optional[AllStarGameSummaryDTO] = None,
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for All-Star Game summary screen with interactive participant cards."""
+    clean_season = season_id.replace("-", "_")
     from bot.keyboards.player import PlayerNavCallback
 
-    clean_season = season_id.replace("-", "_")
     clean_decade = decade.replace(" ", "")
     buttons: list[list[InlineKeyboardButton]] = []
 
@@ -606,9 +604,9 @@ def get_all_rookie_kb(
     decade: str = "1990s",
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for All-Rookie 1st team with player profile buttons."""
+    clean_season = season_id.replace("-", "_")
     from bot.keyboards.player import PlayerNavCallback
 
-    clean_season = season_id.replace("-", "_")
     clean_decade = decade.replace(" ", "")
     buttons: list[list[InlineKeyboardButton]] = []
 
@@ -658,9 +656,9 @@ def get_all_defensive_kb(
     decade: str = "1990s",
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for All-Defensive 1st & 2nd teams with separated player buttons."""
+    clean_season = season_id.replace("-", "_")
     from bot.keyboards.player import PlayerNavCallback
 
-    clean_season = season_id.replace("-", "_")
     clean_decade = decade.replace(" ", "")
     buttons: list[list[InlineKeyboardButton]] = []
 
@@ -871,6 +869,7 @@ def get_archive_draft_kb(
     per_page: int = 10,
 ) -> InlineKeyboardMarkup:
     """Build interactive navigation keyboard for Draft History Hub with round toggles, pagination, and player cards."""
+    clean_season = season_id.replace("-", "_")
     from bot.keyboards.player import PlayerNavCallback
 
     round_picks = [p for p in draft.picks if (p.round_num or 0) == round_num]
@@ -933,7 +932,6 @@ def get_archive_draft_kb(
 
     # Row 3: Player profile buttons
     player_buttons: list[InlineKeyboardButton] = []
-    clean_season = season_id.replace("-", "_")
     for p in page_picks:
         if not p.player_id or not p.player_name:
             continue

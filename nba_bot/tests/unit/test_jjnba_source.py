@@ -53,7 +53,7 @@ def test_update_date_required_and_not_replaced_by_fetch_date():
     assert ledger.source_updated_at < ledger.as_of
     from bot.services.finance import source_note, ranked_payrolls
     assert len(ranked_payrolls(ledger)) == 30
-    assert "Оценочные показатели" in source_note(ledger)
+    assert "Оценка платежки" in source_note(ledger) and "⚠" not in source_note(ledger)
     assert "Данные устарели" not in source_note(ledger)
     assert "МСК" in source_note(ledger)
     assert "UTC" not in source_note(ledger)

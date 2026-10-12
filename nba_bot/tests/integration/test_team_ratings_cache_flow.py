@@ -200,7 +200,7 @@ async def test_team_ratings_circuit_breaker_graceful_degradation(test_session: A
                 is_fallback=adapter.is_ratings_fallback,
             )
 
-            assert "⚠️ <i>Офлайн-снимок:" in rendered_text
+            assert "<i>Данные на" in rendered_text
             assert "МСК" in rendered_text
             # Verify monospace line width constraint (<= 28 chars)
             pre_start = rendered_text.find("<pre>") + len("<pre>")

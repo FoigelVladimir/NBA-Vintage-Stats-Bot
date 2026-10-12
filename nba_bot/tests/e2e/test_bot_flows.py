@@ -22,11 +22,12 @@ from tests.conftest import (
 
 
 @pytest.fixture(autouse=True)
-def setup_test_environment():
+def setup_test_environment(monkeypatch):
     """Ensure search service and stats provider are mocked for clean, fast E2E flows."""
     player_search_service.set_players(SAMPLE_PLAYERS_DATA)
     original_provider = player_module.stats_provider
     player_module.stats_provider = MockStatsProvider()
+    monkeypatch.setattr("bot.handlers.common.stats_provider", player_module.stats_provider)
     yield
     player_module.stats_provider = original_provider
 
@@ -167,7 +168,7 @@ async def test_e2e_player_callback_details_flow():
         details_text = chat_msg.answer.call_args[0][0]
 
     assert "LeBron James" in details_text
-    assert "Активен" in details_text
+    assert "Lakers" in details_text and "Статус:" not in details_text
 
 
 @pytest.mark.asyncio

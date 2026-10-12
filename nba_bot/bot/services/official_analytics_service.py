@@ -7,7 +7,10 @@ from bot.analytics.rules.era_registry import EraRegistry
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
 from bot.schemas.player import PlayerAccoladesDTO
 from bot.schemas.stats import PlayerSeasonStatsDTO
-from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
+from bot.services.base_stats_provider import (
+    BaseStatsProvider,
+    StatsServiceUnavailableError,
+)
 from bot.services.local_stats_provider import LocalStatsProvider
 
 
@@ -18,12 +21,16 @@ class OfficialAnalyticsService:
         """Initialize official analytics service with injected stats provider."""
         self.stats_provider = stats_provider or LocalStatsProvider()
 
+    async def read_career_accolades(self, player_id: int) -> PlayerAccoladesDTO:
+        """Keep synchronous archive I/O outside presentation and the event loop."""
+        return await asyncio.to_thread(self.get_player_career_accolades, player_id)
+
     @classmethod
     def get_player_career_accolades(cls, player_id: int) -> PlayerAccoladesDTO:
         """Return accolades held in the primary DB; uncovered archive fields stay empty."""
         from bot.analytics.rules.championships_history import get_player_championships
-        from bot.database.session import get_database_file_path
         from bot.database.archive_identity import unverified_source_ids
+        from bot.database.session import get_database_file_path
         database = get_database_file_path()
         if database is not None and database.is_file() and player_id in unverified_source_ids(str(database.resolve())):
             return PlayerAccoladesDTO()
@@ -35,22 +42,29 @@ class OfficialAnalyticsService:
         awards=[dict(award=award,season=season) for award,season in {(r['award'],r['season']) for r in awards}]
         values={'championships':get_player_championships(player_id)}
         finals=rows("SELECT season FROM archive_event_awards WHERE event='finals_mvp' AND player_id=?",(player_id,))
-        if finals: values['finals_mvp_count']=len(finals)
+        if finals:
+            values['finals_mvp_count']=len(finals)
         star_awards=rows("SELECT DISTINCT season FROM archive_event_awards WHERE event='all_star_mvp' AND player_id=?",(player_id,))
-        if star_awards: values['all_star_mvp_count']=len(star_awards)
+        if star_awards:
+            values['all_star_mvp_count']=len(star_awards)
         selections=rows('SELECT DISTINCT season FROM archive_all_star_selections WHERE player_id=?',(player_id,))
-        if selections: values['all_star_selections']=len(selections)
+        if selections:
+            values['all_star_selections']=len(selections)
         for name,award in [('mvp_count','mvp'),('dpoy_count','dpoy'),('sixth_man_count','smoy'),('clutch_poy_count','clutch_poy')]:
             count=sum(r['award']==award for r in awards)
-            if count: values[name]=count
+            if count:
+                values[name]=count
         for name,award in [('roty_year','roy'),('mip_year','mip')]:
             periods=[r['season'] for r in awards if r['award']==award]
-            if periods: values[name]='/'.join(periods)
+            if periods:
+                values[name]='/'.join(periods)
         for prefix,award,teams in [('all_nba','all_nba',[1,2,3]),('all_def','all_defensive',[1,2])]:
             for number in teams:
                 count=sum(r['award_type']==award and r['team_num']==number for r in honors)
-                if count: values[f'{prefix}_{number}'+{1:'st',2:'nd',3:'rd'}[number]]=count
-        if any(r['award_type']=='all_rookie' and r['team_num']==1 for r in honors): values['all_rookie_1st']=True
+                if count:
+                    values[f'{prefix}_{number}'+{1:'st',2:'nd',3:'rd'}[number]]=count
+        if any(r['award_type']=='all_rookie' and r['team_num']==1 for r in honors):
+            values['all_rookie_1st']=True
         return PlayerAccoladesDTO(**values)
 
     async def build_compare_payload(
@@ -87,7 +101,7 @@ class OfficialAnalyticsService:
                 if career is None:
                     raise StatsServiceUnavailableError("Нет данных о карьере игрока в новой базе.")
                 pts = float(getattr(career, "pts_per_game", 0.0))
-                reb = float(getattr(career, "reb_per_game", 0.0))
+                reb = career.reb_per_game
                 ast = float(getattr(career, "ast_per_game", 0.0))
                 stl = getattr(career, "stl_per_game", None)
                 blk = getattr(career, "blk_per_game", None)

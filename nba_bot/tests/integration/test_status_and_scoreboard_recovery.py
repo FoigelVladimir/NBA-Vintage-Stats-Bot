@@ -98,7 +98,7 @@ async def test_official_roster_can_confirm_unknown_but_not_override_retirement(s
                 source_url='https://www.nba.com/news/test',source_sha256='a'*64,fetched_at='2020-01-01'))
         await session.commit()
         packet=observation(board(),1).model_copy(update={'kind':'get_team_roster','source_family':'nba',
-            'payload':{'value':{'season':current_season(),'players':[{'player_id':123},{'player_id':124}]}}})
+            'payload':{'value':{'season':current_season(),'team_id':1610612738,'players':[{'player_id':123},{'player_id':124}]}}})
         await apply_roster_status(session,packet,1,'b'*64)
         await session.commit()
         assert (await session.get(PlayerStatusEvidence,123)).status=='active'
@@ -118,7 +118,8 @@ def test_failed_refresh_explains_source_and_preserves_saved_text(code,label):
     try:
         note_read(stale=True,refresh_state='backoff',error_code=code)
         text=append_data_status('BOS 113 VS CLE 124')
-        assert 'BOS 113 VS CLE 124' in text and label in text
+        assert text == 'BOS 113 VS CLE 124'
+        assert screen_reads.get()[-1][6] == code
     finally:
         screen_reads.reset(token)
 

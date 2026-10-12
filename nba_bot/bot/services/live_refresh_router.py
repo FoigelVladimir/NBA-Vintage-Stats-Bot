@@ -11,7 +11,7 @@ class LiveRefreshRouter:
     async def enqueue(self, repository, operation: str, arguments: dict, *,
                       priority: int, retry_failed: bool = True,
                       respect_retry_at: bool = True) -> int:
-        from bot.services.local_stats_provider import request_key
+        from bot.schemas.operations import request_key
 
         key = request_key(operation, arguments)
         at = None

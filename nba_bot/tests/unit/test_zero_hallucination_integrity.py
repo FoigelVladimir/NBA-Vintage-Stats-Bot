@@ -14,18 +14,29 @@ Validates:
 """
 import time
 from unittest.mock import patch
-import pytest
 
-from bot.analytics.rules.all_defensive_history import ALL_DEFENSIVE_HISTORICAL_REGISTRY
-from bot.analytics.rules.all_nba_history import ALL_NBA_HISTORICAL_ROSTERS
-from bot.analytics.rules.all_rookie_history import ALL_ROOKIE_HISTORICAL_REGISTRY
-from bot.analytics.rules.all_star_history import ALL_STAR_HISTORICAL_REGISTRY
-from bot.analytics.rules.playoffs_history import CURATED_PLAYOFFS_SERIES, build_playoffs_summary
+import pytest
+from bot.analytics.rules.all_defensive_history import (
+    get_all_defensive_team,
+)
+from bot.analytics.rules.all_nba_history import (
+    get_historical_all_nba_roster,
+)
+from bot.analytics.rules.all_rookie_history import (
+    get_all_rookie_team,
+)
+from bot.analytics.rules.all_star_history import (
+    get_all_star_history_record,
+)
+from bot.analytics.rules.playoffs_history import (
+    build_playoffs_summary,
+)
 from bot.analytics.rules.standings_history import get_historical_standings
+from bot.database.primary_history import rows
 from bot.database.repositories.all_star_repository import AllStarRepository
 from bot.database.repositories.honors_repository import HonorsRepository
-from bot.database.repositories.playoffs_repository import PlayoffsRepository
 from bot.database.repositories.player import PlayerRepository
+from bot.database.repositories.playoffs_repository import PlayoffsRepository
 from bot.database.repositories.standings_repository import StandingsRepository
 from bot.database.session import get_session
 from bot.keyboards.archive import (
@@ -34,13 +45,8 @@ from bot.keyboards.archive import (
     get_season_card_kb,
 )
 from bot.presentation.grid_formatter import format_playoffs_summary_view
-from bot.database.primary_history import rows
-from tests.fixtures.archive_contract import honor_periods, assert_saved_honor_identity
-from bot.analytics.rules.all_nba_history import get_historical_all_nba_roster
-from bot.analytics.rules.all_defensive_history import get_all_defensive_team
-from bot.analytics.rules.all_rookie_history import get_all_rookie_team
-from bot.analytics.rules.all_star_history import get_all_star_history_record
 from bot.presentation.playoff_stage import describe_stage
+from tests.fixtures.archive_contract import assert_saved_all_star_identity, assert_saved_honor_identity, honor_periods
 
 ALL_NBA_HISTORICAL_ROSTERS = {period: get_historical_all_nba_roster(period) for period in honor_periods('all_nba')}
 ALL_DEFENSIVE_HISTORICAL_REGISTRY = {period: get_all_defensive_team(period) for period in honor_periods('all_defensive')}
@@ -178,7 +184,7 @@ def test_all_star_zero_mock_players():
         if rec.rosters:
             for conf_roster in rec.rosters.values():
                 for p in conf_roster.all_players:
-                    assert p.player_id >= 0
+                    assert_saved_all_star_identity(p)
                     assert "mock" not in p.full_name.lower()
                     assert "placeholder" not in p.full_name.lower()
 

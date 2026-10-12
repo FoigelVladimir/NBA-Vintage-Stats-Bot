@@ -1,0 +1,12 @@
+{
+  "player_id": 78049,
+  "player_name": "Bill Russell",
+  "status": "retired",
+  "effective_at": "2022-07-31",
+  "date_precision": "confirmation_date",
+  "retirement_year": 1969,
+  "source_url": "https://www.nba.com/news/celtics-legend-11-time-nba-champion-bill-russell-dies-at-88",
+  "retrieved_at": "2026-10-11T23:10:39.381559+00:00",
+  "evidence_kind": "selected_fact_from_official_nba_article",
+  "claim": "The NBA article explicitly confirms retirement in 1969; status is confirmed as of its publication, not an invented exact retirement day."
+}

@@ -1,6 +1,7 @@
 """Team repository for interacting with the teams table."""
 from typing import Any, Optional, Sequence
-from sqlalchemy import select
+
+from sqlalchemy import select, union
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +14,15 @@ class TeamRepository(BaseRepository[Team]):
 
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(Team, session)
+
+    async def get_seasons(self, team_id: int) -> list[str]:
+        """Return seasons backed by appearances or stored team ratings."""
+        from bot.database.models import TeamRating, TeamSeasonAppearance
+        query = union(
+            select(TeamSeasonAppearance.season).where(TeamSeasonAppearance.team_id == team_id),
+            select(TeamRating.season).where(TeamRating.team_id == team_id),
+        ).order_by("season")
+        return sorted(await self.session.scalars(query), reverse=True)
 
     async def get_by_abbreviation(self, abbreviation: str) -> Optional[Team]:
         """Fetch a team by its 3-letter abbreviation (e.g. 'LAL', 'BOS').

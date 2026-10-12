@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from bot.database.models import DataSnapshot, LivePlayerGame, Player, Team, SyncJob
 from bot.services.refresh_policy import refresh_policy
 from bot.database.repositories.sync import SyncRepository
-from bot.services.local_stats_provider import RESULT_TYPES, current_season, request_key
+from bot.schemas.operations import RESULT_TYPES, current_season, request_key
 
 if TYPE_CHECKING:
     from bot.services.local_stats_provider import LocalStatsProvider

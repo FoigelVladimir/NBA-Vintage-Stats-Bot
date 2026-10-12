@@ -1,13 +1,17 @@
 """General archive mechanisms, tested on the isolated primary snapshot."""
 import sqlite3
+
 import pytest
+from bot.database.archive_read_repository import get_archive_draft, get_player_on_off
+from bot.database.primary_history import season_awards
 from bot.database.session import get_database_file_path
-from bot.database.archive_read_repository import get_archive_draft,get_player_on_off
-from bot.handlers.player import format_full_season_detail,season_report_pages
-from bot.presentation.grid_formatter import format_game_log_header,format_head_to_head_screen
+from bot.handlers.player import format_full_season_detail, season_report_pages
+from bot.presentation.grid_formatter import (
+    format_game_log_header,
+    format_head_to_head_screen,
+)
 from bot.services.local_stats_provider import LocalStatsProvider
 from bot.services.official_analytics_service import OfficialAnalyticsService
-from bot.database.primary_history import season_awards
 
 
 def test_historical_draft_identity_and_unknown_numbers():
@@ -20,10 +24,16 @@ def test_historical_draft_identity_and_unknown_numbers():
 
 
 @pytest.mark.parametrize('season,tri,count',[('1946-47','CHS',16),('1984-85','BOS',13)])
-def test_source_rosters_have_no_unresolved_members(season,tri,count):
+@pytest.mark.asyncio
+async def test_source_rosters_have_no_unresolved_members(season,tri,count):
+    provider = LocalStatsProvider()
     with sqlite3.connect(get_database_file_path()) as db:
         assert db.execute("SELECT count(*) FROM team_season_appearances WHERE season=? AND team_tri=? AND season_type='Regular Season'",(season,tri)).fetchone()[0]==count
-        assert db.execute("SELECT count(*) FROM team_season_appearances a LEFT JOIN players p ON p.id=a.player_id WHERE a.season=? AND a.team_tri=? AND p.id IS NULL",(season,tri)).fetchone()[0]==0
+        ids = [row[0] for row in db.execute("SELECT player_id FROM team_season_appearances WHERE season=? AND team_tri=?",(season,tri))]
+    # An archive card is valid without membership in today's NBA catalogue.
+    for pid in ids:
+        bio = await provider.get_player_bio(pid)
+        assert bio.player_id == pid and bio.name
 
 
 @pytest.mark.parametrize('player,season',[(2544,'2024-25'),(1629029,'2023-24'),(201939,'2015-16')])
@@ -34,7 +44,11 @@ def test_on_off_is_explicit_and_period_specific(player,season):
 
 
 @pytest.mark.asyncio
-async def test_season_benchmarks_and_comparison_preserve_periods():
+async def test_season_benchmarks_and_comparison_preserve_periods(production_writer):
+    await _check_season_benchmarks()
+
+
+async def _check_season_benchmarks():
     provider=LocalStatsProvider()
     stats=await provider.get_season_detail(2544,'2024-25')
     advanced=await provider.get_advanced_stats(2544,season='2024-25')

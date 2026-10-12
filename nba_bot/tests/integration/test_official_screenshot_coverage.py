@@ -42,7 +42,7 @@ async def test_every_historical_season_source_to_provider_and_navigation(start):
 
 
 @pytest.mark.asyncio
-async def test_current_membership_renders_without_invented_results(monkeypatch):
+async def test_current_membership_renders_without_invented_results(monkeypatch, production_writer):
     monkeypatch.setattr('bot.services.local_stats_provider.current_season', lambda: '2026-27')
     standings = await LocalStatsProvider().get_standings('2026-27')
     assert len(standings.east) == len(standings.west) == 15

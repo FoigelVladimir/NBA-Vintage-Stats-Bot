@@ -3,12 +3,11 @@
 Original rows and their source hashes remain the evidence. This reads immutable
 archive inputs once per database, without relabelling candidates as verified.
 """
+import hashlib
+import sqlite3
 from collections import defaultdict
 from functools import lru_cache
-import hashlib
 from pathlib import Path
-import sqlite3
-
 
 FIELDS = ("games", "points", "field_goals", "field_goal_attempts", "three_pointers",
           "three_point_attempts", "free_throws", "free_throw_attempts", "rebounds", "assists")
@@ -96,9 +95,19 @@ def unverified_source_ids(database: str) -> dict[int, int]:
     with sqlite3.connect(Path(database).as_uri() + "?mode=ro", uri=True) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_id_crosswalk'").fetchone():
             return {}
-        return {int(nba): internal_id(bref) for bref, nba in db.execute(
-            "SELECT bref_player_id,nba_person_id FROM archive_player_id_crosswalk WHERE mapping_status='unique_name_candidate' AND nba_person_id IS NOT NULL")
-            if (bref, int(nba)) not in links}
+        candidates: dict[int, set[str]] = defaultdict(set)
+        confirmed: set[int] = set()
+        for bref, nba, status in db.execute(
+            "SELECT bref_player_id,nba_person_id,mapping_status FROM archive_player_id_crosswalk WHERE nba_person_id IS NOT NULL"):
+            nba_id = int(nba)
+            if status == "verified_biography_match" or (status == "unique_name_candidate" and (bref, nba_id) in links):
+                confirmed.add(nba_id)
+            elif status == "unique_name_candidate":
+                candidates[nba_id].add(bref)
+        # A legacy name candidate must not displace a proved NBA subject, or
+        # choose one of several archive subjects sharing the proposed ID.
+        return {nba: internal_id(next(iter(subjects))) for nba, subjects in candidates.items()
+                if nba not in confirmed and len(subjects) == 1}
 
 
 @lru_cache(maxsize=4)
@@ -114,3 +123,35 @@ def source_identities(database: str) -> dict[int, str]:
                 raise ValueError("source identity collision")
             identities[pid] = bref
         return identities
+
+
+def resolve_archive_player_id(db: sqlite3.Connection, bref: str) -> int:
+    """A source identity is sufficient; a proposed positive NBA identity is not."""
+    if not db.execute("SELECT 1 FROM candidate_player WHERE bref_player_id=?", (bref,)).fetchone():
+        raise ValueError("selection has no source player: " + bref)
+    candidates = db.execute(
+        "SELECT nba_person_id,mapping_status FROM archive_player_id_crosswalk "
+        "WHERE bref_player_id=? AND nba_person_id IS NOT NULL", (bref,)
+    ).fetchall()
+    proven = {int(r[0]) for r in candidates if r[1] == "verified_biography_match" or
+              (r[1] == "unique_name_candidate" and linked_by_fingerprint(db, bref, int(r[0])))}
+    if len(proven) > 1:
+        raise ValueError("conflicting verified identities: " + bref)
+    if proven:
+        nba_id = next(iter(proven))
+        subjects = db.execute("SELECT bref_player_id,mapping_status FROM archive_player_id_crosswalk WHERE nba_person_id=?", (nba_id,)).fetchall()
+        confirmed_subjects = {r[0] for r in subjects if r[1] == "verified_biography_match" or
+                              (r[1] == "unique_name_candidate" and linked_by_fingerprint(db, r[0], nba_id))}
+        if len(confirmed_subjects) != 1:
+            raise ValueError("conflicting confirmed archive subjects: " + str(nba_id))
+        return nba_id
+    has_identities = db.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_identity'").fetchone()
+    stored = db.execute("SELECT internal_id FROM archive_player_identity WHERE bref_player_id=?", (bref,)).fetchall() if has_identities else []
+    identities = {int(r[0]) for r in stored}
+    if len(identities) > 1:
+        raise ValueError("conflicting source identities: " + bref)
+    pid = next(iter(identities)) if identities else internal_id(bref)
+    collisions = db.execute("SELECT bref_player_id FROM archive_player_identity WHERE internal_id=?", (pid,)).fetchall() if has_identities else []
+    if pid >= 0 or any(r[0] != bref for r in collisions):
+        raise ValueError("source identity collision")
+    return pid

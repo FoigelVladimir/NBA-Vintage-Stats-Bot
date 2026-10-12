@@ -136,10 +136,10 @@ def parse_champion_caption(text):
     heading = re.search(r'(\d{4}-\d{2}) NBA CHAMPION ([^\n]+)', text)
     if not heading:
         return
-    caption = text[heading.end():].strip().split('\n\n', 1)[0]
-    if not re.search(r'(?:Row|Standing|Seated).*:', caption):
+    caption = re.split(r'\n(?:FINAL STANDINGS|TEAM STATISTICS)\b', text[heading.end():].strip(), maxsplit=1)[0].split('\n\n', 1)[0]
+    if not re.search(r'(?:Row|Standing|Seated|From Left).*:', caption):
         return
-    sections = re.split(r'(?:Front|Middle|Back|Second|Third|Fourth) Row\s*\([^)]*\):', caption)
+    sections = re.split(r'(?:Front|Middle|Back|Second|Third|Fourth) Row\s*\([^)]*\):|From Left:|Standing:|Seated:|\.?\s*Not pictured:', caption)
     for section in sections:
         staff_list = False
         for token in re.split(r',|\s+and\s+', ' '.join(section.split())):
@@ -150,6 +150,8 @@ def parse_champion_caption(text):
                 staff_list = True
             if staff_list:
                 continue  # Never infer where a collective staff list ends.
+            if re.search(r'\b(?:Head Coach|Assistant Coach|Trainer|Manager)\b', raw):
+                continue  # An individually titled staff member does not hide following players.
             name = re.sub(r'^(?:Captain|Player/Coach|Player-Coach)\s+', '', raw)
             yield heading[1], heading[2].strip(), name, raw, caption
 

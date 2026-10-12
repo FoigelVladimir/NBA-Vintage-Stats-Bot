@@ -9,7 +9,7 @@ from bot.handlers.team import format_standings_text
 
 
 @pytest.mark.asyncio
-async def test_twenty_simultaneous_historical_responses_p95(record_property):
+async def test_twenty_simultaneous_historical_responses_p95(record_property, production_writer):
     provider = LocalStatsProvider()
 
     async def prepare(number):

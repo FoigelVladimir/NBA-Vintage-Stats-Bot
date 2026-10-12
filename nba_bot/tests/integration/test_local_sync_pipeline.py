@@ -85,7 +85,8 @@ async def test_nightly_uses_bounded_game_window_instead_of_entire_season(maker):
     async with maker() as session:
         job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
         assert job is None
-        daily = list(await session.scalars(select(SyncJob).where(SyncJob.operation == "get_player_game_batch")))
+        assert not list(await session.scalars(select(SyncJob).where(SyncJob.operation == "get_player_game_batch")))
+        daily = list(await session.scalars(select(SyncJob).where(SyncJob.operation == "get_scoreboard")))
         assert len(daily) == 3
         assert all(row.state == "pending" for row in daily)
 
@@ -311,6 +312,7 @@ def test_status_never_invents_observation_time():
     try:
         note_read(unavailable=True,queued=True)
         text = append_data_status("Статистика")
-        assert "очереди" in text and "UTC" not in text
+        assert text == "Статистика"  # No observation means no invented timestamp.
+        assert screen_reads.get()[0][3] is True  # Scheduling evidence is retained internally.
     finally:
         screen_reads.reset(token)

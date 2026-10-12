@@ -1,14 +1,19 @@
 """Persist verified game appearances and dated roster snapshots separately."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from typing import Sequence
-import asyncio
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.database.models import Player, TeamRosterSnapshot, TeamSeasonAppearance, SourceIssue
+from bot.database.models import (
+    Player,
+    SourceIssue,
+    TeamRosterSnapshot,
+    TeamSeasonAppearance,
+)
 from bot.database.write_operations import write_transaction
 from bot.schemas.team import TeamRosterSnapshotDTO, TeamSeasonAppearanceDTO
 
@@ -53,6 +58,24 @@ class SeasonRosterRepository:
     async def _query_id(self, player_id: int) -> int:
         if player_id >= 0:
             return player_id
+        from bot.database.archive_identity import resolve_archive_player_id
+        from bot.database.archive_read_repository import _bref_player_id, _connect
+
+        def confirmed_alias() -> int:
+            connection = _connect()
+            if connection is None:
+                return player_id
+            try:
+                bref = _bref_player_id(connection, player_id)
+                return resolve_archive_player_id(connection, bref) if bref else player_id
+            except ValueError:
+                return player_id
+            finally:
+                connection.close()
+
+        canonical = await asyncio.to_thread(confirmed_alias)
+        if canonical != player_id:
+            return canonical
         ids = await self._source_ids()
         return next((nba for nba, source in ids.items() if source == player_id), player_id)
 
@@ -84,6 +107,10 @@ class SeasonRosterRepository:
                 positions[player_id] = observed
         return positions
 
+    async def get_jerseys(self, player_ids: Sequence[int], team_id: int, season: str) -> dict[int, str]:
+        from bot.database.season_player_context import jerseys_for
+        return await asyncio.to_thread(jerseys_for, player_ids, team_id, season)
+
     async def has_excluded_appearances(self, team_id: int, season: str,
                                        season_type: str = "Regular Season") -> bool:
         return bool(await self.session.scalar(select(TeamSeasonAppearance.id).where(
@@ -98,13 +125,14 @@ class SeasonRosterRepository:
         result = await self.session.execute(
             select(TeamSeasonAppearance)
             .where(
-                TeamSeasonAppearance.player_id == query_id,
+                TeamSeasonAppearance.player_id.in_({player_id, query_id}),
                 TeamSeasonAppearance.season_type == season_type,
                 trusted_participation(),
             )
             .order_by(TeamSeasonAppearance.season.desc(), TeamSeasonAppearance.team_tri)
         )
-        return [row for row in await self._appearances(result.scalars()) if row.player_id == player_id]
+        return [row.model_copy(update={"player_id": player_id}) for row in await self._appearances(result.scalars())
+                if row.player_id in {player_id, query_id}]
 
     async def get_appearances(
         self, team_id: int, season: str, season_type: str = "Regular Season"
@@ -128,14 +156,15 @@ class SeasonRosterRepository:
         result = await self.session.execute(
             select(TeamSeasonAppearance)
             .where(
-                TeamSeasonAppearance.player_id == query_id,
+                TeamSeasonAppearance.player_id.in_({player_id, query_id}),
                 TeamSeasonAppearance.season == season,
                 TeamSeasonAppearance.season_type == season_type,
                 trusted_participation(),
             )
             .order_by(TeamSeasonAppearance.team_tri, TeamSeasonAppearance.team_id)
         )
-        return [row for row in await self._appearances(result.scalars()) if row.player_id == player_id]
+        return [row.model_copy(update={"player_id": player_id}) for row in await self._appearances(result.scalars())
+                if row.player_id in {player_id, query_id}]
 
     async def get_multi_team_player_ids(
         self, player_ids: Sequence[int], season: str, season_type: str = "Regular Season"
@@ -143,7 +172,8 @@ class SeasonRosterRepository:
         if not player_ids:
             return set()
         ids = await self._source_ids()
-        query_ids = [await self._query_id(pid) for pid in player_ids]
+        aliases = {await self._query_id(pid): pid for pid in player_ids}
+        query_ids = list(set(player_ids) | set(aliases))
         result = await self.session.execute(
             select(TeamSeasonAppearance.player_id, TeamSeasonAppearance.team_id, TeamSeasonAppearance.source)
             .where(
@@ -156,13 +186,15 @@ class SeasonRosterRepository:
         teams = {}
         for pid, team, source in result:
             resolved = ids.get(pid, pid) if source == 'bref_v56' else pid
+            resolved = aliases.get(resolved, resolved)
             if resolved in player_ids:
                 teams.setdefault(resolved, set()).add(team)
         return {pid for pid, clubs in teams.items() if len(clubs) >= 2}
 
     async def get_season_clubs(self, player_ids: Sequence[int], season: str) -> dict[int, list[str]]:
         ids = await self._source_ids()
-        query_ids = [await self._query_id(pid) for pid in player_ids]
+        aliases = {await self._query_id(pid): pid for pid in player_ids}
+        query_ids = list(set(player_ids) | set(aliases))
         records = (await self.session.execute(select(TeamSeasonAppearance.player_id,
             TeamSeasonAppearance.team_name, TeamSeasonAppearance.source).where(TeamSeasonAppearance.player_id.in_(query_ids),
             TeamSeasonAppearance.season == season,
@@ -170,6 +202,7 @@ class SeasonRosterRepository:
         result = {}
         for pid, name, source in records:
             resolved = ids.get(pid, pid) if source == 'bref_v56' else pid
+            resolved = aliases.get(resolved, resolved)
             if resolved in player_ids:
                 result.setdefault(resolved, set()).add(name)
         return {pid: sorted(names) for pid, names in result.items()}

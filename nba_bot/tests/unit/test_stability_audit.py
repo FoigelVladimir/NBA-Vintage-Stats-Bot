@@ -64,9 +64,8 @@ async def test_startup_with_empty_database_initializes_archive_and_stops_writer(
     monkeypatch.setattr(main, "db_writer", writer)
     monkeypatch.setattr(main, "get_session", sessions)
     search = PlayerSearchService()
-    monkeypatch.setattr(main, "player_search_service", search)
     try:
-        await main.on_startup()
+        await main.on_startup(search)
         assert writer.is_running
         assert search._cached_records == []
         async with sessions() as session:

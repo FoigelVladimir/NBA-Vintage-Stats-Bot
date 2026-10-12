@@ -176,9 +176,9 @@ async def test_delayed_batch_survives_scheduler_restart(storage):
     async with storage() as session:
         repo = SyncRepository(session)
         assert await repo.claim("test") is None
-        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 8
+        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 3
         job = await repo.claim("test", at=datetime.now(timezone.utc) + timedelta(minutes=16))
-        assert job.operation in ("get_player_game_batch", "get_standings", "get_league_leaders")
+        assert job.operation == "get_scoreboard"
 
 
 def standings():

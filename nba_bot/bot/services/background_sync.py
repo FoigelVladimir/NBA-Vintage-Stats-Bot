@@ -1,12 +1,15 @@
 """Bounded worker for durable refresh jobs. Only explicit registered handlers run."""
 import asyncio
-from collections.abc import Awaitable, Callable
 import logging
 import random
+import time
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from bot.database.repositories.sync import SyncRepository
 from bot.schemas.sync import SnapshotInput
+from bot.services.snapshot_publication import SnapshotPublicationService
 
 logger = logging.getLogger(__name__)
 SyncHandler = Callable[[dict], Awaitable[SnapshotInput]]
@@ -56,8 +59,13 @@ class BackgroundSyncWorker:
                 operations=operations, excluded_operations=excluded)
         if job is None:
             return False
-        from bot.services.request_budget import RefreshBudget, refresh_budget
+        started = time.monotonic()
+        if job.scheduled_at is not None:
+            logger.info("[SYNC TIMING] job=%s operation=%s due=%s wait_ms=%d",
+                        job.job_id, job.operation, job.scheduled_at.isoformat(),
+                        max(0, (datetime.now(timezone.utc)-job.scheduled_at).total_seconds()*1000))
         from bot.services.refresh_policy import POLICIES
+        from bot.services.request_budget import RefreshBudget, refresh_budget
         limit = POLICIES[job.operation].attempts if job.operation in POLICIES else 3
         initial = max(0, limit - job.network_attempts)
         budget = RefreshBudget(remaining=initial, priority=job.priority)
@@ -94,12 +102,12 @@ class BackgroundSyncWorker:
             observation = await asyncio.wait_for(handler(job.arguments), timeout=self.request_timeout)
             expected_key = job.data_key
             if job.operation in ("get_scoreboard_fallback", "get_game_box_score_fallback"):
-                from bot.services.local_stats_provider import request_key
+                from bot.schemas.operations import request_key
                 expected_key = request_key(job.operation.removesuffix("_fallback"), job.arguments)
             if not isinstance(observation, SnapshotInput) or observation.data_key != expected_key:
                 raise ValueError("handler returned wrong snapshot contract/key")
             async with self.session_factory() as session:
-                _, accepted, reason = await SyncRepository(session).publish(observation, job=job)
+                _, accepted, reason = await SnapshotPublicationService(session).publish(observation, job=job)
                 logger.info("Snapshot job=%s operation=%s accepted=%s reason=%s",
                             job.job_id, job.operation, accepted, reason)
                 if reason == "lease_lost":
@@ -128,14 +136,16 @@ class BackgroundSyncWorker:
             raise
         except Exception as exc:
             # Raw request errors can contain URLs/credentials; persist only the class name.
-            from bot.services.source_policy import SourceBackpressure
             from bot.services.finance import FinanceNotReady
+            from bot.services.source_policy import SourceBackpressure
             logger.warning("Refresh failed job=%s operation=%s arguments=%s attempt=%s error=%s",
                            job.job_id, job.operation, job.arguments, job.attempts, type(exc).__name__)
             async with self.session_factory() as session:
+                from bot.services.active_career_source import (
+                    CareerAbsenceUnconfirmedError,
+                )
                 from bot.services.nba_web_boxscore import UnsynchronizedBoxScoreError
                 from bot.services.raw_boxscore import BoxScoreReferencePendingError
-                from bot.services.active_career_source import CareerAbsenceUnconfirmedError
                 if isinstance(exc, CareerAbsenceUnconfirmedError):
                     await SyncRepository(session).finish(job, error_code="career_absence_unconfirmed",
                         network_attempts=initial - budget.remaining,
@@ -147,7 +157,7 @@ class BackgroundSyncWorker:
                         retry_seconds=30, max_attempts=self.max_attempts)
                     return True
                 if isinstance(exc, FinanceNotReady):
-                    from datetime import datetime, timedelta, timezone
+                    from datetime import timedelta
                     from math import ceil
                     now = datetime.now(timezone.utc)
                     retry = now.replace(hour=6, minute=0, second=0, microsecond=0)
@@ -158,12 +168,12 @@ class BackgroundSyncWorker:
                         retry_seconds=max(1, ceil((retry - now).total_seconds())), max_attempts=1)
                     return True
                 if isinstance(exc, SourceBackpressure):
-                    from datetime import datetime, timedelta, timezone
+                    from datetime import timedelta
                     now = datetime.now(timezone.utc)
                     pause_key = "source-pause:" + exc.origin
                     previous_pause = await SyncRepository(session).latest(pause_key)
                     if previous_pause is None or datetime.fromisoformat(previous_pause.payload["until"]) <= now:
-                        await SyncRepository(session).publish(SnapshotInput(
+                        await SnapshotPublicationService(session).publish(SnapshotInput(
                             data_key=pause_key, kind="source_pause",
                             payload={"status": exc.status, "until": (now + timedelta(seconds=exc.retry_seconds)).isoformat()},
                             source="internal:transport", source_version="1", source_family="internal", fetched_at=now))
@@ -173,6 +183,8 @@ class BackgroundSyncWorker:
                     max_attempts=1 if budget.remaining == 0 else self.max_attempts,
                     consume_attempt=not isinstance(exc, SourceBackpressure) or exc.attempted)
         finally:
+            logger.info("[SYNC TIMING] job=%s operation=%s elapsed_ms=%d",
+                        job.job_id, job.operation, (time.monotonic()-started)*1000)
             refresh_budget.reset(budget_token)
         return True
 

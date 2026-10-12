@@ -128,7 +128,7 @@ async def test_main_keyboard_preserves_favorite_club(test_session):
     await repo.set_favorite_team(user_id=2001, team_id=1610612738)
 
     # Synchronous helper with user_id using L1 cache
-    kb_sync = get_main_keyboard(user_id=2001)
+    kb_sync = get_main_keyboard(favorite_team_tri="BOS", user_id=2001)
     btn_texts = [btn.text for row in kb_sync.keyboard for btn in row if hasattr(btn, "text")]
     assert any("⭐ Мой клуб (BOS)" in text for text in btn_texts)
 

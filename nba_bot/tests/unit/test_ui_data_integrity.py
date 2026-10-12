@@ -103,7 +103,7 @@ async def test_career_unknown_and_real_zero(monkeypatch, row, expected, bio):
     assert career.stl_total == expected
     assert career.blk_total == expected
     text = format_career_view(bio, career)
-    assert ("Перехваты (STL): <b>Нет данных</b>" in text) == (expected is None)
+    assert ("Перехваты (STL): <b>—</b>" in text) == (expected is None)
     if expected is not None:
         assert career.min_total == 200
         assert career.stl_per_game == 0
@@ -288,9 +288,11 @@ async def test_retired_advanced_uses_observed_period(monkeypatch, bio):
     requests._screens.clear()
     provider = SimpleNamespace(get_player_bio=AsyncMock(return_value=bio),
                                get_current_season_stats=AsyncMock(return_value=PlayerSeasonStatsDTO(season="2010-11")),
+                               get_season_detail=AsyncMock(return_value=PlayerSeasonStatsDTO(season="2010-11")),
                                get_advanced_stats=AsyncMock(return_value=PlayerAdvancedStatsDTO(season="2010-11", ts_pct=.5)))
     monkeypatch.setattr(player, "stats_provider", provider)
     cb = callback()
     await handle_player_nav_callback(cb, PlayerNavCallback(action="advanced", player_id=1))
     assert "2010-11" in cb.message.edit_text.call_args.kwargs["text"]
+    await handle_player_nav_callback(cb, PlayerNavCallback(action="season_detail", player_id=1, sub_key="2010-11", page=2))
     assert "50%" in cb.message.edit_text.call_args.kwargs["text"]
