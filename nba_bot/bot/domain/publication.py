@@ -1,6 +1,7 @@
 from typing import Any
 """Publication decisions have no SQL, HTTP or source-adapter dependencies."""
 from bot.schemas.sync import SnapshotInput, StoredSnapshot
+from bot.domain.boxscore_identity import previous_boxscore_fields
 
 def observed_fields(value, path="value") -> frozenset[str]:
     """Presence includes entity identity, so a truncated roster cannot replace a fuller one."""
@@ -110,7 +111,7 @@ def rejection_reason(observation: SnapshotInput, previous: StoredSnapshot | None
         elif rank[observation.coverage_status] < rank[previous.coverage_status]:
             reason = "less_complete_response"
         elif not publication_fields(observation.kind, observation.payload, observation.known_fields).issuperset(
-                publication_fields(previous.kind, previous.payload, previous.known_fields)):
+                previous_boxscore_fields(publication_fields(previous.kind, previous.payload, previous.known_fields), observation, previous)):
             reason = "lost_known_fields"
         if reason is None and observation.kind == "get_scoreboard":
             old_games = {g["game_id"]: g for g in previous.payload["value"]["games"]}

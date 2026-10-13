@@ -22,24 +22,33 @@ def storage_health(database):
             snapshots = db.execute('SELECT source,max(fetched_at) FROM data_snapshots WHERE accepted=1 GROUP BY source').fetchall()
             latest = db.execute('''SELECT kind,fetched_at,fresh_until,game_status,
                 COALESCE(json_extract(payload,'$.value.game_date'),json_extract(payload,'$.value.date_str')),
-                EXISTS(SELECT 1 FROM json_each(payload,'$.value.games') g WHERE json_extract(g.value,'$.status')='live')
+                payload,source_version
                 FROM (SELECT *,row_number() OVER(PARTITION BY data_key ORDER BY fetched_at DESC,id DESC) n
                       FROM data_snapshots WHERE accepted=1) WHERE n=1 AND kind NOT IN ('scheduler','source_pause')''').fetchall()
             pauses = db.execute("SELECT data_key,payload FROM (SELECT *,row_number() OVER(PARTITION BY data_key ORDER BY fetched_at DESC,id DESC) n FROM data_snapshots WHERE accepted=1 AND kind='source_pause') WHERE n=1").fetchall()
         else:
             latest, pauses = [], []
         oldest_pending = db.execute("SELECT min(created_at) FROM sync_jobs WHERE state='pending'").fetchone()[0]
+    from bot.domain.live_health import board_activity
+    protocols = {}
+    for kind, fetched, fresh, phase, game_day, payload, version in latest:
+        if kind == 'get_game_box_score' and version == 'stats-web-v3':
+            value = json.loads(payload).get('value', {})
+            protocols[str(value.get('game_id', ''))] = value
     now = datetime.now(timezone.utc)
     operations = {}
     overdue_live = 0
     recent_boards = 0
     stale_boards = 0
-    recent_day = (datetime.now(ZoneInfo('America/New_York'))-timedelta(days=1)).date().isoformat()
-    for kind, fetched, fresh, phase, game_day, has_live in latest:
+    current_day = datetime.now(ZoneInfo('America/New_York')).date()
+    recent_day = (current_day-timedelta(days=1)).isoformat()
+    for kind, fetched, fresh, phase, game_day, payload, version in latest:
+        value = json.loads(payload).get('value', {})
+        has_live, closed_board = board_activity(value.get('games', []), game_day, protocols) if kind == 'get_scoreboard' else (False, False)
         stamp = datetime.fromisoformat(fetched).replace(tzinfo=timezone.utc)
         row = operations.setdefault(kind, {'available_keys':0,'fresh_keys':0,'overdue_live_keys':0,'latest_accepted_at':None})
         row['available_keys'] += 1
-        is_live = (phase == 'live' or bool(has_live)) and bool(
+        is_live = not closed_board and (phase == 'live' or bool(has_live)) and bool(
             game_day and game_day >= (now-timedelta(days=3)).date().isoformat())
         age = (now-stamp).total_seconds()
         from bot.services.live_policy import configured_live_policy
@@ -48,9 +57,9 @@ def storage_health(database):
         overdue = is_live and age > max(90,3*cadence)
         row['overdue_live_keys'] += int(overdue)
         overdue_live += int(overdue)
-        is_fresh = not overdue and (fresh is None or datetime.fromisoformat(fresh).replace(tzinfo=timezone.utc) >= now)
+        is_fresh = closed_board or not overdue and (fresh is None or datetime.fromisoformat(fresh).replace(tzinfo=timezone.utc) >= now)
         row['fresh_keys'] += int(is_fresh)
-        if kind == 'get_scoreboard' and game_day and game_day >= recent_day:
+        if kind == 'get_scoreboard' and game_day and recent_day <= game_day <= current_day.isoformat():
             recent_boards += 1
             stale_boards += int(not is_fresh)
         if row['latest_accepted_at'] is None or fetched > row['latest_accepted_at']:

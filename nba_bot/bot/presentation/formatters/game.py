@@ -358,67 +358,53 @@ def format_box_score_page(
     if len(meta_line) > 30:
         meta_line = meta_line[:30]
 
-    # Table geometry
-    if width == 28:
-        top_border = "┌" + "─" * 26 + "┐"
-        table_hdr = "│ ИГРОК    MIN PTS REB AST │"
-        mid_border = "├" + "─" * 26 + "┤"
-        bot_border = "└" + "─" * 26 + "┘"
-    else:
-        top_border = "┌" + "─" * 28 + "┐"
-        table_hdr = "│ ИГРОК     MIN PTS REB AST  │"
-        mid_border = "├" + "─" * 28 + "┤"
-        bot_border = "└" + "─" * 28 + "┘"
+    # ASCII frame avoids Telegram Desktop font fallback for box-drawing glyphs.
+    border = "+" + "-" * 26 + "+"
 
-    table_lines = [title_line, meta_line, top_border, table_hdr, mid_border]
+    def table_row(cells: list[str]) -> str:
+        return (
+            "| "
+            + " ".join(
+                pad_cell(cell, size, align="left" if i == 0 else "right")
+                for i, (cell, size) in enumerate(
+                    zip(cells, (8, 3, 3, 3, 3), strict=True)
+                )
+            )
+            + " |"
+        )
 
+    table_lines = [
+        title_line,
+        meta_line,
+        border,
+        table_row(["PLAYER", "MIN", "PTS", "REB", "AST"]),
+        border,
+    ]
     if not page_players:
-        empty_inner = pad_cell("Состав пуст", len(top_border) - 4, align="center")
-        empty_row = f"│ {empty_inner} │"
-        if len(empty_row) > len(top_border):
-            empty_row = empty_row[: len(top_border)]
-        elif len(empty_row) < len(top_border):
-            empty_row = empty_row[:-1] + " " * (len(top_border) - len(empty_row)) + "│"
-        table_lines.append(empty_row)
-    else:
-        for p in page_players:
-            p_name = getattr(p, "player_name", "Player")
-            p_min = getattr(p, "minutes", "0")
-            p_pts = getattr(p, "pts", 0)
-            p_reb = getattr(p, "reb", 0)
-            p_ast = getattr(p, "ast", 0)
-            p_dnp = getattr(p, "is_dnp", False) or str(p_min).upper() == "DNP"
-
-            parts = p_name.strip().split()
-            if not parts:
-                short_name = "Player"
-            elif len(parts) == 1:
-                short_name = parts[0]
-            else:
-                short_name = f"{parts[0][0]}.{parts[-1]}"
-
-            if width == 28:
-                name_col = short_name[:8].ljust(8)
-                if p_dnp:
-                    row_str = f"│ {name_col}  DNP   —   —   — │"
-                else:
-                    m_str = str(p_min).split(".")[0].split(":")[0].rjust(3)
-                    pts_str = str(p_pts).rjust(3)
-                    reb_str = str(p_reb).rjust(3)
-                    ast_str = str(p_ast).rjust(3)
-                    row_str = f"│ {name_col} {m_str} {pts_str} {reb_str} {ast_str} │"
-            else:
-                name_col = short_name[:10].ljust(10)
-                if p_dnp:
-                    row_str = f"│ {name_col}DNP   —   —   —  │"
-                else:
-                    m_str = str(p_min).split(".")[0].split(":")[0].rjust(3)
-                    pts_str = str(p_pts).rjust(3)
-                    reb_str = str(p_reb).rjust(3)
-                    ast_str = str(p_ast).rjust(3)
-                    row_str = f"│ {name_col}{m_str} {pts_str} {reb_str} {ast_str}  │"
-
-            table_lines.append(row_str)
-
+        table_lines.append("| " + pad_cell("Состав пуст", 24, align="center") + " |")
+    for p in page_players:
+        parts = (getattr(p, "player_name", "") or "Player").strip().split()
+        name = (
+            "Player"
+            if not parts
+            else parts[0]
+            if len(parts) == 1
+            else f"{parts[0][0]}.{parts[-1]}"
+        )
+        minutes = str(getattr(p, "minutes", "0"))
+        dnp = getattr(p, "is_dnp", False) or minutes.upper() == "DNP"
+        table_lines.append(
+            table_row(
+                [
+                    name,
+                    "DNP" if dnp else minutes.split(".")[0].split(":")[0],
+                    *[
+                        "—" if dnp else str(getattr(p, field, 0))
+                        for field in ("pts", "reb", "ast")
+                    ],
+                ]
+            )
+        )
+    bot_border = border
     table_lines.append(bot_border)
     return "\n".join(table_lines)

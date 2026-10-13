@@ -69,6 +69,7 @@ class DurableLiveScheduler:
         awaiting_tipoff = False
         next_tipoff = None
         confirming_final = False
+        recovering_final = False
         for date in (day.isoformat(), (day - timedelta(days=1)).isoformat()):
             try:
                 # Scheduling owns remote refreshes; local reads must not reopen FINAL jobs.
@@ -178,6 +179,10 @@ class DurableLiveScheduler:
                 if snap is not None and snap.game_status == "final":
                     phase = "final"
                 due = snap is None or snap.game_status != phase
+                if phase == "live":
+                    # An accepted protocol activates cadence even if discovery lags.
+                    states.append(LiveFSMState.LIVE_ACTION)
+                    await self._refresh("get_scoreboard", {"game_date": date})
                 if phase == "live" and snap:
                     from bot.services.live_policy import configured_live_policy
 
@@ -197,7 +202,8 @@ class DurableLiveScheduler:
                                     else game.score_fetched_at
                                     or board.fetched_at
                                     or now
-                                ).isoformat()
+                                ).isoformat(),
+                                "accepted_protocol": bool(snap and snap.game_status == "final"),
                             },
                         )
                         first = (
@@ -207,7 +213,13 @@ class DurableLiveScheduler:
                         )
                     else:
                         first = datetime.fromisoformat(origin.payload["first_final"])
+                    if snap and snap.game_status == "final" and origin and not origin.payload.get("accepted_protocol"):
+                        first = max(first, snap.fetched_at)
+                        await self._marker("final-origin:" + game.game_id, {"first_final": first.isoformat(), "accepted_protocol": True})
                     if now > first + FINAL_CONFIRMATION_WINDOW:
+                        if not snap or snap.game_status != "final" or snap.coverage_status != "complete":
+                            await self._refresh("get_game_box_score", args, 20)
+                            recovering_final = True
                         continue
                     confirming_final = True
                     due = due or any(
@@ -236,6 +248,8 @@ class DurableLiveScheduler:
         if awaiting_tipoff:
             self.next_delay = min(60, self.next_delay)
         if confirming_final:
+            self.next_delay = min(60, self.next_delay)
+        if recovering_final:
             self.next_delay = min(60, self.next_delay)
         if next_tipoff is not None:
             self.next_delay = max(1, min(self.next_delay, next_tipoff))

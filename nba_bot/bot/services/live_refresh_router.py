@@ -14,9 +14,11 @@ class LiveRefreshRouter:
         from bot.schemas.operations import request_key
 
         key = request_key(operation, arguments)
-        from bot.services.live_request_window import live_request_allowed
+        from bot.services.live_request_window import live_request_allowed, final_recovery_allowed
 
-        if not await live_request_allowed(repository, operation, arguments):
+        recovery = (operation.removesuffix("_fallback") == "get_game_box_score"
+                    and await final_recovery_allowed(repository, arguments))
+        if not recovery and not await live_request_allowed(repository, operation, arguments):
             return await repository.session.scalar(select(SyncJob.id).where(SyncJob.data_key == key))
         at = None
         canonical = operation.removesuffix("_fallback")
@@ -27,6 +29,12 @@ class LiveRefreshRouter:
                 policy = configured_live_policy()
                 interval = policy.scoreboard_seconds if canonical == "get_scoreboard" else policy.boxscore_seconds
                 at = max(datetime.now(timezone.utc), snapshot.fetched_at + timedelta(seconds=interval))
+        if recovery:
+            previous_job = await repository.session.scalar(select(SyncJob).where(SyncJob.data_key == key))
+            if previous_job is not None and previous_job.state in ("pending", "running"):
+                return previous_job.id
+            if previous_job is not None:
+                at = max(at or datetime.now(timezone.utc), previous_job.updated_at.replace(tzinfo=timezone.utc) + timedelta(minutes=5))
         if operation in CDN_OPERATIONS:
             job = await repository.session.scalar(select(SyncJob).where(SyncJob.data_key == key))
             from bot.config import config

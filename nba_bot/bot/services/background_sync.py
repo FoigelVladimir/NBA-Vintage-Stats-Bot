@@ -70,6 +70,7 @@ class BackgroundSyncWorker:
         initial = max(0, limit - job.network_attempts)
         budget = RefreshBudget(remaining=initial, priority=job.priority)
         budget_token = refresh_budget.set(budget)
+        verification = False
         try:
             if initial == 0:
                 async with self.session_factory() as session:
@@ -95,13 +96,15 @@ class BackgroundSyncWorker:
                 async with self.session_factory() as session:
                     await SyncRepository(session).finish(job, error_code="unsupported_operation", max_attempts=1)
                 return True
-            from bot.services.live_request_window import live_request_allowed
+            from bot.services.live_request_window import live_request_allowed, final_recovery_allowed
 
             async with self.session_factory() as session:
                 repo = SyncRepository(session)
                 # PostGameRefreshScheduler uses priority 20 for bounded calendar
                 # verification. It is independent of the continuous LIVE lane.
                 verification = job.operation.removesuffix("_fallback") == "get_scoreboard" and job.priority <= 20
+                if job.operation.removesuffix("_fallback") == "get_game_box_score" :
+                    verification = await final_recovery_allowed(repo, job.arguments)
                 if not verification and not await live_request_allowed(repo, job.operation, job.arguments):
                     await repo.finish(job, error_code="live_window_closed", max_attempts=1)
                     return True
@@ -164,7 +167,7 @@ class BackgroundSyncWorker:
                 if isinstance(exc, (UnsynchronizedBoxScoreError, BoxScoreReferencePendingError)):
                     await SyncRepository(session).finish(job, error_code=type(exc).__name__,
                         network_attempts=initial - budget.remaining,
-                        retry_seconds=30, max_attempts=self.max_attempts)
+                        retry_seconds=300 if verification and job.operation.removesuffix("_fallback") == "get_game_box_score" else 30, max_attempts=self.max_attempts)
                     return True
                 if isinstance(exc, FinanceNotReady):
                     from datetime import timedelta

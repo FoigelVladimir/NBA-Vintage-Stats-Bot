@@ -52,9 +52,9 @@ def test_source_health_rejects_expired_current_board_but_not_old_live_day(tmp_pa
     now = datetime.now(timezone.utc)
     with sqlite3.connect(path) as db:
         db.execute('CREATE TABLE sync_jobs(state TEXT,last_error TEXT,created_at TEXT)')
-        db.execute('CREATE TABLE data_snapshots(id INTEGER PRIMARY KEY,source TEXT,fetched_at TEXT,accepted INTEGER,data_key TEXT,kind TEXT,payload TEXT,fresh_until TEXT,game_status TEXT)')
+        db.execute('CREATE TABLE data_snapshots(id INTEGER PRIMARY KEY,source TEXT,fetched_at TEXT,accepted INTEGER,data_key TEXT,kind TEXT,payload TEXT,fresh_until TEXT,game_status TEXT,source_version TEXT DEFAULT "")')
         payload = {'value':{'date_str':now.date().isoformat(), 'games':[]}}
-        db.execute('INSERT INTO data_snapshots VALUES(1,?,?,?,?,?,?,?,?)', ('nba',
+        db.execute('INSERT INTO data_snapshots(id,source,fetched_at,accepted,data_key,kind,payload,fresh_until,game_status) VALUES(1,?,?,?,?,?,?,?,?)', ('nba',
             (now-timedelta(minutes=5)).isoformat(),1,'board','get_scoreboard',json.dumps(payload),
             (now-timedelta(minutes=4)).isoformat(),None))
     state = storage_health(path)
@@ -118,3 +118,42 @@ def test_scheduled_backup_reuses_verified_day_after_restart(tmp_path,monkeypatch
     assert repeated['backup']==first['backup']
     with sqlite3.connect(repeated['backup']) as db:
         assert db.execute('SELECT count(*) FROM sample').fetchone()[0]==1
+
+
+def test_expired_final_board_is_not_refresh_failure(tmp_path):
+    from bot.services.operational_monitor import storage_health
+    path = tmp_path / 'source.sqlite'
+    now = datetime.now(timezone.utc)
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE sync_jobs(state TEXT,last_error TEXT,created_at TEXT)')
+        db.execute('CREATE TABLE data_snapshots(id INTEGER PRIMARY KEY,source TEXT,fetched_at TEXT,accepted INTEGER,data_key TEXT,kind TEXT,payload TEXT,fresh_until TEXT,game_status TEXT,source_version TEXT)')
+        board = {'value':{'date_str':now.date().isoformat(),'games':[
+            {'game_id':'1','status':'live','home_team_id':10,'away_team_id':20}]}}
+        final = {'value':{'game_id':'1','game_date':now.date().isoformat(),'status':'final',
+            'home_team':{'team_id':10},'away_team':{'team_id':20}}}
+        for key,kind,payload,phase,version in [('board','get_scoreboard',board,None,''),
+            ('box','get_game_box_score',final,'final','stats-web-v3')]:
+            db.execute('INSERT INTO data_snapshots(source,fetched_at,accepted,data_key,kind,payload,fresh_until,game_status,source_version) VALUES(?,?,1,?,?,?,?,?,?)',
+                ('nba',(now-timedelta(hours=2)).isoformat(),key,kind,json.dumps(payload),
+                 (now-timedelta(hours=1)).isoformat(),phase,version))
+    state = storage_health(path)
+    assert state['refresh_health'] == 'ready'
+    assert state['operations']['get_scoreboard']['overdue_live_keys'] == 0
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE data_snapshots SET accepted=0 WHERE kind='get_game_box_score'")
+    assert storage_health(path)['refresh_health'] == 'degraded'
+
+
+def test_future_schedule_ttl_does_not_degrade_current_live_health(tmp_path):
+    from bot.services.operational_monitor import storage_health
+    path = tmp_path / 'future.sqlite'
+    now = datetime.now(timezone.utc)
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE sync_jobs(state TEXT,last_error TEXT,created_at TEXT)')
+        db.execute('CREATE TABLE data_snapshots(id INTEGER PRIMARY KEY,source TEXT,fetched_at TEXT,accepted INTEGER,data_key TEXT,kind TEXT,payload TEXT,fresh_until TEXT,game_status TEXT,source_version TEXT)')
+        payload = {'value':{'date_str':(now+timedelta(days=2)).date().isoformat(),
+            'games':[{'game_id':'future','status':'scheduled'}]}}
+        db.execute('INSERT INTO data_snapshots VALUES(1,?,?,?,?,?,?,?,?,?)',
+            ('nba',(now-timedelta(hours=2)).isoformat(),1,'future','get_scoreboard',
+             json.dumps(payload),(now-timedelta(hours=1)).isoformat(),None,''))
+    assert storage_health(path)['refresh_health'] == 'unknown'

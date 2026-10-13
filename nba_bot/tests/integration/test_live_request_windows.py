@@ -140,7 +140,7 @@ async def test_closed_final_does_not_reopen_on_reads_restart_or_nightly(
                     source_family="test",
                     source_version="1",
                     fetched_at=clock[0] - timedelta(minutes=10),
-                    game_status="final",
+                    game_status="final", coverage_status="complete",
                 )
             )
     for _ in range(2):
@@ -157,11 +157,11 @@ async def test_closed_final_does_not_reopen_on_reads_restart_or_nightly(
                 )
             )
         )
-        assert not [
-            job
-            for job in jobs
-            if job.arguments.get("game_date") == day or "game_id" in job.arguments
-        ]
+        repair = [job for job in jobs if "game_id" in job.arguments]
+        assert len(repair) == int(not saved_box)
+        if repair:
+            assert repair[0].state == "pending"
+            assert repair[0].next_attempt_at.replace(tzinfo=timezone.utc) >= clock[0]
         assert (
             await SyncRepository(session).latest("final-origin:0012600001") is not None
         )
@@ -184,9 +184,14 @@ async def test_delayed_jobs_stop_before_transport_after_final_deadline(
         await SyncRepository(session).enqueue(
             request_key(operation, arguments), operation, arguments
         )
-    await scheduler_for(
-        maker
-    ).tick()  # Persist the first FINAL even when its protocol is missing.
+    async with maker() as session:
+        value = box("final").model_copy(update={"game_date": day})
+        await SyncRepository(session).publish(SnapshotInput(
+            data_key=request_key("get_game_box_score", {"game_id": value.game_id}),
+            kind="get_game_box_score", payload={"value": value.model_dump(mode="json")},
+            source="fixture", source_family="test", source_version="1",
+            fetched_at=clock[0], game_status="final", coverage_status="complete"))
+    await scheduler_for(maker).tick()
     clock[0] += timedelta(seconds=181)
     transport = AsyncMock()
     worker = BackgroundSyncWorker({operation: transport}, session_factory=maker)
@@ -234,13 +239,13 @@ async def test_worker_respects_final_board_before_scheduler_creates_marker(
         {"get_game_box_score": transport}, session_factory=maker
     )
     assert await worker.run_once()
-    transport.assert_not_awaited()
+    transport.assert_awaited_once()
     async with maker() as session:
         assert await SyncRepository(session).latest("final-origin:0012600001") is None
         job = await session.scalar(
             select(SyncJob).where(SyncJob.operation == "get_game_box_score")
         )
-        assert job.last_error == "live_window_closed"
+        assert job.last_error != "live_window_closed"
 
 
 @pytest.mark.asyncio
@@ -318,3 +323,69 @@ async def test_403_keeps_worker_alive_preserves_pause_and_other_jobs_progress(
             tzinfo=None
         )
     assert day
+
+@pytest.mark.asyncio
+async def test_live_protocol_activates_board_cadence_despite_scheduled_source(maker,clock):
+    now=clock[0]
+    day=await publish_board(maker,now,'scheduled',start=now+timedelta(hours=3))
+    value=box().model_copy(update={'game_id':'0012600001','game_date':day,'status':'live'})
+    async with maker() as session:
+        await SyncRepository(session).publish(SnapshotInput(
+            data_key=request_key('get_game_box_score',{'game_id':'0012600001'}),
+            kind='get_game_box_score',payload={'value':value.model_dump(mode='json')},
+            source='fixture',source_family='test',source_version='1',
+            fetched_at=now,game_status='live'))
+    instance=scheduler_for(maker)
+    instance._refresh=AsyncMock()
+    await instance.tick()
+    assert instance.daemon.state.value=='LIVE_ACTION'
+    assert instance.next_delay<=30
+    assert any(call.args[:2]==('get_scoreboard',{'game_date':day})
+               for call in instance._refresh.call_args_list)
+
+
+@pytest.mark.asyncio
+async def test_missing_final_recovers_sparsely_then_closes(maker, clock):
+    day = await publish_board(maker, clock[0], "final", age=600)
+    scheduler = scheduler_for(maker)
+    await scheduler.tick()
+    assert scheduler.next_delay <= 60
+    async with maker() as session:
+        job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
+        assert job is not None
+    value = box("final").model_copy(update={"game_date":day})
+    observation = SnapshotInput(data_key=request_key("get_game_box_score",{"game_id":value.game_id}),
+        kind="get_game_box_score",payload={"value":value.model_dump(mode="json")},
+        source="fixture",source_family="test",source_version="1",fetched_at=clock[0],
+        game_status="final",coverage_status="complete")
+    transport = AsyncMock(return_value=observation)
+    worker = BackgroundSyncWorker({"get_game_box_score":transport},session_factory=maker)
+    assert await worker.run_once()
+    transport.assert_awaited_once()
+    await scheduler.tick()
+    clock[0] += timedelta(minutes=4)
+    await scheduler.tick()
+    await worker.run_once()
+    transport.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_final_recovery_retry_is_five_minutes_and_not_sliding(maker, clock):
+    from bot.services.nba_web_boxscore import UnsynchronizedBoxScoreError
+    await publish_board(maker,clock[0],"final",age=600)
+    scheduler = scheduler_for(maker)
+    await scheduler.tick()
+    transport = AsyncMock(side_effect=UnsynchronizedBoxScoreError("mismatched totals"))
+    worker = BackgroundSyncWorker({"get_game_box_score":transport},session_factory=maker)
+    assert await worker.run_once()
+    async with maker() as session:
+        job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
+        deadline = job.next_attempt_at
+        assert deadline.replace(tzinfo=timezone.utc) == clock[0] + timedelta(minutes=5)
+    clock[0] += timedelta(minutes=1)
+    await scheduler.tick()
+    assert not await worker.run_once()
+    async with maker() as session:
+        job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_game_box_score"))
+        assert job.next_attempt_at == deadline
+    transport.assert_awaited_once()

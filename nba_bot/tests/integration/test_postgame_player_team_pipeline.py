@@ -271,3 +271,24 @@ async def test_upgrade_bootstrap_reuses_final_evidence_and_excludes_dnp(storage,
         assert all(row.fetched_at == now.replace(tzinfo=None) for row in rows)
     games = await LocalStatsProvider(session_factory=storage).get_game_log(2544, season_type="Pre Season")
     assert games[0].pts == 20 and games[0].season_type == "Pre Season"
+
+
+@pytest.mark.asyncio
+async def test_external_preseason_opponent_is_verified_but_not_projected(storage):
+    from pydantic import ValidationError
+    from bot.database.repositories.player_game_logs import PlayerGameLogRepository
+    b = make_batch()
+    base = b.rows[0].model_dump()
+    base.update(competition="Pre Season")
+    base['entry'].update(game_id="0012600001",season_type="Pre Season")
+    nba = PlayerGameRow.model_validate(base)
+    foreign = PlayerGameRow.model_validate(base | {'team_id':50015,'player_id':196700056})
+    pre = PlayerGameBatch(season=b.season,competition="Pre Season",date_from=b.date_from,date_to=b.date_to,rows=[nba,foreign])
+    with pytest.raises(ValidationError):
+        PlayerGameRow.model_validate(base | {'competition':'Regular Season','team_id':50015})
+    async with storage() as session:
+        observation = observed(pre)
+        snapshot_id, accepted, reason = await SyncRepository(session).publish(observation)
+        assert accepted, reason
+        assert len(await PlayerGameLogRepository(session).recent(nba.player_id,'Pre Season')) == 1
+        assert await PlayerGameLogRepository(session).recent(foreign.player_id,'Pre Season') == []

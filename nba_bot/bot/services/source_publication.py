@@ -1,5 +1,6 @@
 """Validate and construct source observations separately from transport attempts."""
 
+import logging
 import re
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -77,6 +78,19 @@ async def build_source_observation(
         ):
             from bot.services.nba_web_boxscore import UnsynchronizedBoxScoreError
 
+            # Only numeric public game fields; never raw response/URL/headers.
+            for team in (value.home_team, value.away_team):
+                points = sum(p.pts for p in team.all_players)
+                if not team.all_players or points != team.total_score:
+                    logging.getLogger(__name__).warning(
+                        "[BOXSCORE CONSISTENCY] game=%s team=%s phase=%s players=%s team_points=%s player_points=%s",
+                        value.game_id,
+                        team.team_id,
+                        value.status,
+                        len(team.all_players),
+                        team.total_score,
+                        points,
+                    )
             raise UnsynchronizedBoxScoreError(
                 "NBA page team score and player totals disagree"
             )

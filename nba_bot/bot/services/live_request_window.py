@@ -69,3 +69,32 @@ async def live_request_allowed(
             if all_final:
                 return current <= first + FINAL_CONFIRMATION_WINDOW
     return True
+
+
+async def final_recovery_allowed(
+    repository: SyncRepository,
+    arguments: dict[str, Any],
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Sparse repair of a proven recent FINAL lacking a complete protocol."""
+    from datetime import timedelta
+
+    current = now or datetime.now(timezone.utc)
+    saved = await repository.latest(request_key("get_game_box_score", arguments))
+    if saved and saved.game_status == "final" and saved.coverage_status == "complete":
+        return False
+    board = await repository.scoreboard_for_game(arguments["game_id"])
+    if board is None:
+        return False
+    day = board.payload["value"]["date_str"]
+    if (
+        not (current.date() - timedelta(days=3)).isoformat()
+        <= day
+        <= current.date().isoformat()
+    ):
+        return False
+    return any(
+        g["game_id"] == arguments["game_id"] and g["status"] == "final"
+        for g in board.payload["value"]["games"]
+    )

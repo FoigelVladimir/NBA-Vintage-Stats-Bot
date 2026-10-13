@@ -84,7 +84,7 @@ class PlayerGameLogRepository:
                     await self.session.execute(delete(PlayerGameLogRecord).where(
                         PlayerGameLogRecord.game_id == game_id, PlayerGameLogRecord.fetched_at < stamp))
             for row in batch.rows:
-                if row.entry.game_id in blocked_games:
+                if row.entry.game_id in blocked_games or not 1610612737 <= row.team_id <= 1610612766:
                     continue
                 await self.upsert(row.player_id, row.entry, fetched_at=observation.fetched_at,
                                   snapshot_id=snapshot_id, source=observation.source, data_key=observation.data_key)

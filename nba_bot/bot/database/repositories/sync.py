@@ -122,6 +122,8 @@ class SyncRepository:
             ).limit(1))).scalar_one_or_none()
             previous = await SyncRepository(session, self.policy).latest(observation.data_key)
             observation = retain_scoreboard_start_times(observation, previous)
+            from bot.domain.boxscore_identity import attest_roster_id_changes
+            observation = attest_roster_id_changes(observation, previous)
             effective_body = json.dumps(observation.payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
             if len(effective_body.encode('utf-8')) > self.policy.max_payload_bytes:
                 raise ValueError('merged snapshot exceeds bounded storage policy')

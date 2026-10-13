@@ -49,7 +49,7 @@ def test_box_score_table_borders_and_exact_28_chars():
     """Verify that with width=28, top, divider, data, and bottom table lines are exactly 28 characters."""
     team = _make_sample_team(5)
     output = format_box_score_page(team, page=1, per_page=5, width=28)
-    table_lines = [l for l in output.split("\n") if l.startswith("┌") or l.startswith("│") or l.startswith("├") or l.startswith("└")]
+    table_lines = [l for l in output.split("\n") if l.startswith("+") or l.startswith("|")]
 
     assert len(table_lines) >= 4
     for line in table_lines:
@@ -112,13 +112,13 @@ def test_empty_team_box_safe_rendering():
 
 
 def test_box_score_width_30_mode():
-    """Verify width=30 renders table lines of exactly 30 characters."""
+    """Legacy width=30 is clamped to the current 28-column limit."""
     team = _make_sample_team(5)
     output = format_box_score_page(team, page=1, per_page=5, width=30)
-    table_lines = [l for l in output.split("\n") if l.startswith("┌") or l.startswith("│") or l.startswith("├") or l.startswith("└")]
+    table_lines = [l for l in output.split("\n") if l.startswith("+") or l.startswith("|")]
 
     for line in table_lines:
-        assert len(line) == 30, f"Table line '{line}' length is {len(line)}, expected 30"
+        assert len(line) == 28, f"Table line '{line}' length is {len(line)}, expected 28"
 
 
 def test_long_team_name_truncation():
