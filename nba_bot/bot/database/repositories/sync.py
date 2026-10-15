@@ -150,11 +150,42 @@ class SyncRepository:
             observation = retain_scoreboard_start_times(observation, previous)
             from bot.domain.boxscore_identity import attest_roster_id_changes
             observation = attest_roster_id_changes(observation, previous)
+            confirmation = None
+            from bot.domain.final_roster_correction import final_roster_corrections
+            corrections = []
+            if (observation.kind == "get_game_box_score" and observation.game_status == "final"
+                    and rejection_reason(observation, previous) == "lost_known_fields"):
+                # Bounded local evidence lookup; no network and no extra transaction.
+                candidates = await session.scalars(select(DataSnapshot).where(
+                    DataSnapshot.data_key == observation.data_key,
+                    DataSnapshot.game_status == "final",
+                    DataSnapshot.fetched_at <= utc_naive(observation.fetched_at - timedelta(seconds=60)),
+                    DataSnapshot.fetched_at >= utc_naive(observation.fetched_at - timedelta(days=1)),
+                ).order_by(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()).limit(3))
+                for candidate in candidates:
+                    proposed = snapshot_dto(candidate)
+                    corrections = final_roster_corrections(observation, previous, proposed)
+                    if corrections:
+                        confirmation = proposed
+                        break
+                if corrections and previous and confirmation:
+                    observation = observation.model_copy(update={"payload": {
+                        **observation.payload,
+                        "final_roster_correction": {
+                            "basis": "repeated_official_final_conserved_minutes_and_points",
+                            "previous_snapshot_id": previous.snapshot_id,
+                            "previous_sha256": previous.content_sha256,
+                            "confirmation_snapshot_id": confirmation.snapshot_id,
+                            "confirmation_sha256": confirmation.content_sha256,
+                            "removed_rows": corrections,
+                        },
+                    }})
             effective_body = json.dumps(observation.payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
             if len(effective_body.encode('utf-8')) > self.policy.max_payload_bytes:
                 raise ValueError('merged snapshot exceeds bounded storage policy')
             effective_digest = hashlib.sha256(effective_body.encode('utf-8')).hexdigest()
-            reason = rejection_reason(observation, previous, blocked=blocked is not None)
+            reason = rejection_reason(observation, previous, blocked=blocked is not None,
+                                      final_confirmation=confirmation)
             row = DataSnapshot(
                 data_key=observation.data_key, kind=observation.kind, payload=observation.payload,
                 source=observation.source, source_version=observation.source_version,
@@ -409,9 +440,12 @@ class SyncRepository:
             # SQL window ranks keep the newest correct snapshot even when it is old/stale.
             retained = func.json_each(DataSnapshot.payload, "$.retained_fields").table_valued("value").alias("retained")
             pinned_ids = union(select(LivePlayerGame.snapshot_id), select(PlayerGameLogRecord.snapshot_id),
+                select(func.json_extract(DataSnapshot.payload, "$.final_roster_correction.previous_snapshot_id")),
+                select(func.json_extract(DataSnapshot.payload, "$.final_roster_correction.confirmation_snapshot_id")),
                 select(func.json_extract(retained.c.value, "$.snapshot_id")).select_from(DataSnapshot).join(retained, true())).subquery()
             pinned_hashes = union(select(PlayerStatusEvidence.source_sha256), select(SourceIssue.source_sha256)).subquery()
             expendable = and_(DataSnapshot.kind.not_in(("player_status_review", "identity_review", "source_evidence")),
+                func.json_extract(DataSnapshot.payload, "$.final_roster_correction").is_(None),
                 DataSnapshot.id.not_in(select(pinned_ids.c.snapshot_id).where(pinned_ids.c.snapshot_id.is_not(None))),
                 DataSnapshot.content_sha256.not_in(select(pinned_hashes.c.source_sha256).where(pinned_hashes.c.source_sha256.is_not(None))))
             ranked = select(DataSnapshot.id, DataSnapshot.fetched_at, DataSnapshot.kind,

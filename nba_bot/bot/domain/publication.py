@@ -91,7 +91,8 @@ def retain_scoreboard_start_times(observation, previous):
     return observation
 
 
-def rejection_reason(observation: SnapshotInput, previous: StoredSnapshot | None, *, blocked: bool = False) -> str | None:
+def rejection_reason(observation: SnapshotInput, previous: StoredSnapshot | None, *, blocked: bool = False,
+                     final_confirmation: StoredSnapshot | None = None) -> str | None:
     reason = None
     if blocked or observation.verification_status == "disputed":
         reason = "source_disputed"
@@ -110,9 +111,14 @@ def rejection_reason(observation: SnapshotInput, previous: StoredSnapshot | None
             reason = "game_status_regression"
         elif rank[observation.coverage_status] < rank[previous.coverage_status]:
             reason = "less_complete_response"
-        elif not publication_fields(observation.kind, observation.payload, observation.known_fields).issuperset(
-                previous_boxscore_fields(publication_fields(previous.kind, previous.payload, previous.known_fields), observation, previous)):
-            reason = "lost_known_fields"
+        else:
+            old_fields = previous_boxscore_fields(publication_fields(previous.kind, previous.payload, previous.known_fields), observation, previous)
+            from bot.domain.final_roster_correction import final_roster_corrections
+            corrections = final_roster_corrections(observation, previous, final_confirmation)
+            prefixes = tuple(f"value.{c['side']}.all_players[{c['player_id']}]." for c in corrections)
+            old_fields = frozenset(f for f in old_fields if not f.startswith(prefixes))
+            if not publication_fields(observation.kind, observation.payload, observation.known_fields).issuperset(old_fields):
+                reason = "lost_known_fields"
         if reason is None and observation.kind == "get_scoreboard":
             old_games = {g["game_id"]: g for g in previous.payload["value"]["games"]}
             for game in observation.payload["value"]["games"]:
