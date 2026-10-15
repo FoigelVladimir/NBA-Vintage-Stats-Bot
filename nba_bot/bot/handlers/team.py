@@ -1,5 +1,7 @@
 """Handlers for the Teams Hub, rosters, standings, and team statistics."""
 
+from bot.filters import InlineMagicFilter
+import asyncio
 import logging
 from datetime import timedelta, timezone
 from html import escape
@@ -266,7 +268,7 @@ async def cmd_league_leaders(message: Message, *, services: HandlerServices) -> 
     await message.answer("\n".join(lines))
 
 
-@router.message(F.text == "🏀 Команды")
+@router.message(InlineMagicFilter(F.text == "🏀 Команды"))
 @router.message(Command("teams"))
 async def cmd_teams_hub(message: Message) -> None:
     """Open the Teams Hub menu from reply button or /teams command."""
@@ -569,7 +571,8 @@ async def callback_team_card(
         if pref and pref.favorite_team_id == team_id:
             is_fav = True
 
-    text = format_team_card_text(
+    text = await asyncio.to_thread(
+        format_team_card_text,
         team_name=team.full_name,
         abbreviation=team.abbreviation,
         conference=conference,
@@ -991,7 +994,7 @@ async def callback_main_menu(
 
 
 # 8. Favorite Team Shortcut
-@router.message(F.text.startswith("⭐ Мой клуб"))
+@router.message(InlineMagicFilter(F.text.startswith("⭐ Мой клуб")))
 @router.message(Command("myteam"))
 async def cmd_my_favorite_team(
     message: Message,
@@ -1036,7 +1039,8 @@ async def cmd_my_favorite_team(
     except Exception as exc:
         logger.warning(f"Could not load standings for team {team.id}: {exc}")
 
-    text = format_team_card_text(
+    text = await asyncio.to_thread(
+        format_team_card_text,
         team_name=team.full_name,
         abbreviation=team.abbreviation,
         conference=team.conference,

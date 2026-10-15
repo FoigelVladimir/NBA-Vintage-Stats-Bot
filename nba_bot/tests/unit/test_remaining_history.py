@@ -128,7 +128,7 @@ def test_jersey_is_specific_to_team_season_and_conflicts_remain_unknown(tmp_path
         db.execute("CREATE TABLE nba_stats_player_boxscores(person_id INTEGER,team_id INTEGER,season INTEGER,season_type_id TEXT,jersey_num TEXT)")
         db.executemany("INSERT INTO nba_stats_player_boxscores VALUES(?,?,?,?,?)", [
             (123,1,2024,'2','00'),(123,2,2024,'2','0'),(123,1,2025,'2','7'),(124,1,2024,'2','0'),(124,1,2024,'2','00')])
-    monkeypatch.setattr(archive_read_repository, "_connect", lambda: archive_read_repository.sqlite3.connect(path))
+    monkeypatch.setattr(archive_read_repository, "_connect", lambda **kwargs: archive_read_repository.sqlite3.connect(path))
     assert season_player_context.jerseys_for([123,124,-123], 1, '2023-24') == {123: '00'}
     assert season_player_context.jerseys_for([123], 2, '2023-24') == {123: '0'}
     assert season_player_context.jerseys_for([123], 1, '2024-25') == {123: '7'}

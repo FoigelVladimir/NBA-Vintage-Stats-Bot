@@ -58,3 +58,6 @@ dist/
 build/
 .ruff_cache/
 .mypy_cache/
+
+# Received database archives contain data and stay local.
+/nba_bot_primary-*.zip

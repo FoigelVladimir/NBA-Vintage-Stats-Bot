@@ -1,5 +1,7 @@
 """Handler router for Head-to-Head player comparison flow and FSM state machine."""
 
+from bot.filters import InlineMagicFilter
+import asyncio
 import logging
 from typing import Optional
 
@@ -179,7 +181,7 @@ async def render_and_send_comparison(
             season1=season1,
             season2=season2,
         )
-        text = format_head_to_head_screen(compare_payload)
+        text = await asyncio.to_thread(format_head_to_head_screen, compare_payload)
         kb = get_compare_screen_kb(
             player1_id=p1_id,
             player2_id=p2_id,
@@ -382,7 +384,7 @@ async def handle_candidate_pick(
         )
 
 
-@router.message(ComparisonState.waiting_for_second_player, F.text)
+@router.message(ComparisonState.waiting_for_second_player, InlineMagicFilter(F.text))
 async def handle_second_player_input(
     message: Message,
     state: FSMContext,

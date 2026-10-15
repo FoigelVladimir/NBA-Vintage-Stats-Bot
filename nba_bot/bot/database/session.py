@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from bot.config import config, BASE_DIR
 from bot.database.base import Base
 from bot.database.writer import AsyncDatabaseWriter
+from bot.database.read_session import ShortReadSession
 
 def get_engine_url(url: str) -> str:
     """Normalize SQLite URL to absolute path if relative."""
@@ -23,10 +24,28 @@ def get_engine_url(url: str) -> str:
         return f"{parsed.drivername}:///{db_file.as_posix()}{query}"
     return url
 
+_reader_url = get_engine_url(config.database_url)
+# Keep the same maximum of 15 readers, but reuse all of them. QueuePool's
+# default 5 + 10 overflow closes the extra connections on return; aiosqlite
+# would recreate threads and SQLite page caches on subsequent short queries.
+def _reader_engine_options(url: str) -> dict:
+    if make_url(url).database in (None, "", ":memory:"):
+        # In-memory databases share this engine with the transactional writer.
+        return {}
+    return {
+        "pool_size": 15, "max_overflow": 0,
+        # Each facade read is already independent. Avoid a no-op DBAPI rollback
+        # and its aiosqlite worker round trip after every buffered SELECT.
+        "isolation_level": "AUTOCOMMIT", "skip_autocommit_rollback": True,
+    }
+
+
+_reader_pool_options = _reader_engine_options(_reader_url)
 engine = create_async_engine(
-    get_engine_url(config.database_url),
+    _reader_url,
     echo=False,
-    future=True
+    future=True,
+    **_reader_pool_options,
 )
 
 
@@ -52,7 +71,7 @@ def configure_sqlite_pragmas(dbapi_connection, connection_record):
 async_session_maker = async_sessionmaker(
     bind=engine,
     info={"use_database_writer": True},
-    class_=AsyncSession,
+    class_=ShortReadSession,
     expire_on_commit=False,
     autoflush=False
 )
@@ -110,3 +129,7 @@ async def init_db():
         await conn.run_sync(Base.metadata.create_all)
         from bot.database.schema_migrations import migrate_versioned
         await conn.run_sync(migrate_versioned)
+        from bot.database.history_read_indexes import ensure_history_read_indexes
+        await conn.run_sync(ensure_history_read_indexes)
+        from bot.database.season_benchmark_generations import ensure_benchmark_generations
+        await conn.run_sync(ensure_benchmark_generations)

@@ -23,11 +23,21 @@ def test_empty_schema_mode_never_reads_primary(tmp_path, monkeypatch):
     primary = project / "nba_bot/nba_bot_primary.sqlite"
     primary.parent.mkdir()
     primary.write_bytes(b"not a database: must not be opened")
+    (project / "nba_bot_primary-20261012.zip").write_bytes(b"received source archive")
     calls = []
+    fixture_paths = []
 
     def run(command, *, cwd, env):
         assert not (Path(cwd) / primary.name).exists()
+        assert not (Path(cwd).parent / "nba_bot_primary-20261012.zip").exists()
         assert env["NBA_TEST_NO_NETWORK"] == "1"
+        if "--basetemp" in command:
+            owned = Path(command[command.index("--basetemp") + 1])
+            assert owned.is_relative_to(Path(cwd).parent.parent)
+            owned.mkdir()
+            fixture = owned / "test.sqlite"
+            fixture.write_bytes(b"owned disposable test database")
+            fixture_paths.append(fixture)
         calls.append((command, Path(cwd)))
         return SimpleNamespace(returncode=0)
 
@@ -45,6 +55,7 @@ def test_empty_schema_mode_never_reads_primary(tmp_path, monkeypatch):
     assert runner.main() == 0
     assert len(calls) == 2  # Additive schema initialization, then pytest.
     assert not calls[0][1].exists()  # Temporary checkout is removed.
+    assert fixture_paths and not fixture_paths[0].exists()
     assert primary.read_bytes() == b"not a database: must not be opened"
 
 
@@ -55,3 +66,15 @@ def test_empty_mode_cannot_also_request_a_database_copy(monkeypatch):
     with pytest.raises(SystemExit) as error:
         runner.main()
     assert error.value.code == 2
+
+
+def test_runner_refuses_fixture_directory_outside_its_owned_scope(monkeypatch, tmp_path):
+    external = tmp_path / "keep"
+    external.mkdir()
+    proof = external / "primary.sqlite"
+    proof.write_bytes(b"must remain untouched")
+    monkeypatch.setattr(sys, "argv", ["runner", "--empty-database", "--basetemp", str(external)])
+    with pytest.raises(SystemExit) as error:
+        runner.main()
+    assert error.value.code == 2
+    assert proof.read_bytes() == b"must remain untouched"

@@ -152,9 +152,11 @@ def test_player_and_team_formatters_do_not_invent_missing_values():
     assert "#1" not in card and "(0-0)" not in card
 
 
-def test_archived_game_log_preserves_unknown_metrics_and_skips_dnp(monkeypatch):
+def test_archived_game_log_preserves_unknown_metrics_and_skips_dnp(monkeypatch, tmp_path):
     import json
+    import sqlite3
     import bot.database.primary_history as history
+    from bot.database import archive_read_repository
     from bot.handlers.player import format_game_log
     from bot.schemas.stats import PlayerBioDTO
     row = dict(minutes_raw="30", game_date="2000-04-01", game_id="29900001",season_end_year=2000,
@@ -163,7 +165,16 @@ def test_archived_game_log_preserves_unknown_metrics_and_skips_dnp(monkeypatch):
         field_goals_made=0, field_goals_attempted=0, points=0, rebounds=2,
         assists=1, steals=None, blocks=None)
     dnp = dict(row, minutes_raw="", game_id="29900002")
-    monkeypatch.setattr(history, "rows", lambda *args: [dnp, row])
+    path = tmp_path / "observations.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE candidate_game_player_observation ("
+                   "observation_id INTEGER,player_id TEXT,source_id TEXT,source_competition_label TEXT," +
+                   ",".join(row) + ")")
+        for index, value in enumerate((dnp, row)):
+            db.execute("INSERT INTO candidate_game_player_observation VALUES (" +
+                       ",".join("?" for _ in range(4 + len(value))) + ")",
+                       [index, "123", "eoin_v515", "Regular Season", *value.values()])
+    monkeypatch.setattr(archive_read_repository, "_database_path", lambda: path)
     result = history.game_log(123, "1999-00", limit=5)
     assert len(result) == 1 and result[0].pts == 0
     assert result[0].stl is None and result[0].fg_pct is None

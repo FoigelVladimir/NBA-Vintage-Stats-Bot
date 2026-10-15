@@ -2,13 +2,11 @@
 from bot.services.sync_validators import validate_box as validate_box, validate_standings_snapshot as validate_standings_snapshot, align_box_with_scoreboard as align_box_with_scoreboard, zero_game_reference as zero_game_reference
 from datetime import datetime, timezone
 
-from pydantic import TypeAdapter
-
 from bot.schemas.sync import SnapshotInput
 from bot.domain.publication import observed_fields as observed_fields
 from bot.domain.operation_registry import build_operation_registry
 from bot.services.base_stats_provider import StatsServiceUnavailableError
-from bot.schemas.operations import RESULT_TYPES, request_key, current_season
+from bot.schemas.operations import RESULT_TYPES, request_key, current_season, result_adapter
 from bot.services.source_observation import TransportEvidence, transport_evidence
 from bot.services.source_policy import SourceBackpressure
 
@@ -85,7 +83,7 @@ def source_handlers(transport, *, session_factory=None):
                             verification_status=stored.verification_status, known_fields=stored.known_fields)
                 if parent is None or not parent.fresh_until or parent.fresh_until <= datetime.now(timezone.utc):
                     parent = await handler("get_league_team_ratings")(parent_args)
-                rows = TypeAdapter(RESULT_TYPES["get_league_team_ratings"]).validate_python(parent.payload["value"])
+                rows = result_adapter("get_league_team_ratings").validate_python(parent.payload["value"])
                 team = next((row for row in rows if row.team_id == arguments["team_id"]), None)
                 if team is None:
                     raise ValueError("team absent from accepted league batch")

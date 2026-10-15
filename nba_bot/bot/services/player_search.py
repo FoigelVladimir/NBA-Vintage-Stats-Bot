@@ -1,5 +1,6 @@
 """Player search service module with fuzzy string matching and transliteration."""
 import asyncio
+from collections import OrderedDict
 from typing import Any, Final, Optional, Sequence
 from rapidfuzz import fuzz
 
@@ -52,6 +53,7 @@ class PlayerSearchService:
         self._lock = asyncio.Lock()
         self.players: list[dict[str, Any]] = []
         self._cached_records: list[dict[str, Any]] = []
+        self._search_results: OrderedDict[tuple, tuple[tuple, ...]] = OrderedDict()
         if players:
             self.set_players(players)
 
@@ -111,6 +113,7 @@ class PlayerSearchService:
 
         self.players = raw_list
         self._cached_records = cached
+        self._search_results.clear()
 
     async def load_from_repository(self, repository: PlayerRepository) -> int:
         """Asynchronously load all players from database repository.
@@ -166,6 +169,12 @@ class PlayerSearchService:
         clean_query = normalize_diacritics(clean_query).lower().strip()
         if not clean_query:
             return []
+
+        cache_key = (clean_query, limit, score_cutoff)
+        cached_result = self._search_results.get(cache_key)
+        if cached_result is not None:
+            self._search_results.move_to_end(cache_key)
+            return [dict(zip(("id", "full_name", "is_active"), row)) for row in cached_result]
 
         scored_candidates = []
 
@@ -232,6 +241,12 @@ class PlayerSearchService:
             if len(results) >= limit:
                 break
 
+        self._search_results[cache_key] = tuple(
+            (row["id"], row["full_name"], row["is_active"]) for row in results
+        )
+        self._search_results.move_to_end(cache_key)
+        if len(self._search_results) > 128:
+            self._search_results.popitem(last=False)
         return results
 
     def search_dtos(self, query: str, limit: int = 5) -> list[PlayerSearchResult]:

@@ -3,9 +3,13 @@
 import math
 import re
 import sqlite3
+from _thread import LockType
 from collections import defaultdict
+from collections.abc import Hashable
 from functools import lru_cache
+from threading import Lock
 from typing import Any
+from weakref import WeakValueDictionary
 
 POSITIONS = {"PG", "SG", "SF", "PF", "C"}
 ADVANCED = {
@@ -46,13 +50,36 @@ def _unique(rows: list[sqlite3.Row]) -> dict[str, Any]:
     return {key: _aggregate(values)[0] for key, values in grouped.items() if key}
 
 
-@lru_cache(maxsize=160)
+_season_gate = Lock()
+_season_locks: WeakValueDictionary[tuple[str, Hashable, int], LockType] = WeakValueDictionary()
+
+
 def _season(
-    path: str, mtime: int, year: int
+    path: str, mtime: Hashable, year: int
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    # lru_cache alone allows multiple threads to compute the same cold entry.
+    # Keep one calculation per key without serializing unrelated seasons; weak
+    # references release idle locks, while the result cache remains bounded.
+    key = (path, mtime, year)
+    with _season_gate:
+        lock = _season_locks.get(key)
+        if lock is None:
+            lock = Lock()
+            _season_locks[key] = lock
+    with lock:
+        return _season_cached(path, mtime, year)
+
+
+@lru_cache(maxsize=160)
+def _season_cached(
+    path: str, mtime: Hashable, year: int
 ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     db = sqlite3.connect(path + "?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     try:
+        # A cohort must use one snapshot across its input tables while imports
+        # can commit concurrently. WAL readers do not block the writer.
+        db.execute("BEGIN")
         rows = _unique(
             db.execute(
                 "SELECT * FROM candidate_player_season_stats WHERE season_end_year=? AND league IN ('NBA','BAA')",
@@ -347,7 +374,7 @@ def get_season_context(player_id: int, season: str) -> dict[str, Any]:
     year = _season_end_year(season)
     if path is None or not path.exists() or not year:
         return {}
-    db = _connect(path)
+    db = _connect(path, pooled=True)
     if db is None:
         return {}
     try:
@@ -356,9 +383,11 @@ def get_season_context(player_id: int, season: str) -> dict[str, Any]:
         ).fetchone():
             return {}
         bref = _bref_player_id(db, player_id)
+        from bot.database.season_benchmark_generations import benchmark_revision
+        revision = benchmark_revision(db, year)
     finally:
         db.close()
-    roles, groups = _season(path.resolve().as_uri(), path.stat().st_mtime_ns, year)
+    roles, groups = _season(path.resolve().as_uri(), revision, year)
     pos = roles.get(bref or "")
     return {
         "season_position": pos,

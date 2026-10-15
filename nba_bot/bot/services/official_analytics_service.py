@@ -4,6 +4,7 @@ from typing import Literal, Optional
 
 from bot.analytics.feature_extractor import FeatureExtractor
 from bot.analytics.rules.era_registry import EraRegistry
+from bot.database.primary_history import scoped_history_read
 from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
 from bot.schemas.player import PlayerAccoladesDTO
 from bot.schemas.stats import PlayerSeasonStatsDTO
@@ -12,6 +13,8 @@ from bot.services.base_stats_provider import (
     StatsServiceUnavailableError,
 )
 from bot.services.local_stats_provider import LocalStatsProvider
+from bot.services.parallel_reads import parallel_reads
+from bot.services.shared_reads import SharedReads, share_read
 
 
 class OfficialAnalyticsService:
@@ -20,12 +23,15 @@ class OfficialAnalyticsService:
     def __init__(self, stats_provider: Optional[BaseStatsProvider] = None) -> None:
         """Initialize official analytics service with injected stats provider."""
         self.stats_provider = stats_provider or LocalStatsProvider()
+        self._shared_reads = SharedReads()
 
+    @share_read
     async def read_career_accolades(self, player_id: int) -> PlayerAccoladesDTO:
         """Keep synchronous archive I/O outside presentation and the event loop."""
         return await asyncio.to_thread(self.get_player_career_accolades, player_id)
 
     @classmethod
+    @scoped_history_read
     def get_player_career_accolades(cls, player_id: int) -> PlayerAccoladesDTO:
         """Return accolades held in the primary DB; uncovered archive fields stay empty."""
         from bot.analytics.rules.championships_history import get_player_championships
@@ -67,6 +73,7 @@ class OfficialAnalyticsService:
             values['all_rookie_1st']=True
         return PlayerAccoladesDTO(**values)
 
+    @share_read
     async def build_compare_payload(
         self,
         player1_id: int,
@@ -110,10 +117,17 @@ class OfficialAnalyticsService:
                 ft_pct = getattr(career, "ft_pct", None)
                 min_pg = getattr(career, "min_per_game", None)
                 tov = None
-                try:
-                    adv = await self.stats_provider.get_advanced_stats(pid, season="Career")
-                except StatsServiceUnavailableError:
+                adv, attested_inputs = await parallel_reads(
+                    self.stats_provider.get_advanced_stats(pid, season="Career"),
+                    self.stats_provider.get_career_metric_inputs(pid),
+                    return_exceptions=True,
+                )
+                if isinstance(adv, StatsServiceUnavailableError):
                     adv = None
+                elif isinstance(adv, Exception):
+                    raise adv
+                if isinstance(attested_inputs, Exception):
+                    raise attested_inputs
                 if adv is not None and adv.season != "Career":
                     adv = None
                 season_label = "Career"
@@ -145,7 +159,6 @@ class OfficialAnalyticsService:
                 )
 
                 metric_inputs = dummy_stats
-                attested_inputs = await self.stats_provider.get_career_metric_inputs(pid)
                 if isinstance(attested_inputs, PlayerSeasonStatsDTO):
                     metric_inputs = attested_inputs
                     tov = metric_inputs.tov_per_game
@@ -241,7 +254,7 @@ class OfficialAnalyticsService:
         p1_season = season1 or season
         p2_season = season2 or season
 
-        p1_item, p2_item = await asyncio.gather(
+        p1_item, p2_item = await parallel_reads(
             _fetch_player_item(player1_id, p1_season),
             _fetch_player_item(player2_id, p2_season),
         )

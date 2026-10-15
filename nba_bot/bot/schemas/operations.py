@@ -3,8 +3,10 @@
 import json
 from collections.abc import Mapping
 from datetime import datetime, timezone
+from functools import lru_cache
+from typing import Any
 
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter
 
 from bot.schemas.archive import (
     AllDefensiveTeamDTO,
@@ -62,6 +64,17 @@ RESULT_TYPES: dict[str, object] = {
     "get_scoreboard_fallback": ScoreboardDTO,
     "get_game_box_score_fallback": GameBoxScoreDTO,
 }
+
+
+@lru_cache(maxsize=64)
+def _adapter_for_type(result_type: Any) -> TypeAdapter[Any]:
+    """Cache immutable validation schemas, never validated values."""
+    return TypeAdapter(result_type)
+
+
+def result_adapter(operation: str) -> TypeAdapter[Any]:
+    # Resolve the type each time: an updated registry must use its new schema.
+    return _adapter_for_type(RESULT_TYPES[operation])
 
 
 def current_season() -> str:

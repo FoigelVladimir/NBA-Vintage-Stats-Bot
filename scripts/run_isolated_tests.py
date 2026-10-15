@@ -33,12 +33,15 @@ def main() -> int:
                         help="Validate staged season metadata in the isolated runtime path")
     parser.add_argument("--node-manifest", type=Path, help="Save exact collected pytest cases")
     options, pytest_args = parser.parse_known_args()
+    if any(arg == "--basetemp" or arg.startswith("--basetemp=") for arg in pytest_args):
+        parser.error("The isolated runner manages --basetemp inside its disposable directory")
     source = Path(__file__).resolve().parents[1]
     ignored = shutil.ignore_patterns(
         ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
         ".ruff_cache", ".mypy_cache", "dist", "build",
         "staging", "backups", "device_transfer",
         ".env", ".env.*", ".aws", "cookies.txt", "*.cookie",
+        "nba_bot_primary-*.zip",
         "*.db", "*.db-shm", "*.db-wal", "*.sqlite", "*.sqlite3", "*.sqlite-wal", "*.sqlite-shm", "*.sqlite3-wal", "*.sqlite3-shm", "*.log",
     )
     with tempfile.TemporaryDirectory(prefix="nba-bot-checks-") as temporary:
@@ -108,6 +111,7 @@ asyncio.run(migrate())
         command = [
             sys.executable, "-m", "pytest", "-q", "--tb=short",
             "-o", "addopts=", "-p", "no:cacheprovider",
+            "--basetemp", str(sandbox / "pytest"),
             *(pytest_args or ["tests"]),
         ]
         return subprocess.run(command, cwd=checkout / "nba_bot", env=environment).returncode

@@ -1,5 +1,6 @@
 """Handlers for the NBA Metrics Knowledge Hub and Glossary."""
 
+from bot.filters import InlineMagicFilter
 import logging
 
 from aiogram import F, Router
@@ -62,7 +63,7 @@ def format_metric_detail(metric: MetricExplanationDTO) -> str:
 
 @router.message(Command("glossary"))
 @router.message(
-    F.text.in_(
+    InlineMagicFilter(F.text.in_(
         [
             "💡 Справка по статам",
             "📚 База знаний / Глоссарий",
@@ -70,7 +71,7 @@ def format_metric_detail(metric: MetricExplanationDTO) -> str:
             "Глоссарий",
             "База знаний",
         ]
-    )
+    ))
 )
 async def handle_glossary_command(message: Message) -> None:
     """Handle /glossary command or menu button click."""
@@ -120,7 +121,7 @@ async def handle_glossary_callback(
             await callback.message.edit_text(text=text, reply_markup=kb)
 
 
-@router.callback_query(F.data.startswith("glossary:"))
+@router.callback_query(InlineMagicFilter(F.data.startswith("glossary:")))
 async def handle_glossary_raw_callback(callback: CallbackQuery) -> None:
     """Handle raw glossary callback (e.g. glossary:hub, glossary:hub:ai_season_..., or glossary:ORTG_DRTG)."""
     raw_data = callback.data or ""
@@ -160,7 +161,7 @@ async def handle_glossary_raw_callback(callback: CallbackQuery) -> None:
         await callback.message.edit_text(text=text, reply_markup=kb)
 
 
-@router.callback_query(F.data.startswith("cmpback:"))
+@router.callback_query(InlineMagicFilter(F.data.startswith("cmpback:")))
 async def handle_compare_glossary_return(
     callback: CallbackQuery, *, services: HandlerServices
 ) -> None:

@@ -1,5 +1,6 @@
 """Handlers for NBA daily scoreboard, game schedules, and live matches."""
 
+from bot.filters import InlineMagicFilter
 import logging
 from datetime import datetime
 from typing import Optional
@@ -90,7 +91,7 @@ async def safe_edit_content(
 
 
 @router.message(Command("games"))
-@router.message(F.text == "📅 Матчи дня")
+@router.message(InlineMagicFilter(F.text == "📅 Матчи дня"))
 async def cmd_scoreboard(message: Message, *, services: HandlerServices) -> None:
     """Display the NBA games scoreboard for today or a specified date with graceful degradation."""
     parts = message.text.strip().split() if message.text else []

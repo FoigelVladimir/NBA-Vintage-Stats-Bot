@@ -1,7 +1,9 @@
 """Keyboards and CallbackData for the Historical Seasons Archive Hub."""
+from bot.keyboards.markup_cache import make_button
+from bot.keyboards.callback_cache import pack_callback
 from typing import Any, Optional, Sequence
 
-from aiogram.filters.callback_data import CallbackData
+from bot.keyboards.callback_cache import CachedCallbackData as CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.schemas.archive import (
@@ -80,45 +82,45 @@ def get_decades_kb() -> InlineKeyboardMarkup:
     """Build the primary archive menu grid for selecting decades."""
     buttons: list[list[InlineKeyboardButton]] = [
         [
-            InlineKeyboardButton(
+            make_button(
                 text="2020-е",
-                callback_data=ArchiveNavCallback(action="decade", decade="2020s").pack(),
+                callback_data=pack_callback(ArchiveNavCallback, action="decade", decade="2020s"),
             ),
-            InlineKeyboardButton(
+            make_button(
                 text="2010-е",
-                callback_data=ArchiveNavCallback(action="decade", decade="2010s").pack(),
+                callback_data=pack_callback(ArchiveNavCallback, action="decade", decade="2010s"),
             ),
-            InlineKeyboardButton(
+            make_button(
                 text="2000-е",
-                callback_data=ArchiveNavCallback(action="decade", decade="2000s").pack(),
+                callback_data=pack_callback(ArchiveNavCallback, action="decade", decade="2000s"),
             ),
         ],
         [
-            InlineKeyboardButton(
+            make_button(
                 text="1990-е",
-                callback_data=ArchiveNavCallback(action="decade", decade="1990s").pack(),
+                callback_data=pack_callback(ArchiveNavCallback, action="decade", decade="1990s"),
             ),
-            InlineKeyboardButton(
+            make_button(
                 text="1980-е",
-                callback_data=ArchiveNavCallback(action="decade", decade="1980s").pack(),
+                callback_data=pack_callback(ArchiveNavCallback, action="decade", decade="1980s"),
             ),
-            InlineKeyboardButton(
+            make_button(
                 text="1970-е",
-                callback_data=ArchiveNavCallback(action="decade", decade="1970s").pack(),
+                callback_data=pack_callback(ArchiveNavCallback, action="decade", decade="1970s"),
             ),
         ],
         [
-            InlineKeyboardButton(
+            make_button(
                 text="1960-е",
-                callback_data=ArchiveNavCallback(action="decade", decade="1960s").pack(),
+                callback_data=pack_callback(ArchiveNavCallback, action="decade", decade="1960s"),
             ),
-            InlineKeyboardButton(
+            make_button(
                 text="1950-е и 40-е",
-                callback_data=ArchiveNavCallback(action="decade", decade="1950s & 40s").pack(),
+                callback_data=pack_callback(ArchiveNavCallback, action="decade", decade="1950s & 40s"),
             ),
         ],
         [
-            InlineKeyboardButton(
+            make_button(
                 text="🏠 Главное меню",
                 callback_data="nav:main_menu",
             )
@@ -138,13 +140,13 @@ def get_decade_seasons_kb(
     for s in seasons:
         s_id = s.season_id if hasattr(s, "season_id") else s["season_id"]
         current_row.append(
-            InlineKeyboardButton(
+            make_button(
                 text=f"🏆 {s_id}",
-                callback_data=ArchiveNavCallback(
+                callback_data=pack_callback(ArchiveNavCallback,
                     action="season",
                     decade=decade,
                     season_id=s_id,
-                ).pack(),
+                ),
             )
         )
         if len(current_row) == 3:
@@ -156,11 +158,11 @@ def get_decade_seasons_kb(
 
     # Navigation row
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ К эпохам",
-            callback_data=ArchiveNavCallback(action="menu").pack(),
+            callback_data=pack_callback(ArchiveNavCallback, action="menu"),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         ),
@@ -210,27 +212,27 @@ def get_season_card_kb(
     if champ_team_id and champ_name:
         c_short = _format_team_short_label(champ_name)
         roster_buttons.append(
-            InlineKeyboardButton(
+            make_button(
                 text=f"🏆 Состав чемпионов ({c_short} '{year_suffix})",
-                callback_data=ArchiveRosterCallback(
+                callback_data=pack_callback(ArchiveRosterCallback,
                     team_id=champ_team_id,
                     season_id=season_id,
                     decade=decade,
                     page=1,
-                ).pack(),
+                ),
             )
         )
     if runner_up_team_id and runner_up_name:
         r_short = _format_team_short_label(runner_up_name)
         roster_buttons.append(
-            InlineKeyboardButton(
+            make_button(
                 text=f"🥈 Состав финалистов ({r_short} '{year_suffix})",
-                callback_data=ArchiveRosterCallback(
+                callback_data=pack_callback(ArchiveRosterCallback,
                     team_id=runner_up_team_id,
                     season_id=season_id,
                     decade=decade,
                     page=1,
-                ).pack(),
+                ),
             )
         )
     
@@ -247,23 +249,23 @@ def get_season_card_kb(
 
     # Row 1: All-NBA & All-Defensive (start_year >= 1968)
     row_1: list[InlineKeyboardButton] = [
-        InlineKeyboardButton(
+        make_button(
             text="🎖 All-NBA",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="all_nba",
                 season_id=season_id,
                 decade=decade,
-            ).pack(),
+            ),
         )
     ]
     if start_year >= 1968:
         row_1.append(
-            InlineKeyboardButton(
+            make_button(
                 text="🛡 All-Defensive",
-                callback_data=ArchiveDefensiveCallback(
+                callback_data=pack_callback(ArchiveDefensiveCallback,
                     season_id=season_id,
                     decade=decade,
-                ).pack(),
+                ),
             )
         )
     buttons.append(row_1)
@@ -272,86 +274,86 @@ def get_season_card_kb(
     row_2: list[InlineKeyboardButton] = []
     if start_year >= 1962:
         row_2.append(
-            InlineKeyboardButton(
+            make_button(
                 text="👶 All-Rookie",
-                callback_data=ArchiveRookieCallback(
+                callback_data=pack_callback(ArchiveRookieCallback,
                     season_id=season_id,
                     decade=decade,
-                ).pack(),
+                ),
             )
         )
     row_2.append(
-        InlineKeyboardButton(
+        make_button(
             text="📊 Таблица регулярки",
-            callback_data=ArchiveStandingsCallback(
+            callback_data=pack_callback(ArchiveStandingsCallback,
                 season_id=season_id,
                 conf="default",
                 decade=decade,
-            ).pack(),
+            ),
         )
     )
     buttons.append(row_2)
 
     # Row 3: Playoffs & All-Star Game (start_year >= 1950)
     row_3: list[InlineKeyboardButton] = [
-        InlineKeyboardButton(
+        make_button(
             text="🏆 Сетка плей-офф",
-            callback_data=ArchivePlayoffsCallback(
+            callback_data=pack_callback(ArchivePlayoffsCallback,
                 season_id=season_id,
                 round_filter="finals",
                 decade=decade,
-            ).pack(),
+            ),
         )
     ]
     if start_year >= 1950:
         row_3.append(
-            InlineKeyboardButton(
+            make_button(
                 text="⭐ All-Star Game",
-                callback_data=ArchiveNavCallback(
+                callback_data=pack_callback(ArchiveNavCallback,
                     action="all_star",
                     season_id=season_id,
                     decade=decade,
-                ).pack(),
+                ),
             )
         )
     buttons.append(row_3)
 
     # Row 4: Draft History Hub (Sprint 7.2)
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="🎓 Драфт года",
-            callback_data=ArchiveDraftCallback(
+            callback_data=pack_callback(ArchiveDraftCallback,
                 season_id=season_id,
                 round_num=1,
                 page=1,
                 decade=decade,
-            ).pack(),
+            ),
         )
     ])
 
     # Row 5: League Ratings (ORTG/DRTG)
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="📈 Рейтинги лиги (ORTG/DRTG)",
-            callback_data=ArchiveRatingsCallback(
+            callback_data=pack_callback(ArchiveRatingsCallback,
                 season_id=season_id,
                 metric="ortg",
                 page=1,
                 decade=decade,
-            ).pack(),
+            ),
         )
     ])
 
     # Navigation row
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ К списку сезонов",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="decade",
                 decade=decade,
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         ),
@@ -402,13 +404,13 @@ def get_archive_roster_kb(
         p_pos = p_pos if p_pos and p_pos != "N/A" else "—"
         btn_text = f"👤 {p_name} · {p_pos}"
         current_row.append(
-            InlineKeyboardButton(
+            make_button(
                 text=btn_text,
-                callback_data=PlayerNavCallback(
+                callback_data=pack_callback(PlayerNavCallback,
                     player_id=p_id,
                     action="card",
                     back_to=f"ar{team_id:x}.{season_id[:4]}.{current_page}",
-                ).pack(),
+                ),
             )
         )
         if len(current_row) == 2:
@@ -423,52 +425,52 @@ def get_archive_roster_kb(
         pag_row: list[InlineKeyboardButton] = []
         if current_page > 1:
             pag_row.append(
-                InlineKeyboardButton(
+                make_button(
                     text="◀️ Пред.",
-                    callback_data=ArchiveRosterCallback(
+                    callback_data=pack_callback(ArchiveRosterCallback,
                         team_id=team_id,
                         season_id=season_id,
                         decade=decade,
                         page=current_page - 1,
-                    ).pack(),
+                    ),
                 )
             )
         pag_row.append(
-            InlineKeyboardButton(
+            make_button(
                 text=f"Стр. {current_page}/{total_pages}",
-                callback_data=ArchiveRosterCallback(
+                callback_data=pack_callback(ArchiveRosterCallback,
                     team_id=team_id,
                     season_id=season_id,
                     decade=decade,
                     page=current_page,
-                ).pack(),
+                ),
             )
         )
         if current_page < total_pages:
             pag_row.append(
-                InlineKeyboardButton(
+                make_button(
                     text="След. ▶️",
-                    callback_data=ArchiveRosterCallback(
+                    callback_data=pack_callback(ArchiveRosterCallback,
                         team_id=team_id,
                         season_id=season_id,
                         decade=decade,
                         page=current_page + 1,
-                    ).pack(),
+                    ),
                 )
             )
         buttons.append(pag_row)
 
     # Navigation back row
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ В карточку сезона",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="season",
                 season_id=season_id,
                 decade=decade,
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         ),
@@ -497,13 +499,13 @@ def get_all_nba_kb(
             if not p.player_id or "all-nba" in p.full_name.lower():
                 continue
             player_buttons.append(
-                InlineKeyboardButton(
+                make_button(
                     text=f"{team_emoji} {p.full_name} ({p.position})",
-                    callback_data=PlayerNavCallback(
+                    callback_data=pack_callback(PlayerNavCallback,
                         player_id=p.player_id,
                         action="card",
                         back_to=f"allnba_{clean_season}_{decade.replace(' ', '')}",
-                    ).pack(),
+                    ),
                 )
             )
             if len(player_buttons) == 2:
@@ -515,15 +517,15 @@ def get_all_nba_kb(
 
     # Navigation row
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ В карточку сезона",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="season",
                 season_id=season_id,
                 decade=decade,
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         ),
@@ -565,13 +567,13 @@ def get_all_star_kb(
                 if not p_id or not p_name or "all-star" in p_name.lower():
                     continue
                 player_buttons.append(
-                    InlineKeyboardButton(
+                    make_button(
                         text=f"⭐ {p_name}",
-                        callback_data=PlayerNavCallback(
+                        callback_data=pack_callback(PlayerNavCallback,
                             player_id=p_id,
                             action="card",
                             back_to=f"allstar_{clean_season}_{clean_decade}",
-                        ).pack(),
+                        ),
                     )
                 )
                 if len(player_buttons) == 2:
@@ -582,15 +584,15 @@ def get_all_star_kb(
 
     # Navigation row
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ В карточку сезона",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="season",
                 season_id=season_id,
                 decade=decade,
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         ),
@@ -616,13 +618,13 @@ def get_all_rookie_kb(
             if not p.full_name or not p.player_id:
                 continue
             player_buttons.append(
-                InlineKeyboardButton(
+                make_button(
                     text=f"👶 {p.full_name}",
-                    callback_data=PlayerNavCallback(
+                    callback_data=pack_callback(PlayerNavCallback,
                         player_id=p.player_id,
                         action="card",
                         back_to=f"allrookie_{clean_season}_{clean_decade}",
-                    ).pack(),
+                    ),
                 )
             )
             if len(player_buttons) == 2:
@@ -634,15 +636,15 @@ def get_all_rookie_kb(
 
     # Navigation row
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ В карточку сезона",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="season",
                 season_id=season_id,
                 decade=decade,
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         ),
@@ -669,13 +671,13 @@ def get_all_defensive_kb(
             if not p.full_name or not p.player_id:
                 continue
             first_buttons.append(
-                InlineKeyboardButton(
+                make_button(
                     text=f"🥇 {p.full_name}",
-                    callback_data=PlayerNavCallback(
+                    callback_data=pack_callback(PlayerNavCallback,
                         player_id=p.player_id,
                         action="card",
                         back_to=f"alldef_{clean_season}_{clean_decade}",
-                    ).pack(),
+                    ),
                 )
             )
             if len(first_buttons) == 2:
@@ -690,13 +692,13 @@ def get_all_defensive_kb(
             if not p.full_name or not p.player_id:
                 continue
             second_buttons.append(
-                InlineKeyboardButton(
+                make_button(
                     text=f"🥈 {p.full_name}",
-                    callback_data=PlayerNavCallback(
+                    callback_data=pack_callback(PlayerNavCallback,
                         player_id=p.player_id,
                         action="card",
                         back_to=f"alldef_{clean_season}_{clean_decade}",
-                    ).pack(),
+                    ),
                 )
             )
             if len(second_buttons) == 2:
@@ -707,15 +709,15 @@ def get_all_defensive_kb(
 
     # Navigation row
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ В карточку сезона",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="season",
                 season_id=season_id,
                 decade=decade,
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         ),
@@ -735,13 +737,13 @@ def get_archive_standings_kb(
                               ("Unknown", "Без группы", unknown_count)):
         if count:
             mark = ("🔸 " if key == "West" else "🔹 ") if conf == key else ""
-            buttons.append(InlineKeyboardButton(text=f"{mark}{label} ({count} команд)",
-                callback_data=ArchiveStandingsCallback(season_id=season_id, conf=key, decade=decade).pack()))
+            buttons.append(make_button(text=f"{mark}{label} ({count} команд)",
+                callback_data=pack_callback(ArchiveStandingsCallback, season_id=season_id, conf=key, decade=decade)))
     rows = [buttons] if buttons else []
     rows.extend([
-        [InlineKeyboardButton(text=f"⬅️ В карточку сезона {season_id}",
-            callback_data=ArchiveNavCallback(action="season", decade=decade, season_id=season_id).pack())],
-        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="arch_main_menu")],
+        [make_button(text=f"⬅️ В карточку сезона {season_id}",
+            callback_data=pack_callback(ArchiveNavCallback, action="season", decade=decade, season_id=season_id))],
+        [make_button(text="🏠 Главное меню", callback_data="arch_main_menu")],
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -775,23 +777,23 @@ def get_archive_playoffs_kb(
     avail_set = set(available_rounds)
     round_buttons: list[InlineKeyboardButton] = []
     if has_group_games:
-        round_buttons.append(InlineKeyboardButton(text=stage_title("group", season_id), callback_data=ArchivePlayoffsCallback(season_id=season_id, round_filter="group", decade=decade).pack()))
+        round_buttons.append(make_button(text=stage_title("group", season_id), callback_data=pack_callback(ArchivePlayoffsCallback, season_id=season_id, round_filter="group", decade=decade)))
 
     if "tiebreaker" in avail_set:
-        round_buttons.append(InlineKeyboardButton(
+        round_buttons.append(make_button(
             text=("🔹 " if active_round == "tiebreaker" else "") + stage_title("tiebreaker", season_id),
-            callback_data=ArchivePlayoffsCallback(season_id=season_id, round_filter="tiebreaker", decade=decade).pack()))
+            callback_data=pack_callback(ArchivePlayoffsCallback, season_id=season_id, round_filter="tiebreaker", decade=decade)))
 
     if "round1" in avail_set:
         r1_text = ("🔹 " if active_round == "round1" else "") + stage_title("round1", season_id)
         round_buttons.append(
-            InlineKeyboardButton(
+            make_button(
                 text=r1_text,
-                callback_data=ArchivePlayoffsCallback(
+                callback_data=pack_callback(ArchivePlayoffsCallback,
                     season_id=season_id,
                     round_filter="round1",
                     decade=decade,
-                ).pack(),
+                ),
             )
         )
 
@@ -799,13 +801,13 @@ def get_archive_playoffs_kb(
         semis_lbl = stage_title("semis", season_id)
         semis_text = f"🔹 {semis_lbl}" if active_round == "semis" else semis_lbl
         round_buttons.append(
-            InlineKeyboardButton(
+            make_button(
                 text=semis_text,
-                callback_data=ArchivePlayoffsCallback(
+                callback_data=pack_callback(ArchivePlayoffsCallback,
                     season_id=season_id,
                     round_filter="semis",
                     decade=decade,
-                ).pack(),
+                ),
             )
         )
 
@@ -813,26 +815,26 @@ def get_archive_playoffs_kb(
         cf_lbl = stage_title("conf_finals", season_id)
         cf_text = f"🔹 {cf_lbl}" if active_round == "conf_finals" else cf_lbl
         round_buttons.append(
-            InlineKeyboardButton(
+            make_button(
                 text=cf_text,
-                callback_data=ArchivePlayoffsCallback(
+                callback_data=pack_callback(ArchivePlayoffsCallback,
                     season_id=season_id,
                     round_filter="conf_finals",
                     decade=decade,
-                ).pack(),
+                ),
             )
         )
 
     if "finals" in avail_set:
         fin_text = "🔹 🏆 Финал NBA" if active_round == "finals" else "🏆 Финал NBA"
         round_buttons.append(
-            InlineKeyboardButton(
+            make_button(
                 text=fin_text,
-                callback_data=ArchivePlayoffsCallback(
+                callback_data=pack_callback(ArchivePlayoffsCallback,
                     season_id=season_id,
                     round_filter="finals",
                     decade=decade,
-                ).pack(),
+                ),
             )
         )
 
@@ -841,17 +843,17 @@ def get_archive_playoffs_kb(
         rows.append(round_buttons[i : i + 2])
 
     rows.append([
-        InlineKeyboardButton(
+        make_button(
             text=f"⬅️ В карточку сезона {season_id}",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="season",
                 decade=decade,
                 season_id=season_id,
-            ).pack(),
+            ),
         )
     ])
     rows.append([
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         )
@@ -883,23 +885,23 @@ def get_archive_draft_kb(
     buttons: list[list[InlineKeyboardButton]] = []
 
     # Row 1: Round switches
-    r1_btn = InlineKeyboardButton(
+    r1_btn = make_button(
         text="🔹 Раунд 1" if round_num == 1 else "Раунд 1",
-        callback_data="arch_noop" if round_num == 1 else ArchiveDraftCallback(
+        callback_data="arch_noop" if round_num == 1 else pack_callback(ArchiveDraftCallback,
             season_id=season_id, round_num=1, page=1, decade=decade
-        ).pack(),
+        ),
     )
-    r2_btn = InlineKeyboardButton(
+    r2_btn = make_button(
         text="🔹 Раунд 2" if round_num == 2 else "Раунд 2",
-        callback_data="arch_noop" if round_num == 2 else ArchiveDraftCallback(
+        callback_data="arch_noop" if round_num == 2 else pack_callback(ArchiveDraftCallback,
             season_id=season_id, round_num=2, page=1, decade=decade
-        ).pack(),
+        ),
     )
-    unknown_btn = InlineKeyboardButton(
+    unknown_btn = make_button(
         text="🔹 Без раунда" if round_num == 0 else "Без раунда",
-        callback_data="arch_noop" if round_num == 0 else ArchiveDraftCallback(
+        callback_data="arch_noop" if round_num == 0 else pack_callback(ArchiveDraftCallback,
             season_id=season_id, round_num=0, page=1, decade=decade
-        ).pack(),
+        ),
     )
     available = sorted({p.round_num or 0 for p in draft.picks}, key=lambda value: (value == 0, value))
     round_buttons = []
@@ -907,27 +909,27 @@ def get_archive_draft_kb(
         if number in (0, 1, 2):
             button = {0: unknown_btn, 1: r1_btn, 2: r2_btn}[number]
         else:
-            button = InlineKeyboardButton(
+            button = make_button(
                 text=f'🔹 Раунд {number}' if round_num == number else f'Раунд {number}',
-                callback_data='arch_noop' if round_num == number else ArchiveDraftCallback(
-                    season_id=season_id,round_num=number,page=1,decade=decade).pack())
+                callback_data='arch_noop' if round_num == number else pack_callback(ArchiveDraftCallback,
+                    season_id=season_id,round_num=number,page=1,decade=decade))
         round_buttons.append(button)
     for index in range(0, len(round_buttons), 3):
         buttons.append(round_buttons[index:index+3])
 
     # Row 2: Pagination (10 picks per page)
-    prev_cb = ArchiveDraftCallback(
+    prev_cb = pack_callback(ArchiveDraftCallback,
         season_id=season_id, round_num=round_num, page=current_page - 1, decade=decade
-    ).pack() if current_page > 1 else "arch_noop"
+    ) if current_page > 1 else "arch_noop"
 
-    next_cb = ArchiveDraftCallback(
+    next_cb = pack_callback(ArchiveDraftCallback,
         season_id=season_id, round_num=round_num, page=current_page + 1, decade=decade
-    ).pack() if current_page < total_pages else "arch_noop"
+    ) if current_page < total_pages else "arch_noop"
 
     buttons.append([
-        InlineKeyboardButton(text="◀️ Пред", callback_data=prev_cb),
-        InlineKeyboardButton(text=f"Стр. {current_page}/{total_pages}", callback_data="arch_noop"),
-        InlineKeyboardButton(text="След ▶️", callback_data=next_cb),
+        make_button(text="◀️ Пред", callback_data=prev_cb),
+        make_button(text=f"Стр. {current_page}/{total_pages}", callback_data="arch_noop"),
+        make_button(text="След ▶️", callback_data=next_cb),
     ])
 
     # Row 3: Player profile buttons
@@ -936,13 +938,13 @@ def get_archive_draft_kb(
         if not p.player_id or not p.player_name:
             continue
         player_buttons.append(
-            InlineKeyboardButton(
+            make_button(
                 text=f"🎓 {p.player_name}",
-                callback_data=PlayerNavCallback(
+                callback_data=pack_callback(PlayerNavCallback,
                     action="card",
                     player_id=p.player_id,
                     back_to=f"draft_{clean_season}_{round_num}_{current_page}",
-                ).pack(),
+                ),
             )
         )
         if len(player_buttons) == 2:
@@ -953,15 +955,15 @@ def get_archive_draft_kb(
 
     # Row 4: Navigation
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ В карточку сезона",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="season",
                 season_id=season_id,
                 decade=decade,
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         ),
@@ -982,17 +984,17 @@ def get_archive_ratings_kb(
     drtg_text = "🔹 🛡 Защита (DRTG)" if metric == "drtg" else "🛡 Защита (DRTG)"
 
     tabs_row = [
-        InlineKeyboardButton(
+        make_button(
             text=ortg_text,
-            callback_data=ArchiveRatingsCallback(
+            callback_data=pack_callback(ArchiveRatingsCallback,
                 season_id=season_id, metric="ortg", page=1, decade=decade
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text=drtg_text,
-            callback_data=ArchiveRatingsCallback(
+            callback_data=pack_callback(ArchiveRatingsCallback,
                 season_id=season_id, metric="drtg", page=1, decade=decade
-            ).pack(),
+            ),
         ),
     ]
 
@@ -1000,36 +1002,36 @@ def get_archive_ratings_kb(
 
     if total_pages > 1:
         prev_cb = (
-            ArchiveRatingsCallback(
+            pack_callback(ArchiveRatingsCallback,
                 season_id=season_id, metric=metric, page=page - 1, decade=decade
-            ).pack()
+            )
             if page > 1
             else "noop"
         )
         next_cb = (
-            ArchiveRatingsCallback(
+            pack_callback(ArchiveRatingsCallback,
                 season_id=season_id, metric=metric, page=page + 1, decade=decade
-            ).pack()
+            )
             if page < total_pages
             else "noop"
         )
         pag_row = [
-            InlineKeyboardButton(text="◀️ Пред", callback_data=prev_cb),
-            InlineKeyboardButton(text=f"Стр. {page}/{total_pages}", callback_data="noop"),
-            InlineKeyboardButton(text="След ▶️", callback_data=next_cb),
+            make_button(text="◀️ Пред", callback_data=prev_cb),
+            make_button(text=f"Стр. {page}/{total_pages}", callback_data="noop"),
+            make_button(text="След ▶️", callback_data=next_cb),
         ]
         buttons.append(pag_row)
 
     buttons.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ В карточку сезона",
-            callback_data=ArchiveNavCallback(
+            callback_data=pack_callback(ArchiveNavCallback,
                 action="season",
                 season_id=season_id,
                 decade=decade,
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="arch_main_menu",
         ),

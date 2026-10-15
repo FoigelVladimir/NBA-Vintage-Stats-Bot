@@ -1,4 +1,6 @@
 """Keyboards package exposing all navigation layouts."""
+from bot.keyboards.markup_cache import make_button
+from bot.keyboards.callback_cache import pack_callback
 from typing import Any, Sequence
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -93,9 +95,9 @@ def get_players_inline_keyboard(
         badge = "🟡" if is_active is None else "🟢" if is_active else "⚪"
         button_text = f"{badge} {name}"
         buttons.append([
-            InlineKeyboardButton(
+            make_button(
                 text=button_text,
-                callback_data=PlayerNavCallback(player_id=p_id, action="card").pack()
+                callback_data=pack_callback(PlayerNavCallback, player_id=p_id, action="card")
             )
         ])
 

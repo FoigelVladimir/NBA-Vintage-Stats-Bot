@@ -5,6 +5,10 @@ import re
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
+from typing import Literal, overload
+
+from sqlalchemy.pool import PoolProxiedConnection
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from bot.schemas.archive import DraftPickDTO, SeasonDraftDTO
 from bot.schemas.stats import (
@@ -29,17 +33,38 @@ def _database_path() -> Path | None:
     return path
 
 
-def _connect(path: Path | None = None) -> sqlite3.Connection | None:
+@overload
+def _connect(path: Path | None = None, *, pooled: Literal[False] = False) -> sqlite3.Connection | None: ...
+
+
+@overload
+def _connect(path: Path | None = None, *, pooled: Literal[True]) -> sqlite3.Connection | PoolProxiedConnection | None: ...
+
+
+@overload
+def _connect(path: Path | None = None, *, pooled: bool) -> sqlite3.Connection | PoolProxiedConnection | None: ...
+
+
+def _connect(path: Path | None = None, *, pooled: bool = False) -> sqlite3.Connection | PoolProxiedConnection | None:
     db_path = path or _database_path()
     if db_path is None or not db_path.is_file():
         return None
+    if pooled:
+        from bot.database.session import engine
+        from bot.database.archive_reader_pool import open_archive_reader
+
+        configured = engine.url.database
+        if isinstance(engine, AsyncEngine) and configured not in (None, "", ":memory:"):
+            configured_path = Path(configured)
+            if configured_path == db_path or configured_path.resolve() == db_path.resolve():
+                return open_archive_reader(engine.sync_engine, db_path)
     uri = db_path.resolve().as_uri() + "?mode=ro"
     connection = sqlite3.connect(uri, uri=True, timeout=5)
     connection.row_factory = sqlite3.Row
     return connection
 
 
-def _bref_player_id(connection: sqlite3.Connection, player_id: int) -> str | None:
+def _bref_player_id(connection: sqlite3.Connection | PoolProxiedConnection, player_id: int) -> str | None:
     from bot.database.archive_identity import linked_by_fingerprint, source_identities
     if player_id < 0:
         if connection.execute("SELECT 1 FROM sqlite_master WHERE name='archive_player_identity'").fetchone():
@@ -311,7 +336,7 @@ def get_player_archive_advanced(player_id: int, season: str):
     if connection is None:
         return None
     try:
-        impact = get_player_impact(player_id, season)
+        impact = get_player_impact(player_id, season, connection=connection)
         if season != 'Career':
             impact.update(get_player_on_off(player_id, season, connection=connection))
         if season == 'Career':
@@ -377,9 +402,10 @@ def get_player_on_off(player_id: int, season: str, *, connection=None) -> dict:
             connection.close()
 
 
-def get_player_impact(player_id: int, season: str) -> dict:
+def get_player_impact(player_id: int, season: str, *, connection=None) -> dict:
     """Derived +/- retains exact observed coverage, even for partial careers."""
-    connection = _connect()
+    own = connection is None
+    connection = connection if connection is not None else _connect()
     if connection is None:
         return {}
     try:
@@ -393,7 +419,7 @@ def get_player_impact(player_id: int, season: str) -> dict:
         games=sum(r['games'] for r in records)
         expected=records[0]['expected_games'] if season!='Career' else None
         if season=='Career':
-            career=get_player_career_stats(player_id)
+            career=get_player_career_stats(player_id, connection=connection)
             expected=career.gp_total if career else None
         complete=all(r['complete'] for r in records) and games==expected
         period=records[0]['season'] if len(records)==1 else records[0]['season']+' — '+records[-1]['season']
@@ -403,13 +429,15 @@ def get_player_impact(player_id: int, season: str) -> dict:
         return dict(plus_minus_per_game=sum(r['plus_minus']*r['games'] for r in records)/games,
                     impact_coverage_note=note, impact_complete=complete)
     finally:
-        connection.close()
+        if own:
+            connection.close()
 
 
 def get_player_career_stats(
-    player_id: int, *, database_path: Path | None = None
+    player_id: int, *, database_path: Path | None = None, connection=None
 ) -> PlayerCareerStatsDTO | None:
-    connection = _connect(database_path)
+    own = connection is None
+    connection = connection if connection is not None else _connect(database_path)
     if connection is None:
         return None
     try:
@@ -480,7 +508,8 @@ def get_player_career_stats(
             min_per_game=round(minutes / gp, 1) if minutes is not None else None,
         )
     finally:
-        connection.close()
+        if own:
+            connection.close()
 
 
 def get_archive_draft(

@@ -1,0 +1,3 @@
+# Additional development dependency for local process/resource measurement.
+psutil==7.0.0
+yappi==1.7.6

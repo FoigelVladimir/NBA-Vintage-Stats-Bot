@@ -11,6 +11,14 @@ from bot.handlers.team import format_standings_text
 @pytest.mark.asyncio
 async def test_twenty_simultaneous_historical_responses_p95(record_property, production_writer):
     provider = LocalStatsProvider()
+    # main.on_startup corroborates identities before polling/READY. Measure
+    # response preparation in that same ready state, independently of test order.
+    from bot.database.archive_identity import fingerprint_links
+    from bot.database.session import get_database_file_path
+    database = get_database_file_path()
+    if database is not None:
+        await asyncio.to_thread(fingerprint_links, str(database.resolve()))
+    record_property('identity_cache_prewarmed', True)
 
     async def prepare(number):
         started = time.perf_counter()

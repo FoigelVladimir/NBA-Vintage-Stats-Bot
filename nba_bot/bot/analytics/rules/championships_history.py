@@ -1,5 +1,5 @@
 """Championship observations stored in the primary database."""
-from bot.database.primary_history import rows
+from bot.database.primary_history import rows, scoped_history_read
 TEAM_CHAMPIONSHIPS = {}
 
 def get_player_championships(player_id):
@@ -7,6 +7,7 @@ def get_player_championships(player_id):
         'SELECT DISTINCT champion_year FROM historical_champion_rosters WHERE player_id=? ORDER BY champion_year',
         (player_id,))]
 
+@scoped_history_read
 def get_team_championships(team_id):
     official = rows('''SELECT f.season FROM archive_official_finals f
         LEFT JOIN archive_official_finals_resolution r USING(season)

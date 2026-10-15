@@ -1,10 +1,12 @@
 """Persistent observations and a leased refresh queue, using the single writer."""
+import asyncio
 import hashlib
 import json
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
+from weakref import WeakKeyDictionary
 
-from sqlalchemy import and_, delete, exists, func, or_, select, true, union, update
+from sqlalchemy import and_, bindparam, delete, exists, func, or_, select, true, union, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -23,6 +25,11 @@ from bot.domain.publication import (
     retain_scoreboard_start_times,
 )
 from bot.schemas.sync import ClaimedJob, RetentionPolicy, SnapshotInput, StoredSnapshot
+
+
+# One application engine owns one writer. Identical UI refreshes share the
+# pending mutation, rather than filling that writer with duplicate callbacks.
+_enqueue_tasks = WeakKeyDictionary()
 
 
 def utc_naive(value: datetime) -> datetime:
@@ -59,6 +66,25 @@ def unblocked() -> ColumnElement[bool]:
     ))
 
 
+# Reuse statement structure and its SQLAlchemy cache key, never database rows.
+# Arguments stay execution-time parameters and quarantine is checked on each read.
+_LATEST_SNAPSHOT = select(DataSnapshot).where(
+    DataSnapshot.data_key == bindparam("read_data_key"),
+    DataSnapshot.accepted.is_(True), unblocked(),
+).order_by(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()).limit(1)
+_PINNED_SNAPSHOT = _LATEST_SNAPSHOT.where(
+    DataSnapshot.id == bindparam("read_snapshot_id"))
+_SCOREBOARD_GAMES = func.json_each(
+    DataSnapshot.payload, "$.value.games").table_valued("value").alias("game")
+_SCOREBOARD_FOR_GAME = select(DataSnapshot).join(_SCOREBOARD_GAMES, true()).where(
+    DataSnapshot.kind == "get_scoreboard", DataSnapshot.accepted.is_(True), unblocked(),
+    func.json_extract(_SCOREBOARD_GAMES.c.value, "$.game_id") == bindparam("read_game_id"),
+).order_by(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()).limit(1)
+_JOB_BY_KEY = select(SyncJob).where(SyncJob.data_key == bindparam("read_job_key"))
+_JOB_BY_ID = select(SyncJob).where(SyncJob.id == bindparam("read_job_id"))
+_PENDING_JOB_BY_KEY = _JOB_BY_KEY.execution_options(populate_existing=True)
+
+
 class SyncRepository:
     def __init__(self, session: AsyncSession, policy: RetentionPolicy | None = None,
                  *, max_pending_jobs: int = 5000):
@@ -70,23 +96,23 @@ class SyncRepository:
 
     async def scoreboard_for_game(self, game_id: str) -> StoredSnapshot | None:
         """Resolve the NBA date from accepted local sporting facts, including old buttons."""
-        games = func.json_each(DataSnapshot.payload, "$.value.games").table_valued("value").alias("game")
-        row = await self.session.scalar(select(DataSnapshot).join(games, true()).where(
-            DataSnapshot.kind == "get_scoreboard", DataSnapshot.accepted.is_(True), unblocked(),
-            func.json_extract(games.c.value, "$.game_id") == game_id,
-        ).order_by(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()).limit(1))
+        row = await self.session.scalar(_SCOREBOARD_FOR_GAME, {"read_game_id": game_id})
         return snapshot_dto(row) if row is not None else None
 
     async def latest(self, data_key: str, snapshot_id: int | None = None) -> StoredSnapshot | None:
-        query = select(DataSnapshot).where(
-            DataSnapshot.data_key == data_key, DataSnapshot.accepted.is_(True), unblocked(),
-        )
+        query = _LATEST_SNAPSHOT
+        parameters: dict[str, object] = {"read_data_key": data_key}
         if snapshot_id is not None:
-            query = query.where(DataSnapshot.id == snapshot_id)
-        row = (await self.session.execute(query.order_by(
-            DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc(),
-        ).limit(1))).scalar_one_or_none()
+            query = _PINNED_SNAPSHOT
+            parameters["read_snapshot_id"] = snapshot_id
+        row = (await self.session.execute(query, parameters)).scalar_one_or_none()
         return snapshot_dto(row) if row else None
+
+    async def get_job_by_id(self, job_id: int) -> SyncJob | None:
+        return await self.session.scalar(_JOB_BY_ID, {"read_job_id": job_id})
+
+    async def get_job_by_key(self, data_key: str) -> SyncJob | None:
+        return await self.session.scalar(_JOB_BY_KEY, {"read_job_key": data_key})
 
     async def publish(
         self,
@@ -192,6 +218,65 @@ class SyncRepository:
             raise ValueError("job arguments exceed limit")
         arguments = json.loads(encoded)
         current = utc_naive(at or now_utc())
+        queued_writer = (self.session.info.get("use_database_writer")
+                         and not self.session.info.get("writer_transaction"))
+        if queued_writer:
+            from bot.database.session import db_writer
+            if not db_writer.is_running or db_writer._stop_event.is_set():
+                raise RuntimeError("Database writer is not accepting writes")
+            existing_id = await self._pending_enqueue_id(data_key, operation,
+                arguments, priority, current, retry_failed, respect_retry_at)
+            if existing_id is not None:
+                return existing_id
+            pending = _enqueue_tasks.setdefault(self.session.bind, {})
+            key = (data_key, operation, encoded, priority, retry_failed,
+                   respect_retry_at, self.max_pending_jobs)
+            task = pending.get(key)
+            if task is None:
+                task = asyncio.create_task(self._enqueue_mutation(
+                    data_key, operation, arguments, priority, current,
+                    retry_failed, respect_retry_at))
+                pending[key] = task
+
+                def release(done):
+                    if pending.get(key) is done:
+                        del pending[key]
+                    # All screen waiters can be cancelled while the durable
+                    # write completes. Retrieve failures even without a waiter.
+                    if not done.cancelled():
+                        done.exception()
+
+                task.add_done_callback(release)
+            return await asyncio.shield(task)
+        return await self._enqueue_mutation(data_key, operation, arguments,
+            priority, current, retry_failed, respect_retry_at)
+
+    async def _pending_enqueue_id(self, data_key, operation, arguments, priority,
+                                  current, retry_failed, respect_retry_at):
+        row = await self.session.scalar(_PENDING_JOB_BY_KEY, {"read_job_key": data_key})
+        if row is not None:
+            if row.operation != operation or row.arguments != arguments:
+                raise ValueError("job key reused for different operation or arguments")
+            if row.priority >= priority and row.state in ("pending", "running"):
+                return row.id
+            if (retry_failed and respect_retry_at and row.state == "failed"
+                    and row.next_attempt_at > current):
+                return row.id
+        return None
+
+    async def _enqueue_mutation(self, data_key, operation, arguments, priority,
+                                current, retry_failed, respect_retry_at):
+        if (self.session.info.get("use_database_writer")
+                and not self.session.info.get("writer_transaction")):
+            from bot.database.session import db_writer
+            if not db_writer.is_running or db_writer._stop_event.is_set():
+                raise RuntimeError("Database writer is not accepting writes")
+            # A caller may have read "missing" before the previous shared task
+            # committed, then resumed after its removal from the task registry.
+            existing_id = await self._pending_enqueue_id(data_key, operation,
+                arguments, priority, current, retry_failed, respect_retry_at)
+            if existing_id is not None:
+                return existing_id
         result = []
 
         async def mutation(session):

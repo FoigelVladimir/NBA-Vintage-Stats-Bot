@@ -1,5 +1,4 @@
 """Unit tests for PlayerSearchService fuzzy search logic and ranking."""
-import pytest
 from bot.services.player_search import PlayerSearchService
 from bot.schemas.player import PlayerSearchResult
 
@@ -67,3 +66,56 @@ def test_empty_service_search():
     """Verify search on an uninitialized service returns empty list gracefully."""
     empty_service = PlayerSearchService()
     assert empty_service.search("Curry") == []
+
+
+def test_search_cache_preserves_ranking_isolation_and_catalog_reload(monkeypatch):
+    from bot.services import player_search
+
+    players = [
+        {"id": 201939, "full_name": "Stephen Curry", "first_name": "Stephen",
+         "last_name": "Curry", "is_active": True},
+        {"id": 203552, "full_name": "Seth Curry", "first_name": "Seth",
+         "last_name": "Curry", "is_active": True},
+    ]
+    search = PlayerSearchService(players)
+    scorer = player_search.fuzz.WRatio
+    calls = []
+
+    def counted(*args):
+        calls.append(args)
+        return scorer(*args)
+
+    monkeypatch.setattr(player_search.fuzz, "WRatio", counted)
+    expected = search.search("Curry")
+    cold_calls = len(calls)
+    assert cold_calls > 0
+    expected[0]["full_name"] = "changed by one screen"
+    assert search.search(" CURRY ")[0]["full_name"] == "Stephen Curry"
+    assert len(calls) == cold_calls
+    assert len(search.search("Curry", limit=1)) == 1
+    assert len(calls) > cold_calls
+    assert search.search("Curry", score_cutoff=101) == []
+    players[0]["is_active"] = False
+    search.set_players(players)
+    assert search.search("Curry")[0]["is_active"] is False
+
+
+def test_search_cache_is_bounded_and_evicted_queries_recompute(monkeypatch):
+    from bot.services import player_search
+
+    search = PlayerSearchService([{"id": 1, "full_name": "One"}])
+    calls = []
+
+    def counted(*args):
+        calls.append(args)
+        return 0
+
+    monkeypatch.setattr(player_search.fuzz, "WRatio", counted)
+    for number in range(129):
+        assert search.search(f"query{number}") == []
+    assert len(search._search_results) == 128
+    before = len(calls)
+    search.search("query128")
+    assert len(calls) == before
+    search.search("query0")
+    assert len(calls) > before

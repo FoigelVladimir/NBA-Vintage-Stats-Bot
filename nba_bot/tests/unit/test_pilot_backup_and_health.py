@@ -1,6 +1,8 @@
 from datetime import datetime,timezone,timedelta
 import json
 import sqlite3
+from zoneinfo import ZoneInfo
+import pytest
 from scripts.backup_primary import backup,verify_restore
 from scripts.check_runtime_health import check
 
@@ -46,14 +48,31 @@ def test_process_health_is_distinct_from_refresh_health(tmp_path):
     assert not check(path, require_refresh=True)[0]
 
 
-def test_source_health_rejects_expired_current_board_but_not_old_live_day(tmp_path):
+@pytest.fixture(params=[
+    datetime(2026, 10, 14, 1, tzinfo=timezone.utc),
+    datetime(2026, 10, 14, 12, tzinfo=timezone.utc),
+], ids=["utc_day_ahead_of_nba", "same_utc_and_nba_day"])
+def health_clock(request, monkeypatch):
+    from bot.services import operational_monitor
+    now = request.param
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz) if tz is not None else now.replace(tzinfo=None)
+
+    monkeypatch.setattr(operational_monitor, "datetime", FixedDatetime)
+    return now
+
+
+def test_source_health_rejects_expired_current_board_but_not_old_live_day(tmp_path, health_clock):
     from bot.services.operational_monitor import storage_health
     path = tmp_path/'source.sqlite'
-    now = datetime.now(timezone.utc)
+    now = health_clock
     with sqlite3.connect(path) as db:
         db.execute('CREATE TABLE sync_jobs(state TEXT,last_error TEXT,created_at TEXT)')
         db.execute('CREATE TABLE data_snapshots(id INTEGER PRIMARY KEY,source TEXT,fetched_at TEXT,accepted INTEGER,data_key TEXT,kind TEXT,payload TEXT,fresh_until TEXT,game_status TEXT,source_version TEXT DEFAULT "")')
-        payload = {'value':{'date_str':now.date().isoformat(), 'games':[]}}
+        payload = {'value':{'date_str':now.astimezone(ZoneInfo('America/New_York')).date().isoformat(), 'games':[]}}
         db.execute('INSERT INTO data_snapshots(id,source,fetched_at,accepted,data_key,kind,payload,fresh_until,game_status) VALUES(1,?,?,?,?,?,?,?,?)', ('nba',
             (now-timedelta(minutes=5)).isoformat(),1,'board','get_scoreboard',json.dumps(payload),
             (now-timedelta(minutes=4)).isoformat(),None))
@@ -120,16 +139,17 @@ def test_scheduled_backup_reuses_verified_day_after_restart(tmp_path,monkeypatch
         assert db.execute('SELECT count(*) FROM sample').fetchone()[0]==1
 
 
-def test_expired_final_board_is_not_refresh_failure(tmp_path):
+def test_expired_final_board_is_not_refresh_failure(tmp_path, health_clock):
     from bot.services.operational_monitor import storage_health
     path = tmp_path / 'source.sqlite'
-    now = datetime.now(timezone.utc)
+    now = health_clock
+    nba_day = now.astimezone(ZoneInfo('America/New_York')).date().isoformat()
     with sqlite3.connect(path) as db:
         db.execute('CREATE TABLE sync_jobs(state TEXT,last_error TEXT,created_at TEXT)')
         db.execute('CREATE TABLE data_snapshots(id INTEGER PRIMARY KEY,source TEXT,fetched_at TEXT,accepted INTEGER,data_key TEXT,kind TEXT,payload TEXT,fresh_until TEXT,game_status TEXT,source_version TEXT)')
-        board = {'value':{'date_str':now.date().isoformat(),'games':[
+        board = {'value':{'date_str':nba_day,'games':[
             {'game_id':'1','status':'live','home_team_id':10,'away_team_id':20}]}}
-        final = {'value':{'game_id':'1','game_date':now.date().isoformat(),'status':'final',
+        final = {'value':{'game_id':'1','game_date':nba_day,'status':'final',
             'home_team':{'team_id':10},'away_team':{'team_id':20}}}
         for key,kind,payload,phase,version in [('board','get_scoreboard',board,None,''),
             ('box','get_game_box_score',final,'final','stats-web-v3')]:

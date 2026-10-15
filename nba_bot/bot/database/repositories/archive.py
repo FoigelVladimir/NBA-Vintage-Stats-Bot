@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.models import SeasonArchive
 from bot.database.repositories.base import BaseRepository
+from bot.database.shared_repository_reads import share_repository_read
 
 
 class ArchiveRepository(BaseRepository[SeasonArchive]):
@@ -73,6 +74,7 @@ class ArchiveRepository(BaseRepository[SeasonArchive]):
             periods.update(f"{year}-{(year+1)%100:02d}" for year in years)
         return periods
 
+    @share_repository_read
     async def get_season(self, season_id: str) -> Optional[SeasonArchive]:
         """Fetch full details for a specific NBA season.
 

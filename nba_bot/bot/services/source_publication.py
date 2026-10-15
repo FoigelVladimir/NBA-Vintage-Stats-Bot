@@ -9,7 +9,7 @@ from pydantic import TypeAdapter
 
 from bot.database.repositories.sync import SyncRepository
 from bot.domain.publication import observed_fields
-from bot.schemas.operations import RESULT_TYPES, current_season, request_key
+from bot.schemas.operations import current_season, request_key, result_adapter
 from bot.schemas.sync import SnapshotInput
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.source_observation import TransportEvidence
@@ -39,7 +39,7 @@ async def build_source_observation(
         raise StatsServiceUnavailableError(
             "Источник не дал нового подтверждённого ответа."
         )
-    adapter: TypeAdapter[Any] = TypeAdapter(RESULT_TYPES[base_operation])
+    adapter: TypeAdapter[Any] = result_adapter(base_operation)
     value = adapter.validate_python(value)
     if hasattr(value, "latest_team_id"):
         # Endpoint row order alone cannot prove end-of-season membership.

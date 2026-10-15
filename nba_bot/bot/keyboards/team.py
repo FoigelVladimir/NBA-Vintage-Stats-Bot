@@ -1,8 +1,10 @@
 """Keyboard builders and typed CallbackData for Teams Hub navigation."""
+from bot.keyboards.markup_cache import cache_markup, make_button
+from bot.keyboards.callback_cache import pack_callback
 
 from typing import Any, Final, Literal, Optional, Sequence
 
-from aiogram.filters.callback_data import CallbackData
+from bot.keyboards.callback_cache import CachedCallbackData as CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.schemas.team import RosterPlayerDTO
@@ -74,53 +76,53 @@ def get_teams_hub_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(
+                make_button(
                     text="💰 Платежки",
-                    callback_data=TeamNavCallback(action="payroll_rank").pack(),
+                    callback_data=pack_callback(TeamNavCallback, action="payroll_rank"),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="🏀 Все команды",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="conf", conference="All"
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="🏀 Восточная конференция",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="conf", conference="East"
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="🏀 Западная конференция",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="conf", conference="West"
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="📊 Общая турнирная таблица",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="standings", conference="East"
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="📈 Рейтинги лиги (ORTG / DRTG)",
-                    callback_data=TeamRatingsCallback(metric="ortg", page=1).pack(),
+                    callback_data=pack_callback(TeamRatingsCallback, metric="ortg", page=1),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="🏠 Главное меню",
-                    callback_data=TeamNavCallback(action="menu").pack(),
+                    callback_data=pack_callback(TeamNavCallback, action="menu"),
                 )
             ],
         ]
@@ -145,13 +147,13 @@ def get_conference_teams_kb(
         btn_text = f"{emoji} {abbr}"
 
         current_row.append(
-            InlineKeyboardButton(
+            make_button(
                 text=btn_text,
-                callback_data=TeamNavCallback(
+                callback_data=pack_callback(TeamNavCallback,
                     action="card",
                     team_id=t_id,
                     conference=conference,
-                ).pack(),
+                ),
             )
         )
         if len(current_row) == 3:
@@ -164,13 +166,13 @@ def get_conference_teams_kb(
     # Navigation row
     buttons.append(
         [
-            InlineKeyboardButton(
+            make_button(
                 text="⬅️ Назад к конференциям",
-                callback_data=TeamNavCallback(action="hub").pack(),
+                callback_data=pack_callback(TeamNavCallback, action="hub"),
             ),
-            InlineKeyboardButton(
+            make_button(
                 text="🏠 Главное меню",
-                callback_data=TeamNavCallback(action="menu").pack(),
+                callback_data=pack_callback(TeamNavCallback, action="menu"),
             ),
         ]
     )
@@ -193,81 +195,81 @@ def get_team_card_kb(
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(
+                make_button(
                     text="↩️ Рейтинг платежек",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="payroll_rank", page=origin_page or 1
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="💰 Платежка",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="payroll",
                         team_id=team_id,
                         conference=conference,
                         page=origin_page or 1,
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="👥 Текущий состав",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="roster",
                         team_id=team_id,
                         conference=conference,
                         page=1,
-                    ).pack(),
+                    ),
                 ),
-                InlineKeyboardButton(
+                make_button(
                     text="📊 Статистика команды",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="stats",
                         team_id=team_id,
                         conference=conference,
-                    ).pack(),
+                    ),
                 ),
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="🏀 Игроки сезона",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="season_players",
                         team_id=team_id,
                         conference=conference,
                         page=1,
-                    ).pack(),
+                    ),
                 ),
-                InlineKeyboardButton(
+                make_button(
                     text="📜 Сезоны команды",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="seasons", team_id=team_id, conference=conference
-                    ).pack(),
+                    ),
                 ),
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text=fav_text,
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action=fav_action,
                         origin_page=origin_page,
                         team_id=team_id,
                         conference=conference,
-                    ).pack(),
+                    ),
                 ),
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="⬅️ К списку команд",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="conf", conference="All"
-                    ).pack(),
+                    ),
                 ),
-                InlineKeyboardButton(
+                make_button(
                     text="🏠 Главное меню",
-                    callback_data=TeamNavCallback(action="menu").pack(),
+                    callback_data=pack_callback(TeamNavCallback, action="menu"),
                 ),
             ],
         ]
@@ -310,13 +312,13 @@ def get_team_roster_kb(
         btn_text = f"{jersey_prefix}{p.full_name} · {position}"
         buttons.append(
             [
-                InlineKeyboardButton(
+                make_button(
                     text=btn_text,
-                    callback_data=PlayerNavCallback(
+                    callback_data=pack_callback(PlayerNavCallback,
                         player_id=p.player_id,
                         action="card",
                         back_to=f"tc{team_id:x}.{'s' if action == 'season_players' else 'r'}.{season[:4] if season else '0'}.{current_page}.{origin_page}",
-                    ).pack(),
+                    ),
                 )
             ]
         )
@@ -326,36 +328,36 @@ def get_team_roster_kb(
         pag_row: list[InlineKeyboardButton] = []
         if current_page > 1:
             pag_row.append(
-                InlineKeyboardButton(
+                make_button(
                     text="◀️ Пред.",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action=action,
                         team_id=team_id,
                         conference=conference,
                         page=current_page - 1,
                         season=season,
                         origin_page=origin_page,
-                    ).pack(),
+                    ),
                 )
             )
         pag_row.append(
-            InlineKeyboardButton(
+            make_button(
                 text=f"Стр. {current_page}/{total_pages}",
                 callback_data="noop",
             )
         )
         if current_page < total_pages:
             pag_row.append(
-                InlineKeyboardButton(
+                make_button(
                     text="След. ▶️",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action=action,
                         team_id=team_id,
                         conference=conference,
                         page=current_page + 1,
                         season=season,
                         origin_page=origin_page,
-                    ).pack(),
+                    ),
                 )
             )
         buttons.append(pag_row)
@@ -368,33 +370,34 @@ def get_team_roster_kb(
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
+@cache_markup
 def get_team_section_back_kb(team_id, conference="East", season=None, origin_page=0):
     rows = []
     if season:
         rows.append(
             [
-                InlineKeyboardButton(
+                make_button(
                     text="⬅️ К сезонам команды",
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="seasons",
                         team_id=team_id,
                         conference=conference,
                         page=origin_page or 1,
-                    ).pack(),
+                    ),
                 )
             ]
         )
     rows.append(
         [
-            InlineKeyboardButton(
+            make_button(
                 text="⬅️ В карточку команды",
-                callback_data=TeamNavCallback(
+                callback_data=pack_callback(TeamNavCallback,
                     action="card", team_id=team_id, conference=conference
-                ).pack(),
+                ),
             ),
-            InlineKeyboardButton(
+            make_button(
                 text="🏠 Главное меню",
-                callback_data=TeamNavCallback(action="menu").pack(),
+                callback_data=pack_callback(TeamNavCallback, action="menu"),
             ),
         ]
     )
@@ -415,27 +418,27 @@ def get_standings_kb(active_conf: str = "East") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(
+                make_button(
                     text=east_badge,
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="standings", conference="East"
-                    ).pack(),
+                    ),
                 ),
-                InlineKeyboardButton(
+                make_button(
                     text=west_badge,
-                    callback_data=TeamNavCallback(
+                    callback_data=pack_callback(TeamNavCallback,
                         action="standings", conference="West"
-                    ).pack(),
+                    ),
                 ),
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="⬅️ В меню команд",
-                    callback_data=TeamNavCallback(action="hub").pack(),
+                    callback_data=pack_callback(TeamNavCallback, action="hub"),
                 ),
-                InlineKeyboardButton(
+                make_button(
                     text="🏠 Главное меню",
-                    callback_data=TeamNavCallback(action="menu").pack(),
+                    callback_data=pack_callback(TeamNavCallback, action="menu"),
                 ),
             ],
         ]
@@ -453,36 +456,36 @@ def get_team_ratings_kb(
     drtg_text = "🔹 🛡 Защита (DRTG)" if metric == "drtg" else "🛡 Защита (DRTG)"
 
     tabs_row = [
-        InlineKeyboardButton(
+        make_button(
             text=ortg_text,
-            callback_data=TeamRatingsCallback(
+            callback_data=pack_callback(TeamRatingsCallback,
                 metric="ortg", page=1, season=season
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text=drtg_text,
-            callback_data=TeamRatingsCallback(
+            callback_data=pack_callback(TeamRatingsCallback,
                 metric="drtg", page=1, season=season
-            ).pack(),
+            ),
         ),
     ]
 
     # Row 2: Pagination [ ◀️ Пред ] [ Стр. 1/3 ] [ След ▶️ ]
     prev_cb = (
-        TeamRatingsCallback(metric=metric, page=page - 1, season=season).pack()
+        pack_callback(TeamRatingsCallback, metric=metric, page=page - 1, season=season)
         if page > 1
         else "noop"
     )
     next_cb = (
-        TeamRatingsCallback(metric=metric, page=page + 1, season=season).pack()
+        pack_callback(TeamRatingsCallback, metric=metric, page=page + 1, season=season)
         if page < total_pages
         else "noop"
     )
 
     pag_row = [
-        InlineKeyboardButton(text="◀️ Пред", callback_data=prev_cb),
-        InlineKeyboardButton(text=f"Стр. {page}/{total_pages}", callback_data="noop"),
-        InlineKeyboardButton(text="След ▶️", callback_data=next_cb),
+        make_button(text="◀️ Пред", callback_data=prev_cb),
+        make_button(text=f"Стр. {page}/{total_pages}", callback_data="noop"),
+        make_button(text="След ▶️", callback_data=next_cb),
     ]
 
     # Row 3: Return rows
@@ -492,24 +495,24 @@ def get_team_ratings_kb(
     if season and season != current_season():
         nav_rows.append(
             [
-                InlineKeyboardButton(
+                make_button(
                     text=f"⬅️ Назад в {current_season()}",
-                    callback_data=TeamRatingsCallback(
+                    callback_data=pack_callback(TeamRatingsCallback,
                         metric=metric, page=1, season=current_season()
-                    ).pack(),
+                    ),
                 )
             ]
         )
 
     nav_rows.append(
         [
-            InlineKeyboardButton(
+            make_button(
                 text="⬅️ В меню команд",
-                callback_data=TeamNavCallback(action="hub").pack(),
+                callback_data=pack_callback(TeamNavCallback, action="hub"),
             ),
-            InlineKeyboardButton(
+            make_button(
                 text="🏠 Главное меню",
-                callback_data=TeamNavCallback(action="menu").pack(),
+                callback_data=pack_callback(TeamNavCallback, action="menu"),
             ),
         ]
     )
@@ -525,21 +528,21 @@ def get_team_ratings_preseason_kb(
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(
+                make_button(
                     text=f"🏆 Итоги сезона {previous or '—'}",
-                    callback_data=TeamRatingsCallback(
+                    callback_data=pack_callback(TeamRatingsCallback,
                         metric=metric, page=1, season=previous
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="⬅️ В меню команд",
-                    callback_data=TeamNavCallback(action="hub").pack(),
+                    callback_data=pack_callback(TeamNavCallback, action="hub"),
                 ),
-                InlineKeyboardButton(
+                make_button(
                     text="🏠 Главное меню",
-                    callback_data=TeamNavCallback(action="menu").pack(),
+                    callback_data=pack_callback(TeamNavCallback, action="menu"),
                 ),
             ],
         ]

@@ -1,6 +1,8 @@
+from bot.keyboards.markup_cache import make_button
+from bot.keyboards.callback_cache import pack_callback
 from datetime import datetime, timedelta
 from typing import Any, Optional
-from aiogram.filters.callback_data import CallbackData
+from bot.keyboards.callback_cache import CachedCallbackData as CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.keyboards.team import TEAM_EMOJIS
@@ -55,17 +57,17 @@ def get_scoreboard_kb(scoreboard: ScoreboardDTO) -> InlineKeyboardMarkup:
 
     # 1. Date navigation row
     keyboard.append([
-        InlineKeyboardButton(
+        make_button(
             text="◀️ Вчера",
-            callback_data=ScoreboardNavCallback(action="date", date_str=prev_date).pack(),
+            callback_data=pack_callback(ScoreboardNavCallback, action="date", date_str=prev_date),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🔄 Обновить",
-            callback_data=ScoreboardNavCallback(action="refresh", date_str=cur_date_str).pack(),
+            callback_data=pack_callback(ScoreboardNavCallback, action="refresh", date_str=cur_date_str),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="Завтра ▶️",
-            callback_data=ScoreboardNavCallback(action="date", date_str=next_date).pack(),
+            callback_data=pack_callback(ScoreboardNavCallback, action="date", date_str=next_date),
         ),
     ])
 
@@ -83,19 +85,19 @@ def get_scoreboard_kb(scoreboard: ScoreboardDTO) -> InlineKeyboardMarkup:
             btn_text = f"{away_emoji} {away_tri} VS {home_tri} {home_emoji}{time_part}"
 
         keyboard.append([
-            InlineKeyboardButton(
+            make_button(
                 text=btn_text,
-                callback_data=ScoreboardNavCallback(
+                callback_data=pack_callback(ScoreboardNavCallback,
                     action="game",
                     date_str=cur_date_str,
                     game_id=game.game_id,
-                ).pack(),
+                ),
             )
         ])
 
     # 3. Main menu row
     keyboard.append([
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="nav:main_menu",
         )
@@ -113,43 +115,43 @@ def get_game_detail_kb(game: GameScoreEntryDTO, date_str: str) -> InlineKeyboard
 
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="🔄 Обновить счёт", callback_data=ScoreboardNavCallback(
-                action="game_refresh", date_str=date_str, game_id=game.game_id).pack())],
+            [make_button(text="🔄 Обновить счёт", callback_data=pack_callback(ScoreboardNavCallback,
+                action="game_refresh", date_str=date_str, game_id=game.game_id))],
             [
-                InlineKeyboardButton(
+                make_button(
                     text="📊 Протокол матча (Box Score)",
-                    callback_data=BoxScoreNavCallback(
+                    callback_data=pack_callback(BoxScoreNavCallback,
                         game_id=game.game_id,
                         team_side="home",
                         page=1, date_str=date_str,
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text=f"{away_emoji} Карточка {game.away_team_name}",
-                    callback_data=ScoreboardTeamChoiceCallback(
+                    callback_data=pack_callback(ScoreboardTeamChoiceCallback,
                         team_id=game.away_team_id,
                         date_str=date_str,
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text=f"{home_emoji} Карточка {game.home_team_name}",
-                    callback_data=ScoreboardTeamChoiceCallback(
+                    callback_data=pack_callback(ScoreboardTeamChoiceCallback,
                         team_id=game.home_team_id,
                         date_str=date_str,
-                    ).pack(),
+                    ),
                 )
             ],
             [
-                InlineKeyboardButton(
+                make_button(
                     text=f"⬅️ Матчи {date_str[8:10]}.{date_str[5:7]}",
-                    callback_data=ScoreboardNavCallback(
+                    callback_data=pack_callback(ScoreboardNavCallback,
                         action="date",
                         date_str=date_str,
-                    ).pack(),
+                    ),
                 )
             ],
         ]
@@ -185,13 +187,13 @@ def get_box_score_kb(
         away_text = f"🔹 {away_tri} (Гости)"
 
     keyboard.append([
-        InlineKeyboardButton(
+        make_button(
             text=home_text,
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side="home", page=1, snapshot_id=snapshot_id, date_str=game_date).pack(),
+            callback_data=pack_callback(BoxScoreNavCallback, game_id=game_id, team_side="home", page=1, snapshot_id=snapshot_id, date_str=game_date),
         ),
-        InlineKeyboardButton(
+        make_button(
             text=away_text,
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side="away", page=1, snapshot_id=snapshot_id, date_str=game_date).pack(),
+            callback_data=pack_callback(BoxScoreNavCallback, game_id=game_id, team_side="away", page=1, snapshot_id=snapshot_id, date_str=game_date),
         ),
     ])
 
@@ -199,17 +201,17 @@ def get_box_score_kb(
     prev_page = max(1, current_page - 1)
     next_page = min(total_pages, current_page + 1)
     keyboard.append([
-        InlineKeyboardButton(
+        make_button(
             text="◀️ Пред",
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=prev_page, snapshot_id=snapshot_id, date_str=game_date).pack(),
+            callback_data=pack_callback(BoxScoreNavCallback, game_id=game_id, team_side=current_side, page=prev_page, snapshot_id=snapshot_id, date_str=game_date),
         ),
-        InlineKeyboardButton(
+        make_button(
             text=f"🔄 {current_page}/{total_pages}",
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=current_page, action="refresh", date_str=game_date).pack(),
+            callback_data=pack_callback(BoxScoreNavCallback, game_id=game_id, team_side=current_side, page=current_page, action="refresh", date_str=game_date),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="След ▶️",
-            callback_data=BoxScoreNavCallback(game_id=game_id, team_side=current_side, page=next_page, snapshot_id=snapshot_id, date_str=game_date).pack(),
+            callback_data=pack_callback(BoxScoreNavCallback, game_id=game_id, team_side=current_side, page=next_page, snapshot_id=snapshot_id, date_str=game_date),
         ),
     ])
 
@@ -224,13 +226,13 @@ def get_box_score_kb(
             parts = p_name.strip().split()
             short = f"{parts[0][0]}.{parts[-1]}" if len(parts) > 1 else p_name[:10]
 
-            btn = InlineKeyboardButton(
+            btn = make_button(
                 text=f"👤 {short}",
-                callback_data=PlayerNavCallback(
+                callback_data=pack_callback(PlayerNavCallback,
                     action="card",
                     player_id=p_id,
                     back_to=f"boxscore_{game_id}_{current_side}_{current_page}",
-                ).pack(),
+                ),
             )
             player_row.append(btn)
             if len(player_row) == 2:
@@ -241,15 +243,15 @@ def get_box_score_kb(
 
     # Row 4: Navigation Back / Main Menu
     keyboard.append([
-        InlineKeyboardButton(
+        make_button(
             text="⬅️ В карточку матча",
-            callback_data=ScoreboardNavCallback(
+            callback_data=pack_callback(ScoreboardNavCallback,
                 action="game",
                 date_str=game_date,
                 game_id=game_id,
-            ).pack(),
+            ),
         ),
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="nav:main_menu",
         ),

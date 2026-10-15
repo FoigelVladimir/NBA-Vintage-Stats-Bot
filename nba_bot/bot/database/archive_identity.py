@@ -5,6 +5,10 @@ archive inputs once per database, without relabelling candidates as verified.
 """
 import hashlib
 import sqlite3
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sqlalchemy.pool import PoolProxiedConnection
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
@@ -83,7 +87,7 @@ def fingerprint_links(database: str) -> frozenset[tuple[str, int]]:
         return frozenset(links)
 
 
-def linked_by_fingerprint(db: sqlite3.Connection, bref: str, nba_id: int) -> bool:
+def linked_by_fingerprint(db: "sqlite3.Connection | PoolProxiedConnection", bref: str, nba_id: int) -> bool:
     database = db.execute("PRAGMA database_list").fetchone()[2]
     return bool(database) and (bref, int(nba_id)) in fingerprint_links(database)
 

@@ -1,5 +1,6 @@
 """Common command and message handlers for user interaction."""
 
+from bot.filters import InlineMagicFilter
 from html import escape
 from typing import Optional
 
@@ -74,7 +75,7 @@ async def handle_cmd_help(message: Message) -> None:
     await message.answer(help_text)
 
 
-@router.message(F.text == "🔍 Поиск игрока")
+@router.message(InlineMagicFilter(F.text == "🔍 Поиск игрока"))
 async def handle_search_button(message: Message) -> None:
     """Prompt user to type player name upon clicking search button.
 
@@ -86,7 +87,7 @@ async def handle_search_button(message: Message) -> None:
     )
 
 
-@router.message(F.text == "🏀 Команды")
+@router.message(InlineMagicFilter(F.text == "🏀 Команды"))
 async def handle_teams_button(message: Message) -> None:
     """Delegate to Teams Hub handler."""
     from bot.handlers.team import cmd_teams_hub
@@ -94,7 +95,7 @@ async def handle_teams_button(message: Message) -> None:
     await cmd_teams_hub(message)
 
 
-@router.message(F.text.in_({"📦 Архив сезонов", "📜 Архив сезонов"}))
+@router.message(InlineMagicFilter(F.text.in_({"📦 Архив сезонов", "📜 Архив сезонов"})))
 async def handle_archive_button(message: Message) -> None:
     """Delegate to Historical Archive Hub handler."""
     from bot.handlers.archive import cmd_archive_menu
@@ -103,7 +104,7 @@ async def handle_archive_button(message: Message) -> None:
 
 
 @router.message(
-    F.text.in_(["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary"])
+    InlineMagicFilter(F.text.in_(["💡 Справка по статам", "📚 База знаний / Глоссарий", "/glossary"]))
 )
 async def handle_glossary_button(message: Message) -> None:
     """Delegate to Metrics Glossary Hub handler."""
@@ -112,7 +113,7 @@ async def handle_glossary_button(message: Message) -> None:
     await handle_glossary_command(message)
 
 
-@router.callback_query(F.data.startswith("player_"))
+@router.callback_query(InlineMagicFilter(F.data.startswith("player_")))
 async def handle_player_callback(
     callback: CallbackQuery,
     player_repo: Optional[PlayerRepository] = None,
@@ -143,7 +144,7 @@ async def handle_player_callback(
     )
 
 
-@router.message(F.text)
+@router.message(InlineMagicFilter(F.text))
 async def handle_player_search_message(
     message: Message,
     player_repo: Optional[PlayerRepository] = None,
@@ -178,9 +179,9 @@ async def handle_player_search_message(
 
 
 @router.callback_query(
-    F.data.in_(
+    InlineMagicFilter(F.data.in_(
         ["main_menu", "nav:main_menu", "to_main_menu", "arch_main_menu", "menu_home"]
-    )
+    ))
 )
 async def handle_callback_main_menu(
     callback: CallbackQuery,

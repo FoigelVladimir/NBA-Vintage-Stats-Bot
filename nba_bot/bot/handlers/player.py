@@ -1,5 +1,6 @@
 """Handlers and visual formatting for interactive player cards and statistics branches."""
 
+from bot.filters import InlineMagicFilter
 import logging
 from html import escape
 from typing import Any, Optional
@@ -41,6 +42,7 @@ from bot.schemas.stats import (
     PlayerSeasonStatsDTO,
     PlayerSeasonSummaryDTO,
 )
+from bot.services.parallel_reads import parallel_reads
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.handler_services import HandlerServices
 
@@ -905,19 +907,20 @@ async def send_player_card(
     season_stats = None
     career_stats = None
     adv_stats = None
+    reads = []
     if bio.is_active:
-        try:
-            season_stats = await services.players.get_current_season_stats(player_id)
-        except Exception as exc:
-            logger.warning("Optional screen data unavailable: %s", type(exc).__name__)
-        try:
-            adv_stats = await services.players.get_advanced_stats(player_id)
-        except Exception as exc:
-            logger.warning("Optional screen data unavailable: %s", type(exc).__name__)
-    try:
-        career_stats = await services.players.get_career_stats(player_id)
-    except Exception as exc:
-        logger.warning("Optional screen data unavailable: %s", type(exc).__name__)
+        reads.extend((services.players.get_current_season_stats(player_id),
+                      services.players.get_advanced_stats(player_id)))
+    reads.append(services.players.get_career_stats(player_id))
+    values = await parallel_reads(*reads, return_exceptions=True)
+    for index, value in enumerate(values):
+        if isinstance(value, Exception):
+            logger.warning("Optional screen data unavailable: %s", type(value).__name__)
+            values[index] = None
+    if bio.is_active:
+        season_stats, adv_stats, career_stats = values
+    else:
+        career_stats = values[0]
 
     latest_team_id = getattr(season_stats, "latest_team_id", None)
     if season_stats and season_stats.is_traded and latest_team_id:
@@ -994,7 +997,7 @@ async def send_player_card(
 
 
 # Legacy handler for compatibility with player_{id} button callbacks
-@router.callback_query(F.data.startswith("player_"))
+@router.callback_query(InlineMagicFilter(F.data.startswith("player_")))
 async def handle_legacy_player_select(
     callback: CallbackQuery,
     player_repo: Optional[PlayerRepository] = None,
@@ -1132,14 +1135,19 @@ async def handle_player_nav_callback(
                 if session
                 else []
             )
-            try:
-                season_detail = await services.players.get_season_detail(player_id, season_id)
-            except StatsServiceUnavailableError:
+            season_detail, advanced = await parallel_reads(
+                services.players.get_season_detail(player_id, season_id),
+                services.players.get_advanced_stats(player_id, season=season_id),
+                return_exceptions=True,
+            )
+            if isinstance(season_detail, StatsServiceUnavailableError):
                 season_detail = None
-            try:
-                advanced = await services.players.get_advanced_stats(player_id, season=season_id)
-            except StatsServiceUnavailableError:
+            elif isinstance(season_detail, Exception):
+                raise season_detail
+            if isinstance(advanced, StatsServiceUnavailableError):
                 advanced = None
+            elif isinstance(advanced, Exception):
+                raise advanced
             from bot.presentation.season_sections import season_sections
 
             pages = season_sections(bio, season_detail, advanced, local_rows, season_id)
@@ -1178,25 +1186,25 @@ async def handle_player_nav_callback(
 
         elif action == "advanced":
             bio = await services.players.get_player_bio(player_id)
-            current_stats = None
-            try:
-                current_stats = await services.players.get_current_season_stats(
-                    player_id
-                )
-            except StatsServiceUnavailableError:
-                pass
-            try:
-                adv = await services.players.get_advanced_stats(player_id)
-            except StatsServiceUnavailableError:
+            current_stats, adv = await parallel_reads(
+                services.players.get_current_season_stats(player_id),
+                services.players.get_advanced_stats(player_id),
+                return_exceptions=True,
+            )
+            if isinstance(current_stats, StatsServiceUnavailableError):
+                current_stats = None
+            elif isinstance(current_stats, Exception):
+                raise current_stats
+            if isinstance(adv, StatsServiceUnavailableError):
                 adv = PlayerAdvancedStatsDTO()
+            elif isinstance(adv, Exception):
+                raise adv
             if current_stats is None:
                 seasons = await services.players.get_seasons_list(player_id)
                 if seasons:
-                    current_stats = await services.players.get_season_detail(
-                        player_id, seasons[0].season_id
-                    )
-                    adv = await services.players.get_advanced_stats(
-                        player_id, season=seasons[0].season_id
+                    current_stats, adv = await parallel_reads(
+                        services.players.get_season_detail(player_id, seasons[0].season_id),
+                        services.players.get_advanced_stats(player_id, season=seasons[0].season_id),
                     )
                 else:
                     adv = None

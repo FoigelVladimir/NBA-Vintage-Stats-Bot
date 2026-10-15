@@ -22,9 +22,11 @@ def position_for(player_id, team_id, season, season_type="Regular Season"):
         path = _database_path()
         if path is None or not path.exists():
             return None
-        connection = _connect(path)
+        connection = _connect(path, pooled=True)
         try:
             bref = _bref_player_id(connection, player_id)
+            if not bref:
+                return None
             records = connection.execute(
                 "SELECT s.position FROM candidate_player_season_stats s "
                 "JOIN archive_team_season_identity t ON t.team_tricode=s.team_code AND t.season=? "
@@ -41,7 +43,7 @@ def jerseys_for(player_ids, team_id, season):
     """Same-season official box scores only; changing numbers stay unknown."""
     from bot.database.archive_read_repository import _connect
     from bot.domain.historical_evidence import unique_jersey
-    connection = _connect()
+    connection = _connect(pooled=True)
     if connection is None:
         return {}
     try:
@@ -71,7 +73,7 @@ def last_game(player_id, season, season_type="Regular Season"):
     import json
 
     from bot.database.archive_read_repository import _bref_player_id, _connect
-    connection = _connect()
+    connection = _connect(pooled=True)
     if connection is None:
         return None
     try:
@@ -81,7 +83,23 @@ def last_game(player_id, season, season_type="Regular Season"):
             return None
         prefix = f"002{int(season[:4]) % 100:02d}%"
         year = int(season[:4])+1
-        rows = connection.execute("SELECT game_date,team_id,raw_values_json FROM candidate_game_player_observation WHERE season_end_year IN (?,?,?) AND source_id='eoin_v515' AND player_id=? AND substr('0000000000'||game_id,-10) LIKE ? AND source_competition_label='Regular Season' AND game_date IS NOT NULL AND (points>0 OR field_goals_made>0 OR rebounds>0 OR cast(minutes_raw AS REAL)>0) ORDER BY game_date DESC LIMIT 2", (year-1, year, year+1, str(player_id), prefix)).fetchall()
+        # Without ANALYZE the source-only UNIQUE index scans millions of rows.
+        # Use the importer's season/player index, retaining legacy DB support.
+        indexed = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='index' "
+            "AND tbl_name='candidate_game_player_observation' "
+            "AND name='ix_candidate_game_player'"
+        ).fetchone()
+        hint = " INDEXED BY ix_candidate_game_player" if indexed else ""
+        rows = connection.execute(
+            "SELECT game_date,team_id,raw_values_json FROM candidate_game_player_observation" + hint +
+            " WHERE season_end_year IN (?,?,?) AND source_id='eoin_v515' AND player_id=? "
+            "AND substr('0000000000'||game_id,-10) LIKE ? "
+            "AND source_competition_label='Regular Season' AND game_date IS NOT NULL "
+            "AND (points>0 OR field_goals_made>0 OR rebounds>0 OR cast(minutes_raw AS REAL)>0) "
+            "ORDER BY game_date DESC LIMIT 2",
+            (year-1, year, year+1, str(player_id), prefix),
+        ).fetchall()
         if not rows or (len(rows) > 1 and rows[0]['game_date'] == rows[1]['game_date'] and rows[0]['team_id'] != rows[1]['team_id']):
             return None
         row = rows[0]

@@ -1,5 +1,7 @@
 """Handlers for the Historical Seasons Archive Hub, All-NBA teams, and All-Star games."""
 
+from bot.filters import InlineMagicFilter
+import asyncio
 import logging
 from typing import Optional, Union
 
@@ -165,7 +167,7 @@ def format_season_card_text(
 
 
 # 1. Main Archive Entry Points
-@router.message(F.text.in_({"📦 Архив сезонов", "📜 Архив сезонов"}))
+@router.message(InlineMagicFilter(F.text.in_({"📦 Архив сезонов", "📜 Архив сезонов"})))
 @router.message(Command("archive"))
 async def cmd_archive_menu(message: Message) -> None:
     """Open the Historical Archive decades selector."""
@@ -227,12 +229,15 @@ async def callback_archive_season_card(
         await callback.message.answer(f"⚠️ Сезон {season_id} не найден в архиве.")
         return
 
-    champ_id = season.champion_team_id or FranchiseLineageRegistry.get_team_id_by_name(
-        season.champion_name
+    champ_id = season.champion_team_id or await asyncio.to_thread(
+        FranchiseLineageRegistry.get_team_id_by_name, season.champion_name
     )
-    runner_id = FranchiseLineageRegistry.get_team_id_by_name(season.runner_up_name)
+    runner_id = await asyncio.to_thread(
+        FranchiseLineageRegistry.get_team_id_by_name, season.runner_up_name
+    )
 
-    text = format_season_card_text(
+    text = await asyncio.to_thread(
+        format_season_card_text,
         season_id=season.season_id,
         champion_name=season.champion_name,
         runner_up_name=season.runner_up_name,
@@ -944,7 +949,7 @@ async def callback_archive_ratings(
 
 
 # 9. Global Main Menu Return
-@router.callback_query(F.data.in_(["arch_main_menu", "nav:main_menu", "main_menu"]))
+@router.callback_query(InlineMagicFilter(F.data.in_(["arch_main_menu", "nav:main_menu", "main_menu"])))
 async def callback_arch_global_menu(
     callback: CallbackQuery,
     state: Optional[FSMContext] = None,

@@ -60,6 +60,75 @@ async def test_snapshot_survives_session_and_preserves_leading_zero_id(storage):
 
 
 @pytest.mark.asyncio
+async def test_snapshot_reads_keep_parameters_separate_and_observe_quarantine(storage):
+    async with storage() as session:
+        repo = SyncRepository(session)
+        key_a, key_b = "boxscore:0000000001", "boxscore:0000000002"
+        first, accepted, _ = await repo.publish(observation(data_key=key_a))
+        assert accepted
+        other, accepted, _ = await repo.publish(observation(data_key=key_b))
+        assert accepted
+        assert (await repo.latest(key_a)).snapshot_id == first
+        assert (await repo.latest(key_b)).snapshot_id == other
+        newer, accepted, _ = await repo.publish(observation(
+            data_key=key_a, fetched_at=NOW + timedelta(seconds=1),
+            payload={"game_id": "0025000046", "points": 48}))
+        assert accepted
+        assert (await repo.latest(key_a)).snapshot_id == newer
+        assert (await repo.latest(key_a, first)).snapshot_id == first
+        assert await repo.latest(key_b, first) is None
+        await repo.quarantine(issue_key="one-key", source="test-reference",
+                              source_sha256="b" * 64, data_key=key_a, evidence={"scope": key_a})
+        assert await repo.latest(key_a) is None
+        assert await repo.latest(key_a, first) is None
+        assert (await repo.latest(key_b)).snapshot_id == other
+
+
+@pytest.mark.asyncio
+async def test_scoreboard_game_lookup_keeps_ids_and_exclusion_scope(storage):
+    async with storage() as session:
+        repo = SyncRepository(session)
+        def board(key, game, **changes):
+            return observation(data_key=key, kind="get_scoreboard", game_status="scheduled",
+                known_fields=frozenset(), payload={"value": {"date_str": "2026-10-06",
+                    "games": [{"game_id": game}]}}, **changes)
+        first, accepted, _ = await repo.publish(board("board:a", "0000000001"))
+        assert accepted
+        second, accepted, _ = await repo.publish(board("board:b", "0000000002"))
+        assert accepted
+        assert (await repo.scoreboard_for_game("0000000001")).snapshot_id == first
+        assert (await repo.scoreboard_for_game("0000000002")).snapshot_id == second
+        assert await repo.scoreboard_for_game("1") is None
+        await repo.publish(board("board:c", "0000000001", verification_status="disputed",
+                                 fetched_at=NOW + timedelta(seconds=2)))
+        assert (await repo.scoreboard_for_game("0000000001")).snapshot_id == first
+        await repo.quarantine(issue_key="one-board", source="test-reference",
+                              source_sha256="c" * 64, data_key="board:a", evidence={"board": "a"})
+        assert await repo.scoreboard_for_game("0000000001") is None
+        assert (await repo.scoreboard_for_game("0000000002")).snapshot_id == second
+
+
+@pytest.mark.asyncio
+async def test_job_lookup_does_not_reuse_previous_key_or_id(storage):
+    async with storage() as session:
+        repo = SyncRepository(session)
+        first = await repo.enqueue("bio:1", "bio", {"player_id": 1}, priority=10, at=NOW)
+        second = await repo.enqueue("bio:2", "bio", {"player_id": 2}, priority=20, at=NOW)
+    async with storage() as session:
+        repo = SyncRepository(session)
+        for key, job_id, player in (("bio:1", first, 1), ("bio:2", second, 2), ("bio:1", first, 1)):
+            assert (await repo.get_job_by_key(key)).arguments == {"player_id": player}
+            assert (await repo.get_job_by_id(job_id)).data_key == key
+        assert await repo.get_job_by_key("bio:missing") is None
+        assert await repo.get_job_by_id(second + 100) is None
+        assert (await repo.claim("worker", at=NOW)).job_id == second
+    async with storage() as session:
+        repo = SyncRepository(session)
+        assert (await repo.get_job_by_id(second)).state == "running"
+        assert (await repo.get_job_by_key("bio:1")).state == "pending"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("changes,reason", [
     ({"fetched_at": NOW - timedelta(seconds=1)}, "older_observation"),
     ({"coverage_status": "partial"}, "less_complete_response"),

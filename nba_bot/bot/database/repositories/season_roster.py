@@ -5,8 +5,9 @@ import asyncio
 from datetime import datetime, timezone
 from typing import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from bot.database.models import (
     Player,
@@ -15,6 +16,7 @@ from bot.database.models import (
     TeamSeasonAppearance,
 )
 from bot.database.write_operations import write_transaction
+from bot.database.shared_repository_reads import share_repository_read
 from bot.schemas.team import TeamRosterSnapshotDTO, TeamSeasonAppearanceDTO
 
 
@@ -32,7 +34,7 @@ def participation_exclusions():
     return {}
 
 
-def trusted_participation():
+def trusted_participation() -> ColumnElement[bool]:
     """A disputed source period stays hidden using persistent primary evidence."""
     excluded = select(SourceIssue.id).where(
         SourceIssue.blocks_publication.is_(True), SourceIssue.status == 'disputed',
@@ -43,6 +45,30 @@ def trusted_participation():
         SourceIssue.evidence['source_version'].as_string() == TeamSeasonAppearance.source_version,
     ).correlate(TeamSeasonAppearance).exists()
     return ~excluded
+
+
+_PLAYER_APPEARANCES = select(TeamSeasonAppearance).where(
+    TeamSeasonAppearance.player_id.in_(bindparam("appearance_players", expanding=True)),
+    TeamSeasonAppearance.season_type == bindparam("appearance_type"),
+    trusted_participation(),
+).order_by(TeamSeasonAppearance.season.desc(), TeamSeasonAppearance.team_tri)
+_TEAM_APPEARANCES = select(TeamSeasonAppearance).where(
+    TeamSeasonAppearance.team_id == bindparam("appearance_team"),
+    TeamSeasonAppearance.season == bindparam("appearance_season"),
+    TeamSeasonAppearance.season_type == bindparam("appearance_type"),
+    trusted_participation(),
+).order_by(TeamSeasonAppearance.player_name, TeamSeasonAppearance.player_id)
+_PLAYER_TEAMS = select(TeamSeasonAppearance).where(
+    TeamSeasonAppearance.player_id.in_(bindparam("appearance_players", expanding=True)),
+    TeamSeasonAppearance.season == bindparam("appearance_season"),
+    TeamSeasonAppearance.season_type == bindparam("appearance_type"),
+    trusted_participation(),
+).order_by(TeamSeasonAppearance.team_tri, TeamSeasonAppearance.team_id)
+_LATEST_ROSTER = select(TeamRosterSnapshot).where(
+    TeamRosterSnapshot.team_id == bindparam("roster_team"),
+    TeamRosterSnapshot.season == bindparam("roster_season"),
+    TeamRosterSnapshot.season_type == bindparam("roster_type"),
+).order_by(TeamRosterSnapshot.as_of.desc(), TeamRosterSnapshot.id.desc()).limit(1)
 
 
 class SeasonRosterRepository:
@@ -117,52 +143,33 @@ class SeasonRosterRepository:
             TeamSeasonAppearance.team_id == team_id, TeamSeasonAppearance.season == season,
             TeamSeasonAppearance.season_type == season_type, ~trusted_participation()).limit(1)))
 
+    @share_repository_read
     async def get_player_season_appearances(
         self, player_id: int, season_type: str = "Regular Season"
     ) -> list[TeamSeasonAppearanceDTO]:
         """Return the player's verified team rows for local season navigation."""
         query_id = await self._query_id(player_id)
-        result = await self.session.execute(
-            select(TeamSeasonAppearance)
-            .where(
-                TeamSeasonAppearance.player_id.in_({player_id, query_id}),
-                TeamSeasonAppearance.season_type == season_type,
-                trusted_participation(),
-            )
-            .order_by(TeamSeasonAppearance.season.desc(), TeamSeasonAppearance.team_tri)
-        )
+        result = await self.session.execute(_PLAYER_APPEARANCES, {
+            "appearance_players": list({player_id, query_id}), "appearance_type": season_type})
         return [row.model_copy(update={"player_id": player_id}) for row in await self._appearances(result.scalars())
                 if row.player_id in {player_id, query_id}]
 
+    @share_repository_read
     async def get_appearances(
         self, team_id: int, season: str, season_type: str = "Regular Season"
     ) -> list[TeamSeasonAppearanceDTO]:
-        result = await self.session.execute(
-            select(TeamSeasonAppearance)
-            .where(
-                TeamSeasonAppearance.team_id == team_id,
-                TeamSeasonAppearance.season == season,
-                TeamSeasonAppearance.season_type == season_type,
-                trusted_participation(),
-            )
-            .order_by(TeamSeasonAppearance.player_name, TeamSeasonAppearance.player_id)
-        )
+        result = await self.session.execute(_TEAM_APPEARANCES, {
+            "appearance_team": team_id, "appearance_season": season, "appearance_type": season_type})
         return await self._appearances(result.scalars())
 
+    @share_repository_read
     async def get_player_teams(
         self, player_id: int, season: str, season_type: str = "Regular Season"
     ) -> list[TeamSeasonAppearanceDTO]:
         query_id = await self._query_id(player_id)
-        result = await self.session.execute(
-            select(TeamSeasonAppearance)
-            .where(
-                TeamSeasonAppearance.player_id.in_({player_id, query_id}),
-                TeamSeasonAppearance.season == season,
-                TeamSeasonAppearance.season_type == season_type,
-                trusted_participation(),
-            )
-            .order_by(TeamSeasonAppearance.team_tri, TeamSeasonAppearance.team_id)
-        )
+        result = await self.session.execute(_PLAYER_TEAMS, {
+            "appearance_players": list({player_id, query_id}), "appearance_season": season,
+            "appearance_type": season_type})
         return [row.model_copy(update={"player_id": player_id}) for row in await self._appearances(result.scalars())
                 if row.player_id in {player_id, query_id}]
 
@@ -210,16 +217,8 @@ class SeasonRosterRepository:
     async def get_latest_snapshot(
         self, team_id: int, season: str, season_type: str = "Regular Season"
     ) -> TeamRosterSnapshotDTO | None:
-        result = await self.session.execute(
-            select(TeamRosterSnapshot)
-            .where(
-                TeamRosterSnapshot.team_id == team_id,
-                TeamRosterSnapshot.season == season,
-                TeamRosterSnapshot.season_type == season_type,
-            )
-            .order_by(TeamRosterSnapshot.as_of.desc(), TeamRosterSnapshot.id.desc())
-            .limit(1)
-        )
+        result = await self.session.execute(_LATEST_ROSTER, {
+            "roster_team": team_id, "roster_season": season, "roster_type": season_type})
         row = result.scalar_one_or_none()
         if row is None:
             return None

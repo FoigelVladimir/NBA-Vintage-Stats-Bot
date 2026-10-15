@@ -1,5 +1,7 @@
 """Inline keyboards and callback data for NBA Metrics Knowledge Hub & Glossary."""
-from aiogram.filters.callback_data import CallbackData
+from bot.keyboards.markup_cache import make_button
+from bot.keyboards.callback_cache import pack_callback
+from bot.keyboards.callback_cache import CachedCallbackData as CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.analytics.glossary import get_all_explanations
@@ -25,13 +27,13 @@ def get_glossary_overview_kb(
     row: list[InlineKeyboardButton] = []
     for exp in explanations:
         metric_code = "ORTG_DRTG" if exp.code == "ORTG/DRTG" else exp.code
-        cb = GlossaryNavCallback(
+        cb = pack_callback(GlossaryNavCallback,
             action="detail",
             code=metric_code,
             back_player_id=back_player_id,
             back_to=back_to,
-        ).pack()
-        row.append(InlineKeyboardButton(text=f"📌 {exp.code}", callback_data=cb))
+        )
+        row.append(make_button(text=f"📌 {exp.code}", callback_data=cb))
         if len(row) == 2:
             buttons.append(row)
             row = []
@@ -44,24 +46,24 @@ def get_glossary_overview_kb(
         from bot.keyboards.player import PlayerNavCallback
         _,player,year,page=back_to.split('.')
         year=int(year)
-        bottom_row.append(InlineKeyboardButton(text='⬅️ К сезону игрока',callback_data=PlayerNavCallback(
-            player_id=int(player),action='season_detail',sub_key=f'{year}-{(year+1)%100:02d}',page=int(page)).pack()))
+        bottom_row.append(make_button(text='⬅️ К сезону игрока',callback_data=pack_callback(PlayerNavCallback,
+            player_id=int(player),action='season_detail',sub_key=f'{year}-{(year+1)%100:02d}',page=int(page))))
     elif back_to.startswith('c.'):
-        bottom_row.append(InlineKeyboardButton(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
+        bottom_row.append(make_button(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
     elif back_player_id != 0:
         from bot.keyboards.player import PlayerNavCallback
         bottom_row.append(
-            InlineKeyboardButton(
+            make_button(
                 text="⬅️ К статистике игрока",
-                callback_data=PlayerNavCallback(
+                callback_data=pack_callback(PlayerNavCallback,
                     player_id=back_player_id,
                     action="advanced",
                     back_to=back_to,
-                ).pack(),
+                ),
             )
         )
     bottom_row.append(
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="nav:main_menu",
         )
@@ -79,34 +81,34 @@ def get_metric_detail_kb(
     """Build navigation keyboard for single metric detail explanation."""
     buttons: list[list[InlineKeyboardButton]] = [
         [
-            InlineKeyboardButton(
+            make_button(
                 text="📚 Все метрики глоссария",
-                callback_data=GlossaryNavCallback(
+                callback_data=pack_callback(GlossaryNavCallback,
                     action="list",
                     back_player_id=back_player_id,
                     back_to=back_to,
-                ).pack(),
+                ),
             )
         ]
     ]
 
     bottom_row: list[InlineKeyboardButton] = []
     if back_to.startswith('c.'):
-        bottom_row.append(InlineKeyboardButton(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
+        bottom_row.append(make_button(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
     elif back_player_id != 0:
         from bot.keyboards.player import PlayerNavCallback
         bottom_row.append(
-            InlineKeyboardButton(
+            make_button(
                 text="⬅️ К статистике игрока",
-                callback_data=PlayerNavCallback(
+                callback_data=pack_callback(PlayerNavCallback,
                     player_id=back_player_id,
                     action="advanced",
                     back_to=back_to,
-                ).pack(),
+                ),
             )
         )
     bottom_row.append(
-        InlineKeyboardButton(
+        make_button(
             text="🏠 Главное меню",
             callback_data="nav:main_menu",
         )

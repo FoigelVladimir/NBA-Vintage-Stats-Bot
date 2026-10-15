@@ -1,12 +1,46 @@
 """Application history reads from the configured SQLite database only."""
 import sqlite3
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
 
+_NO_READ_SCOPE = object()
+_history_connection = ContextVar("history_connection", default=_NO_READ_SCOPE)
+
+
+def _reader(*, pooled=False):
+    from bot.database.archive_read_repository import _connect
+
+    active = _history_connection.get()
+    if active is not _NO_READ_SCOPE:
+        return active, False
+    return (_connect(pooled=True) if pooled else _connect()), True
+
+
+@contextmanager
+def _history_read_scope():
+    """One connection for a synchronous logical read, owned by its calling thread."""
+    connection, owned = _reader(pooled=True)
+    token = _history_connection.set(connection)
+    try:
+        yield
+    finally:
+        _history_connection.reset(token)
+        if owned and connection is not None:
+            connection.close()
+
+
+def scoped_history_read(function):
+    @wraps(function)
+    def read(*args, **kwargs):
+        with _history_read_scope():
+            return function(*args, **kwargs)
+    return read
 
 
 def rows(sql, parameters=()):
-    from bot.database.archive_read_repository import _connect
-    connection = _connect()
+    connection, owned = _reader()
     if connection is None:
         return []
     try:
@@ -17,7 +51,8 @@ def rows(sql, parameters=()):
             return []
         raise
     finally:
-        connection.close()
+        if owned:
+            connection.close()
 
 
 def official_final(season):
@@ -68,6 +103,7 @@ def all_rookie(season):
         second_team=[_honor_player(r) for r in records if r['team_num'] == 2]) if records else None
 
 
+@scoped_history_read
 def season_awards(season):
     from bot.schemas.archive import SeasonAwardsDTO
     records = rows("SELECT * FROM season_archives WHERE season_id=?", (season,))
@@ -162,6 +198,7 @@ def all_star(season):
         mvp_player_id=award_id if selected_mvp else award_id or row["mvp_player_id"],tournament_bracket=bracket)
 
 
+@scoped_history_read
 def team_identity(team_id, season=None):
     from datetime import datetime, timezone
     now = datetime.now(timezone.utc)
@@ -192,29 +229,46 @@ def team_id_by_name(name):
     clean = str(name or "").strip().casefold()
     if not clean:
         return None
-    records = rows("SELECT team_id,team_name,team_tricode FROM archive_team_identity")
-    records += rows('SELECT team_id,team_name,team_tricode FROM archive_team_season_identity')
-    records += rows("SELECT id AS team_id,full_name AS team_name,abbreviation AS team_tricode FROM teams")
+    connection, owned = _reader()
+    if connection is None:
+        return None
+    records = []
+    try:
+        for table, id_column, name_column, code_column in (
+            ("archive_team_identity", "team_id", "team_name", "team_tricode"),
+            ("archive_team_season_identity", "team_id", "team_name", "team_tricode"),
+            ("teams", "id", "full_name", "abbreviation"),
+        ):
+            # Filter ordinary NBA names before materializing Python rows. SQLite's
+            # NOCASE is ASCII-only: retain non-ASCII/control strings as candidates
+            # for the exact Python casefold check below (including ambiguous IDs).
+            try:
+                records.extend(dict(row) for row in connection.execute(
+                    f"SELECT {id_column} AS team_id,{name_column} AS team_name,"
+                    f"{code_column} AS team_tricode FROM {table} WHERE "
+                    f"COALESCE({name_column},'None') COLLATE NOCASE=? OR "
+                    f"COALESCE({code_column},'') COLLATE NOCASE=? OR "
+                    f"{name_column} GLOB '*[^ -~]*' OR {code_column} GLOB '*[^ -~]*'",
+                    (clean, clean),
+                ))
+            except sqlite3.OperationalError as exc:
+                if "no such table" not in str(exc):
+                    raise
+    finally:
+        if owned:
+            connection.close()
     ids = {r["team_id"] for r in records if clean in (
         str(r["team_name"]).casefold(), str(r["team_tricode"] or "").casefold())}
     return next(iter(ids)) if len(ids) == 1 else None
 
 
-def game_log(player_id, season, season_type="Regular Season", limit=100):
-    """Read the selected dated game archive; never mix sources or include DNPs."""
-    from bot.schemas.stats import GameLogEntryDTO
-    if not season or season_type not in ("Regular Season", "Playoffs"):
-        return []
-    records = rows(
-        "SELECT * FROM candidate_game_player_observation WHERE season_end_year IN (?,?,?) "
-        "AND player_id=? AND source_id='eoin_v515' AND source_competition_label=? "
-        "ORDER BY game_date DESC, observation_id DESC LIMIT 500",
-        (int(season[:4]),int(season[:4])+1,int(season[:4])+2,str(player_id),season_type),
-    )
-    result, seen = [], set()
-    for row in records:
+def _game_log_records(cursor, season, limit):
+    """Consume at most the original 500-row query, stopping at enough valid games."""
+    import re
+
+    selected, seen = [], set()
+    for row in cursor:
         ident=str(row['game_id']).lstrip('0')
-        import re
         year=row['season_end_year']
         if re.fullmatch(r'[234]\d{7}',ident):
             yy=int(ident[1:3]); encoded=(1900 if yy>=46 else 2000)+yy+1
@@ -230,6 +284,49 @@ def game_log(player_id, season, season_type="Regular Season", limit=100):
         except ValueError:
             continue
         seen.add(row["game_id"])
+        selected.append((dict(row), raw, minutes_value))
+        if len(selected) >= limit:
+            break
+    return selected
+
+
+def game_log(player_id, season, season_type="Regular Season", limit=100):
+    """Read the selected dated game archive; never mix sources or include DNPs."""
+    from bot.schemas.stats import GameLogEntryDTO
+    if not season or season_type not in ("Regular Season", "Playoffs"):
+        return []
+    # Without ANALYZE, SQLite can prefer the source-only UNIQUE index and scan
+    # millions of game observations for every empty/recent season. The importer
+    # already supplies a much narrower (season, player, game) index. Legacy and
+    # small fixture databases may not have it, so retain the unhinted fallback.
+    with _history_read_scope():
+        indexed = rows("SELECT 1 FROM sqlite_master WHERE type='index' "
+                       "AND tbl_name='candidate_game_player_observation' "
+                       "AND name='ix_candidate_game_player'")
+        hint = " INDEXED BY ix_candidate_game_player" if indexed else ""
+        connection = _history_connection.get()
+        if connection is None:
+            return []
+        try:
+            cursor = connection.execute(
+                "SELECT season_end_year,game_id,game_date,raw_values_json,minutes_raw,"
+                "field_goals_made,field_goals_attempted,points,rebounds,assists,steals,blocks "
+                "FROM candidate_game_player_observation" + hint + " WHERE season_end_year IN (?,?,?) "
+                "AND player_id=? AND source_id='eoin_v515' AND source_competition_label=? "
+                "ORDER BY game_date DESC, observation_id DESC LIMIT 500",
+                (int(season[:4]),int(season[:4])+1,int(season[:4])+2,str(player_id),season_type),
+            )
+        except sqlite3.OperationalError as exc:
+            if "no such table" in str(exc):
+                return []
+            raise
+        try:
+            records = _game_log_records(cursor, season, limit)
+        finally:
+            cursor.close()
+
+    result = []
+    for row, raw, minutes_value in records:
         made, attempted = row["field_goals_made"], row["field_goals_attempted"]
         own = " ".join(filter(None, (raw.get("playerteamCity"), raw.get("playerteamName"))))
         opponent = " ".join(filter(None, (raw.get("opponentteamCity"), raw.get("opponentteamName"))))
@@ -246,6 +343,4 @@ def game_log(player_id, season, season_type="Regular Season", limit=100):
             fg_pct=made / attempted if made is not None and attempted else None,
             season_type=season_type, season_id=season,
             game_badge="🏆 ПО" if season_type == "Playoffs" else "🏀 РЕГ"))
-        if len(result) >= limit:
-            break
     return result

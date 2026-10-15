@@ -7,10 +7,8 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from pydantic import TypeAdapter
-
 from bot.database.career_dto import local_career_dto as local_career_dto
-from bot.database.models import Player, SyncJob
+from bot.database.models import Player
 from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
 from bot.database.repositories.sync import SyncRepository
 from bot.schemas.operations import (
@@ -18,6 +16,7 @@ from bot.schemas.operations import (
     archival_request,
     current_season,
     request_key,
+    result_adapter,
 )
 from bot.schemas.scoreboard import GameBoxScoreDTO, GameStatus
 from bot.schemas.stats import (
@@ -32,9 +31,11 @@ from bot.services.base_stats_provider import (
 )
 from bot.services.live_refresh_router import LiveRefreshRouter
 from bot.services.screen_data_status import note_read
+from bot.services.shared_reads import SharedReads, share_read
 
 
 class LocalStatsProvider(BaseStatsProvider):
+    @share_read
     async def get_career_metric_inputs(self, player_id: int) -> PlayerSeasonStatsDTO | None:
         from bot.database.archive_read_repository import get_player_career_metric_inputs
         return await asyncio.to_thread(get_player_career_metric_inputs, player_id)
@@ -52,9 +53,14 @@ class LocalStatsProvider(BaseStatsProvider):
         self.session_factory = session_factory
         self.notify = notify
         self.refresh_router = LiveRefreshRouter()
+        self._shared_reads = SharedReads()
 
+    @share_read
     async def _read(self, operation, arguments, *, force=False, snapshot_id=None, enqueue_refresh=True):
-        from sqlalchemy import select
+        return await self._read_observation(operation, arguments, force=force,
+            snapshot_id=snapshot_id, enqueue_refresh=enqueue_refresh)
+
+    async def _read_observation(self, operation, arguments, *, force=False, snapshot_id=None, enqueue_refresh=True):
         queued = False
         refresh_state = None
         next_retry_at = None
@@ -109,7 +115,7 @@ class LocalStatsProvider(BaseStatsProvider):
                     job_id = await self.refresh_router.enqueue(repo, refresh_operation, refresh_args,
                         priority=100 if operation in ("get_scoreboard", "get_game_box_score") else 20,
                         retry_failed=True, respect_retry_at=not force)
-                    job = await session.scalar(select(SyncJob).where(SyncJob.id == job_id))
+                    job = await repo.get_job_by_id(job_id)
                     if job is not None:
                         error_code = job.last_error
                         next_retry_at = job.next_attempt_at.replace(tzinfo=timezone.utc)
@@ -126,7 +132,7 @@ class LocalStatsProvider(BaseStatsProvider):
                     self.notify()
             if operation in ("get_scoreboard", "get_game_box_score"):
                 # A manual refresh can be pending while the old snapshot is fresh.
-                job = await session.scalar(select(SyncJob).where(SyncJob.data_key == key))
+                job = await repo.get_job_by_key(key)
                 if job is not None:
                     error_code = job.last_error
                     next_retry_at = job.next_attempt_at.replace(tzinfo=timezone.utc)
@@ -134,7 +140,7 @@ class LocalStatsProvider(BaseStatsProvider):
                         and error_code and next_retry_at > datetime.now(timezone.utc) else job.state)
                     queued = refresh_state in ("pending", "running")
             if snapshot is not None:
-                result = TypeAdapter(RESULT_TYPES[operation]).validate_python(snapshot.payload["value"])
+                result = result_adapter(operation).validate_python(snapshot.payload["value"])
                 if operation == "get_standings" and not any(
                     (team.wins or 0) + (team.losses or 0) > 0
                     for team in result.east + result.west + result.unclassified
@@ -195,8 +201,9 @@ class LocalStatsProvider(BaseStatsProvider):
         if self.notify:
             self.notify()
 
+    @share_read
     async def get_player_bio(self, player_id):
-        bio = await self._read("get_player_bio", {"player_id": player_id})
+        bio = await self._read_observation("get_player_bio", {"player_id": player_id})
         from bot.database.models import PlayerStatusEvidence
         async with self.session_factory() as session:
             evidence = await session.get(PlayerStatusEvidence, player_id)
@@ -209,8 +216,9 @@ class LocalStatsProvider(BaseStatsProvider):
         draft = await asyncio.to_thread(get_player_archive_draft, player_id)
         return bio.model_copy(update={'draft':draft}) if bio is not None and draft else bio
 
+    @share_read
     async def get_current_season_stats(self, player_id):
-        value = await self._read("get_current_season_stats", {"player_id": player_id})
+        value = await self._read_observation("get_current_season_stats", {"player_id": player_id})
         if value is not None:
             from bot.database.season_benchmarks import get_season_context
             value = value.model_copy(update=await asyncio.to_thread(get_season_context, player_id, value.season))
@@ -219,8 +227,9 @@ class LocalStatsProvider(BaseStatsProvider):
     async def get_career_stats(self, player_id):
         return await self._read("get_career_stats", {"player_id": player_id})
 
+    @share_read
     async def get_seasons_list(self, player_id):
-        values = await self._read("get_seasons_list", {"player_id": player_id})
+        values = await self._read_observation("get_seasons_list", {"player_id": player_id})
         async with self.session_factory() as session:
             snapshot = await SyncRepository(session).latest(request_key(
                 "get_current_season_stats", {"player_id": player_id}))
@@ -235,26 +244,29 @@ class LocalStatsProvider(BaseStatsProvider):
                 values = [summary] + [item for item in values if item.season_id != current.season]
         return values
 
+    @share_read
     async def get_season_detail(self, player_id, season_id):
         if season_id == current_season():
             return await self.get_current_season_stats(player_id)
-        value = await self._read("get_season_detail", {"player_id": player_id, "season_id": season_id})
+        value = await self._read_observation("get_season_detail", {"player_id": player_id, "season_id": season_id})
         if value is not None:
             from bot.database.season_benchmarks import get_season_context
             context = await asyncio.to_thread(get_season_context, player_id, season_id)
             value = value.model_copy(update=context)
         return value
 
+    @share_read
     async def get_game_log(self, player_id, limit=5, season=None, season_type="Regular Season"):
         from bot.services.recent_player_games import read_recent_player_games
         return await read_recent_player_games(self, player_id, limit, season, season_type)
 
+    @share_read
     async def get_advanced_stats(self, player_id, season=None):
         if season and season != current_season():
             from bot.database.archive_read_repository import get_player_archive_advanced
             value = await asyncio.to_thread(get_player_archive_advanced, player_id, season)
         else:
-            value = await self._read("get_advanced_stats", {"player_id": player_id})
+            value = await self._read_observation("get_advanced_stats", {"player_id": player_id})
         if value is not None and value.season and value.season != 'Career':
             from bot.database.season_benchmarks import get_season_context
             value = value.model_copy(update=await asyncio.to_thread(get_season_context, player_id, value.season))
@@ -294,9 +306,10 @@ class LocalStatsProvider(BaseStatsProvider):
     async def get_draft_history(self, season):
         return await self._read("get_draft_history", {"season": season})
 
+    @share_read
     async def get_scoreboard(self, game_date=None, *, enqueue_refresh=True):
         day = game_date or datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
-        board = await self._read("get_scoreboard", {"game_date": day}, enqueue_refresh=enqueue_refresh)
+        board = await self._read_observation("get_scoreboard", {"game_date": day}, enqueue_refresh=enqueue_refresh)
         games = []
         phases = {"scheduled": 1, "live": 2, "final": 3}
         async with self.session_factory() as session:
@@ -326,6 +339,7 @@ class LocalStatsProvider(BaseStatsProvider):
                 }))
         return board.model_copy(update={"games": games})
 
+    @share_read
     async def get_game_date(self, game_id: str, fallback_date: str = "") -> str:
         """Return the match's NBA date from local snapshots without network or enqueue."""
         async with self.session_factory() as session:

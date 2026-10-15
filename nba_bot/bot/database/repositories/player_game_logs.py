@@ -2,11 +2,24 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timezone
 
-from sqlalchemy import select, exists, or_
+from sqlalchemy import bindparam, select, exists, or_
 from sqlalchemy.dialects.sqlite import insert
 
 from bot.database.models import PlayerGameLogRecord, SourceIssue
 from bot.schemas.stats import GameLogEntryDTO
+
+
+_RECENT_GAMES = select(PlayerGameLogRecord).where(
+    PlayerGameLogRecord.player_id == bindparam("recent_player"),
+    PlayerGameLogRecord.competition == bindparam("recent_competition"),
+    ~exists(select(SourceIssue.id).where(
+        SourceIssue.source == PlayerGameLogRecord.source,
+        SourceIssue.blocks_publication.is_(True),
+        or_(SourceIssue.data_key.is_(None), SourceIssue.data_key == PlayerGameLogRecord.data_key))),
+).order_by(PlayerGameLogRecord.game_date.desc(), PlayerGameLogRecord.game_id.desc()
+).limit(bindparam("recent_limit"))
+_RECENT_SEASON_GAMES = _RECENT_GAMES.where(
+    PlayerGameLogRecord.season == bindparam("recent_season"))
 
 
 class PlayerGameLogRepository:
@@ -53,18 +66,14 @@ class PlayerGameLogRepository:
             where=PlayerGameLogRecord.fetched_at < stamp))
 
     async def recent(self, player_id: int, competition: str, *, season: str | None = None,
-                     limit: int = 100):
-        statement = select(PlayerGameLogRecord).where(
-            PlayerGameLogRecord.player_id == player_id,
-            PlayerGameLogRecord.competition == competition,
-            ~exists(select(SourceIssue.id).where(
-                SourceIssue.source == PlayerGameLogRecord.source,
-                SourceIssue.blocks_publication.is_(True),
-                or_(SourceIssue.data_key.is_(None), SourceIssue.data_key == PlayerGameLogRecord.data_key))))
+                     limit: int = 100) -> list[PlayerGameLogRecord]:
+        statement = _RECENT_GAMES
+        parameters: dict[str, object] = {"recent_player": player_id,
+            "recent_competition": competition, "recent_limit": limit}
         if season:
-            statement = statement.where(PlayerGameLogRecord.season == season)
-        return list(await self.session.scalars(statement.order_by(
-            PlayerGameLogRecord.game_date.desc(), PlayerGameLogRecord.game_id.desc()).limit(limit)))
+            statement = _RECENT_SEASON_GAMES
+            parameters["recent_season"] = season
+        return list(await self.session.scalars(statement, parameters))
 
     async def publish(self, observation, snapshot_id: int) -> None:
         if observation.kind == "get_player_game_batch":
