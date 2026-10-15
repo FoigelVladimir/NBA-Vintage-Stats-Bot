@@ -121,6 +121,8 @@ class SyncRepository:
         job: ClaimedJob | None = None,
         projector: Callable[[AsyncSession, SnapshotInput, int, str], Awaitable[None]]
         | None = None,
+        prepare: Callable[[AsyncSession, SnapshotInput], Awaitable[SnapshotInput]]
+        | None = None,
     ) -> tuple[int, bool, str | None]:
         """Keep immutable evidence; an older/less complete/disputed result cannot publish."""
         body = json.dumps(observation.payload, sort_keys=True, separators=(",", ":"),
@@ -128,6 +130,8 @@ class SyncRepository:
         if len(body.encode("utf-8")) > self.policy.max_payload_bytes:
             raise ValueError("snapshot payload exceeds bounded storage policy")
         original_observation = observation
+        if observation.kind == "get_player_game_batch" and "batch_validation" in observation.payload and prepare is None:
+            raise ValueError("batch report requires transactional application validation")
         result = []
 
         async def operation(session):
@@ -141,6 +145,8 @@ class SyncRepository:
                 if owned is None:
                     result.append((0, False, "lease_lost"))
                     return
+            if prepare is not None:
+                observation = await prepare(session, observation)
             blocked = (await session.execute(select(SourceIssue.id).where(
                 SourceIssue.blocks_publication.is_(True),
                 SourceIssue.source == observation.source,
@@ -439,9 +445,12 @@ class SyncRepository:
         async def mutation(session):
             # SQL window ranks keep the newest correct snapshot even when it is old/stale.
             retained = func.json_each(DataSnapshot.payload, "$.retained_fields").table_valued("value").alias("retained")
+            batch_refs = func.json_each(DataSnapshot.payload, "$.batch_validation.references").table_valued("value").alias("batch_refs")
             pinned_ids = union(select(LivePlayerGame.snapshot_id), select(PlayerGameLogRecord.snapshot_id),
                 select(func.json_extract(DataSnapshot.payload, "$.final_roster_correction.previous_snapshot_id")),
                 select(func.json_extract(DataSnapshot.payload, "$.final_roster_correction.confirmation_snapshot_id")),
+                select(func.json_extract(batch_refs.c.value, "$.snapshot_id")).select_from(DataSnapshot)
+                    .join(batch_refs, true()).where(DataSnapshot.kind == "get_player_game_batch"),
                 select(func.json_extract(retained.c.value, "$.snapshot_id")).select_from(DataSnapshot).join(retained, true())).subquery()
             pinned_hashes = union(select(PlayerStatusEvidence.source_sha256), select(SourceIssue.source_sha256)).subquery()
             expendable = and_(DataSnapshot.kind.not_in(("player_status_review", "identity_review", "source_evidence")),

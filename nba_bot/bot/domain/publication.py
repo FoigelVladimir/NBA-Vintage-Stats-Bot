@@ -109,7 +109,9 @@ def rejection_reason(observation: SnapshotInput, previous: StoredSnapshot | None
             reason = "older_observation"
         elif phase[observation.game_status] < phase[previous.game_status]:
             reason = "game_status_regression"
-        elif rank[observation.coverage_status] < rank[previous.coverage_status]:
+        elif (rank[observation.coverage_status] < rank[previous.coverage_status]
+              and not (observation.kind == "get_player_game_batch"
+                       and observation.payload.get("batch_validation", {}).get("version") == 1)):
             reason = "less_complete_response"
         else:
             old_fields = previous_boxscore_fields(publication_fields(previous.kind, previous.payload, previous.known_fields), observation, previous)

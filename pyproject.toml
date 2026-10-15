@@ -12,6 +12,10 @@ follow_imports = "silent"
 ignore_missing_imports = true
 mypy_path = "nba_bot"
 files = [
+  "nba_bot/bot/schemas/batch_validation.py",
+  "nba_bot/bot/domain/batch_validation.py",
+  "nba_bot/bot/database/repositories/batch_evidence.py",
+  "nba_bot/bot/services/player_batch_validation.py",
   "nba_bot/bot/domain/metric_bands.py",
   "nba_bot/bot/database/season_benchmarks.py",
   "nba_bot/bot/domain/historical_evidence.py",

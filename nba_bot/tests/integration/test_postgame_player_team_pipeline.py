@@ -172,7 +172,6 @@ async def test_current_season_requests_use_one_league_totals_job(storage):
 async def test_empty_league_response_cannot_replace_known_final_rows(storage, monkeypatch):
     from bot.schemas.scoreboard import ScoreboardDTO, GameScoreEntryDTO
     from bot.services.player_batch_validation import validate_daily_games
-    from bot.services.base_stats_provider import StatsServiceUnavailableError
     batch = make_batch()
     game = GameScoreEntryDTO(game_id=batch.rows[0].entry.game_id,
         home_team_id=1610612747, away_team_id=1610612744,
@@ -185,8 +184,10 @@ async def test_empty_league_response_cannot_replace_known_final_rows(storage, mo
             kind="get_scoreboard", payload={"value": board.model_dump(mode="json")},
             source="test", source_family="nba", source_version="1", fetched_at=datetime.now(timezone.utc)))
         await SyncRepository(session).publish(observed(batch))
-    with pytest.raises(StatsServiceUnavailableError):
-        await validate_daily_games(batch.model_copy(update={"rows": []}), storage)
+    report = await validate_daily_games(batch.model_copy(update={"rows": []}), storage)
+    assert not report.complete
+    assert report.decisions[0].status == "incomplete"
+    assert report.decisions[0].reason == "missing_game"
     async with storage() as session:
         assert await session.scalar(select(func.count()).select_from(PlayerGameLogRecord)) == 1
 
@@ -201,7 +202,11 @@ async def test_cursor_does_not_advance_on_enqueue_only(storage):
         jobs_before = await session.scalar(select(func.count()).select_from(SyncJob))
     await PostGameRefreshScheduler(scheduler.local).catch_up(day)
     async with storage() as session:
-        assert await session.scalar(select(func.count()).select_from(SyncJob)) == jobs_before == 3
+        assert await session.scalar(select(func.count()).select_from(SyncJob)) == jobs_before == 5
+        jobs = list(await session.scalars(select(SyncJob)))
+        assert {row.operation for row in jobs} == {"get_scoreboard"}
+        assert {row.arguments["game_date"] for row in jobs} == {
+            (day - timedelta(days=offset)).isoformat() for offset in range(1, 6)}
 
 
 @pytest.mark.asyncio

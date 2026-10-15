@@ -171,8 +171,9 @@ async def test_scheduler_polls_all_live_games_and_prioritizes_watchers(storage):
 async def test_delayed_batch_survives_scheduler_restart(storage):
     local = LocalStatsProvider(session_factory=storage)
     scheduler = DurableLiveScheduler(local, LiveDaemon(local))
-    await scheduler.schedule_daily_batch("2026-10-07")
-    await DurableLiveScheduler(local, LiveDaemon(local)).schedule_daily_batch("2026-10-07")
+    recent_day = (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()
+    await scheduler.schedule_daily_batch(recent_day)
+    await DurableLiveScheduler(local, LiveDaemon(local)).schedule_daily_batch(recent_day)
     async with storage() as session:
         repo = SyncRepository(session)
         assert await repo.claim("test") is None

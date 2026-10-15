@@ -79,16 +79,24 @@ class PlayerGameLogRepository:
         if observation.kind == "get_player_game_batch":
             from bot.schemas.player_game_batch import PlayerGameBatch
             batch = PlayerGameBatch.model_validate(observation.payload["value"])
+            from bot.schemas.batch_validation import BatchValidationReport
+
+            report = (BatchValidationReport.model_validate(observation.payload["batch_validation"])
+                      if "batch_validation" in observation.payload else None)
             from bot.schemas.operations import request_key
             from bot.database.repositories.sync import SyncRepository
             blocked_games = set()
             stamp = observation.fetched_at.astimezone(timezone.utc).replace(tzinfo=None)
             for game_id in {row.entry.game_id for row in batch.rows}:
-                box = await SyncRepository(self.session).latest(request_key("get_game_box_score", {"game_id": game_id}))
-                if box and box.fetched_at >= observation.fetched_at:
+                if report is not None and game_id not in report.admitted_game_ids:
                     blocked_games.add(game_id)
                     continue
-                if observation.coverage_status == "complete":
+                box = await SyncRepository(self.session).latest(request_key("get_game_box_score", {"game_id": game_id}))
+                if box and (box.fetched_at >= observation.fetched_at or
+                            (report is not None and box.game_status == "final" and box.coverage_status == "complete")):
+                    blocked_games.add(game_id)
+                    continue
+                if observation.coverage_status == "complete" or report is not None:
                     from sqlalchemy import delete
                     await self.session.execute(delete(PlayerGameLogRecord).where(
                         PlayerGameLogRecord.game_id == game_id, PlayerGameLogRecord.fetched_at < stamp))

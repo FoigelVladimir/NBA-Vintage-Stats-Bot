@@ -16,6 +16,11 @@ class SnapshotPublicationService:
     async def publish(
         self, observation: SnapshotInput, *, job: ClaimedJob | None = None
     ) -> tuple[int, bool, str | None]:
+        prepare = None
+        if observation.kind == "get_player_game_batch":
+            from bot.services.player_batch_validation import prepare_batch_publication
+
+            prepare = prepare_batch_publication
         return await self.repository.publish(
-            observation, job=job, projector=apply_accepted_snapshot
+            observation, job=job, projector=apply_accepted_snapshot, prepare=prepare
         )

@@ -115,6 +115,7 @@ def source_handlers(transport, *, session_factory=None):
                     args["force_refresh"] = True
                 value = await fetch_web_box() if prefer_web else None
                 daily_complete = False
+                batch_validation = None
                 no_results_reference = None
                 cdn_lane = not prefer_web and getattr(transport, "live_source_mode", "cdn_primary") == "cdn_primary" and session_factory is not None and (
                     (operation == "get_scoreboard" and hasattr(transport, "fetch_scoreboard_cdn")) or
@@ -168,7 +169,8 @@ def source_handlers(transport, *, session_factory=None):
                     value = await fetch_player_game_batch(transport, **args)
                     if session_factory is not None:
                         from bot.services.player_batch_validation import validate_daily_games
-                        daily_complete = await validate_daily_games(value, session_factory)
+                        batch_validation = await validate_daily_games(value, session_factory)
+                        daily_complete = batch_validation.complete
                 if operation == "get_league_team_ratings":
                     from bot.services.team_stats_batch import fetch_team_season_batch
                     empty_teams = ()
@@ -192,7 +194,7 @@ def source_handlers(transport, *, session_factory=None):
             return await build_source_observation(operation, arguments, value, evidence,
                 transport=transport, session_factory=session_factory, prefer_web=prefer_web,
                 daily_complete=daily_complete, no_results_reference=no_results_reference,
-                league_observations=league_observations)
+                league_observations=league_observations, batch_validation=batch_validation)
         return fetch
     from bot.services.finance import fetch_financial_ledger
     entries = [(name, handler(name)) for name in RESULT_TYPES if name != "get_financial_ledger"]

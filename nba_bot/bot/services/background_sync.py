@@ -127,7 +127,8 @@ class BackgroundSyncWorker:
                     return True
                 await SyncRepository(session).finish(job, error_code=None if accepted else reason,
                     network_attempts=initial - budget.remaining,
-                    retry_seconds=60 * (2 ** min(job.attempts - 1, 5)),
+                    retry_seconds=300 if verification and job.operation.removesuffix("_fallback") == "get_game_box_score"
+                    else 60 * (2 ** min(job.attempts - 1, 5)),
                     max_attempts=1 if reason == "source_disputed" else self.max_attempts)
                 # Apply storage limits continuously, including rejected observations.
                 await SyncRepository(session).cleanup()

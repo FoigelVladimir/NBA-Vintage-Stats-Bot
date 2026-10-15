@@ -9,6 +9,7 @@ from pydantic import TypeAdapter
 
 from bot.database.repositories.sync import SyncRepository
 from bot.domain.publication import observed_fields
+from bot.schemas.batch_validation import BatchValidationReport
 from bot.schemas.operations import current_season, request_key, result_adapter
 from bot.schemas.sync import SnapshotInput
 from bot.services.base_stats_provider import StatsServiceUnavailableError
@@ -33,6 +34,7 @@ async def build_source_observation(
     daily_complete: bool,
     no_results_reference: dict[str, Any] | None,
     league_observations: dict[str, SnapshotInput],
+    batch_validation: BatchValidationReport | None = None,
 ) -> SnapshotInput:
     base_operation = operation.removesuffix("_fallback")
     if not evidence.responses or getattr(value, "is_stale", False):
@@ -265,6 +267,8 @@ async def build_source_observation(
             "phase_reference": phase_reference,
             "no_results_reference": no_results_reference,
             **box_observation,
+            **({"batch_validation": batch_validation.model_dump(mode="json")}
+               if batch_validation is not None else {}),
         },
         source="nba:upstream",
         source_version="stats-web-v3"
