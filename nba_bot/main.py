@@ -90,12 +90,19 @@ async def on_startup(search_service: PlayerSearchService) -> None:
 
 
 async def main() -> None:
-    """Run bot polling with registered middlewares and routers."""
+    """Apply the measured runtime policy for polling and restore it on every exit."""
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s - [%(levelname)s] - %(name)s - %(message)s",
         handlers=[logging.StreamHandler(sys.stdout)]
     )
+    from bot.runtime_gc import runtime_gc_policy
+    with runtime_gc_policy(config.gc_threshold0):
+        await _run_bot()
+
+
+async def _run_bot() -> None:
+    """Run bot polling with registered middlewares and routers."""
 
     player_search_service = PlayerSearchService()
     logging.info("Starting NBA Stats Telegram Bot...")
@@ -122,6 +129,9 @@ async def main() -> None:
         scoreboard_router,
         team_router,
     )
+    from bot.filters import install_callback_prefix_gates
+    install_callback_prefix_gates((compare_router, player_router, team_router,
+                                  scoreboard_router, archive_router, glossary_router, common_router))
     dp.include_router(compare_router)
     dp.include_router(player_router)
     dp.include_router(team_router)
@@ -136,6 +146,8 @@ async def main() -> None:
     bot.session.middleware(DataStatusMiddleware())
     try:
         # Include startup in the cleanup boundary: a failed preload must not leak workers.
+        from bot.database.native_reads import activate_native_reads
+        activate_native_reads(engine)
         await on_startup(player_search_service)
         source_provider = NBAApiAdapter()
         sync_worker = configure_stats_provider(source_provider, player_search_service)
@@ -186,6 +198,8 @@ async def main() -> None:
                 await sync_worker.shutdown()
             if source_provider is not None:
                 await source_provider.close()
+            from bot.database.native_reads import shutdown_native_reads
+            await shutdown_native_reads(engine)
             await db_writer.stop(timeout=30.0)
             logging.info("AsyncDatabaseWriter stopped.")
         finally:
@@ -194,6 +208,7 @@ async def main() -> None:
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        from bot.runtime_loop import run
+        run(main(), backend=config.event_loop)
     except (KeyboardInterrupt, SystemExit):
         logging.info("Bot execution terminated.")

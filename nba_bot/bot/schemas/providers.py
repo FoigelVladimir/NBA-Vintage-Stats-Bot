@@ -13,6 +13,7 @@ from bot.schemas.archive import (
     SeasonPlayoffsSummaryDTO,
 )
 from bot.schemas.leaders import LeagueLeadersDTO
+from bot.schemas.player import PlayerHeaderDTO
 from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
@@ -38,6 +39,8 @@ class PlayerReader(Protocol):
     ) -> Optional[PlayerSeasonStatsDTO]: ...
 
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO: ...
+
+    async def get_player_header(self, player_id: int) -> PlayerHeaderDTO: ...
 
     async def get_current_season_stats(
         self, player_id: int

@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 from sqlalchemy import inspect, select, text, update
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from bot.database.base import Base
 from bot.database.models import Team
@@ -59,7 +59,8 @@ async def test_cancellation_returns_connection(tmp_path):
         "sqlite+aiosqlite:///" + (tmp_path / "cancel.sqlite").as_posix(),
         pool_size=1, max_overflow=0,
     )
-    factory = async_sessionmaker(engine, class_=ShortReadSession)
+    # This regression deliberately exhausts the async pool, not the native pool.
+    factory = async_sessionmaker(engine, class_=ShortReadSession, info={'native_reads': False})
     try:
         async with engine.connect():
             async with factory() as reader:
@@ -71,5 +72,34 @@ async def test_cancellation_returns_connection(tmp_path):
         async with factory() as reader:
             assert await reader.scalar(select(1)) == 1
         assert engine.pool.checkedout() == 0
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_empty_facade_cleanup_avoids_tasks_but_explicit_lease_uses_async_cleanup(tmp_path, monkeypatch):
+    engine = create_async_engine('sqlite+aiosqlite:///' + (tmp_path / 'cleanup.sqlite').as_posix(),
+                                 pool_size=1, max_overflow=0)
+    calls = []
+    original = AsyncSession.close
+    async def counted(self):
+        calls.append(self)
+        await original(self)
+    monkeypatch.setattr(AsyncSession, 'close', counted)
+    try:
+        async with ShortReadSession(bind=engine) as reader:
+            await reader.rollback()
+            await reader.close()
+        assert not calls
+        async with ShortReadSession(bind=engine) as reader:
+            await reader.connection()
+            assert reader.in_transaction() and engine.pool.checkedout() == 1
+        assert calls == [reader] and engine.pool.checkedout() == 0
+
+        class Custom(ShortReadSession):
+            pass
+        async with Custom(bind=engine) as custom:
+            pass
+        assert calls == [reader, custom]
     finally:
         await engine.dispose()

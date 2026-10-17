@@ -3,6 +3,8 @@
 # Both player-season lookups and whole-season benchmark reads use the B-Ref
 # indexes. Player-first indexes serve career accolades without scanning history.
 HISTORY_READ_INDEXES = (
+    ("bref_player_season_info", ("player_id", "lg", "season")),
+    ("bref_player_season_info", ("season", "lg", "player_id")),
     ("bref_advanced", ("season", "player_id")),
     ("bref_player_play_by_play", ("season", "player_id")),
     ("historical_honors_rosters", ("player_id",)),

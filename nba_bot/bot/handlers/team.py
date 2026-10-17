@@ -1,4 +1,5 @@
 """Handlers for the Teams Hub, rosters, standings, and team statistics."""
+from aiogram import Router
 
 from bot.filters import InlineMagicFilter
 import asyncio
@@ -7,7 +8,7 @@ from datetime import timedelta, timezone
 from html import escape
 from typing import Optional
 
-from aiogram import F, Router
+from aiogram import F
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext

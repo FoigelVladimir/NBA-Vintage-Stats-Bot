@@ -1,11 +1,12 @@
 """Handler router for Head-to-Head player comparison flow and FSM state machine."""
+from aiogram import Router
 
 from bot.filters import InlineMagicFilter
 import asyncio
 import logging
 from typing import Optional
 
-from aiogram import F, Router
+from aiogram import F
 from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup

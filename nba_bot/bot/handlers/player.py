@@ -1,11 +1,12 @@
 """Handlers and visual formatting for interactive player cards and statistics branches."""
+from aiogram import Router
 
 from bot.filters import InlineMagicFilter
 import logging
 from html import escape
 from typing import Any, Optional
 
-from aiogram import F, Router
+from aiogram import F
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, LinkPreviewOptions
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +34,7 @@ from bot.presentation.media_preview import (
     build_player_headshot_url,
     build_zero_payload_preview,
 )
-from bot.schemas.player import PlayerAccoladesDTO
+from bot.schemas.player import PlayerAccoladesDTO, PlayerHeaderDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -677,7 +678,7 @@ def _format_log_date(raw_date: str) -> str:
 
 
 def format_game_log(
-    bio: PlayerBioDTO,
+    bio: PlayerBioDTO | PlayerHeaderDTO,
     entries: list[GameLogEntryDTO],
     season_type: str = "Regular Season",
 ) -> str:
@@ -902,25 +903,31 @@ async def send_player_card(
     services: HandlerServices,
 ) -> None:
     """Fetch player data and render primary card with zero-payload preview and back_to support."""
-    bio = await services.players.get_player_bio(player_id)
+    async def bio_and_current():
+        bio = await services.players.get_player_bio(player_id)
+        values = [None, None]
+        if bio.is_active:
+            values = await parallel_reads(
+                services.players.get_current_season_stats(player_id),
+                services.players.get_advanced_stats(player_id), return_exceptions=True)
+            for index, value in enumerate(values):
+                if isinstance(value, Exception):
+                    logger.warning("Optional screen data unavailable: %s", type(value).__name__)
+                    values[index] = None
+        return bio, *values
 
-    season_stats = None
-    career_stats = None
-    adv_stats = None
-    reads = []
-    if bio.is_active:
-        reads.extend((services.players.get_current_season_stats(player_id),
-                      services.players.get_advanced_stats(player_id)))
-    reads.append(services.players.get_career_stats(player_id))
-    values = await parallel_reads(*reads, return_exceptions=True)
-    for index, value in enumerate(values):
-        if isinstance(value, Exception):
-            logger.warning("Optional screen data unavailable: %s", type(value).__name__)
-            values[index] = None
-    if bio.is_active:
-        season_stats, adv_stats, career_stats = values
-    else:
-        career_stats = values[0]
+    card, career_stats, accolades = await parallel_reads(
+        bio_and_current(), services.players.get_career_stats(player_id),
+        services.analytics.read_career_accolades(player_id), return_exceptions=True)
+    if isinstance(card, Exception):
+        raise card
+    bio, season_stats, adv_stats = card
+    if isinstance(career_stats, Exception):
+        logger.warning("Optional screen data unavailable: %s", type(career_stats).__name__)
+        career_stats = None
+    if isinstance(accolades, Exception):
+        logger.warning("Optional career accolades unavailable: %s", type(accolades).__name__)
+        accolades = None
 
     latest_team_id = getattr(season_stats, "latest_team_id", None)
     if season_stats and season_stats.is_traded and latest_team_id:
@@ -941,11 +948,6 @@ async def send_player_card(
 
     if not is_current():
         return
-    accolades = None
-    try:
-        accolades = await services.analytics.read_career_accolades(player_id)
-    except Exception as exc:
-        logger.warning("Optional career accolades unavailable: %s", type(exc).__name__)
     text = format_bio_summary(
         bio,
         season_stats=season_stats,
@@ -997,7 +999,7 @@ async def send_player_card(
 
 
 # Legacy handler for compatibility with player_{id} button callbacks
-@router.callback_query(InlineMagicFilter(F.data.startswith("player_")))
+@router.callback_query(InlineMagicFilter(F.data.startswith("player_"), callback_prefixes=('player_',)))
 async def handle_legacy_player_select(
     callback: CallbackQuery,
     player_repo: Optional[PlayerRepository] = None,
@@ -1046,29 +1048,36 @@ async def handle_player_nav_callback(
             )
 
         elif action == "current":
-            bio = await services.players.get_player_bio(player_id)
-            current_stats = await services.players.get_current_season_stats(player_id)
+            bio, current_stats = await parallel_reads(
+                services.players.get_player_bio(player_id),
+                services.players.get_current_season_stats(player_id))
             text = format_season_detail(bio, current_stats)
             await safe_edit_content(
                 callback, text, get_back_to_card_kb(player_id, back_to=back_to)
             )
 
         elif action == "career":
-            bio = await services.players.get_player_bio(player_id)
-            career_stats = await services.players.get_career_stats(player_id)
+            bio, career_stats = await parallel_reads(
+                services.players.get_player_bio(player_id),
+                services.players.get_career_stats(player_id))
             text = format_career_view(bio, career_stats)
             await safe_edit_content(
                 callback, text, get_back_to_card_kb(player_id, back_to=back_to)
             )
 
         elif action == "seasons":
-            bio = await services.players.get_player_bio(player_id)
-            local_rows = (
-                await SeasonRosterRepository(session).get_player_season_appearances(
-                    player_id
-                )
-                if session
-                else []
+            async def read_appearances():
+                return (await SeasonRosterRepository(session).get_player_season_appearances(player_id)
+                        if session else [])
+
+            async def read_seasons():
+                try:
+                    return await services.players.get_seasons_list(player_id)
+                except Exception:
+                    return []
+
+            bio, local_rows, remote_seasons = await parallel_reads(
+                services.players.get_player_header(player_id), read_appearances(), read_seasons()
             )
             local_seasons: dict[str, PlayerSeasonSummaryDTO] = {}
             grouped: dict[str, list] = {}
@@ -1083,10 +1092,6 @@ async def handle_player_nav_callback(
                     is_traded=len(teams) > 1,
                     traded_teams=teams if len(teams) > 1 else [],
                 )
-            try:
-                remote_seasons = await services.players.get_seasons_list(player_id)
-            except Exception:
-                remote_seasons = []
             season_map = {item.season_id: item for item in (remote_seasons or [])}
             for season_id, local in local_seasons.items():
                 remote = season_map.get(season_id)
@@ -1169,8 +1174,8 @@ async def handle_player_nav_callback(
                 if "playoff" in season_sub.lower()
                 else "Regular Season"
             )
-            bio = await services.players.get_player_bio(player_id)
-            if bio is not None and bio.is_active is False:
+            bio = await services.players.get_player_header(player_id)
+            if bio.is_active is False:
                 await safe_edit_content(
                     callback,
                     "Game Log доступен для действующих игроков. История завершившего карьеру игрока — в разделе «Сезоны».",
@@ -1186,11 +1191,19 @@ async def handle_player_nav_callback(
 
         elif action == "advanced":
             bio = await services.players.get_player_bio(player_id)
-            current_stats, adv = await parallel_reads(
-                services.players.get_current_season_stats(player_id),
-                services.players.get_advanced_stats(player_id),
-                return_exceptions=True,
-            )
+            requested_season = callback_data.sub_key
+            if requested_season:
+                current_stats, adv = await parallel_reads(
+                    services.players.get_season_detail(player_id, requested_season),
+                    services.players.get_advanced_stats(player_id, season=requested_season),
+                    return_exceptions=True,
+                )
+            else:
+                current_stats, adv = await parallel_reads(
+                    services.players.get_current_season_stats(player_id),
+                    services.players.get_advanced_stats(player_id),
+                    return_exceptions=True,
+                )
             if isinstance(current_stats, StatsServiceUnavailableError):
                 current_stats = None
             elif isinstance(current_stats, Exception):
@@ -1199,7 +1212,7 @@ async def handle_player_nav_callback(
                 adv = PlayerAdvancedStatsDTO()
             elif isinstance(adv, Exception):
                 raise adv
-            if current_stats is None:
+            if current_stats is None and not requested_season:
                 seasons = await services.players.get_seasons_list(player_id)
                 if seasons:
                     current_stats, adv = await parallel_reads(
@@ -1208,7 +1221,7 @@ async def handle_player_nav_callback(
                     )
                 else:
                     adv = None
-            period = current_stats.season if current_stats else (adv.season if adv else None)
+            period = (current_stats.season if current_stats else (adv.season if adv else None)) or requested_season or None
             if period:
                 from bot.keyboards.player import get_season_detail_kb
                 from bot.presentation.season_sections import season_sections

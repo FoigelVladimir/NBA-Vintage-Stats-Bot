@@ -1,12 +1,13 @@
 """Historical standings from the primary database only."""
 import logging
+from contextlib import closing
 from typing import Optional
 from bot.schemas.team import LeagueStandingsDTO, TeamStandingEntryDTO
 logger = logging.getLogger(__name__)
 STANDINGS_HISTORICAL_REGISTRY = {}
 
 def get_historical_standings(season: str, use_db: bool = True) -> Optional[LeagueStandingsDTO]:
-    """Retrieve historical NBA standings for a given season from DB or era-authentic generator."""
+    """Read historical standings from the configured database."""
     clean = str(season).strip()
 
     # Resolve start year
@@ -23,14 +24,12 @@ def get_historical_standings(season: str, use_db: bool = True) -> Optional[Leagu
     # 1. Query the configured SQLite table historical_standings
     if use_db:
         try:
-            from bot.database.session import engine
-            from pathlib import Path
-            import sqlite3
-            database = engine.url.database
-            db_path = Path(database) if database not in (None, "", ":memory:") else None
-            if db_path is not None and db_path.exists():
-                with sqlite3.connect(str(db_path)) as conn:
-                    conn.row_factory = sqlite3.Row
+            from bot.database.archive_read_repository import _connect
+            connection = _connect()
+            if connection is not None:
+                # sqlite3.Connection's context manager commits/rolls back but
+                # does not close. Explicitly return this read-only pool lease.
+                with closing(connection) as conn:
                     cur = conn.cursor()
                     rows = cur.execute(
                         "SELECT conference, rank, team_id, team_name, abbreviation, "

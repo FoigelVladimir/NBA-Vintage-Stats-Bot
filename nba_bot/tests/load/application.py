@@ -30,6 +30,13 @@ def is_screen_error(record: logging.LogRecord) -> bool:
 async def serve(run_dir: Path) -> None:
     # Install before application imports or client construction.
     install_firewall()
+    from bot.config import config
+    from bot.runtime_gc import runtime_gc_policy
+    with runtime_gc_policy(config.gc_threshold0):
+        await _serve(run_dir)
+
+
+async def _serve(run_dir: Path) -> None:
     import main
     from aiogram.dispatcher.event.bases import UNHANDLED
     from bot.config import config
@@ -61,7 +68,8 @@ async def serve(run_dir: Path) -> None:
         raise PermissionError("Stand database or placeholder token boundary violated")
     if (Path.cwd() / ".env").exists():
         raise PermissionError("Stand must never load an existing .env")
-    session = OfflineTelegramSession()
+    rendered_transport = os.environ.get('NBA_LOAD_RENDERED_TRANSPORT') == '1'
+    session = OfflineTelegramSession(rendered_transport=rendered_transport)
     await main.bot.session.close()
     main.bot.session = session
     dp = main.dp
@@ -121,6 +129,8 @@ async def serve(run_dir: Path) -> None:
     db_initial_jobs = None
     try:
         search = PlayerSearchService()
+        from bot.database.native_reads import activate_native_reads
+        activate_native_reads(engine)
         await main.on_startup(search)
         async with get_session() as sql:
             rows = (await sql.scalars(select(DataSnapshot).where(DataSnapshot.accepted.is_(True)).order_by(
@@ -128,6 +138,10 @@ async def serve(run_dir: Path) -> None:
             for row in rows:
                 if "::" in row.data_key and row.kind in RESULT_TYPES:
                     fixtures[row.data_key] = snapshot_dto(row)
+            # Fixtures own their values. Do not retain every superseded ORM
+            # observation for the lifetime of the dispatcher benchmark.
+            rows.clear()
+            row = None
         # Same composition root as production, with registered source functions
         # replaced at the external dependency boundary only.
         from functools import partial
@@ -150,6 +164,9 @@ async def serve(run_dir: Path) -> None:
             scoreboard_router,
             team_router,
         )
+        from bot.filters import install_callback_prefix_gates
+        install_callback_prefix_gates((compare_router, player_router, team_router,
+                                      scoreboard_router, archive_router, glossary_router, common_router))
         for router in (compare_router, player_router, team_router, scoreboard_router, archive_router, glossary_router, common_router):
             dp.include_router(router)
         session.middleware(DataStatusMiddleware())
@@ -163,6 +180,7 @@ async def serve(run_dir: Path) -> None:
         async def request(reader, writer):
             nonlocal profiler_started
             clients.add(asyncio.current_task())
+            previous_message = None
             try:
                 while line := await reader.readline():
                     command = json.loads(line)
@@ -179,6 +197,9 @@ async def serve(run_dir: Path) -> None:
                                     "wal_bytes": Path(str(database)+"-wal").stat().st_size if Path(str(database)+"-wal").exists() else 0}
                         response["read_pool_checkedout"] = engine.pool.checkedout()
                         response["read_pool_capacity"] = engine.pool.size() + engine.pool._max_overflow
+                        from bot.database.native_reads import native_read_metrics
+                        response.update(native_read_metrics(engine))
+                        response['read_pool_scope'] = 'async_fallback'
                     else:
                         if cpu_profiler is not None and not cpu_profiler.started:
                             cpu_profiler.start()
@@ -190,7 +211,8 @@ async def serve(run_dir: Path) -> None:
                         before = time.monotonic()
                         try:
                             action = Action(**command["action"])
-                            update = make_update(action, command["user_id"], command["update_id"], bot=main.bot)
+                            update = make_update(action, command["user_id"], command["update_id"], bot=main.bot,
+                                                 previous_message=previous_message)
                             result = await dp.feed_update(main.bot, update)
                             text = "\n".join(row.get("text", "") for row in captured)
                             alerts = "\n".join(row.get("alert", "") for row in captured)
@@ -214,6 +236,10 @@ async def serve(run_dir: Path) -> None:
                             logging.exception("Offline action failed")
                             response = {"ok": False, "error": type(exc).__name__, "elapsed": time.monotonic()-before}
                         finally:
+                            if rendered_transport:
+                                for item in captured:
+                                    if 'message' in item:
+                                        previous_message = item['message']
                             responses.reset(token)
                     response["request_id"] = command.get("request_id")
                     writer.write((json.dumps(response)+"\n").encode())
@@ -228,7 +254,10 @@ async def serve(run_dir: Path) -> None:
         server = await asyncio.start_server(request, "127.0.0.1", 0, backlog=2048)
         ready = {"port": server.sockets[0].getsockname()[1], "pid": os.getpid(),
                  "fixture_keys": len(fixtures), "initial_jobs": db_initial_jobs,
-                 "source_latency_seconds": .05, "polling": False, "network": "loopback_only"}
+                 "source_latency_seconds": .05, "polling": False, "network": "loopback_only",
+                 "event_loop": type(asyncio.get_running_loop()).__module__,
+                 "rendered_transport": rendered_transport,
+                 "configured_native_read_workers": config.native_read_workers}
         (run_dir / "ready.json").write_text(json.dumps(ready, indent=2), encoding="utf-8")
         print("READY", flush=True)
         async with server:
@@ -247,6 +276,8 @@ async def serve(run_dir: Path) -> None:
             main_profiler.disable()
         if worker is not None:
             await worker.shutdown()
+        from bot.database.native_reads import shutdown_native_reads
+        await shutdown_native_reads(engine)
         await db_writer.stop(timeout=60)
         await main.bot.session.close()
         if "source" in locals():
@@ -279,4 +310,6 @@ if __name__ == "__main__":
     run = Path(sys.argv[1]).resolve()
     logging.basicConfig(level=logging.WARNING,
                         filename=run / "application.log", encoding="utf-8")
-    asyncio.run(serve(run))
+    from bot.config import config
+    from bot.runtime_loop import run as run_application
+    run_application(serve(run), backend=config.event_loop)

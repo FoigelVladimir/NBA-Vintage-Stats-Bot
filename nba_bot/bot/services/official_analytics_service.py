@@ -92,7 +92,17 @@ class OfficialAnalyticsService:
             actual_mode = "season"
 
         async def _fetch_player_item(pid: int, target_season: Optional[str]) -> PlayerCompareItemDTO:
-            bio = await self.stats_provider.get_player_bio(pid)
+            if actual_mode == "career":
+                bio, career, career_advanced, attested_inputs = await parallel_reads(
+                    self.stats_provider.get_player_bio(pid),
+                    self.stats_provider.get_career_stats(pid),
+                    self.stats_provider.get_advanced_stats(pid, season="Career"),
+                    self.stats_provider.get_career_metric_inputs(pid), return_exceptions=True)
+                for required in (bio, career):
+                    if isinstance(required, Exception):
+                        raise required
+            else:
+                bio = await self.stats_provider.get_player_bio(pid)
             p_name = getattr(bio, "full_name", getattr(bio, "name", f"Player #{pid}"))
 
             adv = None
@@ -104,7 +114,6 @@ class OfficialAnalyticsService:
             c_ast: Optional[int] = None
 
             if actual_mode == "career":
-                career = await self.stats_provider.get_career_stats(pid)
                 if career is None:
                     raise StatsServiceUnavailableError("Нет данных о карьере игрока в новой базе.")
                 pts = float(getattr(career, "pts_per_game", 0.0))
@@ -117,11 +126,7 @@ class OfficialAnalyticsService:
                 ft_pct = getattr(career, "ft_pct", None)
                 min_pg = getattr(career, "min_per_game", None)
                 tov = None
-                adv, attested_inputs = await parallel_reads(
-                    self.stats_provider.get_advanced_stats(pid, season="Career"),
-                    self.stats_provider.get_career_metric_inputs(pid),
-                    return_exceptions=True,
-                )
+                adv = career_advanced
                 if isinstance(adv, StatsServiceUnavailableError):
                     adv = None
                 elif isinstance(adv, Exception):

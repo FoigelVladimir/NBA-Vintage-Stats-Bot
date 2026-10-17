@@ -14,6 +14,7 @@ from bot.schemas.archive import (
     SeasonPlayoffsSummaryDTO,
 )
 from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
+from bot.schemas.player import PlayerHeaderDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -52,6 +53,12 @@ class BaseStatsProvider(ABC):
     async def get_career_metric_inputs(self, player_id: int) -> Optional[PlayerSeasonStatsDTO]:
         """Optional attested counting inputs, independent of concrete providers."""
         return None
+
+    async def get_player_header(self, player_id: int) -> PlayerHeaderDTO:
+        """Compatibility path for providers without a compact local identity read."""
+        bio = await self.get_player_bio(player_id)
+        return PlayerHeaderDTO(**{field: getattr(bio, field)
+                                 for field in PlayerHeaderDTO.model_fields})
 
     @abstractmethod
     async def get_player_bio(self, player_id: int) -> PlayerBioDTO:

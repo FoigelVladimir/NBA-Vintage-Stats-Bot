@@ -226,6 +226,27 @@ async def test_timeout_finishes_loading_with_retry(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_fast_screen_cancels_timer_without_creating_loading_task(monkeypatch):
+    requests._screens.clear()
+    monkeypatch.setattr(requests, 'LOADING_DELAY', .01)
+    tasks = []
+    original = asyncio.create_task
+    def counted(coroutine, *args, **kwargs):
+        tasks.append(coroutine)
+        return original(coroutine, *args, **kwargs)
+    monkeypatch.setattr(requests.asyncio, 'create_task', counted)
+    @requests.screen_request
+    async def handler(cb, callback_data):
+        await requests.edit(cb, 'готово', None)
+    cb = callback()
+    await handler(cb, PlayerNavCallback(action='career', player_id=1))
+    await asyncio.sleep(.02)
+    assert not tasks
+    assert cb.answer.await_count == 1 and cb.message.edit_text.await_count == 1
+    assert cb.message.edit_text.call_args.kwargs['text'] == 'готово'
+
+
+@pytest.mark.asyncio
 async def test_slow_response_has_loading_then_result(monkeypatch):
     requests._screens.clear()
     monkeypatch.setattr(requests, "LOADING_DELAY", 0)

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import logging
 import time
 from typing import Any
+from weakref import WeakValueDictionary
 
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 
@@ -48,14 +49,18 @@ class LiveScreenUpdates:
         self._bot = None
         self._task: asyncio.Task | None = None
         self._paused_until = 0.0
-        self._locks: dict[tuple[int, int], asyncio.Lock] = {}
-        self._overflow_lock = asyncio.Lock()
+        # Callers retain their lease through async-with or tick's local `lock`.
+        # Idle messages must not fill a permanent registry and force unrelated
+        # users through one overflow lock after enough navigation history.
+        self._locks: WeakValueDictionary[tuple[int, int], asyncio.Lock] = WeakValueDictionary()
 
     def message_lock(self, chat_id: int, message_id: int) -> asyncio.Lock:
         key = (chat_id, message_id)
-        if key not in self._locks and len(self._locks) >= self.capacity * 2:
-            return self._overflow_lock
-        return self._locks.setdefault(key, asyncio.Lock())
+        lock = self._locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._locks[key] = lock
+        return lock
 
     def register(self, chat_id: int, message_id: int, view: LiveView, *, caption=False) -> None:
         key = (chat_id, message_id)

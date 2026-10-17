@@ -25,6 +25,7 @@ from bot.domain.publication import (
     retain_scoreboard_start_times,
 )
 from bot.schemas.sync import ClaimedJob, RetentionPolicy, SnapshotInput, StoredSnapshot
+from bot.schemas.scoreboard_projection import GameScoreObservation, GameScoreProjection
 
 
 # One application engine owns one writer. Identical UI refreshes share the
@@ -74,6 +75,35 @@ _LATEST_SNAPSHOT = select(DataSnapshot).where(
 ).order_by(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()).limit(1)
 _PINNED_SNAPSHOT = _LATEST_SNAPSHOT.where(
     DataSnapshot.id == bindparam("read_snapshot_id"))
+_RANKED_SNAPSHOT_IDS = select(
+    DataSnapshot.id,
+    func.row_number().over(
+        partition_by=DataSnapshot.data_key,
+        order_by=(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()),
+    ).label("snapshot_rank"),
+).where(
+    DataSnapshot.data_key.in_(bindparam("read_data_keys", expanding=True)),
+    DataSnapshot.accepted.is_(True), unblocked(),
+).subquery()
+_LATEST_SNAPSHOTS = select(DataSnapshot).join(
+    _RANKED_SNAPSHOT_IDS, DataSnapshot.id == _RANKED_SNAPSHOT_IDS.c.id,
+).where(_RANKED_SNAPSHOT_IDS.c.snapshot_rank == 1)
+_SCORE_PAYLOAD = func.json_remove(
+    func.json_extract(DataSnapshot.payload, "$.value"),
+    "$.home_team.all_players", "$.home_team.starters", "$.home_team.bench",
+    "$.away_team.all_players", "$.away_team.starters", "$.away_team.bench",
+)
+_LATEST_WEB_SCORES = select(
+    DataSnapshot.id, DataSnapshot.data_key, DataSnapshot.content_sha256,
+    DataSnapshot.fetched_at, DataSnapshot.fresh_until, _SCORE_PAYLOAD.label("score_payload"),
+).join(
+    _RANKED_SNAPSHOT_IDS, DataSnapshot.id == _RANKED_SNAPSHOT_IDS.c.id,
+).where(
+    _RANKED_SNAPSHOT_IDS.c.snapshot_rank == 1,
+    # Filter AFTER ranking: a newer accepted non-web source must not expose an
+    # older web observation that the ordinary latest() read would not return.
+    DataSnapshot.source_version == "stats-web-v3",
+)
 _SCOREBOARD_GAMES = func.json_each(
     DataSnapshot.payload, "$.value.games").table_valued("value").alias("game")
 _SCOREBOARD_FOR_GAME = select(DataSnapshot).join(_SCOREBOARD_GAMES, true()).where(
@@ -107,6 +137,43 @@ class SyncRepository:
             parameters["read_snapshot_id"] = snapshot_id
         row = (await self.session.execute(query, parameters)).scalar_one_or_none()
         return snapshot_dto(row) if row else None
+
+    async def latest_many(self, data_keys: list[str]) -> dict[str, StoredSnapshot]:
+        """Read accepted, unblocked observations together, without retaining results.
+
+        A normal NBA board fits in one query. Larger callers use bounded chunks
+        so this method also works with older SQLite parameter limits.
+        """
+        keys = list(dict.fromkeys(data_keys))
+        snapshots = {}
+        for offset in range(0, len(keys), 256):
+            result = await self.session.execute(
+                _LATEST_SNAPSHOTS, {"read_data_keys": keys[offset:offset + 256]},
+            )
+            for row in result.scalars():
+                snapshots[row.data_key] = snapshot_dto(row)
+        return snapshots
+
+    async def scoreboard_overlays(self, data_keys: list[str]) -> dict[str, GameScoreObservation]:
+        """Read score-only projections without loading player rows or known_fields.
+
+        Original observations, hashes and completeness evidence stay in storage.
+        Acceptance and source quarantine are checked on every batch read.
+        """
+        keys = list(dict.fromkeys(data_keys))
+        result = {}
+        for offset in range(0, len(keys), 256):
+            rows = await self.session.execute(
+                _LATEST_WEB_SCORES, {"read_data_keys": keys[offset:offset + 256]},
+            )
+            for row in rows:
+                result[row.data_key] = GameScoreObservation(
+                    score=GameScoreProjection.model_validate_json(row.score_payload),
+                    snapshot_id=row.id, source_sha256=row.content_sha256,
+                    fetched_at=row.fetched_at.replace(tzinfo=timezone.utc),
+                    fresh_until=row.fresh_until.replace(tzinfo=timezone.utc) if row.fresh_until else None,
+                )
+        return result
 
     async def get_job_by_id(self, job_id: int) -> SyncJob | None:
         return await self.session.scalar(_JOB_BY_ID, {"read_job_id": job_id})

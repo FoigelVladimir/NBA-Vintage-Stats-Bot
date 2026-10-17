@@ -9,13 +9,13 @@ _NO_READ_SCOPE = object()
 _history_connection = ContextVar("history_connection", default=_NO_READ_SCOPE)
 
 
-def _reader(*, pooled=False):
+def _reader(*, pooled=True):
     from bot.database.archive_read_repository import _connect
 
     active = _history_connection.get()
     if active is not _NO_READ_SCOPE:
         return active, False
-    return (_connect(pooled=True) if pooled else _connect()), True
+    return (_connect() if pooled else _connect(pooled=False)), True
 
 
 @contextmanager

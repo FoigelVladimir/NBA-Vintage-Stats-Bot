@@ -11,6 +11,7 @@ import math
 import os
 import platform
 import random
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -37,15 +38,69 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def isolated_environment(database, run):
+def isolated_environment(database, run, *, native_read_workers=0, event_loop='asyncio', rendered_transport=False):
+    if type(native_read_workers) is not int or not 0 <= native_read_workers <= 8:
+        raise ValueError("Invalid native reader count")
+    if event_loop not in ('asyncio', 'uvloop'):
+        raise ValueError('Invalid event-loop backend')
     # An allowlist, rather than inherited NBA/Telegram credentials or proxies.
     environment = {key: value for key, value in os.environ.items() if key.upper() in {
         "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "COMSPEC", "PATHEXT", "LOCALAPPDATA"}}
     environment.update(PYTHONUTF8="1", BOT_TOKEN="123456789:AA_LOAD_PLACEHOLDER_NEVER_POLL",
                        DATABASE_URL="sqlite+aiosqlite:///"+database.as_posix(),
                        BACKUP_DIRECTORY=str(run / "backups"), FINANCE_SOURCE="disabled",
-                       NBA_TEST_NO_NETWORK="1", TELEGRAM_PROXY="", NBA_PROXY="", NBA_PROXIES="[]")
+                       NBA_TEST_NO_NETWORK="1", TELEGRAM_PROXY="", NBA_PROXY="", NBA_PROXIES="[]",
+                       BOT_NATIVE_READ_WORKERS=str(native_read_workers), BOT_EVENT_LOOP=event_loop,
+                       NBA_LOAD_RENDERED_TRANSPORT='1' if rendered_transport else '0')
     return environment
+
+
+def scoreboard_fixtures(sql):
+    """Select publishable heads, preserving an empty latest day as a scenario."""
+    rows = sql.execute("""
+        WITH ranked AS (
+          SELECT s.id, s.payload, s.fetched_at,
+            row_number() OVER (PARTITION BY s.data_key ORDER BY s.fetched_at DESC, s.id DESC) AS n
+          FROM data_snapshots s
+          WHERE s.kind='get_scoreboard' AND s.accepted=1
+            AND NOT EXISTS (SELECT 1 FROM source_issues i
+              WHERE i.blocks_publication=1 AND i.source=s.source
+                AND (i.data_key IS NULL OR i.data_key=s.data_key)))
+        SELECT id, payload FROM ranked WHERE n=1 ORDER BY fetched_at DESC, id DESC
+    """).fetchall()
+    if not rows:
+        raise RuntimeError("No accepted, unblocked scoreboard fixtures")
+    boards = [(key, json.loads(payload)['value']) for key, payload in rows]
+    latest_id, latest = boards[0]
+    selected_id, selected = next(((key, board) for key, board in boards if board['games']),
+                                 (latest_id, latest))
+    return {'board_date': selected['date_str'],
+            'game_id': str(selected['games'][0]['game_id']) if selected['games'] else '',
+            'empty_board_date': latest['date_str'] if not latest['games'] else None,
+            'board_snapshot_id': selected_id, 'latest_board_snapshot_id': latest_id,
+            'fixtures_qualified': bool(selected['games'])}
+
+
+def load_cohort(path, source_sha256, sql):
+    body = json.loads(path.read_text(encoding='utf-8'))
+    if body.get('source_sha256') != source_sha256:
+        raise ValueError('Cohort belongs to a different source database')
+    players = body.get('players', [])
+    if not 2 <= len(players) <= 512:
+        raise ValueError('Cohort must contain 2..512 verified identities')
+    seen = set()
+    for row in players:
+        ident = row.get('player_id')
+        if (type(ident) is not int or ident <= 0 or ident in seen
+                or not re.fullmatch(r'\d{4}-\d{2}', row.get('season', ''))
+                or type(row.get('is_active')) not in (bool, type(None))):
+            raise ValueError('Invalid cohort identity, season or activity')
+        seen.add(ident)
+    count = sql.execute('SELECT count(*) FROM players WHERE id IN (' + ','.join('?' for _ in seen) + ')',
+                        tuple(seen)).fetchone()[0]
+    if count != len(seen):
+        raise ValueError('Cohort identity is absent from the source database')
+    return players
 
 
 def backup(source, destination):
@@ -146,7 +201,8 @@ async def generate(args, run, ready):
         peak = max(peak, active)
         try:
             while time.monotonic() < deadline:
-                for action in flows(rng, args.board_date, args.game_id):
+                for action in flows(rng, args.board_date, args.game_id, args.empty_board_date,
+                                    args.cohort_players):
                     if time.monotonic() >= deadline:
                         break
                     update_counter += 1
@@ -241,6 +297,11 @@ def main():
     parser.add_argument("--p95", type=float, default=2)
     parser.add_argument("--p99", type=float, default=5)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--native-read-workers", type=int, choices=range(9), default=0)
+    parser.add_argument('--event-loop', choices=('asyncio', 'uvloop'), default='asyncio')
+    parser.add_argument('--cohort', type=Path, help='Source-matched verified player/season manifest')
+    parser.add_argument('--rendered-transport', action='store_true',
+                        help='Serialize SDK methods and validate callbacks with the previous rendered message')
     profiles = parser.add_mutually_exclusive_group()
     profiles.add_argument("--profile-runtime", "--profile-main", dest="profile_main", action="store_true",
                         help="Diagnostic runtime cProfile (includes worker threads on Python 3.13); never qualified")
@@ -274,6 +335,8 @@ def main():
                                              "runtime_mixed_threads" if args.profile_main else None),
                 "scope": "real dispatcher/read/refresh queue with 50ms snapshot replay; no NBA/Telegram network, continuous daemon or backup scheduling"}
     evidence["profile"]["database"] = str(source)
+    evidence['profile']['cohort'] = str(args.cohort) if args.cohort else None
+    args.cohort_players = None
     try:
         if shutil.disk_usage(run).free < source.stat().st_size + 5*1024**3:
             raise RuntimeError("Need snapshot size plus 5 GiB free on I:")
@@ -289,14 +352,19 @@ def main():
         with closing(sqlite3.connect(database)) as sql:
             players = sql.execute("SELECT count(*) FROM players").fetchone()[0]
             seasons = sql.execute("SELECT count(*) FROM season_archives").fetchone()[0]
-            latest = sql.execute("SELECT payload FROM data_snapshots WHERE kind='get_scoreboard' AND accepted=1 ORDER BY fetched_at DESC LIMIT 1").fetchone()
-            board = json.loads(latest[0])["value"]
-            args.board_date = board["date_str"]
-            args.game_id = board["games"][0]["game_id"]
+            fixtures = scoreboard_fixtures(sql)
+            args.board_date = fixtures['board_date']
+            args.game_id = fixtures['game_id']
+            args.empty_board_date = fixtures['empty_board_date']
+            if args.cohort:
+                args.cohort_players = load_cohort(args.cohort, evidence['source_sha256'], sql)
+                evidence['cohort'] = {'file': str(args.cohort), 'sha256': digest(args.cohort),
+                    'players': args.cohort_players, 'source_database_sha256': evidence['source_sha256']}
         evidence["initial_database"] = {"players": players, "seasons": seasons, "bytes": database.stat().st_size,
-                                       "board_date": args.board_date, "game_id": args.game_id}
+                                       **fixtures}
         with (run / "console.log").open("w", encoding="utf-8") as console:
-            environment = isolated_environment(database, run)
+            environment = isolated_environment(database, run, native_read_workers=args.native_read_workers,
+                                               event_loop=args.event_loop, rendered_transport=args.rendered_transport)
             if args.profile_main:
                 environment["NBA_LOAD_PROFILE_MAIN"] = "1"
             if args.profile_cpu:
@@ -321,7 +389,7 @@ def main():
             evidence["shutdown"] = json.loads((run / "shutdown.json").read_text(encoding="utf-8"))
         evidence["source_unchanged"] = digest(source) == evidence["source_sha256"]
         evidence["background_qualified"] = not evidence["shutdown"]["fixture_misses"] and not evidence["shutdown"]["background_warnings"]
-        evidence["passed"] = (not evidence["diagnostic_profile"] and evidence["results"]["dispatcher_criteria_met"] and evidence["background_qualified"]
+        evidence["passed"] = (fixtures['fixtures_qualified'] and not evidence["diagnostic_profile"] and evidence["results"]["dispatcher_criteria_met"] and evidence["background_qualified"]
                                and evidence["app_exit_code"] == 0 and evidence["source_unchanged"]
                                and evidence["shutdown"]["writer_stopped"] and evidence["shutdown"]["writer_queue"] == 0
                                and evidence["shutdown"]["quick_check"] == {"sqlite": ["ok"], "foreign_key_errors": 0})

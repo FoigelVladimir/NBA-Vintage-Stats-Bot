@@ -118,13 +118,17 @@ def screen_request(handler: Callable[..., Awaitable[Any]]) -> Callable[..., Awai
         from bot.services.screen_data_status import screen_reads
         evidence_token = screen_reads.set(())
         loader = None
+        loading_timer = None
         try:
             await callback.answer()
             if action in _loading_actions:
-                async def loading_screen():
-                    await asyncio.sleep(LOADING_DELAY)
-                    await edit(callback, "⏳ Загружаю данные…", navigation(callback_data), loading=True)
-                loader = asyncio.create_task(loading_screen())
+                def loading_screen():
+                    nonlocal loader
+                    loader = asyncio.create_task(edit(callback, "⏳ Загружаю данные…",
+                                                      navigation(callback_data), loading=True))
+                # Fast screens need a timer handle, not a sleeping task and a
+                # cancellation/join cycle. Slow screens retain the same feedback.
+                loading_timer = asyncio.get_running_loop().call_later(LOADING_DELAY, loading_screen)
             async with asyncio.timeout(REQUEST_TIMEOUT):
                 return await handler(callback, *args, **kwargs)
         except TimeoutError:
@@ -135,6 +139,8 @@ def screen_request(handler: Callable[..., Awaitable[Any]]) -> Callable[..., Awai
             if callback_data is not None:
                 await show_error(callback, callback_data)
         finally:
+            if loading_timer is not None:
+                loading_timer.cancel()
             if loader is not None:
                 loader.cancel()
                 await asyncio.gather(loader, return_exceptions=True)

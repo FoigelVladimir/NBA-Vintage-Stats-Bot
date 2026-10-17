@@ -302,7 +302,7 @@ async def test_game_card_and_day_share_web_score_even_when_board_lags(maker, mon
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("corruption", ["date", "team", "rejected", "regression"])
+@pytest.mark.parametrize("corruption", ["date", "team", "game_id", "rejected", "regression"])
 async def test_web_score_projection_preserves_identity_and_accepted_phase(maker, corruption):
     from datetime import timedelta
     from bot.services.local_stats_provider import request_key
@@ -310,13 +310,16 @@ async def test_web_score_projection_preserves_identity_and_accepted_phase(maker,
     now=datetime.now(timezone.utc)
     value=box().model_copy(update={"status":"live", "game_date":"2026-10-06",
         "home_team":box().home_team.model_copy(update={"total_score":57})})
+    key_game_id = value.game_id
     if corruption=="date":
         value=value.model_copy(update={"game_date":"2026-10-07"})
     elif corruption=="team":
         value=value.model_copy(update={"home_team":value.home_team.model_copy(update={"team_id":9})})
+    elif corruption=="game_id":
+        value=value.model_copy(update={"game_id":"0012600099"})
     async with maker() as session:
         await SyncRepository(session).publish(SnapshotInput(
-            data_key=request_key("get_game_box_score", {"game_id":value.game_id}),
+            data_key=request_key("get_game_box_score", {"game_id":key_game_id}),
             kind="get_game_box_score",payload={"value":value.model_dump(mode="json")},
             source="nba:upstream",source_family="nba",source_version="stats-web-v3",
             fetched_at=now,game_status="live",

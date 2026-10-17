@@ -1,10 +1,11 @@
 """Common command and message handlers for user interaction."""
+from aiogram import Router
 
 from bot.filters import InlineMagicFilter
 from html import escape
 from typing import Optional
 
-from aiogram import F, Router
+from aiogram import F
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
@@ -113,7 +114,7 @@ async def handle_glossary_button(message: Message) -> None:
     await handle_glossary_command(message)
 
 
-@router.callback_query(InlineMagicFilter(F.data.startswith("player_")))
+@router.callback_query(InlineMagicFilter(F.data.startswith("player_"), callback_prefixes=('player_',)))
 async def handle_player_callback(
     callback: CallbackQuery,
     player_repo: Optional[PlayerRepository] = None,
@@ -181,7 +182,7 @@ async def handle_player_search_message(
 @router.callback_query(
     InlineMagicFilter(F.data.in_(
         ["main_menu", "nav:main_menu", "to_main_menu", "arch_main_menu", "menu_home"]
-    ))
+    ), callback_prefixes=(), callback_exact=("main_menu", "nav:main_menu", "to_main_menu", "arch_main_menu", "menu_home"))
 )
 async def handle_callback_main_menu(
     callback: CallbackQuery,

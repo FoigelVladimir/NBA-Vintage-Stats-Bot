@@ -34,18 +34,20 @@ def _database_path() -> Path | None:
 
 
 @overload
-def _connect(path: Path | None = None, *, pooled: Literal[False] = False) -> sqlite3.Connection | None: ...
+def _connect(path: Path | None = None, *, pooled: Literal[False]) -> sqlite3.Connection | None: ...
 
 
 @overload
-def _connect(path: Path | None = None, *, pooled: Literal[True]) -> sqlite3.Connection | PoolProxiedConnection | None: ...
+def _connect(path: Path | None = None, *, pooled: Literal[True] = True) -> sqlite3.Connection | PoolProxiedConnection | None: ...
 
 
 @overload
 def _connect(path: Path | None = None, *, pooled: bool) -> sqlite3.Connection | PoolProxiedConnection | None: ...
 
 
-def _connect(path: Path | None = None, *, pooled: bool = False) -> sqlite3.Connection | PoolProxiedConnection | None:
+def _connect(path: Path | None = None, *, pooled: bool = True) -> sqlite3.Connection | PoolProxiedConnection | None:
+    # Reuse schema/page/statement caches for ordinary readers too. External
+    # source files still get standalone connections, closed by their caller.
     db_path = path or _database_path()
     if db_path is None or not db_path.is_file():
         return None
@@ -129,7 +131,7 @@ def _season_end_year(season: str) -> int | None:
     return start + 1 if (start + 1) % 100 == short_end else None
 
 
-def _stat_rows(connection: sqlite3.Connection, bref_id: str, end_year: int | None = None):
+def _stat_rows(connection: sqlite3.Connection | PoolProxiedConnection, bref_id: str, end_year: int | None = None):
     sql = "SELECT * FROM candidate_player_season_stats WHERE bref_player_id=? AND league IN ('NBA','BAA')"
     args: list[object] = [bref_id]
     if end_year is not None:

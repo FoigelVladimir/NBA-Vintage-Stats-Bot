@@ -3,6 +3,18 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class PlayerHeaderDTO(BaseModel):
+    """Verified identity/status needed by a screen, without loading a biography."""
+    model_config = ConfigDict(frozen=True)
+
+    player_id: int
+    name: str
+    is_active: Optional[bool] = None
+    nba_status: Optional[str] = None
+    status_source: Optional[str] = None
+    status_effective_at: Optional[str] = None
+
+
 class PlayerBase(BaseModel):
     """Base schema for NBA Player data."""
     model_config = ConfigDict(from_attributes=True)

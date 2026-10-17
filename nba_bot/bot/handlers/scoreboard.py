@@ -1,11 +1,12 @@
 """Handlers for NBA daily scoreboard, game schedules, and live matches."""
+from aiogram import Router
 
 from bot.filters import InlineMagicFilter
 import logging
 from datetime import datetime
 from typing import Optional
 
-from aiogram import F, Router
+from aiogram import F
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.types import (

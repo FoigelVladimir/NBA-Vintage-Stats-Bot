@@ -1,10 +1,13 @@
 """Validated financial imports and local-only screen reads. No paid service is enabled."""
 import asyncio
 import logging
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from functools import lru_cache
 from html import escape
 from pathlib import Path
+from types import MappingProxyType
 
 from bot.database.repositories.sync import SyncRepository
 from bot.schemas.finance import FinancialLedger, TeamPayroll
@@ -16,6 +19,17 @@ ACCOUNTING_COMPONENTS = frozenset({"bonuses", "waived_salary", "two_way", "cap_h
 
 class FinanceNotReady(ValueError):
     """A source exists, but the entire league has not passed financial accounting checks."""
+
+
+@lru_cache(maxsize=1)
+def _team_identities() -> Mapping[int, tuple[str, str]]:
+    """Immutable identities from the installed static NBA catalog, without live data."""
+    from nba_api.stats.static.teams import get_teams
+
+    return MappingProxyType({
+        team["id"]: (team["abbreviation"], team["full_name"])
+        for team in get_teams()
+    })
 
 
 def estimate_luxury_tax(tax_salary: int, tax_line: int, bracket: int,
@@ -47,12 +61,11 @@ def checked_team_ledger(ledger: FinancialLedger, now: datetime, *, require_fresh
         raise FinanceNotReady("need 30 complete teams and official seasonal thresholds")
     if {team.team_id for team in ledger.teams} != set(range(1610612737, 1610612767)):
         raise FinanceNotReady("league team identities are incomplete")
-    from nba_api.stats.static.teams import get_teams
-    identities = {team["id"]: team for team in get_teams()}
+    identities = _team_identities()
     teams: list[TeamPayroll] = []
     for team in ledger.teams:
         identity = identities[team.team_id]
-        if team.abbreviation != identity["abbreviation"] or team.team_name != identity["full_name"]:
+        if (team.abbreviation, team.team_name) != identity:
             raise FinanceNotReady("financial team name/ID mismatch")
         if ledger.accounting_status == "estimated":
             if (str(ledger.source_url) != "https://jjnba.com/data/summary.json"

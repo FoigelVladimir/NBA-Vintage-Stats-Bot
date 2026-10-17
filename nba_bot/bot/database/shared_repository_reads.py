@@ -47,7 +47,8 @@ def share_repository_read(method: Callable[..., Awaitable[Any]]) -> Callable[...
             # repository awaits. PendingReads returns an independent value and
             # preserves errors and cancellation semantics. Repository reads
             # have no service/UI evidence context.
-            async with ShortReadSession(bind=bind, expire_on_commit=False, autoflush=False) as owned:
+            async with ShortReadSession(bind=bind, expire_on_commit=False, autoflush=False,
+                                        info={'native_reads': reader.info.get('native_reads', True)}) as owned:
                 return await method(type(self)(owned), *args, **kwargs)
 
         return await group.run(key, read)

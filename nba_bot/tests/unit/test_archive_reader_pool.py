@@ -44,6 +44,75 @@ def test_reuses_readonly_connection_and_sees_new_commits(database):
         second.close()
 
 
+@pytest.mark.asyncio
+async def test_default_archive_and_unscoped_history_reads_reuse_the_configured_pool(database, monkeypatch):
+    from bot.database import archive_read_repository, primary_history, session
+
+    _, path = database
+    owner = create_async_engine("sqlite+aiosqlite:///" + path.as_posix())
+    monkeypatch.setattr(session, "engine", owner)
+    try:
+        first = archive_read_repository._connect()
+        driver = first.driver_connection
+        first.close()
+        second = archive_read_repository._connect()
+        assert second.driver_connection is driver
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            second.execute("UPDATE facts SET value=99")
+        second.close()
+        assert primary_history.rows("SELECT value FROM facts") == [{"value": 10}]
+        pool = _pools[owner.sync_engine][0].pool
+        assert pool.checkedout() == 0 and pool.checkedin() == 1
+        with closing(sqlite3.connect(path)) as writer:
+            writer.execute("UPDATE facts SET value=20")
+            writer.commit()
+        assert primary_history.rows("SELECT value FROM facts") == [{"value": 20}]
+        with pytest.raises(sqlite3.OperationalError, match="no such function"):
+            primary_history.rows("SELECT nonexistent_function(value) FROM facts")
+        assert pool.checkedout() == 0
+        assert primary_history.rows("SELECT value FROM facts") == [{"value": 20}]
+        standalone = archive_read_repository._connect(pooled=False)
+        assert isinstance(standalone, sqlite3.Connection) and standalone is not driver
+        standalone.close()
+    finally:
+        await owner.dispose()
+    assert owner.sync_engine not in _pools
+
+
+@pytest.mark.asyncio
+async def test_standings_returns_lease_on_success_and_invalid_source_row(database, monkeypatch):
+    from bot.analytics.rules.standings_history import get_historical_standings
+    from bot.database import session
+
+    _, path = database
+    with closing(sqlite3.connect(path)) as writer:
+        writer.execute("""CREATE TABLE historical_standings (
+            season TEXT, conference TEXT, rank INTEGER, team_id, team_name TEXT,
+            abbreviation TEXT, wins INTEGER, losses INTEGER, win_pct REAL,
+            games_back TEXT, streak TEXT, l10 TEXT, points_pg REAL, opp_points_pg REAL)""")
+        writer.execute("INSERT INTO historical_standings VALUES "
+                       "('1984-85','East',1,42,'Source Team','SRC',63,19,0.768,'0','W1','8-2',114,108)")
+        writer.commit()
+    owner = create_async_engine("sqlite+aiosqlite:///" + path.as_posix())
+    monkeypatch.setattr(session, "engine", owner)
+    try:
+        result = get_historical_standings("1984-85")
+        assert result.east[0].team_id == 42 and result.east[0].wins == 63
+        pool = _pools[owner.sync_engine][0].pool
+        assert pool.checkedout() == 0 and pool.checkedin() == 1
+        with closing(sqlite3.connect(path)) as writer:
+            writer.execute("UPDATE historical_standings SET wins=64")
+            writer.commit()
+        assert get_historical_standings("1984-85").east[0].wins == 64
+        with closing(sqlite3.connect(path)) as writer:
+            writer.execute("UPDATE historical_standings SET team_id='invalid'")
+            writer.commit()
+        assert get_historical_standings("1984-85") is None
+        assert pool.checkedout() == 0
+    finally:
+        await owner.dispose()
+
+
 def test_return_rolls_back_explicit_read_snapshot(database):
     owner, path = database
     reader = open_archive_reader(owner, path)

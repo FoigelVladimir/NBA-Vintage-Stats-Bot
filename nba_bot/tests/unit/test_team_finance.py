@@ -29,6 +29,32 @@ def complete_ledger() -> FinancialLedger:
             accounting_components=ACCOUNTING_COMPONENTS) for t in get_teams()))
 
 
+def test_cached_identity_catalog_preserves_validation(monkeypatch):
+    from bot.services.finance import _team_identities
+    from nba_api.stats.static import teams
+    ledger = complete_ledger()
+    original = teams.get_teams
+    calls = []
+
+    def catalog():
+        calls.append(True)
+        return original()
+
+    _team_identities.cache_clear()
+    monkeypatch.setattr(teams, "get_teams", catalog)
+    try:
+        checked_team_ledger(ledger, ledger.as_of)
+        checked_team_ledger(ledger, ledger.as_of)
+        assert len(calls) == 1
+        with pytest.raises(TypeError):
+            _team_identities()[ledger.teams[0].team_id] = ("BAD", "Bad name")
+        bad = ledger.teams[0].model_copy(update={"abbreviation": "BAD"})
+        with pytest.raises(FinanceNotReady, match="name/ID mismatch"):
+            checked_team_ledger(ledger.model_copy(update={"teams": (bad, *ledger.teams[1:])}), ledger.as_of)
+    finally:
+        _team_identities.cache_clear()
+
+
 @pytest.mark.parametrize("salary,expected", [(149,"0"),(150,"0"),(160,"10"),
     (170,"22.50"),(171,"26"),(180,"57.5"),(190,"105"),(200,"157.5"),(211,"221.25")])
 def test_progressive_tax_exact_boundaries(salary, expected):

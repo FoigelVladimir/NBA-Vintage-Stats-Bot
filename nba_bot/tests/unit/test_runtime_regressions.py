@@ -168,10 +168,18 @@ def test_ui_and_daemon_share_the_same_provider(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_failed_startup_still_closes_background_and_database_resources(monkeypatch):
+    import gc
     import main
 
+    previous_gc = gc.get_threshold()
+    monkeypatch.setattr(main.config, "gc_threshold0", 20000)
+
+    async def failed_preload(search):
+        assert gc.get_threshold() == (20000, previous_gc[1], previous_gc[2])
+        raise RuntimeError("Preload failed")
+
     monkeypatch.setattr(main, "dp", MagicMock())
-    monkeypatch.setattr(main, "on_startup", AsyncMock(side_effect=RuntimeError("Preload failed")))
+    monkeypatch.setattr(main, "on_startup", AsyncMock(side_effect=failed_preload))
     monkeypatch.setattr(main.live_daemon, "shutdown", AsyncMock())
     monkeypatch.setattr(main.db_writer, "stop", AsyncMock())
     close = AsyncMock()
@@ -180,6 +188,7 @@ async def test_failed_startup_still_closes_background_and_database_resources(mon
     monkeypatch.setattr(main, "write_engine", MagicMock(dispose=AsyncMock()))
     with pytest.raises(RuntimeError, match="Preload failed"):
         await main.main()
+    assert gc.get_threshold() == previous_gc
     main.live_daemon.shutdown.assert_awaited_once()
     main.db_writer.stop.assert_awaited_once()
     close.assert_awaited_once()

@@ -10,9 +10,26 @@ from bot.schemas.stats import GameLogEntryDTO
 from bot.services.screen_data_status import note_read
 
 
-async def read_recent_player_games(provider, player_id, limit, season, competition):
+def _archive_entries(player_id, selected, season, competition, limit, known_ids):
+    """Read one logical archive window in one worker, without executor round trips."""
     from bot.database.primary_history import game_log
     from bot.database.archive_read_repository import get_player_season_summaries
+
+    periods = [selected]
+    if season is None:
+        summaries = get_player_season_summaries(player_id)
+        periods += [row.season_id for row in summaries or [] if row.season_id != selected]
+    entries, seen = [], set(known_ids)
+    for period in periods:
+        rows = game_log(player_id, period, competition, limit)
+        entries.extend(rows)
+        seen.update(row.game_id for row in rows)
+        if len(seen) >= limit:
+            break
+    return entries
+
+
+async def read_recent_player_games(provider, player_id, limit, season, competition):
     from bot.schemas.operations import current_season, request_key
     if competition not in ("Regular Season", "Playoffs", "Pre Season"):
         raise ValueError("unsupported competition")
@@ -66,18 +83,10 @@ async def read_recent_player_games(provider, player_id, limit, season, competiti
             note_read(stale=stale, queued=queued, refresh_state=state, next_retry_at=retry_at)
         else:
             note_read()
-    archive_seasons = [selected]
-    if season is None and competition != "Pre Season":
-        summaries = await asyncio.to_thread(get_player_season_summaries, player_id)
-        archive_seasons += [row.season_id for row in summaries or [] if row.season_id != selected]
-    # Stop once enough actual games exist; no historic transport fan-out.
-    for period in archive_seasons:
-        if competition == "Pre Season":
-            break
-        entries = await asyncio.to_thread(game_log, player_id, period, competition, limit)
+    if competition != 'Pre Season':
+        entries = await asyncio.to_thread(_archive_entries, player_id, selected,
+            season, competition, limit, tuple(entry.game_id for _, entry in candidates))
         candidates.extend((datetime.min.replace(tzinfo=timezone.utc), entry) for entry in entries)
-        if len({entry.game_id for _, entry in candidates}) >= limit:
-            break
     by_game = {}
     for stamp, entry in candidates:
         if (entry.season_type != competition or not entry.game_id

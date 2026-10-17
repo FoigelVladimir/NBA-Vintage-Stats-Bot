@@ -4,6 +4,7 @@ import asyncio
 import random
 import socket
 import sqlite3
+import json
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,100 @@ def test_load_environment_does_not_inherit_credentials_or_proxy(monkeypatch, tmp
     assert "HTTP_PROXY" not in env and "PYTHONPATH" not in env
     assert "secret" not in str(env)
     assert env["DATABASE_URL"].endswith("database.sqlite")
+    assert env['BOT_NATIVE_READ_WORKERS'] == '0'
+    assert env['BOT_EVENT_LOOP'] == 'asyncio'
+    env = runner_module().isolated_environment(tmp_path / 'database.sqlite', tmp_path,
+                                                native_read_workers=4, event_loop='uvloop')
+    assert env['BOT_NATIVE_READ_WORKERS'] == '4'
+    assert env['BOT_EVENT_LOOP'] == 'uvloop'
+    with pytest.raises(ValueError):
+        runner_module().isolated_environment(tmp_path / 'db', tmp_path, native_read_workers=9)
+
+
+def test_scoreboard_fixtures_keep_empty_day_and_only_publishable_heads():
+    with sqlite3.connect(':memory:') as sql:
+        sql.executescript('''CREATE TABLE data_snapshots (
+            id INTEGER, payload TEXT, fetched_at TEXT, data_key TEXT, kind TEXT,
+            accepted INTEGER, source TEXT);
+            CREATE TABLE source_issues (blocks_publication INTEGER, source TEXT, data_key TEXT);''')
+        def add(key, day, games, source='cdn', accepted=1):
+            import json
+            sql.execute('INSERT INTO data_snapshots VALUES (?,?,?,?,?,?,?)',
+                        (key, json.dumps({'value': {'date_str': day, 'games': games}}),
+                         str(key).zfill(3), day, 'get_scoreboard', accepted, source))
+        add(1, '2026-10-15', [{'game_id': 'old'}])
+        add(2, '2026-10-15', [])  # Obsolete nonempty observation must not leak.
+        add(3, '2026-10-16', [{'game_id': 'game'}])
+        add(4, '2026-10-17', [])
+        add(5, '2026-10-18', [{'game_id': 'blocked'}], 'blocked')
+        sql.execute("INSERT INTO source_issues VALUES (1,'blocked',NULL)")
+        add(6, '2026-10-19', [{'game_id': 'rejected'}], accepted=0)
+        fixture = runner_module().scoreboard_fixtures(sql)
+        assert fixture == {'board_date': '2026-10-16', 'game_id': 'game',
+                           'empty_board_date': '2026-10-17', 'board_snapshot_id': 3,
+                           'latest_board_snapshot_id': 4, 'fixtures_qualified': True}
+        sql.execute('DELETE FROM data_snapshots WHERE id=3')
+        fixture = runner_module().scoreboard_fixtures(sql)
+        assert fixture['game_id'] == '' and not fixture['fixtures_qualified']
+        assert fixture['board_snapshot_id'] == 4
+        sql.execute('DELETE FROM data_snapshots')
+        with pytest.raises(RuntimeError, match='No accepted'):
+            runner_module().scoreboard_fixtures(sql)
+
+
+def test_scoreboard_flow_retains_empty_date_without_inventing_game():
+    class ScoreboardRandom:
+        def choices(self, *args, **kwargs):
+            return ['scoreboard']
+        def choice(self, values):
+            return values[0]
+    rng = ScoreboardRandom()
+    actions = flows(rng, '2026-10-16', 'game', '2026-10-17')
+    assert len(actions) == 4 and '2026-10-17' in actions[1].payload
+    actions = flows(rng, '2026-10-17', '', '2026-10-17')
+    assert len(actions) == 1 and 'game' not in actions[0].payload
+
+
+def test_diverse_cohort_is_source_matched_and_uses_existing_unique_ids(tmp_path):
+    path = tmp_path / 'cohort.json'
+    players = [{'player_id': 1, 'season': '1946-47', 'is_active': False},
+               {'player_id': 2, 'season': '2024-25', 'is_active': True}]
+    def save(rows=players, source='verified'):
+        path.write_text(json.dumps({'source_sha256': source, 'players': rows}), encoding='utf-8')
+    runner = runner_module()
+    with sqlite3.connect(':memory:') as sql:
+        sql.executescript('CREATE TABLE players(id INTEGER PRIMARY KEY);INSERT INTO players VALUES(1),(2);')
+        save()
+        assert runner.load_cohort(path, 'verified', sql) == players
+        with pytest.raises(ValueError, match='different source'):
+            runner.load_cohort(path, 'other', sql)
+        for rows in [[players[0], players[0]],
+                     [players[0], {**players[1], 'player_id': 3}],
+                     [players[0], {**players[1], 'season': 'wrong'}]]:
+            save(rows)
+            with pytest.raises(ValueError):
+                runner.load_cohort(path, 'verified', sql)
+
+
+def test_diverse_flows_keep_retired_navigation_and_selected_period():
+    from bot.keyboards.player import PlayerNavCallback, CompareNavCallback
+    cohort = [{'player_id': 7, 'season': '1946-47', 'is_active': False},
+              {'player_id': 8, 'season': '1984-85', 'is_active': False}]
+    seen = set()
+    for seed in range(200):
+        actions = flows(random.Random(seed), '2026-10-17', '0012600001', cohort=cohort)
+        for action in actions:
+            if action.group == 'player_stats' and action.payload.startswith('pnav:'):
+                nav = PlayerNavCallback.unpack(action.payload)
+                assert nav.player_id in (7, 8) and nav.action != 'gamelog'
+                if nav.action in ('advanced', 'season_detail'):
+                    assert nav.sub_key == next(row['season'] for row in cohort if row['player_id'] == nav.player_id)
+                seen.add('stats')
+            if action.group == 'compare' and action.payload.startswith(CompareNavCallback.__prefix__ + CompareNavCallback.__separator__):
+                pair = CompareNavCallback.unpack(action.payload)
+                assert {pair.p1, pair.p2} == {7, 8}
+                seen.add('compare')
+    assert seen == {'stats', 'compare'}
 
 
 def test_backup_rejects_overwrite_and_preserves_source(tmp_path):

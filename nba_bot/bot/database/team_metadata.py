@@ -10,17 +10,31 @@ async def publish_standings_metadata(session, observation):
     from bot.schemas.operations import current_season
     body=observation.payload.get('value',{})
     if body.get('season') != current_season(): return
+    updates = {'conference': [], 'division': []}
+    evidence = []
+    hashes = json.dumps(observation.payload.get('responses', []))
+    fetched_at = observation.fetched_at.isoformat()
+    for row in body.get('east', []) + body.get('west', []):
+        if row.get('conference') not in ('East', 'West'):
+            continue
+        for field, value in [('conference', row['conference']), ('division', row.get('division'))]:
+            if not value:
+                continue
+            updates[field].append({'id': row['team_id'], 'value': value})
+            evidence.append({'id': row['team_id'], 'field': field, 'value': value,
+                             'source': observation.source, 'hashes': hashes, 'date': fetched_at})
     async def mutation(write_session):
         await write_session.execute(text('CREATE TABLE IF NOT EXISTS current_team_metadata_evidence '
             '(team_id INTEGER,field TEXT,value TEXT,source TEXT,source_hashes TEXT,fetched_at TEXT,PRIMARY KEY(team_id,field))'))
-        for row in body.get('east',[])+body.get('west',[]):
-            if row.get('conference') not in ('East','West'): continue
-            for field,value in [('conference',row['conference']),('division',row.get('division'))]:
-                if not value: continue
-                await write_session.execute(text(f'UPDATE teams SET {field}=:value WHERE id=:id'),{'id':row['team_id'],'value':value})
-                await write_session.execute(text('INSERT OR REPLACE INTO current_team_metadata_evidence VALUES(:id,:field,:value,:source,:hashes,:date)'),
-                    {'id':row['team_id'],'field':field,'value':value,'source':observation.source,
-                     'hashes':json.dumps(observation.payload.get('responses',[])), 'date':observation.fetched_at.isoformat()})
+        # One executemany per column plus one for evidence. Keep the whole
+        # accepted batch atomic without a writer/driver round trip per field.
+        for field, parameters in updates.items():
+            if parameters:
+                await write_session.execute(text(f'UPDATE teams SET {field}=:value WHERE id=:id'), parameters)
+        if evidence:
+            await write_session.execute(text(
+                'INSERT OR REPLACE INTO current_team_metadata_evidence '
+                'VALUES(:id,:field,:value,:source,:hashes,:date)'), evidence)
     await write_transaction(session,mutation)
 
 

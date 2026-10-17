@@ -31,6 +31,13 @@ ADVANCED = {
     "VORP": "vorp",
     "USG%": "usg_percent",
 }
+_PER_GAME_FIELDS = {
+    "PTS": "points", "REB": "rebounds", "AST": "assists", "STL": "steals",
+    "BLK": "blocks", "TOV": "turnovers", "MIN": "minutes",
+    "OREB": "offensive_rebounds", "DREB": "defensive_rebounds", "PF": "personal_fouls",
+    "FGM": "field_goals", "FGA": "field_goal_attempts", "3PM": "three_pointers",
+    "3PA": "three_point_attempts", "FTM": "free_throws", "FTA": "free_throw_attempts",
+}
 
 
 def numeric(value: object) -> float | None:
@@ -136,6 +143,22 @@ def _season_cached(
                         and sum(v == valid[best] for v in valid.values()) == 1
                     ):
                         roles[key] = best
+        # Each player occurs in the league and possibly a position population.
+        # Convert source components and resolve aggregate rows once per season,
+        # rather than again for every metric and every quartile calculation.
+        components_by_player = {
+            key: {field: numeric(row[field]) for field in ('games', *_PER_GAME_FIELDS.values())}
+            for key, row in rows.items()
+        }
+        advanced_by_player = {
+            key: {field: numeric(row[field]) for field in ('mp', *ADVANCED.values())}
+            for key in rows if (row := selected(advanced[key])) is not None
+        }
+        pbp_by_player = {
+            key: {field: numeric(row[field]) for field in (
+                'mp', 'on_court_plus_minus_per_100_poss', 'net_plus_minus_per_100_poss')}
+            for key in rows if (row := selected(pbp[key])) is not None
+        }
         result = {}
         for group in ["league", *sorted(POSITIONS)]:
             population = {
@@ -146,28 +169,11 @@ def _season_cached(
             values = {}
 
             def total(field: str) -> Any:
-                nums = [numeric(r[field]) for r in population.values()]
+                nums = [components_by_player[key][field] for key in population]
                 return sum(nums) if nums and all(v is not None for v in nums) else None
 
             gp = total("games")
-            for label, field in {
-                "PTS": "points",
-                "REB": "rebounds",
-                "AST": "assists",
-                "STL": "steals",
-                "BLK": "blocks",
-                "TOV": "turnovers",
-                "MIN": "minutes",
-                "OREB": "offensive_rebounds",
-                "DREB": "defensive_rebounds",
-                "PF": "personal_fouls",
-                "FGM": "field_goals",
-                "FGA": "field_goal_attempts",
-                "3PM": "three_pointers",
-                "3PA": "three_point_attempts",
-                "FTM": "free_throws",
-                "FTA": "free_throw_attempts",
-            }.items():
+            for label, field in _PER_GAME_FIELDS.items():
                 n = total(field)
                 values[label] = n / gp if n is not None and gp else None
             values["GP"] = (
@@ -235,12 +241,12 @@ def _season_cached(
             for label, column in ADVANCED.items():
                 observations = []
                 for key in population:
-                    r = selected(advanced[key])
-                    v = numeric(r[column]) if r else None
+                    r = advanced_by_player.get(key)
+                    v = r[column] if r else None
                     weight = (
                         1
                         if label in {"OWS", "DWS", "WS", "VORP"}
-                        else numeric(r["mp"])
+                        else r["mp"]
                         if r
                         else None
                     )
@@ -258,9 +264,9 @@ def _season_cached(
             ]:
                 obs = []
                 for key in population:
-                    r = selected(pbp[key])
-                    v = numeric(r[column]) if r else None
-                    mp = numeric(r["mp"]) if r else None
+                    r = pbp_by_player.get(key)
+                    v = r[column] if r else None
+                    mp = r["mp"] if r else None
                     if v is not None and mp and mp > 0:
                         obs.append((v, mp))
                 values[label] = (
@@ -270,10 +276,10 @@ def _season_cached(
             # not subtract two averages of different populations.
             off_observations = []
             for key in population:
-                r = selected(pbp[key])
-                on = numeric(r["on_court_plus_minus_per_100_poss"]) if r else None
-                differential = numeric(r["net_plus_minus_per_100_poss"]) if r else None
-                mp = numeric(r["mp"]) if r else None
+                r = pbp_by_player.get(key)
+                on = r["on_court_plus_minus_per_100_poss"] if r else None
+                differential = r["net_plus_minus_per_100_poss"] if r else None
+                mp = r["mp"] if r else None
                 if on is not None and differential is not None and mp and mp > 0:
                     off_observations.append((on - differential, mp))
             values["Off-Court Net Rating"] = (
@@ -301,28 +307,11 @@ def _season_cached(
             for code in tuple(values) if complete_cohort else ():
                 band_observations: list[float | None] = []
                 for key, row in qualified.items():
-                    gp_player = numeric(row["games"])
-                    fields = {
-                        "PTS": "points",
-                        "REB": "rebounds",
-                        "AST": "assists",
-                        "STL": "steals",
-                        "BLK": "blocks",
-                        "TOV": "turnovers",
-                        "MIN": "minutes",
-                        "OREB": "offensive_rebounds",
-                        "DREB": "defensive_rebounds",
-                        "PF": "personal_fouls",
-                        "FGM": "field_goals",
-                        "FGA": "field_goal_attempts",
-                        "3PM": "three_pointers",
-                        "3PA": "three_point_attempts",
-                        "FTM": "free_throws",
-                        "FTA": "free_throw_attempts",
-                    }
+                    numeric_row = components_by_player[key]
+                    gp_player = numeric_row["games"]
                     v = None
-                    if code in fields:
-                        n = numeric(row[fields[code]])
+                    if code in _PER_GAME_FIELDS:
+                        n = numeric_row[_PER_GAME_FIELDS[code]]
                         v = n / gp_player if n is not None and gp_player else None
                     elif code == "GP":
                         v = gp_player
@@ -332,14 +321,14 @@ def _season_cached(
                             "3PT%": ("three_pointers", "three_point_attempts"),
                             "FT%": ("free_throws", "free_throw_attempts"),
                         }[code]
-                        n, d = numeric(row[made]), numeric(row[attempts])
+                        n, d = numeric_row[made], numeric_row[attempts]
                         # An absent opportunity is not a low shooting percentage.
                         if d == 0:
                             continue
                         v = n / d if n is not None and d else None
                     elif code in ADVANCED:
-                        record = selected(advanced[key])
-                        v = numeric(record[ADVANCED[code]]) if record else None
+                        record = advanced_by_player.get(key)
+                        v = record[ADVANCED[code]] if record else None
                     elif code in {
                         "TS%",
                         "eFG%",
@@ -350,7 +339,7 @@ def _season_cached(
                         "GmSc",
                     }:
                         v = derived_observation(
-                            code, {k: numeric(row[k]) for k in row.keys()}
+                            code, numeric_row
                         )
                     band_observations.append(v)
                 bounds = quartiles(band_observations)

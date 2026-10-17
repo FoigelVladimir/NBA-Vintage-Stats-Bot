@@ -5,6 +5,8 @@ from bot.database.history_read_indexes import ensure_history_read_indexes
 
 
 @pytest.mark.parametrize("table,columns,where,arguments", [
+    ("bref_player_season_info", "player_id TEXT, lg TEXT, season TEXT, value TEXT", "player_id=? AND lg=?", ("subject", "NBA")),
+    ("bref_player_season_info", "player_id TEXT, lg TEXT, season TEXT, value TEXT", "season=? AND lg=?", ("2016", "NBA")),
     ("bref_advanced", "season TEXT, player_id TEXT, value TEXT", "season=? AND player_id=?", ("2016", "subject")),
     ("bref_advanced", "season TEXT, player_id TEXT, value TEXT", "season=?", ("2016",)),
     ("bref_player_play_by_play", "season TEXT, player_id TEXT, value TEXT", "season=? AND player_id=?", ("2016", "subject")),
@@ -26,12 +28,12 @@ def test_indexes_preserve_facts_and_remove_archive_table_scans(tmp_path, table, 
             records = []
             for number in range(1000):
                 records.append(tuple(
-                    "2000" if name == "season" else "mvp" if name == "event"
+                    "2000" if name == "season" else "NBA" if name == "lg" else "mvp" if name == "event"
                     else "other" if name.endswith("player_id") else str(number)
                     for name in names
                 ))
             # Duplicate source records and an unknown subject must stay intact.
-            matching = tuple("2016" if name == "season" else "mvp" if name == "event"
+            matching = tuple("2016" if name == "season" else "NBA" if name == "lg" else "mvp" if name == "event"
                              else "subject" if name.endswith("player_id") else "verified"
                              for name in names)
             records += [matching, matching, tuple(None for name in names)]

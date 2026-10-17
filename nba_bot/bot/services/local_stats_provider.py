@@ -6,9 +6,10 @@ import asyncio
 from collections.abc import Callable
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+from sqlalchemy import bindparam, select
 
 from bot.database.career_dto import local_career_dto as local_career_dto
-from bot.database.models import Player
+from bot.database.models import Player, PlayerStatusEvidence
 from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS
 from bot.database.repositories.sync import SyncRepository
 from bot.schemas.operations import (
@@ -19,6 +20,7 @@ from bot.schemas.operations import (
     result_adapter,
 )
 from bot.schemas.scoreboard import GameBoxScoreDTO, GameStatus
+from bot.schemas.player import PlayerHeaderDTO
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerSeasonStatsDTO,
@@ -33,6 +35,12 @@ from bot.services.live_refresh_router import LiveRefreshRouter
 from bot.services.screen_data_status import note_read
 from bot.services.shared_reads import SharedReads, share_read
 
+_PLAYER_ACTIVITY = select(Player.is_active).where(Player.id == bindparam('activity_player_id'))
+_PLAYER_HEADER = select(
+    Player.full_name, Player.is_active, PlayerStatusEvidence.status,
+    PlayerStatusEvidence.source_url, PlayerStatusEvidence.effective_at,
+).outerjoin(PlayerStatusEvidence, PlayerStatusEvidence.player_id == Player.id).where(
+    Player.id == bindparam('header_player_id'))
 
 class LocalStatsProvider(BaseStatsProvider):
     @share_read
@@ -56,6 +64,32 @@ class LocalStatsProvider(BaseStatsProvider):
         self._shared_reads = SharedReads()
 
     @share_read
+    async def _player_activity(self, player_id):
+        """Coalesce overlapping routing checks; retain no completed status."""
+        async with self.session_factory() as session:
+            row = (await session.execute(_PLAYER_ACTIVITY,
+                {'activity_player_id': player_id})).one_or_none()
+        # None is an absent identity; (None,) is an existing unknown status.
+        return tuple(row) if row is not None else None
+
+    @share_read
+    async def get_player_header(self, player_id):
+        # Read accepted catalogue identity and status in one statement. No
+        # source request, draft lookup or completed-status cache is involved.
+        async with self.session_factory() as session:
+            row = (await session.execute(_PLAYER_HEADER,
+                {'header_player_id': player_id})).one_or_none()
+        if row is None:
+            return await super().get_player_header(player_id)
+        name, active, status, source, effective = row
+        if status is not None:
+            active = (False if status in ('retired', 'historical', 'never_played_nba')
+                      else True if status in ('active', 'free_agent') else None)
+        return PlayerHeaderDTO(player_id=player_id, name=name, is_active=active,
+                               nba_status=status, status_source=source,
+                               status_effective_at=effective)
+
+    @share_read
     async def _read(self, operation, arguments, *, force=False, snapshot_id=None, enqueue_refresh=True):
         return await self._read_observation(operation, arguments, force=force,
             snapshot_id=snapshot_id, enqueue_refresh=enqueue_refresh)
@@ -72,10 +106,10 @@ class LocalStatsProvider(BaseStatsProvider):
             archival = archival_request(operation, arguments)
             archival = archival or arguments.get('team_id', 1) <= 0 or arguments.get('player_id', 1) < 0
             if operation in ("get_player_bio", "get_career_stats", "get_current_season_stats", "get_advanced_stats"):
-                player = await session.get(Player, arguments["player_id"])
-                archival = archival or bool(player is not None and not player.is_active)
+                activity = await self._player_activity(arguments["player_id"])
+                archival = archival or bool(activity is not None and not activity[0])
                 if operation == "get_career_stats":
-                    archival = archival or player is None
+                    archival = archival or activity is None
             if archival:
                 value = await self._legacy(session, operation, arguments)
                 if value is None and RESULT_TYPES[operation] in (
@@ -179,8 +213,8 @@ class LocalStatsProvider(BaseStatsProvider):
         if operation == "get_team_metadata":
             return True  # _legacy only returns an existing, classified team.
         if operation in ("get_player_bio", "get_career_stats", "get_seasons_list"):
-            row = await session.get(Player, args["player_id"])
-            return row is not None and (not row.is_active or row.id in FORCED_RETIRED_PLAYER_IDS)
+            activity = await self._player_activity(args["player_id"])
+            return activity is not None and (not activity[0] or args['player_id'] in FORCED_RETIRED_PLAYER_IDS)
         period = args.get("season") or args.get("season_id")
         return bool(period and period < current_season())
 
@@ -191,10 +225,10 @@ class LocalStatsProvider(BaseStatsProvider):
             return
         async with self.session_factory() as session:
             if operation in ("get_player_bio", "get_career_stats", "get_current_season_stats", "get_advanced_stats"):
-                player = await session.get(Player, arguments["player_id"])
-                if player is not None and not player.is_active:
+                activity = await self._player_activity(arguments["player_id"])
+                if activity is not None and not activity[0]:
                     return
-                if operation == "get_career_stats" and player is None:
+                if operation == "get_career_stats" and activity is None:
                     return
             await self.refresh_router.enqueue(SyncRepository(session), operation, arguments,
                 priority=priority, retry_failed=retry_failed, respect_retry_at=respect_retry_at)
@@ -203,17 +237,24 @@ class LocalStatsProvider(BaseStatsProvider):
 
     @share_read
     async def get_player_bio(self, player_id):
-        bio = await self._read_observation("get_player_bio", {"player_id": player_id})
         from bot.database.models import PlayerStatusEvidence
-        async with self.session_factory() as session:
-            evidence = await session.get(PlayerStatusEvidence, player_id)
+        from bot.database.archive_read_repository import get_player_archive_draft
+        from bot.services.parallel_reads import parallel_reads
+
+        async def read_evidence():
+            async with self.session_factory() as session:
+                return await session.get(PlayerStatusEvidence, player_id)
+
+        bio, evidence, draft = await parallel_reads(
+            self._read_observation("get_player_bio", {"player_id": player_id}),
+            read_evidence(),
+            asyncio.to_thread(get_player_archive_draft, player_id),
+        )
         if bio is not None and evidence is not None:
             status = False if evidence.status in ('retired','historical','never_played_nba') else True if evidence.status in ('active','free_agent') else None
             bio = bio.model_copy(update={'is_active':status, 'status_source':evidence.source_url,
                 'status_effective_at':evidence.effective_at, 'nba_status':evidence.status,
                 **({'team_name':'Завершил карьеру' if evidence.status=='retired' else 'Нет текущей команды NBA'} if status is False else {})})
-        from bot.database.archive_read_repository import get_player_archive_draft
-        draft = await asyncio.to_thread(get_player_archive_draft, player_id)
         return bio.model_copy(update={'draft':draft}) if bio is not None and draft else bio
 
     @share_read
@@ -314,13 +355,18 @@ class LocalStatsProvider(BaseStatsProvider):
         phases = {"scheduled": 1, "live": 2, "final": 3}
         async with self.session_factory() as session:
             repo = SyncRepository(session)
+            box_keys = {
+                game.game_id: request_key("get_game_box_score", {"game_id": game.game_id})
+                for game in board.games
+            }
+            saved_boxes = await repo.scoreboard_overlays(list(box_keys.values()))
             for game in board.games:
-                saved = await repo.latest(request_key("get_game_box_score", {"game_id": game.game_id}))
-                if saved is None or saved.source_version != "stats-web-v3":
+                saved = saved_boxes.get(box_keys[game.game_id])
+                if saved is None:
                     games.append(game)
                     continue
-                box = GameBoxScoreDTO.model_validate(saved.payload["value"])
-                if (box.status == "scheduled" or box.game_date != board.date_str or
+                box = saved.score
+                if (box.game_id != game.game_id or box.status == "scheduled" or box.game_date != board.date_str or
                         (box.home_team.team_id, box.away_team.team_id) !=
                         (game.home_team_id, game.away_team_id) or
                         phases[box.status] < phases[game.status.value]):
@@ -332,8 +378,8 @@ class LocalStatsProvider(BaseStatsProvider):
                     "home_score": box.home_team.total_score,
                     "away_score": box.away_team.total_score,
                     "status": GameStatus(box.status), "game_clock": box.game_clock,
-                    "home_periods": box.home_team.periods, "away_periods": box.away_team.periods,
-                    "home_ot": box.home_team.ot, "away_ot": box.away_team.ot,
+                    "home_periods": list(box.home_team.periods), "away_periods": list(box.away_team.periods),
+                    "home_ot": list(box.home_team.ot), "away_ot": list(box.away_team.ot),
                     "score_fetched_at": saved.fetched_at,
                     "score_is_stale": bool(saved.fresh_until and saved.fresh_until <= datetime.now(timezone.utc)),
                 }))

@@ -1,11 +1,12 @@
 """Handlers for the Historical Seasons Archive Hub, All-NBA teams, and All-Star games."""
+from aiogram import Router
 
 from bot.filters import InlineMagicFilter
 import asyncio
 import logging
 from typing import Optional, Union
 
-from aiogram import F, Router
+from aiogram import F
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -949,7 +950,8 @@ async def callback_archive_ratings(
 
 
 # 9. Global Main Menu Return
-@router.callback_query(InlineMagicFilter(F.data.in_(["arch_main_menu", "nav:main_menu", "main_menu"])))
+@router.callback_query(InlineMagicFilter(F.data.in_(["arch_main_menu", "nav:main_menu", "main_menu"]),
+                                       callback_prefixes=(), callback_exact=('arch_main_menu', 'nav:main_menu', 'main_menu')))
 async def callback_arch_global_menu(
     callback: CallbackQuery,
     state: Optional[FSMContext] = None,

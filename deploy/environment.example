@@ -1,6 +1,10 @@
 BOT_TOKEN=replace-with-partner-token
 DATABASE_URL=sqlite+aiosqlite:////var/lib/nba-bot/nba_bot_primary.sqlite
 PUBLIC_NAME=NBA Stats Bot
+BOT_GC_THRESHOLD0=20000
+# Optional native read workers (0 keeps the original async reader; maximum 8).
+BOT_NATIVE_READ_WORKERS=0
+BOT_EVENT_LOOP=asyncio
 FEEDBACK_URL=
 BACKUP_DIRECTORY=/mnt/nba-backups
 LIVE_SOURCE_MODE=stats_only

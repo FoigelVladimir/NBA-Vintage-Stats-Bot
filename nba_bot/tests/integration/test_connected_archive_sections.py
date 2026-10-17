@@ -243,3 +243,61 @@ async def test_current_metadata_is_persisted_with_proof_but_history_cannot_repla
         await publish_standings_metadata(session,old)
         session.expire_all()
         assert (await session.get(Team,1610612738)).conference=='East'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('fail_evidence', [False, True])
+async def test_standings_metadata_batch_is_bounded_and_atomic(primary, fail_evidence):
+    from datetime import datetime, timezone
+    from sqlalchemy import event, text
+    from bot.database.models import Team
+    from bot.database.team_metadata import publish_standings_metadata
+    from bot.schemas.sync import SnapshotInput
+    from bot.schemas.operations import current_season
+
+    maker, _ = primary
+    teams = [{'team_id': i, 'conference': 'East' if i < 16 else 'West',
+              'division': 'Atlantic' if i < 16 else 'Pacific'} for i in range(1, 31)]
+    observation = SnapshotInput(
+        data_key='metadata-batch-test', kind='get_standings', source='official',
+        source_version='1', source_family='nba', fetched_at=datetime.now(timezone.utc),
+        payload={'value': {'season': current_season(), 'east': teams[:15], 'west': teams[15:]},
+                 'responses': [{'sha256': 'batch-proof'}]},
+    )
+    async with maker() as session:
+        session.add_all([Team(id=row['team_id'], full_name=f"Club {row['team_id']}",
+                              abbreviation=str(row['team_id']), conference='', division='')
+                         for row in teams])
+        await session.commit()
+        calls = []
+
+        def record(connection, cursor, statement, parameters, context, executemany):
+            calls.append((statement, executemany))
+            if fail_evidence and statement.startswith('INSERT OR REPLACE'):
+                raise RuntimeError('injected evidence failure')
+
+        engine = session.bind.sync_engine
+        event.listen(engine, 'before_cursor_execute', record)
+        try:
+            if fail_evidence:
+                with pytest.raises(RuntimeError, match='injected evidence failure'):
+                    await publish_standings_metadata(session, observation)
+            else:
+                await publish_standings_metadata(session, observation)
+        finally:
+            event.remove(engine, 'before_cursor_execute', record)
+        # 30 teams/60 fields still use four driver calls, all in one transaction.
+        assert len(calls) == 4
+        assert all(many for _, many in calls[1:])
+        session.expire_all()
+        for row in teams:
+            team = await session.get(Team, row['team_id'])
+            assert team.conference == ('' if fail_evidence else row['conference'])
+            assert team.division == ('' if fail_evidence else row['division'])
+        if not fail_evidence:
+            records = (await session.execute(text(
+                'SELECT value,source,source_hashes,fetched_at FROM current_team_metadata_evidence'
+            ))).all()
+            assert len(records) == 60
+            assert all(r.source == 'official' and 'batch-proof' in r.source_hashes
+                       and r.fetched_at == observation.fetched_at.isoformat() for r in records)
