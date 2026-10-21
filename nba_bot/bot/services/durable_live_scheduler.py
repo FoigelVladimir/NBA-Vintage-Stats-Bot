@@ -68,6 +68,7 @@ class DurableLiveScheduler:
         missing = False
         awaiting_tipoff = False
         next_tipoff = None
+        next_board_expiry = None
         confirming_final = False
         recovering_final = False
         for date in (day.isoformat(), (day - timedelta(days=1)).isoformat()):
@@ -128,10 +129,18 @@ class DurableLiveScheduler:
                 else:
                     confirming_final = True
                     await self._refresh("get_scoreboard", {"game_date": date})
-            elif date == day.isoformat() or state == LiveFSMState.LIVE_ACTION:
+            elif date == day.isoformat() or state == LiveFSMState.LIVE_ACTION or not board.games:
                 # Discovery of the daily schedule is sparse until the 3-minute window.
                 if board.is_stale:
                     await self._refresh("get_scoreboard", {"game_date": date})
+                expiry = board.fresh_until
+                if expiry is not None:
+                    if expiry.tzinfo is None:
+                        expiry = expiry.replace(tzinfo=timezone.utc)
+                    remaining = (expiry - now).total_seconds()
+                    # A stale board waits for its queued refresh/backoff; never spin.
+                    delay = max(1, remaining) if remaining > 0 else 60
+                    next_board_expiry = min(next_board_expiry, delay) if next_board_expiry is not None else delay
             for game in board.games:
                 phase = game.status.value
                 watched = self.daemon.is_game_watched(game.game_id)
@@ -253,6 +262,8 @@ class DurableLiveScheduler:
             self.next_delay = min(60, self.next_delay)
         if next_tipoff is not None:
             self.next_delay = max(1, min(self.next_delay, next_tipoff))
+        if next_board_expiry is not None:
+            self.next_delay = max(1, min(self.next_delay, next_board_expiry))
 
     async def nightly(self):
         async with self.local.session_factory() as session:

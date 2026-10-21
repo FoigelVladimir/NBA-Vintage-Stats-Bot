@@ -1,14 +1,14 @@
 """Local heartbeat and storage/queue status, without an unauthenticated network endpoint."""
 import asyncio
-from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
 import shutil
 import sqlite3
-import time
 import threading
+import time
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 
@@ -90,6 +90,8 @@ class OperationalMonitor:
         self.backup_retry_at=0.0
         self.backup_stop = threading.Event()
         self.backup_task = None
+        from bot.services.process_identity import process_identity
+        self.process_identity = process_identity(os.getpid())
 
     async def _perform_backup(self, database, directory, day):
         from scripts.backup_primary import backup, verify_restore
@@ -110,9 +112,10 @@ class OperationalMonitor:
             logging.warning('Scheduled backup failed: %s', self.backup_error)
 
     async def run(self):
-        from bot.config import config, BASE_DIR
-        from bot.database.session import get_database_file_path, db_writer
+        from bot.config import BASE_DIR, config
+        from bot.database.session import db_writer, get_database_file_path
         from bot.services.pilot_metrics import flush
+        from bot.services.telegram_health import polling_health
         database=get_database_file_path().resolve()
         destination=BASE_DIR/'data'/'runtime-health.json'
         while True:
@@ -125,7 +128,9 @@ class OperationalMonitor:
                     self.backup_task = asyncio.create_task(
                         self._perform_backup(database, config.backup_directory, day))
                 state=await asyncio.to_thread(storage_health,database)
-                state.update(pid=os.getpid(),heartbeat=datetime.now(timezone.utc).isoformat(),
+                state.update(pid=os.getpid(),process_identity=self.process_identity,
+                    polling=polling_health.snapshot(),
+                    heartbeat=datetime.now(timezone.utc).isoformat(),
                     uptime_seconds=int(time.time()-self.started),writer_running=db_writer.is_running,
                     worker_running=self.worker._running,
                     backup_configured=bool(config.backup_directory), live_experimental=True,

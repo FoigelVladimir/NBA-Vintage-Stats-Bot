@@ -2,6 +2,7 @@
 from datetime import datetime
 from enum import Enum
 from typing import Any, Optional
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -44,6 +45,7 @@ class ScoreboardDTO(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     fetched_at: Optional[datetime] = None
+    fresh_until: Optional[datetime] = None
     snapshot_id: Optional[int] = None
     is_stale: bool = False
     date_str: str  # Format: "YYYY-MM-DD"

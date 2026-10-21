@@ -1,11 +1,8 @@
 """Common command and message handlers for user interaction."""
-from aiogram import Router
-
-from bot.filters import InlineMagicFilter
 from html import escape
 from typing import Optional
 
-from aiogram import F
+from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
@@ -17,6 +14,7 @@ from bot.database.repositories.team import TeamRepository
 from bot.database.repositories.user_preference_repository import (
     UserPreferenceRepository,
 )
+from bot.filters import InlineMagicFilter
 from bot.keyboards import get_main_menu_kb_for_user, get_players_inline_keyboard
 from bot.services.handler_services import HandlerServices
 
@@ -167,15 +165,17 @@ async def handle_player_search_message(
         return
 
     results = services.search.search(query, limit=5)
+    # Bound before escaping so entities are never truncated halfway through.
+    displayed_query = escape(query[:200] + ("…" if len(query) > 200 else ""))
 
     if not results:
         await message.answer(
-            f"😕 По запросу «<b>{query}</b>» ничего не найдено.\n"
+            f"😕 По запросу «<b>{displayed_query}</b>» ничего не найдено.\n"
             "Попробуйте уточнить фамилию или написать на английском языке."
         )
         return
 
-    reply_text = f"🔍 <b>Результаты поиска для «{query}»:</b>\nВыберите игрока:"
+    reply_text = f"🔍 <b>Результаты поиска для «{displayed_query}»:</b>\nВыберите игрока:"
     await message.answer(reply_text, reply_markup=get_players_inline_keyboard(results))
 
 

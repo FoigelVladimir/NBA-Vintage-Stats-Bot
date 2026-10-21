@@ -16,7 +16,8 @@ class PendingReads:
     async def run(self, key: Hashable, operation: Callable[[], Awaitable[Any]]) -> Any:
         entry = self.pending.get(key)
         if entry is None and len(self.pending) >= 512:
-            return await operation()
+            # Saturation changes coalescing, not ownership of returned values.
+            return self._copy_value(await operation())
         evidence = self._evidence
         if entry is None or entry[0].done():
             async def read() -> tuple[Any, tuple[Any, ...], Exception | None]:

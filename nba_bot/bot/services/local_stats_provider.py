@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Callable
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+
 from sqlalchemy import bindparam, select
 
 from bot.database.career_dto import local_career_dto as local_career_dto
@@ -19,8 +20,8 @@ from bot.schemas.operations import (
     request_key,
     result_adapter,
 )
-from bot.schemas.scoreboard import GameBoxScoreDTO, GameStatus
 from bot.schemas.player import PlayerHeaderDTO
+from bot.schemas.scoreboard import GameStatus
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerSeasonStatsDTO,
@@ -190,7 +191,7 @@ class LocalStatsProvider(BaseStatsProvider):
                           refresh_state=refresh_state, next_retry_at=next_retry_at, error_code=error_code)
                 if hasattr(type(result), "model_fields"):
                     metadata = {"fetched_at": snapshot.fetched_at, "is_stale": stale,
-                        "snapshot_id": snapshot.snapshot_id}
+                        "snapshot_id": snapshot.snapshot_id, "fresh_until": snapshot.fresh_until}
                     result = result.model_copy(update={k: v for k, v in metadata.items()
                         if k in type(result).model_fields})
                 return result
@@ -237,8 +238,8 @@ class LocalStatsProvider(BaseStatsProvider):
 
     @share_read
     async def get_player_bio(self, player_id):
-        from bot.database.models import PlayerStatusEvidence
         from bot.database.archive_read_repository import get_player_archive_draft
+        from bot.database.models import PlayerStatusEvidence
         from bot.services.parallel_reads import parallel_reads
 
         async def read_evidence():

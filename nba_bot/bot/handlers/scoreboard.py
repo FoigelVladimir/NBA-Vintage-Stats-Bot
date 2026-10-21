@@ -1,12 +1,9 @@
 """Handlers for NBA daily scoreboard, game schedules, and live matches."""
-from aiogram import Router
-
-from bot.filters import InlineMagicFilter
 import logging
 from datetime import datetime
 from typing import Optional
 
-from aiogram import F
+from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.types import (
@@ -21,6 +18,7 @@ from bot.database.repositories.user_preference_repository import (
     UserPreferenceRepository,
 )
 from bot.domain.game_time import moscow_start
+from bot.filters import InlineMagicFilter
 from bot.keyboards.scoreboard import (
     BoxScoreNavCallback,
     ScoreboardNavCallback,
@@ -163,11 +161,14 @@ async def callback_scoreboard_nav(
         ):
             await callback.answer("Повторное обновление доступно через 10 секунд.")
             return
+        await callback.answer("Запрошено обновление; показан доступный срез.", show_alert=False)
         # Invalidate scoreboard cache on refresh
         try:
             await services.refresh.invalidate_scoreboard_cache(target_date)
         except Exception as inv_err:
             logger.debug(f"Error invalidating cache on refresh: {inv_err}")
+    else:
+        await callback.answer()
 
     fallback_mode = False
     scoreboard: Optional[ScoreboardDTO] = None
@@ -226,22 +227,8 @@ async def callback_scoreboard_nav(
                 await callback.message.edit_caption(caption=text, reply_markup=kb)
             else:
                 await callback.message.edit_text(text=text, reply_markup=kb)
-        if is_refresh:
-            await callback.answer(
-                "Запрошено обновление; показан доступный срез.", show_alert=False
-            )
-        else:
-            await callback.answer()
     except TelegramBadRequest as e:
-        if "message is not modified" in str(e).lower():
-            if is_refresh:
-                await callback.answer(
-                    "Запрошено обновление; показан доступный срез.", show_alert=False
-                )
-            else:
-                await callback.answer()
-        else:
-            await callback.answer()
+        if "message is not modified" not in str(e).lower():
             logger.warning(f"Error editing message content: {e}")
             if callback.message:
                 await callback.message.answer(text=text, reply_markup=kb)

@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable, TypedDict
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import (
     CallbackQuery,
+    InaccessibleMessage,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     LinkPreviewOptions,
@@ -99,8 +100,8 @@ def screen_request(handler: Callable[..., Awaitable[Any]]) -> Callable[..., Awai
         # Some menu handlers have no callback-data parameter.
         callback_data = kwargs.get("callback_data") or (args[0] if has_data and args else None)
         message = callback.message
-        if message is None:
-            await callback.answer()
+        if message is None or isinstance(message, InaccessibleMessage):
+            await callback.answer("Откройте меню заново командой /start.", show_alert=True)
             return
         key = (message.chat.id, message.message_id)
         state = _screens.setdefault(key, {"generation": 0, "active": set()})

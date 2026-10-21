@@ -38,6 +38,7 @@ class UserPreferenceRepository:
     """
 
     _cache: ClassVar[dict[int, UserPreferenceDTO]] = {}
+    _cache_generation: ClassVar[int] = 0
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -50,9 +51,10 @@ class UserPreferenceRepository:
     def clear_cache(cls) -> None:
         """Clear L1 in-memory cache (primarily for test isolation)."""
         cls._cache.clear()
+        cls._cache_generation += 1
 
     @classmethod
-    def _update_cache(cls, model: UserPreference) -> UserPreferenceDTO:
+    def _update_cache(cls, model: UserPreference, *, generation: int | None = None) -> UserPreferenceDTO:
         """Build a DTO from *model* and store it in L1 cache."""
         dto = UserPreferenceDTO(
             user_id=model.user_id,
@@ -60,8 +62,22 @@ class UserPreferenceRepository:
             tz_offset_hours=model.tz_offset_hours,
             updated_at=model.updated_at,
         )
+        if generation is not None and generation != cls._cache_generation:
+            return cls._cache.get(model.user_id, dto)
         cls._cache[model.user_id] = dto
         return dto
+
+    @classmethod
+    def _store_write(cls, dto: UserPreferenceDTO) -> None:
+        # A bounded global generation fences pending reads without retaining IDs.
+        cls._cache_generation += 1
+        cls._cache[dto.user_id] = dto
+
+    @classmethod
+    def _discard_write(cls, user_id: int, dto: UserPreferenceDTO) -> None:
+        if cls._cache.get(user_id) is dto:
+            cls._cache_generation += 1
+            cls._cache.pop(user_id, None)
 
     # ------------------------------------------------------------------
     # Read path
@@ -75,14 +91,15 @@ class UserPreferenceRepository:
         if user_id in self._cache:
             return self._cache[user_id]
 
+        generation = self._cache_generation
         stmt = select(UserPreference).where(UserPreference.user_id == user_id)
         result = await self.session.execute(stmt)
         model = result.scalar_one_or_none()
 
         if model is None:
-            return None
+            return self._cache.get(user_id)
 
-        return self._update_cache(model)
+        return self._update_cache(model, generation=generation)
 
     # ------------------------------------------------------------------
     # Write path — all mutations go through db_writer
@@ -125,7 +142,7 @@ class UserPreferenceRepository:
             tz_offset_hours=existing.tz_offset_hours if existing else 3,
             updated_at=now,
         )
-        self._cache[user_id] = optimistic_dto
+        self._store_write(optimistic_dto)
 
         async def _write(session) -> None:
             stmt = sqlite_insert(UserPreference).values(
@@ -146,8 +163,7 @@ class UserPreferenceRepository:
         try:
             await self._execute_write(_write, wait=wait)
         except BaseException:
-            if self._cache.get(user_id) is optimistic_dto:
-                self._cache.pop(user_id, None)
+            self._discard_write(user_id, optimistic_dto)
             raise
         return optimistic_dto
 
@@ -161,15 +177,9 @@ class UserPreferenceRepository:
 
         Returns ``None`` if the user has no stored preference.
         """
-        existing = self._cache.get(user_id)
+        existing = await self.get_user_preference(user_id)
         if existing is None:
-            # Check DB for an existing record
-            stmt = select(UserPreference).where(UserPreference.user_id == user_id)
-            result = await self.session.execute(stmt)
-            model = result.scalar_one_or_none()
-            if model is None:
-                return None
-            existing = self._update_cache(model)
+            return None
 
         now = datetime.now(timezone.utc)
         updated_dto = UserPreferenceDTO(
@@ -178,7 +188,7 @@ class UserPreferenceRepository:
             tz_offset_hours=existing.tz_offset_hours,
             updated_at=now,
         )
-        self._cache[user_id] = updated_dto
+        self._store_write(updated_dto)
 
         async def _write(session) -> None:
             stmt = sqlite_insert(UserPreference).values(
@@ -199,8 +209,7 @@ class UserPreferenceRepository:
         try:
             await self._execute_write(_write, wait=wait)
         except BaseException:
-            if self._cache.get(user_id) is updated_dto:
-                self._cache.pop(user_id, None)
+            self._discard_write(user_id, updated_dto)
             raise
         return updated_dto
 
@@ -220,7 +229,7 @@ class UserPreferenceRepository:
             tz_offset_hours=tz_offset_hours,
             updated_at=now,
         )
-        self._cache[user_id] = updated_dto
+        self._store_write(updated_dto)
 
         async def _write(session) -> None:
             stmt = sqlite_insert(UserPreference).values(
@@ -241,8 +250,7 @@ class UserPreferenceRepository:
         try:
             await self._execute_write(_write, wait=wait)
         except BaseException:
-            if self._cache.get(user_id) is updated_dto:
-                self._cache.pop(user_id, None)
+            self._discard_write(user_id, updated_dto)
             raise
         return updated_dto
 
