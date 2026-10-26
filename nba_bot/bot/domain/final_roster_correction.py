@@ -101,12 +101,39 @@ def final_roster_corrections(
         explicit_dnp = []
         for prior in before.get("all_players", []):
             current = by_id.get(prior.get("player_id"))
-            if current is None or prior.get("is_dnp") is True or current.get("is_dnp") is not True:
+            if (
+                current is None
+                or prior.get("is_dnp") is True
+                or current.get("is_dnp") is not True
+            ):
                 continue
-            counters = ("pts", "reb", "ast", "stl", "blk", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "tov", "oreb", "dreb", "pf")
-            if (not _seconds(prior) or _seconds(current) != 0
-                    or str(prior.get("player_name", "")).casefold() != str(current.get("player_name", "")).casefold()
-                    or any(prior.get(k) not in (None, 0) or current.get(k) not in (None, 0) for k in counters)):
+            counters = (
+                "pts",
+                "reb",
+                "ast",
+                "stl",
+                "blk",
+                "fgm",
+                "fga",
+                "fg3m",
+                "fg3a",
+                "ftm",
+                "fta",
+                "tov",
+                "oreb",
+                "dreb",
+                "pf",
+            )
+            if (
+                _seconds(prior) is None
+                or _seconds(current) != 0
+                or str(prior.get("player_name", "")).casefold()
+                != str(current.get("player_name", "")).casefold()
+                or any(
+                    prior.get(k) not in (None, 0) or current.get(k) not in (None, 0)
+                    for k in counters
+                )
+            ):
                 return []
             # Identity remains explicitly present as DNP in two full official
             # FINALs; old minutes/derived +/- are kept in correction evidence.

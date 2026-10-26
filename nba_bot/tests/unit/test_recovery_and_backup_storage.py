@@ -201,11 +201,18 @@ def test_no_games_assertion_can_replace_only_legacy_zero_placeholders(fault):
         "no_confirmation",
         "positive_assists",
         "positive_attempts",
+        "positive_points",
         "short_final",
         "removed_instead_of_dnp",
+        "changed_name",
+        "invalid_old_minutes",
+        "disagreeing_confirmation",
     ],
 )
-def test_explicit_repeated_dnp_correction_keeps_identity_and_sporting_guards(fault):
+@pytest.mark.parametrize("prior_minutes", ["00:00", "00:49"])
+def test_explicit_repeated_dnp_correction_keeps_identity_and_sporting_guards(
+    fault, prior_minutes
+):
     from test_final_roster_correction import correction_pair
 
     old, confirm, new = correction_pair("0022600999")
@@ -214,7 +221,8 @@ def test_explicit_repeated_dnp_correction_keeps_identity_and_sporting_guards(fau
         player["minutes"] = "02:00"
     extra = prior["value"]["away_team"]["all_players"][-1]
     extra.update(
-        minutes="00:49",
+        minutes="invalid" if fault == "invalid_old_minutes" else prior_minutes,
+        pts=1 if fault == "positive_points" else 0,
         stl=0,
         ast=1 if fault == "positive_assists" else 0,
         fga=1 if fault == "positive_attempts" else 0,
@@ -228,7 +236,7 @@ def test_explicit_repeated_dnp_correction_keeps_identity_and_sporting_guards(fau
         body["value"]["away_team"]["all_players"].append(
             dict(
                 player_id=999,
-                player_name="Removed",
+                player_name="Other" if fault == "changed_name" else "Removed",
                 minutes="DNP",
                 is_dnp=True,
                 pts=0,
@@ -245,6 +253,10 @@ def test_explicit_repeated_dnp_correction_keeps_identity_and_sporting_guards(fau
     )
     if fault == "no_confirmation":
         confirm = None
+    elif fault == "disagreeing_confirmation":
+        different = deepcopy(body)
+        different["value"]["away_team"]["all_players"][-1]["minutes"] = "00:00"
+        confirm = confirm.model_copy(update={"payload": different})
     assert rejection_reason(new, old, final_confirmation=confirm) == (
         "lost_known_fields" if fault else None
     )
@@ -326,3 +338,47 @@ async def test_team_metrics_use_dated_identity_when_endpoint_omits_abbreviation(
         next(row.team_abbreviation for row in rows if row.team_id == 1610612756)
         == "PHX"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "stale,has_rows", [(False, False), (True, False), (True, True)]
+)
+async def test_leaders_screen_distinguishes_stale_source_from_no_qualified_players(
+    stale, has_rows
+):
+    from datetime import datetime, timezone
+    from unittest.mock import AsyncMock
+
+    from bot.handlers.team import cmd_league_leaders
+    from bot.schemas.leaders import LeaderEntryDTO, LeagueLeadersDTO
+
+    dto = LeagueLeadersDTO(
+        season="2026-27",
+        is_stale=stale,
+        fetched_at=datetime(2026, 10, 11, tzinfo=timezone.utc),
+        categories={
+            "PTS": [
+                LeaderEntryDTO(player_id=1, name="<Player>", games_played=2, value=20)
+            ]
+            if has_rows
+            else []
+        },
+    )
+    get = AsyncMock(return_value=dto)
+    message = SimpleNamespace(answer=AsyncMock())
+    await cmd_league_leaders(
+        message, services=SimpleNamespace(teams=SimpleNamespace(get_league_leaders=get))
+    )
+    body = message.answer.call_args.args[0]
+    assert ("Список устарел" in body) == stale
+    assert ("Пока нет квалифицированных участников" in body) == (
+        not stale and not has_rows
+    )
+    assert ("Актуальный список участников не подтверждён" in body) == (
+        stale and not has_rows
+    )
+    assert "11.10.2026" in body
+    if has_rows:
+        assert "&lt;Player&gt;" in body and "<Player>" not in body
+    get.assert_awaited_once()

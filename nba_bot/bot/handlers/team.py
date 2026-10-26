@@ -260,7 +260,13 @@ async def cmd_league_leaders(message: Message, *, services: HandlerServices) -> 
             value = f"{row.value:.1%}" if key.endswith("PCT") else f"{row.value:.1f}"
             lines.append(f"{rank}. {escape(row.name)} — {value}")
         if not rows:
-            lines.append("Пока нет квалифицированных участников.")
+            lines.append(
+                "Актуальный список участников не подтверждён."
+                if leaders.is_stale
+                else "Пока нет квалифицированных участников."
+            )
+    if leaders.is_stale:
+        lines.append("\n⏳ Список устарел. Обновление источника пока не получено.")
     if leaders.fetched_at:
         stamp = leaders.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime(
             "%d.%m.%Y %H:%M МСК"
