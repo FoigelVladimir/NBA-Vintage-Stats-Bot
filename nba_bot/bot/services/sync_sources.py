@@ -1,24 +1,26 @@
 """Explicit source catalog for the durable worker; UI never imports this module."""
-from bot.services.sync_validators import validate_box as validate_box, validate_standings_snapshot as validate_standings_snapshot, align_box_with_scoreboard as align_box_with_scoreboard, zero_game_reference as zero_game_reference
 from datetime import datetime, timezone
 
-from bot.schemas.sync import SnapshotInput
-from bot.domain.publication import observed_fields as observed_fields
 from bot.domain.operation_registry import build_operation_registry
+from bot.domain.publication import observed_fields as observed_fields
+from bot.schemas.operations import (
+    RESULT_TYPES,
+    current_season,
+    request_key,
+    result_adapter,
+)
+from bot.schemas.sync import SnapshotInput
 from bot.services.base_stats_provider import StatsServiceUnavailableError
-from bot.schemas.operations import RESULT_TYPES, request_key, current_season, result_adapter
 from bot.services.source_observation import TransportEvidence, transport_evidence
 from bot.services.source_policy import SourceBackpressure
-
-
-
-
-
-
-
-
-
-
+from bot.services.sync_validators import (
+    align_box_with_scoreboard as align_box_with_scoreboard,
+)
+from bot.services.sync_validators import validate_box as validate_box
+from bot.services.sync_validators import (
+    validate_standings_snapshot as validate_standings_snapshot,
+)
+from bot.services.sync_validators import zero_game_reference as zero_game_reference
 
 
 def source_handlers(transport, *, session_factory=None):
@@ -55,20 +57,6 @@ def source_handlers(transport, *, session_factory=None):
                     if remaining > 0:
                         import math
                         raise SourceBackpressure(pause.payload["status"], math.ceil(remaining), attempted=False)
-            if base_operation == "get_league_leaders":
-                reference, rows = await zero_game_reference(session_factory, arguments["season"])
-                if reference is not None:
-                    from bot.schemas.leaders import LeagueLeadersDTO
-                    from bot.services.league_leaders import CATEGORIES
-                    body = LeagueLeadersDTO(season=arguments["season"],
-                        categories={category: [] for category in CATEGORIES}).model_dump(mode="json")
-                    return SnapshotInput(data_key=request_key(base_operation, arguments), kind=base_operation,
-                        payload={"value": body, "responses": reference.payload.get("responses", []),
-                            "no_results_reference": {"snapshot_id": reference.snapshot_id, "sha256": reference.content_sha256}},
-                        source=reference.source, source_version=reference.source_version, source_family=reference.source_family,
-                        fetched_at=reference.fetched_at, fresh_until=reference.fresh_until,
-                        coverage_status="complete", verification_status=reference.verification_status,
-                        known_fields=frozenset({"value.season", "value.qualification", "value.categories"}))
             if base_operation == "get_team_stats" and arguments.get("season") == current_season():
                 parent_args = {"season": arguments["season"], "force_refresh": False}
                 parent = league_observations.get(arguments["season"])
@@ -140,9 +128,10 @@ def source_handlers(transport, *, session_factory=None):
                     pressure.origin = "nba_cdn"
                 if cdn_lane and value is None:
                     fallback = operation + "_fallback"
-                    from bot.database.repositories.sync import SyncRepository
-                    from bot.database.models import SyncJob
                     from sqlalchemy import select
+
+                    from bot.database.models import SyncJob
+                    from bot.database.repositories.sync import SyncRepository
                     async with session_factory() as session:
                         priority = await session.scalar(select(SyncJob.priority).where(
                             SyncJob.data_key == request_key(operation, arguments)))
@@ -152,23 +141,26 @@ def source_handlers(transport, *, session_factory=None):
                     if pressure is not None:
                         raise pressure
                     raise StatsServiceUnavailableError("CDN не дал свежих данных; резервная загрузка в очереди.")
-                if operation == "get_league_leaders":
-                    from bot.services.league_leaders import LeagueLeadersService
-                    value = await LeagueLeadersService(transport).get(args["season"])
                 if operation == "get_career_stats":
                     from bot.services.active_career_source import fetch_active_career
                     value = await fetch_active_career(transport, args["player_id"])
                 if operation == "get_active_player_stats":
-                    from bot.services.active_player_batch import fetch_active_season_batch
+                    from bot.services.active_player_batch import (
+                        fetch_active_season_batch,
+                    )
                     value = await fetch_active_season_batch(transport, args["season"])
                 if operation == "get_active_player_advanced":
-                    from bot.services.active_advanced_batch import fetch_active_advanced_batch
+                    from bot.services.active_advanced_batch import (
+                        fetch_active_advanced_batch,
+                    )
                     value = await fetch_active_advanced_batch(transport, args["season"])
                 if operation == "get_player_game_batch":
                     from bot.services.player_game_batch import fetch_player_game_batch
                     value = await fetch_player_game_batch(transport, **args)
                     if session_factory is not None:
-                        from bot.services.player_batch_validation import validate_daily_games
+                        from bot.services.player_batch_validation import (
+                            validate_daily_games,
+                        )
                         batch_validation = await validate_daily_games(value, session_factory)
                         daily_complete = batch_validation.complete
                 if operation == "get_league_team_ratings":

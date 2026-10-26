@@ -63,13 +63,12 @@ async def test_daily_coverage_enqueues_all_active_and_deduplicates(maker):
     await scheduler.tick(force=True)
     async with maker() as session:
         jobs = list(await session.scalars(select(SyncJob)))
-    assert len(jobs) == 8
+    assert len(jobs) == 7
     assert {job.operation for job in jobs} == {
         "get_player_bio",
         "get_career_stats",
         "get_financial_ledger",
         "get_standings",
-        "get_league_leaders",
         "get_league_team_ratings",
         "get_active_player_stats",
         "get_active_player_advanced",

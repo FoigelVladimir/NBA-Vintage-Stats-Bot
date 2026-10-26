@@ -6,21 +6,34 @@ from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import func, select
-
-from test_durable_sync_storage import storage
-from bot.database.models import DataSnapshot, LivePlayerGame, LivePlayerSeason, Player, SyncJob, TeamSeasonAppearance
+from bot.database.models import (
+    DataSnapshot,
+    LivePlayerGame,
+    LivePlayerSeason,
+    Player,
+    SyncJob,
+    TeamSeasonAppearance,
+)
 from bot.database.repositories.sync import SyncRepository
-from bot.schemas.scoreboard import (BoxScorePlayerItemDTO, GameBoxScoreDTO,
-    GameScoreEntryDTO, ScoreboardDTO, TeamBoxScoreDTO)
+from bot.schemas.scoreboard import (
+    BoxScorePlayerItemDTO,
+    GameBoxScoreDTO,
+    GameScoreEntryDTO,
+    ScoreboardDTO,
+    TeamBoxScoreDTO,
+)
 from bot.schemas.sync import SnapshotInput
 from bot.schemas.team import LeagueStandingsDTO, TeamStandingEntryDTO
 from bot.services.durable_live_scheduler import DurableLiveScheduler
+from bot.services.live_cdn import fetch_json as http_fetch_json
 from bot.services.live_daemon import LiveDaemon, LiveFSMState
 from bot.services.local_stats_provider import LocalStatsProvider, request_key
 from bot.services.refresh_cooldown import RefreshCooldown
 from bot.services.sync_sources import observed_fields, validate_standings_snapshot
-from bot.services.live_cdn import fetch_json as http_fetch_json
+from sqlalchemy import func, select
+from test_durable_sync_storage import storage as _storage
+
+storage = _storage
 
 
 def game(status="live", gid="0022600001"):
@@ -244,29 +257,13 @@ async def test_cdn_async_callable_does_not_use_worker_threads(monkeypatch):
     assert await adapter._execute_cdn(AsyncMock(return_value={"scoreboard": {}})) == {"scoreboard": {}}
 
 
-@pytest.mark.asyncio
-async def test_qualified_leaders_request_and_invalid_percent(monkeypatch):
-    from bot.services.league_leaders import LeagueLeadersService, leagueleaders
-    calls = []
-    def endpoint(**kwargs):
-        calls.append(kwargs)
-        category = kwargs["stat_category_abbreviation"]
-        return SimpleNamespace(get_dict=lambda: {"resultSets": [{"name": "LeagueLeaders",
-            "headers": ["PLAYER_ID", "PLAYER", "GP", category],
-            "rowSet": [[1, "Qualified", 5, .5 if category.endswith("PCT") else 20]]}]})
-    monkeypatch.setattr(leagueleaders, "LeagueLeaders", endpoint)
-    async def execute(fetch):
-        return fetch()
-    result = await LeagueLeadersService(SimpleNamespace(_execute_with_resilience=execute, _proxy=None)).get("2026-27")
-    assert len(calls) == 5 and all(c["scope"] == "S" for c in calls)
-    assert result.categories["FG_PCT"][0].value == .5
 
 
 @pytest.mark.asyncio
 async def test_cdn_failure_queues_stats_outside_live_lane(storage):
+    from bot.services.base_stats_provider import StatsServiceUnavailableError
     from bot.services.cache_service import CacheService
     from bot.services.sync_sources import source_handlers
-    from bot.services.base_stats_provider import StatsServiceUnavailableError
     transport = SimpleNamespace(cache=CacheService(), fetch_scoreboard_cdn=AsyncMock(return_value=None),
                                 get_scoreboard=AsyncMock(side_effect=AssertionError("Stats blocked live lane")))
     args = {"game_date": "2026-10-07"}
@@ -337,9 +334,9 @@ async def test_cdn_date_mismatch_is_not_relabelled(storage):
 
 @pytest.mark.asyncio
 async def test_standings_raw_season_mismatch_is_rejected(monkeypatch):
-    from bot.services.nba_api_adapter import NBAApiAdapter
     from bot.services.base_stats_provider import StatsServiceUnavailableError
     from bot.services.local_stats_provider import current_season
+    from bot.services.nba_api_adapter import NBAApiAdapter
     adapter = NBAApiAdapter()
     monkeypatch.setattr(adapter, "_execute_with_resilience", AsyncMock(return_value={"resultSets": [{
         "name": "Standings", "headers": ["SeasonID", "TeamID", "Conference"],

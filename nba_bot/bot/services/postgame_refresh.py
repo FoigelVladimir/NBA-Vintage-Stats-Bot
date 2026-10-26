@@ -128,7 +128,6 @@ class PostGameRefreshScheduler:
                 (operation, {"season": season})
                 for operation in (
                     "get_standings",
-                    "get_league_leaders",
                     "get_active_player_stats",
                     "get_active_player_advanced",
                 )

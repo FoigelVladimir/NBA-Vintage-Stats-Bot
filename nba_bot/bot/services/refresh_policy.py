@@ -26,10 +26,10 @@ for _operation in ("get_seasons_list", "get_season_detail", "get_playoffs_summar
                    "get_all_star_game_summary", "get_all_rookie_team", "get_all_defensive_team", "get_draft_history"):
     POLICIES[_operation] = RefreshPolicy("archive", 0)
 for _operation in ("get_player_game_batch", "get_current_season_stats", "get_game_log", "get_team_stats",
-                   "get_standings", "get_league_team_ratings", "get_league_leaders", "get_active_player_stats",
+                   "get_standings", "get_league_team_ratings", "get_active_player_stats",
                    "get_active_player_advanced", "get_advanced_stats"):
     POLICIES[_operation] = RefreshPolicy("nba_stats", 86400, 20,
-        attempts=8 if _operation == "get_league_leaders" else 3)
+        attempts=3)
 for _operation in ("get_scoreboard_fallback", "get_game_box_score_fallback"):
     POLICIES[_operation] = RefreshPolicy("nba_stats", 60, 90)
 

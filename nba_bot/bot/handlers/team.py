@@ -236,43 +236,6 @@ def format_standings_text(
 
 
 # 1. Main Teams Hub Entry Points
-@router.message(Command("leaders"))
-async def cmd_league_leaders(message: Message, *, services: HandlerServices) -> None:
-    try:
-        leaders = await services.teams.get_league_leaders()
-    except StatsServiceUnavailableError as exc:
-        await message.answer(str(exc))
-        return
-    labels = {
-        "PTS": "Очки",
-        "REB": "Подборы",
-        "AST": "Передачи",
-        "FG_PCT": "Точность с игры",
-        "FG3_PCT": "Трёхочковые",
-    }
-    lines = [
-        f"🏀 <b>Лидеры NBA · {escape(leaders.season)}</b>",
-        "Квалифицированные списки NBA, регулярный сезон.",
-    ]
-    for key, rows in leaders.categories.items():
-        lines.append("\n<b>" + labels.get(key, escape(key)) + "</b>")
-        for rank, row in enumerate(rows, 1):
-            value = f"{row.value:.1%}" if key.endswith("PCT") else f"{row.value:.1f}"
-            lines.append(f"{rank}. {escape(row.name)} — {value}")
-        if not rows:
-            lines.append(
-                "Актуальный список участников не подтверждён."
-                if leaders.is_stale
-                else "Пока нет квалифицированных участников."
-            )
-    if leaders.is_stale:
-        lines.append("\n⏳ Список устарел. Обновление источника пока не получено.")
-    if leaders.fetched_at:
-        stamp = leaders.fetched_at.astimezone(timezone(timedelta(hours=3))).strftime(
-            "%d.%m.%Y %H:%M МСК"
-        )
-        lines.append(f"\nДанные на {stamp}")
-    await message.answer("\n".join(lines))
 
 
 @router.message(InlineMagicFilter(F.text == "🏀 Команды"))

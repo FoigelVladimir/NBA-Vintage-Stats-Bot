@@ -17,7 +17,6 @@ from bot.schemas.archive import (
     SeasonPlayoffsSummaryDTO,
 )
 from bot.schemas.finance import FinancialLedger
-from bot.schemas.leaders import LeagueLeadersDTO
 from bot.schemas.player_game_batch import PlayerGameBatch
 from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
 from bot.schemas.stats import (
@@ -41,7 +40,6 @@ RESULT_TYPES: dict[str, object] = {
     "get_team_metadata": TeamMetadataDTO,
     "get_active_player_stats": dict[int, PlayerSeasonStatsDTO],
     "get_active_player_advanced": dict[int, PlayerAdvancedStatsDTO],
-    "get_league_leaders": LeagueLeadersDTO,
     "get_player_bio": PlayerBioDTO,
     "get_current_season_stats": PlayerSeasonStatsDTO | None,
     "get_career_stats": PlayerCareerStatsDTO | None,

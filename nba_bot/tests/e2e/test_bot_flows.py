@@ -1,11 +1,9 @@
 """End-to-End (E2E) tests simulating user interactions with the Telegram bot."""
 import pytest
 from aiogram.types import InlineKeyboardMarkup, ReplyKeyboardMarkup
-
 from bot.handlers import player as player_module
 from bot.handlers.common import (
     handle_archive_button,
-    handle_cmd_help,
     handle_cmd_start,
     handle_player_callback,
     handle_player_search_message,
@@ -14,8 +12,8 @@ from bot.handlers.common import (
     player_search_service,
 )
 from tests.conftest import (
-    MockStatsProvider,
     SAMPLE_PLAYERS_DATA,
+    MockStatsProvider,
     create_mock_callback,
     create_mock_message,
 )
@@ -52,18 +50,6 @@ async def test_e2e_cmd_start():
     assert any("Архив сезонов" in b for b in button_texts)
 
 
-@pytest.mark.asyncio
-async def test_e2e_cmd_help():
-    """E2E Test: User sends /help command and receives usage guidelines."""
-    message = create_mock_message("/help")
-
-    await handle_cmd_help(message)
-
-    message.answer.assert_called_once()
-    args, _ = message.answer.call_args
-    assert "Как пользоваться ботом:" in args[0]
-    assert "Леброн" in args[0]
-    assert "Curry" in args[0]
 
 
 @pytest.mark.asyncio

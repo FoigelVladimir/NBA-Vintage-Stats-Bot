@@ -1,24 +1,24 @@
-"""Regression coverage for persisted projections, bounded leaders and navigation."""
+"""Regression coverage for persisted projections, retired jobs and navigation."""
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import select
-
-from test_local_stats_provider import maker
 from bot.database.models import SyncJob
 from bot.database.repositories.sync import SyncRepository
 from bot.schemas.sync import SnapshotInput
 from bot.schemas.team import TeamAdvancedStatsDTO
-from bot.services.local_stats_provider import request_key, current_season
-from bot.services.sync_sources import source_handlers
 from bot.services.background_sync import BackgroundSyncWorker
+from bot.services.local_stats_provider import current_season, request_key
+from bot.services.sync_sources import source_handlers
+from sqlalchemy import select
+from test_local_stats_provider import maker as maker
 
 
 @pytest.mark.asyncio
 async def test_team_projection_keeps_original_observation_and_never_fetches(maker):
-    season = current_season(); now = datetime.now(timezone.utc) - timedelta(minutes=2)
+    season = current_season()
+    now = datetime.now(timezone.utc) - timedelta(minutes=2)
     rows = [TeamAdvancedStatsDTO(team_id=tid, team_name="NBA", season=season,
             is_preseason_empty=True) for tid in range(1610612737, 1610612767)]
     async with maker() as session:
@@ -37,23 +37,10 @@ async def test_team_projection_keeps_original_observation_and_never_fetches(make
     transport.get_team_stats.assert_not_awaited()
 
 
-@pytest.mark.asyncio
-async def test_leaders_worker_has_budget_for_five_categories(maker):
-    key=request_key("get_league_leaders",{"season":current_season()})
-    async with maker() as session:
-        await SyncRepository(session).enqueue(key,"get_league_leaders",{"season":current_season()})
-    async def fetch(arguments):
-        from bot.services.request_budget import refresh_budget
-        for _ in range(5):refresh_budget.get().consume()
-        return SnapshotInput(data_key=key,kind="get_league_leaders",payload={"value":{}},
-            source="fixture",source_family="nba",source_version="test",fetched_at=datetime.now(timezone.utc))
-    assert await BackgroundSyncWorker({"get_league_leaders":fetch},session_factory=maker).run_once()
-    async with maker() as session:
-        assert (await session.scalar(select(SyncJob).where(SyncJob.data_key==key))).state=="completed"
 
 
 def test_team_back_links_to_all_and_original_payroll_page():
-    from bot.keyboards.team import get_team_card_kb,TeamNavCallback
+    from bot.keyboards.team import TeamNavCallback, get_team_card_kb
     kb=get_team_card_kb(1610612738,conference="East",origin_page=3)
     callbacks=[TeamNavCallback.unpack(b.callback_data) for row in kb.inline_keyboard for b in row]
     assert next(c for c in callbacks if c.action=="conf").conference=="All"
@@ -61,7 +48,11 @@ def test_team_back_links_to_all_and_original_payroll_page():
 
 
 def test_box_origin_date_survives_pages_refresh_and_legacy_buttons():
-    from bot.keyboards.scoreboard import get_box_score_kb,BoxScoreNavCallback,ScoreboardNavCallback
+    from bot.keyboards.scoreboard import (
+        BoxScoreNavCallback,
+        ScoreboardNavCallback,
+        get_box_score_kb,
+    )
     box=SimpleNamespace(game_id="0012600036",game_date="2026-10-09",snapshot_id=123)
     kb=get_box_score_kb(box,"home",1,2,date_str="2026-10-08")
     for row in kb.inline_keyboard:
@@ -77,8 +68,8 @@ def test_box_origin_date_survives_pages_refresh_and_legacy_buttons():
 
 @pytest.mark.asyncio
 async def test_stale_box_reference_enqueues_its_own_nba_date(maker):
-    from test_stats_only_publication import box, save_board
     from bot.services.sync_sources import align_box_with_scoreboard
+    from test_stats_only_publication import box, save_board
     await save_board(maker, age=181)
     with pytest.raises(ValueError, match="phase reference is stale"):
         await align_box_with_scoreboard(box(), maker)
@@ -89,40 +80,6 @@ async def test_stale_box_reference_enqueues_its_own_nba_date(maker):
         assert job.priority == 100
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("age,played,local_only", [(0, False, True), (90000, False, False), (0, True, False)])
-async def test_empty_leaders_require_fresh_zero_game_standings(maker, monkeypatch, age, played, local_only):
-    from bot.schemas.team import LeagueStandingsDTO, TeamStandingEntryDTO
-    from bot.schemas.leaders import LeagueLeadersDTO
-    from bot.services.cache_service import CacheService
-    from bot.services.source_observation import observe_response
-    season = current_season()
-    rows = [TeamStandingEntryDTO(team_id=tid, team_name="NBA", abbreviation="NBA",
-                conference="East" if tid < 1610612752 else "West", rank=(tid-1610612737)%15+1,
-                wins=int(played), losses=int(played), win_pct=.5 if played else 0)
-            for tid in range(1610612737, 1610612767)]
-    now = datetime.now(timezone.utc)-timedelta(seconds=age)
-    board = LeagueStandingsDTO(season=season, east=rows[:15], west=rows[15:])
-    async with maker() as session:
-        await SyncRepository(session).publish(SnapshotInput(
-            data_key=request_key("get_standings", {"season":season}), kind="get_standings",
-            payload={"value":board.model_dump(mode="json")}, source="fixture", source_family="nba",
-            source_version="test", fetched_at=now, fresh_until=now+timedelta(hours=18), coverage_status="complete"))
-    async def upstream(*args, **kwargs):
-        observe_response("nba_stats", {"leaders":[]})
-        return LeagueLeadersDTO(season=season, categories={})
-    from bot.services.league_leaders import LeagueLeadersService
-    fetch = AsyncMock(side_effect=upstream)
-    monkeypatch.setattr(LeagueLeadersService, "get", fetch)
-    transport = SimpleNamespace(live_source_mode="stats_only", cache=CacheService())
-    result = await source_handlers(transport, session_factory=maker)["get_league_leaders"]({"season":season})
-    if local_only:
-        fetch.assert_not_awaited()
-        assert result.fetched_at==now
-        assert all(not rows for rows in result.payload["value"]["categories"].values())
-        assert result.payload["no_results_reference"]["snapshot_id"]
-    else:
-        fetch.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -144,3 +101,62 @@ async def test_empty_projection_replaces_placeholders_but_preserves_observations
         result = await SyncRepository(session).publish(base.model_copy(update={
             "payload":{"value":new}, "fetched_at":now, "known_fields":observed_fields(new)}))
         assert result[1] is accepted
+
+
+@pytest.mark.asyncio
+async def test_retired_leaders_job_is_retained_without_contacting_source(maker):
+    from bot.database.write_operations import write_transaction
+
+    key = 'retired-leaders-job'
+
+    async def seed(session):
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        session.add(SyncJob(data_key=key, operation='get_league_leaders',
+                            arguments={'season': current_season()}, priority=20,
+                            created_at=now, updated_at=now, next_attempt_at=now))
+
+    async with maker() as session:
+        await write_transaction(session, seed)
+    transport = SimpleNamespace(live_source_mode='stats_only',
+                                _execute_with_resilience=AsyncMock(side_effect=AssertionError('unexpected source request')))
+    handlers = source_handlers(transport, session_factory=maker)
+    assert 'get_league_leaders' not in handlers
+    assert await BackgroundSyncWorker(handlers, session_factory=maker).run_once()
+    async with maker() as session:
+        saved = await session.scalar(select(SyncJob).where(SyncJob.data_key == key))
+        assert saved is not None
+        assert saved.state == 'failed'
+        assert saved.last_error == 'unsupported_operation'
+        assert saved.network_attempts == 0
+    transport._execute_with_resilience.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('text', ['/leaders', '/help', '/leaders@fixture_bot', '/help@fixture_bot'])
+async def test_removed_commands_do_not_reach_handlers_search_or_network(text):
+    from unittest.mock import Mock
+
+    from aiogram import Bot
+    from aiogram.dispatcher.event.bases import UNHANDLED
+    from aiogram.types import Chat, Message, User
+    from bot.handlers import common, team
+
+    bot = Bot(token='123456789:AA_PLACEHOLDER_NO_POLL')
+    bot.me = AsyncMock(return_value=SimpleNamespace(username='fixture_bot'))
+    bot.session.make_request = AsyncMock(side_effect=AssertionError('unexpected Telegram request'))
+    search = SimpleNamespace(players=[], search=Mock(side_effect=AssertionError('unexpected player search')),
+                             load_from_repository=AsyncMock(side_effect=AssertionError('unexpected catalogue read')))
+    services = SimpleNamespace(search=search, teams=SimpleNamespace())
+    message = Message(message_id=1, date=datetime.now(timezone.utc),
+                      chat=Chat(id=1, type='private'), from_user=User(id=1, is_bot=False, first_name='Fixture'),
+                      text=text).as_(bot)
+    try:
+        result = await team.router.propagate_event(update_type='message', event=message, services=services, bot=bot)
+        assert result is UNHANDLED
+        await common.router.propagate_event(update_type='message', event=message, services=services, bot=bot,
+                                            player_repo=SimpleNamespace())
+        search.search.assert_not_called()
+        search.load_from_repository.assert_not_awaited()
+        bot.session.make_request.assert_not_awaited()
+    finally:
+        await bot.session.close()

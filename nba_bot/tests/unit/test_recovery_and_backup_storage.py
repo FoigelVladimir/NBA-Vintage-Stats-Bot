@@ -263,39 +263,6 @@ def test_explicit_repeated_dnp_correction_keeps_identity_and_sporting_guards(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("shape", ["resultSet", "resultSets"])
-async def test_qualified_leaders_support_both_official_table_envelopes(
-    monkeypatch, shape
-):
-    from bot.services import league_leaders as module
-
-    class Endpoint:
-        def __init__(self, **kwargs):
-            self.category = kwargs["stat_category_abbreviation"]
-
-        def get_dict(self):
-            table = {
-                "name": "LeagueLeaders",
-                "headers": ["PLAYER_ID", "PLAYER", "GP", self.category],
-                "rowSet": [
-                    [1, "Player", 2, 0.5 if self.category.endswith("PCT") else 20]
-                ],
-            }
-            return {shape: table if shape == "resultSet" else [table]}
-
-    monkeypatch.setattr(module.leagueleaders, "LeagueLeaders", Endpoint)
-
-    async def execute(callback):
-        return callback()
-
-    result = await module.LeagueLeadersService(
-        SimpleNamespace(_proxy=None, _execute_with_resilience=execute)
-    ).get("2026-27")
-    assert set(result.categories) == set(module.CATEGORIES)
-    assert all(rows[0].player_id == 1 for rows in result.categories.values())
-
-
-@pytest.mark.asyncio
 async def test_team_metrics_use_dated_identity_when_endpoint_omits_abbreviation(
     monkeypatch,
 ):
@@ -338,47 +305,3 @@ async def test_team_metrics_use_dated_identity_when_endpoint_omits_abbreviation(
         next(row.team_abbreviation for row in rows if row.team_id == 1610612756)
         == "PHX"
     )
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "stale,has_rows", [(False, False), (True, False), (True, True)]
-)
-async def test_leaders_screen_distinguishes_stale_source_from_no_qualified_players(
-    stale, has_rows
-):
-    from datetime import datetime, timezone
-    from unittest.mock import AsyncMock
-
-    from bot.handlers.team import cmd_league_leaders
-    from bot.schemas.leaders import LeaderEntryDTO, LeagueLeadersDTO
-
-    dto = LeagueLeadersDTO(
-        season="2026-27",
-        is_stale=stale,
-        fetched_at=datetime(2026, 10, 11, tzinfo=timezone.utc),
-        categories={
-            "PTS": [
-                LeaderEntryDTO(player_id=1, name="<Player>", games_played=2, value=20)
-            ]
-            if has_rows
-            else []
-        },
-    )
-    get = AsyncMock(return_value=dto)
-    message = SimpleNamespace(answer=AsyncMock())
-    await cmd_league_leaders(
-        message, services=SimpleNamespace(teams=SimpleNamespace(get_league_leaders=get))
-    )
-    body = message.answer.call_args.args[0]
-    assert ("Список устарел" in body) == stale
-    assert ("Пока нет квалифицированных участников" in body) == (
-        not stale and not has_rows
-    )
-    assert ("Актуальный список участников не подтверждён" in body) == (
-        stale and not has_rows
-    )
-    assert "11.10.2026" in body
-    if has_rows:
-        assert "&lt;Player&gt;" in body and "<Player>" not in body
-    get.assert_awaited_once()

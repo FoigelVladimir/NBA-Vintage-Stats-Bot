@@ -17,7 +17,7 @@ STATIC_OPERATIONS = frozenset({"get_seasons_list", "get_season_detail",
     "get_playoffs_summary", "get_historical_all_nba", "get_all_star_game_summary",
     "get_all_rookie_team", "get_all_defensive_team", "get_draft_history"})
 BATCH_OPERATIONS = frozenset({"get_current_season_stats", "get_game_log", "get_team_stats",
-    "get_standings", "get_league_team_ratings", "get_league_leaders", "get_active_player_stats",
+    "get_standings", "get_league_team_ratings", "get_active_player_stats",
     "get_player_game_batch", "get_active_player_advanced", "get_advanced_stats"})
 
 
@@ -59,7 +59,7 @@ class DailyCoverageScheduler:
             requests[1:1] = [
                 (op, {"season": season, **({"force_refresh": False} if op == "get_league_team_ratings" else {})},
                  refresh_policy(op).interval_seconds)
-                for op in ("get_league_leaders", "get_league_team_ratings", "get_active_player_stats", "get_active_player_advanced")
+                for op in ("get_league_team_ratings", "get_active_player_stats", "get_active_player_advanced")
             ]
             from bot.config import config
             if config.finance_source != "disabled":

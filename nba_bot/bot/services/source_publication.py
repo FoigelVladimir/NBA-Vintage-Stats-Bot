@@ -170,11 +170,6 @@ async def build_source_observation(
         from bot.services.standings_refresh import STANDINGS_REFRESH_SECONDS
         ttl = STANDINGS_REFRESH_SECONDS
         coverage = "complete"
-    if base_operation == "get_league_leaders":
-        if value.season != arguments["season"]:
-            raise ValueError("leaders season mismatch")
-        ttl = 64800
-        coverage = "complete"
     if base_operation in ("get_active_player_stats", "get_active_player_advanced"):
         if arguments["season"] != current_season() or any(
             row.season != arguments["season"] for row in value.values()
@@ -246,9 +241,6 @@ async def build_source_observation(
         if base_operation == "get_career_stats":
             coverage = "complete"
     fields = observed_fields(body)
-    if base_operation == "get_league_leaders":
-        # Membership of a ranking changes legitimately between publications.
-        fields = frozenset({"value.season", "value.qualification", "value.categories"})
     if base_operation in (
         "get_active_player_stats",
         "get_active_player_advanced",

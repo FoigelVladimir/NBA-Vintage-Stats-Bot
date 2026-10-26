@@ -12,7 +12,6 @@ from bot.schemas.archive import (
     SeasonDraftDTO,
     SeasonPlayoffsSummaryDTO,
 )
-from bot.schemas.leaders import LeagueLeadersDTO
 from bot.schemas.player import PlayerHeaderDTO
 from bot.schemas.scoreboard import GameBoxScoreDTO, ScoreboardDTO
 from bot.schemas.stats import (
@@ -92,9 +91,6 @@ class TeamReader(Protocol):
         self, season: Optional[str] = None, force_refresh: bool = False
     ) -> list[TeamAdvancedStatsDTO]: ...
 
-    async def get_league_leaders(
-        self, season: str | None = None
-    ) -> LeagueLeadersDTO: ...
 
 
 class ArchiveReader(Protocol):
@@ -152,6 +148,3 @@ class ScreenStats(
 ):
     """Combined compatibility facade; specialized ports remain separately usable."""
 
-    async def get_league_leaders(
-        self, season: str | None = None
-    ) -> LeagueLeadersDTO: ...

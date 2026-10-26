@@ -3,7 +3,7 @@ from html import escape
 from typing import Optional
 
 from aiogram import F, Router
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,27 +51,6 @@ async def handle_cmd_start(
     await message.answer(welcome_text, reply_markup=reply_kb)
 
 
-@router.message(Command("help"))
-async def handle_cmd_help(message: Message) -> None:
-    """Handle /help command with search instructions and examples.
-
-    Args:
-        message: Incoming aiogram Message object.
-    """
-    help_text = (
-        "📖 <b>Как пользоваться ботом:</b>\n\n"
-        "1. Введите фамилию или имя баскетболиста (на русском или английском).\n"
-        "   Примеры:\n"
-        "   • <code>Леброн</code> или <code>Леброн Джеймс</code>\n"
-        "   • <code>Curry</code> или <code>Стефен Карри</code>\n"
-        "   • <code>Jordan</code> или <code>Майкл Джордан</code>\n"
-        "   • <code>Дончич</code>, <code>Йокич</code>, <code>Вембаньяма</code>\n\n"
-        "2. Выберите нужного игрока из предложенного списка для просмотра статистики."
-    )
-    help_text += "\n\nИсторические данные могут иметь пробелы; они обозначены на экранах. Live экспериментальный."
-    if config.feedback_url:
-        help_text += f"\nОбратная связь: {escape(config.feedback_url)}"
-    await message.answer(help_text)
 
 
 @router.message(InlineMagicFilter(F.text == "🔍 Поиск игрока"))
@@ -156,13 +135,13 @@ async def handle_player_search_message(
         message: Incoming aiogram Message object containing search query.
         player_repo: Injected PlayerRepository from middleware (optional).
     """
-    # Lazy load players if cache is empty
+    query = (message.text or "").strip()
+    if not query or query.startswith("/"):
+        return
+
+    # Unknown commands never trigger a player search or lazy catalogue load.
     if not services.search.players and player_repo:
         await services.search.load_from_repository(player_repo)
-
-    query = (message.text or "").strip()
-    if not query:
-        return
 
     results = services.search.search(query, limit=5)
     # Bound before escaping so entities are never truncated halfway through.

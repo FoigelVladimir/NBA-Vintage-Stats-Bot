@@ -52,8 +52,6 @@ class LocalStatsProvider(BaseStatsProvider):
     async def get_team_metadata(self, team_id):
         return await self._read("get_team_metadata", {"team_id": team_id, "season": current_season()})
 
-    async def get_league_leaders(self, season=None):
-        return await self._read("get_league_leaders", {"season": season or current_season()})
 
     def __init__(self, *, session_factory=None, notify: Callable[[], None] | None = None):
         if session_factory is None:

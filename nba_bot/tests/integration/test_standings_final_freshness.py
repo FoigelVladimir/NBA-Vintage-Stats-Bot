@@ -119,8 +119,8 @@ async def test_autonomous_refresh_even_after_daily_marker_completed(test_session
     await scheduler.tick(force=True)
     async with test_session_maker() as session:
         jobs = list(await session.scalars(select(SyncJob)))
-        assert len(jobs) == 5
-        assert {job.operation for job in jobs} == {"get_standings", "get_league_leaders", "get_league_team_ratings", "get_active_player_stats", "get_active_player_advanced"}
+        assert len(jobs) == 4
+        assert {job.operation for job in jobs} == {"get_standings", "get_league_team_ratings", "get_active_player_stats", "get_active_player_advanced"}
         assert all(job.state == "pending" for job in jobs)
 
 

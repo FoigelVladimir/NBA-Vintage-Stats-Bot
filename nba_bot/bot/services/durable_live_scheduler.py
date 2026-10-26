@@ -273,7 +273,7 @@ class DurableLiveScheduler:
             repo = SyncRepository(session)
             await repo.cleanup()
         await self.coverage.tick(force=True)
-        # No per-player fan-out: daily official standings/leaders are the verification lane.
+        # No per-player fan-out: daily official standings and statistics are the verification lane.
         # At 07:30 MSK it is already the next calendar date in New York.
         # Audit the completed NBA date; tick still tracks games that finish late.
         day = (
