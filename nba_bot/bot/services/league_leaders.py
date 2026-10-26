@@ -6,6 +6,7 @@ unqualified list must never be substituted if that request fails.
 from nba_api.stats.endpoints import leagueleaders
 
 from bot.schemas.leaders import LeaderEntryDTO, LeagueLeadersDTO
+from bot.services.nba_response_parsers import safe_extract_result_set
 
 CATEGORIES = ("PTS", "REB", "AST", "FG_PCT", "FG3_PCT")
 
@@ -23,12 +24,11 @@ class LeagueLeadersService:
                     scope="S", stat_category_abbreviation=category,
                     proxy=self.transport._proxy, timeout=10).get_dict()
             raw = await self.transport._execute_with_resilience(fetch)
-            sets = raw.get("resultSets", [])
-            table = next((s for s in sets if s.get("name") == "LeagueLeaders"), None)
-            if table is None:
+            table = safe_extract_result_set(raw, target_name="LeagueLeaders")
+            if table.get("name") != "LeagueLeaders":
                 raise ValueError("missing qualified league leaders response")
             headers = table["headers"]
-            if not {"PLAYER_ID", "PLAYER", "GP", category}.issubset(headers):
+            if len(headers) != len(set(headers)) or not {"PLAYER_ID", "PLAYER", "GP", category}.issubset(headers):
                 raise ValueError("incomplete qualified leader columns")
             rows = [dict(zip(headers, row, strict=True)) for row in table["rowSet"]]
             ids = [int(row["PLAYER_ID"]) for row in rows]

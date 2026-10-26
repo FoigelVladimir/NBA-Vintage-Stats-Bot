@@ -33,6 +33,8 @@ for _operation in ("get_player_game_batch", "get_current_season_stats", "get_gam
 for _operation in ("get_scoreboard_fallback", "get_game_box_score_fallback"):
     POLICIES[_operation] = RefreshPolicy("nba_stats", 60, 90)
 
+POLICIES["get_standings"] = RefreshPolicy("nba_stats", 7200, 20)
+
 
 def refresh_policy(operation: str) -> RefreshPolicy:
     try:

@@ -97,16 +97,30 @@ def final_roster_corrections(
             p for p in before.get("all_players", []) if p.get("player_id") not in ids
         ]
         played = [p for p in removed if p.get("is_dnp") is not True]
-        if not played:
+        by_id = {p["player_id"]: p for p in players}
+        explicit_dnp = []
+        for prior in before.get("all_players", []):
+            current = by_id.get(prior.get("player_id"))
+            if current is None or prior.get("is_dnp") is True or current.get("is_dnp") is not True:
+                continue
+            counters = ("pts", "reb", "ast", "stl", "blk", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "tov", "oreb", "dreb", "pf")
+            if (not _seconds(prior) or _seconds(current) != 0
+                    or str(prior.get("player_name", "")).casefold() != str(current.get("player_name", "")).casefold()
+                    or any(prior.get(k) not in (None, 0) or current.get(k) not in (None, 0) for k in counters)):
+                return []
+            # Identity remains explicitly present as DNP in two full official
+            # FINALs; old minutes/derived +/- are kept in correction evidence.
+            explicit_dnp.append(prior)
+        if not played and not explicit_dnp:
             continue
         prior_seconds = _team_seconds(before.get("all_players", []))
-        if prior_seconds is None or prior_seconds <= expected + 2:
+        if played and (prior_seconds is None or prior_seconds <= expected + 2):
             return []
         # A missing scorer needs independent reconciliation, not this narrow rule.
         if any(p.get("pts") != 0 or not _seconds(p) for p in played):
             return []
         changes.extend(
             {"side": side, "player_id": p["player_id"], "previous_row": dict(p)}
-            for p in played
+            for p in played + explicit_dnp
         )
     return changes

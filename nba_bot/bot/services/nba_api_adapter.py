@@ -245,6 +245,7 @@ class NBAApiAdapter(BaseStatsProvider):
         self._cdn_last_request = 0.0
         self.circuit_breaker = CircuitBreaker()
         self.last_ratings_sync_time: Optional[str] = None
+        self._ratings_sync_checked_value: object = None
         self.is_ratings_fallback: bool = False
         self.persist_legacy = True
         self._blocked_until = 0.0
@@ -1541,8 +1542,11 @@ class NBAApiAdapter(BaseStatsProvider):
                 cached_val = await self.cache.get(cache_key)
 
             if cached_val is not None and isinstance(cached_val, list):
-                if not self.last_ratings_sync_time:
+                if not self.last_ratings_sync_time and self._ratings_sync_checked_value is not cached_val:
                     await self._load_last_ratings_sync_time(target_season)
+                    # Cache absence for this exact value, not forever per season.
+                    # A replacement entry gets its own metadata lookup.
+                    self._ratings_sync_checked_value = cached_val
                 return [TeamAdvancedStatsDTO.model_validate(item) for item in cached_val]
 
         # 2. Local SQLite lookup (Zero-Network I/O, < 1ms)

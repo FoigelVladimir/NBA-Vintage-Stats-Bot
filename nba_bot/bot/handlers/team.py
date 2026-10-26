@@ -1,14 +1,11 @@
 """Handlers for the Teams Hub, rosters, standings, and team statistics."""
-from aiogram import Router
-
-from bot.filters import InlineMagicFilter
 import asyncio
 import logging
 from datetime import timedelta, timezone
 from html import escape
 from typing import Optional
 
-from aiogram import F
+from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -26,6 +23,7 @@ from bot.database.repositories.team import TeamRepository
 from bot.database.repositories.user_preference_repository import (
     UserPreferenceRepository,
 )
+from bot.filters import InlineMagicFilter
 from bot.handlers.screen_request import edit as edit_screen
 from bot.handlers.screen_request import navigation, screen_request, show_error
 from bot.keyboards import (
@@ -232,6 +230,8 @@ def format_standings_text(
         lines.append(
             "ℹ️ Состав конференций подтверждён. Результаты текущего сезона ещё не подтверждены источником."
         )
+    elif standings.is_stale:
+        lines.append("⏳ Таблица требует обновления и может не учитывать последние матчи.")
     return "\n".join(lines)
 
 

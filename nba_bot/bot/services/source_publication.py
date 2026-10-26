@@ -167,7 +167,8 @@ async def build_source_observation(
         coverage = "complete"
     if base_operation == "get_standings":
         validate_standings_snapshot(value, arguments.get("season") or current_season())
-        ttl = 64800
+        from bot.services.standings_refresh import STANDINGS_REFRESH_SECONDS
+        ttl = STANDINGS_REFRESH_SECONDS
         coverage = "complete"
     if base_operation == "get_league_leaders":
         if value.season != arguments["season"]:

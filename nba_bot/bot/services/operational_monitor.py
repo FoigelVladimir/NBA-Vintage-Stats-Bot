@@ -97,11 +97,12 @@ class OperationalMonitor:
         from scripts.backup_primary import backup, verify_restore
         try:
             result = await asyncio.to_thread(backup, database, directory,
-                stop_event=self.backup_stop, reuse_existing=True)
+                stop_event=self.backup_stop, reuse_existing=True, compressed=True)
             week = datetime.now(timezone.utc).strftime('%G-%V')
             if self.restore_week != week:
-                result['restore'] = await asyncio.to_thread(verify_restore, result['backup'], directory,
-                    stop_event=self.backup_stop)
+                if 'restore' not in result:
+                    result['restore'] = await asyncio.to_thread(verify_restore, result['backup'], directory,
+                        stop_event=self.backup_stop)
                 self.restore_week = week
             self.last_backup = result
             self.backup_day = day

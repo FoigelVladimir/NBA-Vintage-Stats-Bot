@@ -42,9 +42,10 @@ async def test_every_historical_season_source_to_provider_and_navigation(start):
 
 
 @pytest.mark.asyncio
-async def test_current_membership_renders_without_invented_results(monkeypatch, production_writer):
+async def test_current_membership_renders_without_invented_results(monkeypatch, production_writer, test_session_maker):
     monkeypatch.setattr('bot.services.local_stats_provider.current_season', lambda: '2026-27')
-    standings = await LocalStatsProvider().get_standings('2026-27')
+    # Absence of accepted results is a test scenario, not a property of today's DB.
+    standings = await LocalStatsProvider(session_factory=test_session_maker).get_standings('2026-27')
     assert len(standings.east) == len(standings.west) == 15
     assert standings.results_available is False
     assert all(team.wins is None and team.losses is None for team in standings.east + standings.west)

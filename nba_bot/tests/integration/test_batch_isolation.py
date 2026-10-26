@@ -438,7 +438,8 @@ async def test_partial_window_uses_sparse_recovery_and_closes_after_final(storag
     async with storage() as session:
         jobs = list(await session.scalars(select(SyncJob)))
         assert [(row.operation, row.arguments) for row in jobs] == [
-            ("get_game_box_score", {"game_id": bad.game_id})
+            ("get_game_box_score", {"game_id": bad.game_id}),
+            ("get_game_box_score", {"game_id": good.game_id}),
         ]
         job = await SyncRepository(session).claim("test")
         await SyncRepository(session).finish(
@@ -451,12 +452,15 @@ async def test_partial_window_uses_sparse_recovery_and_closes_after_final(storag
     async with storage() as session:
         assert (await session.get(SyncJob, job.job_id)).next_attempt_at == deadline
         await save_box(session, bad, day=day)
+    assert not await scheduler.schedule(day.isoformat(), delay=0)
+    async with storage() as session:
+        await save_box(session, good, day=day)
     assert await scheduler.schedule(day.isoformat(), delay=0)
     async with storage() as session:
         assert (
             await SyncRepository(session).latest("daily-refresh-v4:" + day.isoformat())
         ).payload["completed"]
-        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 1
+        assert await session.scalar(select(func.count()).select_from(SyncJob)) == 2
 
 
 @pytest.mark.asyncio

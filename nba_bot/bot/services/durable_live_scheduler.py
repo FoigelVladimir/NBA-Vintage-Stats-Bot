@@ -264,6 +264,9 @@ class DurableLiveScheduler:
             self.next_delay = max(1, min(self.next_delay, next_tipoff))
         if next_board_expiry is not None:
             self.next_delay = max(1, min(self.next_delay, next_board_expiry))
+        # Wake for local coverage maintenance even with no active games. This
+        # does not reopen FINAL polling; each operation still enforces its TTL.
+        self.next_delay = min(300, self.next_delay)
 
     async def nightly(self):
         async with self.local.session_factory() as session:

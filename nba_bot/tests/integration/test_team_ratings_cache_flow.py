@@ -89,6 +89,23 @@ async def test_team_ratings_cache_performance_sub_5ms():
 
 
 @pytest.mark.asyncio
+async def test_missing_sync_metadata_is_checked_once_per_cached_value():
+    cache = CacheService()
+    adapter = NBAApiAdapter(cache_service=cache)
+    adapter._load_last_ratings_sync_time = AsyncMock()
+    key = 'stats:league_team_ratings:2026-27'
+    payload = [dto.model_dump() for dto in _generate_sample_dtos('2026-27')]
+    await cache.set(key, payload, ttl=14400)
+    for _ in range(100):
+        assert len(await adapter.get_league_team_ratings('2026-27')) == 30
+    assert adapter._load_last_ratings_sync_time.await_count == 1
+    await cache.set(key, [dict(row) for row in payload], ttl=14400)
+    await adapter.get_league_team_ratings('2026-27')
+    assert adapter._load_last_ratings_sync_time.await_count == 2
+    assert adapter.last_ratings_sync_time is None
+
+
+@pytest.mark.asyncio
 async def test_team_ratings_stale_while_revalidate():
     """Verify Stale-While-Revalidate returns stale data instantly and triggers async revalidation."""
     cache = CacheService()

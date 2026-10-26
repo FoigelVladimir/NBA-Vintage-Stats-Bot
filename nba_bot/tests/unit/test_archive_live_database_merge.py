@@ -159,7 +159,8 @@ async def test_membership_replaces_only_unplayed_standings(monkeypatch,wins):
     factory.return_value.__aenter__=AsyncMock(return_value=MagicMock())
     factory.return_value.__aexit__=AsyncMock(return_value=False)
     monkeypatch.setattr('bot.services.local_stats_provider.SyncRepository',
-                        lambda session:SimpleNamespace(latest=AsyncMock(return_value=snapshot)))
+                        lambda session:SimpleNamespace(latest=AsyncMock(return_value=snapshot),
+                                                       regular_final_records=AsyncMock(return_value=[])))
     provider=LocalStatsProvider(session_factory=factory)
     provider._legacy=AsyncMock(return_value=membership)
     result=await provider.get_standings('2026-27')

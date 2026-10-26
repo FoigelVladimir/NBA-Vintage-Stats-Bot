@@ -1,14 +1,14 @@
 """Daily local-first coverage, including players who have never been opened in the UI."""
-from datetime import datetime, timedelta, timezone
 import time
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
 
-from bot.database.models import DataSnapshot, LivePlayerGame, Player, Team, SyncJob
-from bot.services.refresh_policy import refresh_policy
+from bot.database.models import DataSnapshot, LivePlayerGame, Player, SyncJob, Team
 from bot.database.repositories.sync import SyncRepository
 from bot.schemas.operations import RESULT_TYPES, current_season, request_key
+from bot.services.refresh_policy import refresh_policy
 
 if TYPE_CHECKING:
     from bot.services.local_stats_provider import LocalStatsProvider
@@ -52,6 +52,15 @@ class DailyCoverageScheduler:
             teams = list(await session.scalars(select(Team.id).where(Team.id.between(1610612737, 1610612766))))
             requests = [(op, {"team_id": tid, "season": season}, refresh_policy(op).interval_seconds)
                          for tid in teams for op in ("get_team_roster", "get_team_metadata")]
+            # Independent of daily completion markers: an official league table
+            # may have been fetched before a late FINAL, or lag behind it.
+            from bot.services.standings_refresh import STANDINGS_REFRESH_SECONDS
+            requests.insert(0, ("get_standings", {"season": season}, STANDINGS_REFRESH_SECONDS))
+            requests[1:1] = [
+                (op, {"season": season, **({"force_refresh": False} if op == "get_league_team_ratings" else {})},
+                 refresh_policy(op).interval_seconds)
+                for op in ("get_league_leaders", "get_league_team_ratings", "get_active_player_stats", "get_active_player_advanced")
+            ]
             from bot.config import config
             if config.finance_source != "disabled":
                 key = request_key("get_financial_ledger", {"season": season})
@@ -86,8 +95,13 @@ class DailyCoverageScheduler:
                     continue
                 repo = SyncRepository(session)
                 snapshot = await repo.latest(key)
-                if snapshot and now - snapshot.fetched_at < timedelta(seconds=ttl):
-                    continue
+                if (snapshot and now - snapshot.fetched_at < timedelta(seconds=ttl)
+                        and (snapshot.fresh_until is None or snapshot.fresh_until > now)):
+                    if operation != "get_standings":
+                        continue
+                    from bot.services.standings_refresh import standings_need_refresh
+                    if not await standings_need_refresh(repo, snapshot, season, now=now):
+                        continue
                 await repo.enqueue(key, operation, arguments,
                     priority=refresh_policy(operation).priority, retry_failed=True, respect_retry_at=True)
                 enqueued += 1

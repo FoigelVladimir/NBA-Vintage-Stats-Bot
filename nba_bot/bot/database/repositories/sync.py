@@ -6,7 +6,18 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from weakref import WeakKeyDictionary
 
-from sqlalchemy import and_, bindparam, delete, exists, func, or_, select, true, union, update
+from sqlalchemy import (
+    and_,
+    bindparam,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    true,
+    union,
+    update,
+)
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -24,9 +35,8 @@ from bot.domain.publication import (
     rejection_reason,
     retain_scoreboard_start_times,
 )
-from bot.schemas.sync import ClaimedJob, RetentionPolicy, SnapshotInput, StoredSnapshot
 from bot.schemas.scoreboard_projection import GameScoreObservation, GameScoreProjection
-
+from bot.schemas.sync import ClaimedJob, RetentionPolicy, SnapshotInput, StoredSnapshot
 
 # One application engine owns one writer. Identical UI refreshes share the
 # pending mutation, rather than filling that writer with duplicate callbacks.
@@ -177,6 +187,35 @@ class SyncRepository:
 
     async def get_job_by_id(self, job_id: int) -> SyncJob | None:
         return await self.session.scalar(_JOB_BY_ID, {"read_job_id": job_id})
+
+    async def regular_final_records(self, season: str) -> list:
+        """Minimal latest accepted FINAL facts; no player bodies or source requests."""
+        year = int(season[:4])
+        value = DataSnapshot.payload["value"]
+        ranked = select(
+            DataSnapshot.id,
+            func.row_number().over(
+                partition_by=DataSnapshot.data_key,
+                order_by=(DataSnapshot.fetched_at.desc(), DataSnapshot.id.desc()),
+            ).label("rank"),
+        ).where(
+            DataSnapshot.kind == "get_game_box_score",
+            DataSnapshot.accepted.is_(True),
+            DataSnapshot.coverage_status == "complete",
+            DataSnapshot.game_status == "final",
+            value["game_id"].as_string().like("002%"),
+            value["game_date"].as_string() >= f"{year}-07-01",
+            value["game_date"].as_string() < f"{year + 1}-07-01",
+            unblocked(),
+        ).subquery()
+        result = await self.session.execute(select(
+            value["home_team"]["team_id"].as_integer(),
+            value["away_team"]["team_id"].as_integer(),
+            value["home_team"]["total_score"].as_integer(),
+            value["away_team"]["total_score"].as_integer(),
+            DataSnapshot.fetched_at,
+        ).join(ranked, DataSnapshot.id == ranked.c.id).where(ranked.c.rank == 1))
+        return list(result.all())
 
     async def get_job_by_key(self, data_key: str) -> SyncJob | None:
         return await self.session.scalar(_JOB_BY_KEY, {"read_job_key": data_key})

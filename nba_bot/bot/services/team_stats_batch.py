@@ -4,7 +4,10 @@ import re
 
 from nba_api.stats.endpoints import leaguedashteamstats
 
+from bot.analytics.rules.franchise_lineage import FranchiseLineageRegistry
+from bot.schemas.operations import current_season
 from bot.schemas.team import TeamAdvancedStatsDTO
+from bot.schemas.team_ids import TEAM_ID_TO_ABBR
 
 
 def _metric(value, *, signed=False, integer=False):
@@ -99,7 +102,14 @@ async def fetch_team_season_batch(transport, season, *, empty_teams=()):
             if gp and rank is not None and not 1 <= rank <= 30:
                 raise ValueError("invalid NBA metric rank")
             metrics[output] = rank if gp else None
+        abbreviation = row.get("TEAM_ABBREVIATION")
+        if not abbreviation:
+            if season == current_season():
+                abbreviation = TEAM_ID_TO_ABBR.get(team_id)
+            else:
+                dated = FranchiseLineageRegistry.get_team_identity(team_id, season).abbreviation
+                abbreviation = dated if dated not in ('—', '') else None
         result.append(TeamAdvancedStatsDTO(team_id=team_id, team_name=row["TEAM_NAME"],
-            team_abbreviation=row.get("TEAM_ABBREVIATION"), season=season,
+            team_abbreviation=abbreviation, season=season,
             is_preseason_empty=gp == 0, **metrics))
     return result

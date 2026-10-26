@@ -136,6 +136,9 @@ class LocalStatsProvider(BaseStatsProvider):
                         return None
             stale = snapshot is not None and snapshot.fresh_until is not None and (
                 snapshot.fresh_until <= datetime.now(timezone.utc))
+            if operation == "get_standings" and snapshot is not None and not stale:
+                from bot.services.standings_refresh import standings_need_refresh
+                stale = await standings_need_refresh(repo, snapshot, arguments["season"])
             legacy = None
             if snapshot is None:
                 legacy = await self._legacy(session, operation, arguments)

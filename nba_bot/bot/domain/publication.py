@@ -1,7 +1,10 @@
-from typing import Any
 """Publication decisions have no SQL, HTTP or source-adapter dependencies."""
-from bot.schemas.sync import SnapshotInput, StoredSnapshot
+
+from typing import Any
+
 from bot.domain.boxscore_identity import previous_boxscore_fields
+from bot.schemas.sync import SnapshotInput, StoredSnapshot
+
 
 def observed_fields(value, path="value") -> frozenset[str]:
     """Presence includes entity identity, so a truncated roster cannot replace a fuller one."""
@@ -115,6 +118,21 @@ def rejection_reason(observation: SnapshotInput, previous: StoredSnapshot | None
             reason = "less_complete_response"
         else:
             old_fields = previous_boxscore_fields(publication_fields(previous.kind, previous.payload, previous.known_fields), observation, previous)
+            if observation.kind == "get_career_stats":
+                old, new = (s.payload.get("value", {}) for s in (previous, observation))
+                if (old.get("no_regular_season_games") is True and old.get("gp_total") == 0
+                        and new.get("no_regular_season_games") is True and new.get("gp_total") == 0
+                        and new.get("data_source") == "nba_official"
+                        and new.get("no_games_evidence") in (
+                            "empty_regular_career_and_official_identity",
+                            "official_identity_and_available_seasons", "official_regular_career_gp_zero")
+                        and observation.payload.get("responses")):
+                    # Legacy zero averages on a career with no games are not
+                    # measured sporting facts. Positive/missing evidence stays guarded.
+                    placeholders = {"value." + key for key, value in old.items()
+                        if (key.endswith("_total") or key.endswith("_per_game") or key.endswith("_pct"))
+                        and key != "gp_total" and value == 0}
+                    old_fields = frozenset(old_fields - placeholders)
             from bot.domain.final_roster_correction import final_roster_corrections
             corrections = final_roster_corrections(observation, previous, final_confirmation)
             prefixes = tuple(f"value.{c['side']}.all_players[{c['player_id']}]." for c in corrections)

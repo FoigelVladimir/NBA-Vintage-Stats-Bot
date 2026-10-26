@@ -112,12 +112,8 @@ class PostGameRefreshScheduler:
                 )
                 if report is None:
                     requests.append(("get_player_game_batch", args))
-                    continue
-                missing -= {
-                    item.game_id
-                    for item in report.decisions
-                    if item.status == "confirmed"
-                }
+                # A confirmed Game Log batch is not a complete FINAL protocol.
+                # Keep sparse protocol recovery independent from batch coverage.
                 if missing:
                     data_complete = False
                 for gid in sorted(missing):
