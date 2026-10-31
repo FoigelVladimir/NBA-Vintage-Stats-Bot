@@ -4,11 +4,15 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import sys
 from collections import defaultdict
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+if str(Path(__file__).resolve().parent.parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from bot.database.archive_identity import resolve_archive_player_id
 from bot.domain.historical_evidence import historical_number

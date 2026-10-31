@@ -19,7 +19,7 @@ files = [
   "nba_bot/bot/domain/metric_bands.py",
   "nba_bot/bot/database/season_benchmarks.py",
   "nba_bot/bot/domain/historical_evidence.py",
-  "nba_bot/bot/database/history_repair.py",
+  "nba_bot/scripts/history_repair.py",
   "nba_bot/bot/domain/field_coverage.py",
   "nba_bot/bot/domain/game_time.py",
   "nba_bot/bot/domain/errors.py",

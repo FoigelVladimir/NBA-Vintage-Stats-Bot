@@ -14,7 +14,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from bot.database.history_repair import KEYS, build_history_plan
+from scripts.history_repair import KEYS, build_history_plan
 from bot.database.writer import AsyncDatabaseWriter
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine

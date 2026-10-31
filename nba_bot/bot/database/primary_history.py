@@ -270,10 +270,13 @@ def _game_log_records(cursor, season, limit):
     for row in cursor:
         ident=str(row['game_id']).lstrip('0')
         year=row['season_end_year']
-        if re.fullmatch(r'[234]\d{7}',ident):
-            yy=int(ident[1:3]); encoded=(1900 if yy>=46 else 2000)+yy+1
-            if abs(encoded-year)<=1: year=encoded
-        if year!=int(season[:4])+1: continue
+        if re.fullmatch(r'[234]\d{7}', ident):
+            yy = int(ident[1:3])
+            encoded = (1900 if yy >= 46 else 2000) + yy + 1
+            if abs(encoded - year) <= 1:
+                year = encoded
+        if year != int(season[:4]) + 1:
+            continue
         raw = json.loads(row["raw_values_json"])
         minutes = str(row["minutes_raw"] or "").strip()
         if not minutes or not row["game_date"] or raw.get("comment") or row["game_id"] in seen:

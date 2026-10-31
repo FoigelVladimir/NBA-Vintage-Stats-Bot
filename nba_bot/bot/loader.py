@@ -4,6 +4,7 @@ from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
 
 from bot.config import config
+from bot.services.official_analytics_service import OfficialAnalyticsService
 
 session = AiohttpSession(proxy=config.telegram_proxy) if config.telegram_proxy else None
 
@@ -13,7 +14,5 @@ bot = Bot(
     default=DefaultBotProperties(parse_mode=ParseMode.HTML)
 )
 dp = Dispatcher()
-
-from bot.services.official_analytics_service import OfficialAnalyticsService
 
 official_analytics_service = OfficialAnalyticsService()

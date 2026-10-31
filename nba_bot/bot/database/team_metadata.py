@@ -1,15 +1,18 @@
 """Current team classifications from an accepted, dated upstream snapshot."""
-from sqlalchemy.ext.asyncio import AsyncSession
-from bot.schemas.sync import SnapshotInput
 import json
+
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from bot.database.write_operations import write_transaction
+from bot.schemas.sync import SnapshotInput
 
 
 async def publish_standings_metadata(session, observation):
     from bot.schemas.operations import current_season
     body=observation.payload.get('value',{})
-    if body.get('season') != current_season(): return
+    if body.get('season') != current_season():
+        return
     updates = {'conference': [], 'division': []}
     evidence = []
     hashes = json.dumps(observation.payload.get('responses', []))

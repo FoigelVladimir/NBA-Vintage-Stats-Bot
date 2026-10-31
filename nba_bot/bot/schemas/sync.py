@@ -61,5 +61,5 @@ class RetentionPolicy(BaseModel):
     diagnostic_days: int = Field(default=7, ge=1)
     diagnostic_limit: int = Field(default=1000, ge=1)
     completed_job_days: int = Field(default=7, ge=1)
-    failed_job_days: int = Field(default=30, ge=1)
+    failed_job_days: int = Field(default=14, ge=1)
     max_payload_bytes: int = Field(default=2_000_000, ge=1000)

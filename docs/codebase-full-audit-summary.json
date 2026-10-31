@@ -1,0 +1,50 @@
+{
+  "total_tracked_files": 576,
+  "total_python_files": 514,
+  "category_counts": {
+    "config_and_docs": 11,
+    "ai_lab": 21,
+    "data_and_evidence": 44,
+    "runtime": 204,
+    "other": 1,
+    "tools_and_scripts": 61,
+    "tests": 232
+  },
+  "boundary_violations": [],
+  "runtime_reachable_count": 181,
+  "test_only_imports": [
+    "nba_bot/bot/analytics/rules/__init__.py",
+    "nba_bot/bot/database/repositories/all_star_repository.py",
+    "nba_bot/bot/database/repositories/champion_roster_repository.py",
+    "nba_bot/bot/database/repositories/draft_repository.py",
+    "nba_bot/bot/database/repositories/honors_repository.py",
+    "nba_bot/bot/database/repositories/playoffs_repository.py",
+    "nba_bot/bot/database/repositories/standings_repository.py",
+    "nba_bot/bot/domain/field_coverage.py",
+    "nba_bot/bot/middlewares/__init__.py",
+    "nba_bot/bot/schemas/__init__.py",
+    "nba_bot/bot/services/__init__.py",
+    "nba_bot/bot/services/player_status_sync.py"
+  ],
+  "runtime_orphans": [
+    "nba_bot/bot/__init__.py",
+    "nba_bot/bot/analytics/__init__.py",
+    "nba_bot/bot/database/history_repair.py",
+    "nba_bot/bot/database/projections/__init__.py",
+    "nba_bot/bot/database/repositories/__init__.py",
+    "nba_bot/bot/domain/__init__.py",
+    "nba_bot/bot/presentation/__init__.py",
+    "nba_bot/bot/presentation/formatters/__init__.py",
+    "nba_bot/bot/services/player_stats_sync.py",
+    "nba_bot/bot/services/season_coverage.py",
+    "nba_bot/bot/utils/__init__.py",
+    "nba_bot/test_search.py"
+  ],
+  "handler_direct_network_calls": [],
+  "secret_findings": [
+    [
+      "nba_bot/scripts/repair_remaining_history.py",
+      "token = \""
+    ]
+  ]
+}

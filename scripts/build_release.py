@@ -13,6 +13,7 @@ REQUIRED_FILES = (
     "nba_bot/requirements-runtime.txt",
     "nba_bot/scripts/check_runtime_health.py",
     "nba_bot/scripts/backup_primary.py",
+    "nba_bot/scripts/prune_sync_jobs.py",
     "nba_bot/data/sources/team-finance-thresholds.json",
     "deploy/nba-bot.service",
     "deploy/environment.example",
