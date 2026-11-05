@@ -3,6 +3,8 @@
 import ast
 import asyncio
 import inspect
+import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -111,6 +113,33 @@ async def test_two_live_renderers_use_their_explicit_dependencies():
     )
     assert "12.10 23:00 МСК" in outputs[0].text
     assert "13.10 02:00 МСК" in outputs[1].text
+
+
+@pytest.mark.parametrize(
+    ("section", "callback"),
+    [
+        ("archive", "ArchiveNavCallback"),
+        ("comparison", "CompareNavCallback"),
+        ("glossary", "GlossaryNavCallback"),
+        ("live", "ScoreboardNavCallback"),
+        ("players", "PlayerNavCallback"),
+        ("teams", "TeamNavCallback"),
+    ],
+)
+def test_section_keyboards_import_directly_in_fresh_process(section, callback):
+    code = (
+        f"from bot.{section}.keyboards import {callback} as direct\n"
+        f"from bot.keyboards import {callback} as exported\n"
+        "assert direct is exported\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_architecture_import_and_handler_boundaries():
