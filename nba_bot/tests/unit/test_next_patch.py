@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from bot.handlers.team import callback_toggle_favorite
-from bot.keyboards.team import TeamNavCallback
+from bot.teams.handlers import callback_toggle_favorite
+from bot.teams.keyboards import TeamNavCallback
 from bot.schemas.scoreboard import ScoreboardDTO
 from bot.services.source_observation import TransportEvidence
 from bot.services.source_publication import build_source_observation
@@ -90,7 +90,7 @@ async def test_schedule_membership_certificate_without_box_statistics(source, co
 
 
 def test_season_sections_keep_percent_units_and_unknowns():
-    from bot.presentation.season_sections import display_number, season_sections
+    from bot.players.season_report import display_number, season_sections
     from bot.schemas.stats import (
         PlayerAdvancedStatsDTO,
         PlayerBioDTO,
@@ -137,7 +137,7 @@ def test_coverage_distinguishes_presence_from_truth(
 
 
 def test_legacy_box_retains_zero_and_missing_optional_counts():
-    from bot.services.nba_response_parsers import parse_v2_boxscore
+    from bot.live.response_parsers import parse_v2_boxscore
 
     headers = [
         "TEAM_ID",
@@ -182,7 +182,7 @@ def test_legacy_box_retains_zero_and_missing_optional_counts():
 
 
 def test_historical_keyboard_keeps_negative_id_and_00():
-    from bot.keyboards.team import get_team_roster_kb
+    from bot.teams.keyboards import get_team_roster_kb
     from bot.schemas.team import RosterPlayerDTO
 
     kb = get_team_roster_kb(
@@ -224,8 +224,8 @@ def test_keyboard_modules_do_not_access_storage():
 def test_archive_card_callback_keeps_page_and_fits_negative_identity():
     from types import SimpleNamespace
 
-    from bot.keyboards.archive import ArchiveRosterCallback, get_archive_roster_kb
-    from bot.keyboards.player import PlayerNavCallback, get_player_card_kb
+    from bot.archive.keyboards import ArchiveRosterCallback, get_archive_roster_kb
+    from bot.players.keyboards import PlayerNavCallback, get_player_card_kb
     players = [SimpleNamespace(player_id=-68285777462839, full_name="Bill Gabor", position="G")] * 9
     keyboard = get_archive_roster_kb(1610612738, "1950-51", players, page=2)
     data = PlayerNavCallback.unpack(keyboard.inline_keyboard[0][0].callback_data)

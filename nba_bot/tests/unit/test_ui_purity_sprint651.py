@@ -7,11 +7,11 @@ from bot.analytics.rules.playoffs_history import (
     build_playoffs_summary,
     resolve_team_tricode,
 )
-from bot.handlers.archive import (
+from bot.archive.handlers import (
     callback_archive_all_nba,
     callback_archive_standings,
 )
-from bot.keyboards.archive import (
+from bot.archive.keyboards import (
     ArchiveNavCallback,
     ArchivePlayoffsCallback,
     ArchiveStandingsCallback,
@@ -91,8 +91,8 @@ def test_get_all_nba_kb_filters_mock_players_and_hides_player_buttons_when_empty
 @pytest.mark.asyncio
 async def test_callback_archive_all_nba_shows_notice_when_empty(monkeypatch):
     """Verify that callback_archive_all_nba and callback_archive_all_star display historical notices appropriately."""
-    from bot.handlers import archive as archive_handler
-    from bot.handlers.archive import callback_archive_all_star
+    import bot.archive.handlers as archive_handler
+    from bot.archive.handlers import callback_archive_all_star
 
     dummy_player = AllNBAPlayerDTO(player_id=999, full_name="All-NBA Guard 1", position="G", team_abbreviation="NBA")
     dummy_team = AllNBATeamDTO(season="1950-51", team_number=1, players=[dummy_player])
@@ -165,7 +165,7 @@ def test_archive_standings_keyboard_conference_toggle():
 @pytest.mark.asyncio
 async def test_callback_archive_standings_full_15_teams_east(monkeypatch):
     """Verify that callback_archive_standings displays all 15 teams of Eastern conference."""
-    from bot.handlers import archive as archive_handler
+    import bot.archive.handlers as archive_handler
 
     east_teams = [
         TeamStandingEntryDTO(team_id=100 + i, conference="East", rank=i, team_name=f"East Team {i}", abbreviation=f"E{i:02d}", wins=60 - 2 * i, losses=22 + 2 * i, win_pct=0.6, games_back=i * 2.0, streak="W1")
@@ -199,7 +199,7 @@ async def test_callback_archive_standings_full_15_teams_east(monkeypatch):
 @pytest.mark.asyncio
 async def test_callback_archive_standings_full_15_teams_west(monkeypatch):
     """Verify that callback_archive_standings displays all 15 teams of Western conference."""
-    from bot.handlers import archive as archive_handler
+    import bot.archive.handlers as archive_handler
 
     east_teams = [
         TeamStandingEntryDTO(team_id=100 + i, conference="East", rank=i, team_name=f"East Team {i}", abbreviation=f"E{i:02d}", wins=60 - 2 * i, losses=22 + 2 * i, win_pct=0.6, games_back=i * 2.0, streak="W1")
@@ -232,7 +232,7 @@ async def test_callback_archive_standings_full_15_teams_west(monkeypatch):
 @pytest.mark.asyncio
 async def test_callback_archive_standings_default_champion_conference(monkeypatch):
     """Verify that default conference resolution selects West for GSW champion (2017-18)."""
-    from bot.handlers import archive as archive_handler
+    import bot.archive.handlers as archive_handler
 
     west_teams = [
         TeamStandingEntryDTO(team_id=1610612745, conference="West", rank=1, team_name="Houston Rockets", abbreviation="HOU", wins=65, losses=17, win_pct=0.793, games_back=0.0, streak="W1"),

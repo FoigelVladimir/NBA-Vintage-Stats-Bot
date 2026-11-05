@@ -32,8 +32,8 @@ from bot.analytics.rules.playoffs_history import (
     build_playoffs_summary,
 )
 from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
-from bot.handlers.archive import format_season_card_text
-from bot.keyboards.archive import get_season_card_kb
+from bot.archive.handlers import format_season_card_text
+from bot.archive.keyboards import get_season_card_kb
 
 
 def test_seasons_2024_25_and_2025_26_champions_in_seed_data():
@@ -196,7 +196,7 @@ def test_seasons_2024_25_and_2025_26_playoffs_full_15_series():
 
 def test_seasons_2024_25_and_2025_26_all_star_game_protocols():
     """Verify ASG 2025 (Curry MVP, 41-25) and ASG 2026 (Edwards MVP, 47-21) with full 3-team rosters and tournament brackets."""
-    from bot.keyboards.archive import get_all_star_kb
+    from bot.archive.keyboards import get_all_star_kb
 
     # 2025 (2024-25): 3 Teams (Team Shaq, Team Chuck, Team Kenny)
     asg_25 = get_all_star_summary("2024-25")

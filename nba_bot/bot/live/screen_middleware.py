@@ -2,7 +2,7 @@
 from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery
 
-from bot.services.live_screen_updates import live_screen_updates
+from bot.live.screen_updates import live_screen_updates
 
 
 class LiveViewMiddleware(BaseMiddleware):

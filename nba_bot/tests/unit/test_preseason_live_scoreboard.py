@@ -2,8 +2,8 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
-from bot.handlers.scoreboard import callback_scoreboard_box_score, set_scoreboard_stats_provider
-from bot.keyboards.scoreboard import BoxScoreNavCallback
+from bot.live.handlers import callback_scoreboard_box_score, set_scoreboard_stats_provider
+from bot.live.keyboards import BoxScoreNavCallback
 from bot.schemas.scoreboard import (
     BoxScorePlayerItemDTO,
     GameBoxScoreDTO,

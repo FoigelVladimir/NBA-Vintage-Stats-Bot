@@ -6,8 +6,8 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 
-from bot.handlers import compare as compare_module
-from bot.handlers import player as player_module
+import bot.comparison.handlers as compare_module
+import bot.players.handlers as player_module
 from bot.keyboards import (
     CompareNavCallback,
     PlayerNavCallback,
@@ -17,7 +17,7 @@ from bot.keyboards import (
 )
 from bot.presentation.grid_formatter import MAX_GRID_WIDTH
 from bot.services.official_analytics_service import OfficialAnalyticsService
-from bot.services.player_search import PlayerSearchService
+from bot.players.search import PlayerSearchService
 from tests.conftest import MockStatsProvider, create_mock_callback, create_mock_message
 
 

@@ -42,7 +42,7 @@ _handler_test_modules = install()
 from bot.handlers.common import player_search_service, router as common_router
 from bot.middlewares.db import DatabaseSessionMiddleware
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
-from bot.services.player_search import PlayerSearchService
+from bot.players.search import PlayerSearchService
 from bot.services.nba_api_adapter import NBAApiAdapter
 
 SAMPLE_PLAYERS_DATA = [
@@ -257,7 +257,7 @@ async def isolate_adapter_persistence(test_session, monkeypatch):
 def isolate_live_cdn_transport(monkeypatch):
     """Offline tests must explicitly mock CDN; never contact today's real games."""
     from bot.services.base_stats_provider import StatsServiceUnavailableError
-    monkeypatch.setattr("bot.services.live_cdn.fetch_json", AsyncMock(side_effect=
+    monkeypatch.setattr("bot.live.cdn_client.fetch_json", AsyncMock(side_effect=
         StatsServiceUnavailableError("Unmocked CDN request in offline test")))
 
 

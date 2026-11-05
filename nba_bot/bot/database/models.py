@@ -1,9 +1,24 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, JSON, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, synonym
 
 from bot.database.base import Base
+
+
+class PlayerSeasonMissedGames(Base):
+    """Reviewed coverage and derived count for one player, season and phase."""
+
+    __tablename__ = "player_season_missed_games"
+
+    player_id: Mapped[int] = mapped_column(
+        ForeignKey("players.id", ondelete="CASCADE"), primary_key=True
+    )
+    season: Mapped[str] = mapped_column(String(7), primary_key=True)
+    phase: Mapped[str] = mapped_column(String(8), primary_key=True)
+    through: Mapped[date] = mapped_column(Date)
+    missed_games: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[dict] = mapped_column(JSON)
 
 
 class LivePlayerGame(Base):

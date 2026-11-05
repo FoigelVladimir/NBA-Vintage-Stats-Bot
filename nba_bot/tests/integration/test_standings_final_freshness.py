@@ -91,7 +91,7 @@ async def test_local_screen_marks_lag_and_preserves_source_retry(test_session_ma
     local = LocalStatsProvider(session_factory=test_session_maker, notify=Mock())
     result = await local.get_standings()
     assert result.is_stale and result.west[0].wins == 0
-    from bot.handlers.team import format_standings_text
+    from bot.teams.handlers import format_standings_text
     assert "может не учитывать последние матчи" in format_standings_text("West", result)
     async with test_session_maker() as session:
         job = await session.scalar(select(SyncJob).where(SyncJob.operation == "get_standings"))
@@ -127,8 +127,8 @@ async def test_autonomous_refresh_even_after_daily_marker_completed(test_session
 @pytest.mark.asyncio
 async def test_idle_maintenance_wakes_without_reopening_source_polling():
     from bot.schemas.scoreboard import ScoreboardDTO
-    from bot.services.durable_live_scheduler import DurableLiveScheduler
-    from bot.services.live_daemon import LiveDaemon, LiveFSMState
+    from bot.live.scheduler import DurableLiveScheduler
+    from bot.live.polling import LiveDaemon, LiveFSMState
 
     async def board(day, **kwargs):
         return ScoreboardDTO(date_str=day, fresh_until=datetime.now(timezone.utc) + timedelta(hours=1))

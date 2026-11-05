@@ -5,7 +5,7 @@ from typing import Any, Sequence
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from bot.keyboards.archive import (
+from bot.archive.keyboards import (
     ArchiveDefensiveCallback,
     ArchiveDraftCallback,
     ArchiveNavCallback,
@@ -28,25 +28,27 @@ from bot.keyboards.archive import (
     get_decades_kb,
     get_season_card_kb,
 )
-from bot.keyboards.glossary import (
+from bot.glossary.keyboards import (
     GlossaryNavCallback,
     get_glossary_overview_kb,
     get_metric_detail_kb,
 )
-from bot.keyboards.player import (
-    CompareNavCallback,
+from bot.players.keyboards import (
     PlayerNavCallback,
     get_advanced_stats_kb,
     get_back_to_card_kb,
-    get_compare_cancel_kb,
-    get_compare_candidates_kb,
-    get_compare_mode_kb,
-    get_compare_screen_kb,
     get_gamelog_kb,
     get_player_card_kb,
     get_seasons_paginator_kb,
 )
-from bot.keyboards.team import (
+from bot.comparison.keyboards import (
+    CompareNavCallback,
+    get_compare_cancel_kb,
+    get_compare_candidates_kb,
+    get_compare_mode_kb,
+    get_compare_screen_kb,
+)
+from bot.teams.keyboards import (
     TEAM_EMOJIS,
     TeamNavCallback,
     TeamRatingsCallback,
@@ -59,7 +61,7 @@ from bot.keyboards.team import (
     get_team_stats_kb,
     get_teams_hub_kb,
 )
-from bot.keyboards.scoreboard import (
+from bot.live.keyboards import (
     BoxScoreNavCallback,
     ScoreboardNavCallback,
     ScoreboardTeamChoiceCallback,

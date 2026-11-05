@@ -52,7 +52,7 @@ def audit(database):
                 result["verification_scope"] = "Comparison against separately inspected primary publication. Independence of all upstream source lineages is not established."
                 if item["kind"] == "season":
                     from bot.analytics.rules.awards_history import get_season_awards
-                    from bot.handlers.archive import format_season_card_text
+                    from bot.archive.handlers import format_season_card_text
                     screen = format_season_card_text(item["season"], actual["champion_name"], actual["runner_up_name"], actual["finals_score"],
                         season_mvp=actual["season_mvp"], finals_mvp=actual["finals_mvp"], awards=get_season_awards(item["season"]))
                     result["screen_values_present"] = all(str(v).casefold() in screen.casefold() for v in item["values"].values())

@@ -36,15 +36,15 @@ from bot.database.session import (
 from bot.loader import bot, dp
 from bot.middlewares.data_status import DataStatusMiddleware
 from bot.middlewares.db import DatabaseSessionMiddleware
-from bot.middlewares.live_view import LiveViewMiddleware
+from bot.live.screen_middleware import LiveViewMiddleware
 from bot.middlewares.throttling import ThrottlingMiddleware
 from bot.services.background_sync import BackgroundSyncWorker
 from bot.services.handler_services import HandlerServices
-from bot.services.live_daemon import live_daemon
-from bot.services.live_screen_updates import live_screen_updates
+from bot.live.polling import live_daemon
+from bot.live.screen_updates import live_screen_updates
 from bot.services.nba_api_adapter import NBAApiAdapter
 from bot.services.official_analytics_service import OfficialAnalyticsService
-from bot.services.player_search import PlayerSearchService
+from bot.players.search import PlayerSearchService
 
 
 def configure_stats_provider(provider: NBAApiAdapter, search: PlayerSearchService) -> BackgroundSyncWorker:
@@ -153,7 +153,7 @@ async def _run_bot() -> None:
         sync_worker = configure_stats_provider(source_provider, player_search_service)
         sync_worker.start()
         live_daemon.start()
-        from bot.handlers.scoreboard import render_live_view
+        from bot.live.handlers import render_live_view
         live_screen_updates.start(bot, partial(render_live_view, services=dp["services"]))
         from bot.services.operational_monitor import OperationalMonitor
         monitor = OperationalMonitor(sync_worker)

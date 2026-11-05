@@ -382,7 +382,7 @@ def get_archive_roster_kb(
     page_size: int = 8,
 ) -> InlineKeyboardMarkup:
     """Build interactive paginated keyboard for historical team roster with player links."""
-    from bot.keyboards.player import PlayerNavCallback
+    from bot.players.keyboards import PlayerNavCallback
 
     total_players = len(players)
     total_pages = max(1, (total_players + page_size - 1) // page_size)
@@ -486,7 +486,7 @@ def get_all_nba_kb(
 ) -> InlineKeyboardMarkup:
     """Build interactive keyboard with clickable player buttons leading to player cards."""
     clean_season = season_id.replace("-", "_")
-    from bot.keyboards.player import PlayerNavCallback
+    from bot.players.keyboards import PlayerNavCallback
 
     buttons: list[list[InlineKeyboardButton]] = []
 
@@ -540,7 +540,7 @@ def get_all_star_kb(
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for All-Star Game summary screen with interactive participant cards."""
     clean_season = season_id.replace("-", "_")
-    from bot.keyboards.player import PlayerNavCallback
+    from bot.players.keyboards import PlayerNavCallback
 
     clean_decade = decade.replace(" ", "")
     buttons: list[list[InlineKeyboardButton]] = []
@@ -607,7 +607,7 @@ def get_all_rookie_kb(
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for All-Rookie 1st team with player profile buttons."""
     clean_season = season_id.replace("-", "_")
-    from bot.keyboards.player import PlayerNavCallback
+    from bot.players.keyboards import PlayerNavCallback
 
     clean_decade = decade.replace(" ", "")
     buttons: list[list[InlineKeyboardButton]] = []
@@ -659,7 +659,7 @@ def get_all_defensive_kb(
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for All-Defensive 1st & 2nd teams with separated player buttons."""
     clean_season = season_id.replace("-", "_")
-    from bot.keyboards.player import PlayerNavCallback
+    from bot.players.keyboards import PlayerNavCallback
 
     clean_decade = decade.replace(" ", "")
     buttons: list[list[InlineKeyboardButton]] = []
@@ -872,7 +872,7 @@ def get_archive_draft_kb(
 ) -> InlineKeyboardMarkup:
     """Build interactive navigation keyboard for Draft History Hub with round toggles, pagination, and player cards."""
     clean_season = season_id.replace("-", "_")
-    from bot.keyboards.player import PlayerNavCallback
+    from bot.players.keyboards import PlayerNavCallback
 
     round_picks = [p for p in draft.picks if (p.round_num or 0) == round_num]
     total_pages = max(1, (len(round_picks) + per_page - 1) // per_page)

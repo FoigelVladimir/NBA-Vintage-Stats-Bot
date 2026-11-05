@@ -18,7 +18,7 @@ async def exercise(database):
     requests.sessions.Session.request=denied
     from bot.services.local_stats_provider import LocalStatsProvider
     from bot.services.official_analytics_service import OfficialAnalyticsService
-    from bot.handlers.player import format_season_detail, format_career_view
+    from bot.players.handlers import format_season_detail, format_career_view
     from bot.presentation.grid_formatter import format_draft_page, format_head_to_head_screen
     from bot.database.session import engine, write_engine
     provider=LocalStatsProvider()

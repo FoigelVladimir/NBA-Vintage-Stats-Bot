@@ -267,7 +267,7 @@ def test_ast_to_tov_and_pie_zero_division_guard():
 
 def test_format_game_log_display_helper():
     """Verify 2-line game log layout with proper date and badge formatting."""
-    from bot.handlers.player import _format_log_date, format_game_log
+    from bot.players.handlers import _format_log_date, format_game_log
     from bot.schemas.stats import PlayerBioDTO
 
     bio = PlayerBioDTO(

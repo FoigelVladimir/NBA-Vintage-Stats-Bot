@@ -15,7 +15,7 @@ class PostGameRefreshScheduler:
     async def schedule(self, day: str, *, delay: int = 900):
         from bot.schemas.batch_validation import BatchValidationReport
         from bot.schemas.operations import current_season, request_key
-        from bot.services.live_request_window import final_recovery_allowed
+        from bot.live.request_window import final_recovery_allowed
 
         target = date.fromisoformat(day.removeprefix("cron:"))
         year = target.year if target.month >= 7 else target.year - 1

@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from bot.presentation.grid_formatter import format_scoreboard_view
-from bot.keyboards.scoreboard import ScoreboardNavCallback, get_scoreboard_kb
+from bot.live.keyboards import ScoreboardNavCallback, get_scoreboard_kb
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.nba_api_adapter import parse_game_start_time
 

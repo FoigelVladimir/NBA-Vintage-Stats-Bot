@@ -44,8 +44,8 @@ def test_no_fake_complete_league_or_ambiguous_current_contract():
 
 
 def test_finance_navigation_round_trips():
-    from bot.keyboards.player import get_player_card_kb
-    from bot.keyboards.team import TeamNavCallback
+    from bot.players.keyboards import get_player_card_kb
+    from bot.teams.keyboards import TeamNavCallback
     kb = get_player_card_kb(2544, True, back_to="pay_1610612738_2")
     callbacks = [b.callback_data for row in kb.inline_keyboard for b in row]
     target = next(cb for cb in callbacks if cb.startswith("team:payroll:"))
@@ -53,7 +53,7 @@ def test_finance_navigation_round_trips():
 
 
 def test_removed_history_is_absent_from_team_navigation():
-    from bot.keyboards.team import get_teams_hub_kb, get_team_card_kb, TeamNavCallback
+    from bot.teams.keyboards import get_teams_hub_kb, get_team_card_kb, TeamNavCallback
     for keyboard in (get_teams_hub_kb(), get_team_card_kb(1610612738)):
         for row in keyboard.inline_keyboard:
             for button in row:

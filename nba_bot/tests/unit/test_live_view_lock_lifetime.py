@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from bot.services.live_screen_updates import LiveScreenUpdates
+from bot.live.screen_updates import LiveScreenUpdates
 
 
 @pytest.mark.asyncio

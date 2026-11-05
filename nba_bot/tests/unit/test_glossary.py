@@ -7,7 +7,7 @@ from bot.analytics.glossary import (
     get_all_explanations,
     get_metric_explanation,
 )
-from bot.handlers.glossary import format_glossary_hub, format_metric_detail
+from bot.glossary.handlers import format_glossary_hub, format_metric_detail
 from bot.schemas.glossary import MetricExplanationDTO
 
 

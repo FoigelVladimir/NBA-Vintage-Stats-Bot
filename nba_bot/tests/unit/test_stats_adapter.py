@@ -1,6 +1,6 @@
 """Unit tests for stats calculations, parsing, and pagination logic."""
 import pytest
-from bot.keyboards.player import get_seasons_paginator_kb
+from bot.players.keyboards import get_seasons_paginator_kb
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,

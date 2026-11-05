@@ -474,7 +474,7 @@ async def callback_team_seasons(
         )
     if pages:
         buttons.append(pages)
-    from bot.keyboards.team import get_team_section_back_kb
+    from bot.teams.keyboards import get_team_section_back_kb
 
     buttons.extend(
         get_team_section_back_kb(

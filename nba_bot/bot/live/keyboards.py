@@ -5,7 +5,7 @@ from typing import Any, Optional
 from bot.keyboards.callback_cache import CachedCallbackData as CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from bot.keyboards.team import TEAM_EMOJIS
+from bot.teams.keyboards import TEAM_EMOJIS
 from bot.schemas.scoreboard import GameScoreEntryDTO, ScoreboardDTO
 
 
@@ -167,7 +167,7 @@ def get_box_score_kb(
     date_str: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     """Build navigation keyboard for box score with team toggle, pagination, and player links."""
-    from bot.keyboards.player import PlayerNavCallback
+    from bot.players.keyboards import PlayerNavCallback
 
     game_id = getattr(game_box, "game_id", "")
     game_date = date_str or getattr(game_box, "game_date", "")

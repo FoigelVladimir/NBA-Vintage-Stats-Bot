@@ -68,7 +68,7 @@ async def handle_search_button(message: Message) -> None:
 @router.message(InlineMagicFilter(F.text == "🏀 Команды"))
 async def handle_teams_button(message: Message) -> None:
     """Delegate to Teams Hub handler."""
-    from bot.handlers.team import cmd_teams_hub
+    from bot.teams.handlers import cmd_teams_hub
 
     await cmd_teams_hub(message)
 
@@ -76,7 +76,7 @@ async def handle_teams_button(message: Message) -> None:
 @router.message(InlineMagicFilter(F.text.in_({"📦 Архив сезонов", "📜 Архив сезонов"})))
 async def handle_archive_button(message: Message) -> None:
     """Delegate to Historical Archive Hub handler."""
-    from bot.handlers.archive import cmd_archive_menu
+    from bot.archive.handlers import cmd_archive_menu
 
     await cmd_archive_menu(message)
 
@@ -86,7 +86,7 @@ async def handle_archive_button(message: Message) -> None:
 )
 async def handle_glossary_button(message: Message) -> None:
     """Delegate to Metrics Glossary Hub handler."""
-    from bot.handlers.glossary import handle_glossary_command
+    from bot.glossary.handlers import handle_glossary_command
 
     await handle_glossary_command(message)
 
@@ -115,7 +115,7 @@ async def handle_player_callback(
         return
 
     await callback.answer()
-    from bot.handlers.player import send_player_card
+    from bot.players.handlers import send_player_card
 
     await send_player_card(
         callback.message, player_id=player_id, is_edit=False, services=services

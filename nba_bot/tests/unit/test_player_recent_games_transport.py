@@ -3,13 +3,13 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from bot.keyboards.player import PlayerNavCallback, get_player_card_kb
+from bot.players.keyboards import PlayerNavCallback, get_player_card_kb
 from bot.services import nba_api_adapter as module
 from bot.services.cache_service import CacheService
 
 
 def test_latest_games_identify_each_actual_season():
-    from bot.handlers.player import format_game_log
+    from bot.players.handlers import format_game_log
     from bot.schemas.stats import GameLogEntryDTO, PlayerBioDTO
     bio = PlayerBioDTO(player_id=2544, name="Active Player", photo_url="", is_active=True)
     entries = [GameLogEntryDTO(game_id=game, game_date=day, matchup="LAL vs. GSW", season_id=season)

@@ -19,7 +19,7 @@ from bot.database.repositories.user_preference_repository import (
 )
 from bot.domain.game_time import moscow_start
 from bot.filters import InlineMagicFilter
-from bot.keyboards.scoreboard import (
+from bot.live.keyboards import (
     BoxScoreNavCallback,
     ScoreboardNavCallback,
     ScoreboardTeamChoiceCallback,
@@ -27,7 +27,7 @@ from bot.keyboards.scoreboard import (
     get_game_detail_kb,
     get_scoreboard_kb,
 )
-from bot.keyboards.team import TEAM_EMOJIS, get_team_card_kb
+from bot.teams.keyboards import TEAM_EMOJIS, get_team_card_kb
 from bot.presentation.grid_formatter import (
     format_box_score_page,
     format_game_linescore_table,
@@ -36,7 +36,7 @@ from bot.presentation.grid_formatter import (
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.handler_services import HandlerServices
-from bot.services.live_screen_updates import (
+from bot.live.screen_updates import (
     LiveView,
     RenderedLiveView,
     live_screen_updates,
@@ -262,7 +262,7 @@ async def callback_scoreboard_game_detail(
 
     # Track interest in this game for live daemon box-score priority
     if game_id:
-        from bot.services.live_daemon import live_daemon
+        from bot.live.polling import live_daemon
 
         live_daemon.mark_game_watched(game_id)
 
@@ -435,7 +435,7 @@ async def callback_scoreboard_team_jump(
         if pref and pref.favorite_team_id == team_id:
             is_fav = True
 
-    from bot.handlers.team import format_team_card_text
+    from bot.teams.handlers import format_team_card_text
 
     text = format_team_card_text(
         team_name=team.full_name,
@@ -495,7 +495,7 @@ async def callback_scoreboard_box_score(
     )
 
     if game_id:
-        from bot.services.live_daemon import live_daemon
+        from bot.live.polling import live_daemon
 
         live_daemon.mark_game_watched(game_id)
 
@@ -625,7 +625,7 @@ async def render_live_view(
 ) -> RenderedLiveView:
     """Only local reads: transport work remains in the durable background queue."""
     from bot.presentation.grid_formatter import format_live_scoreboard_header
-    from bot.services.live_daemon import live_daemon
+    from bot.live.polling import live_daemon
 
     if view.game_id:
         live_daemon.mark_game_watched(view.game_id)

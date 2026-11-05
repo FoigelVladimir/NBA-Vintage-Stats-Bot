@@ -25,7 +25,7 @@ from bot.schemas.stats import GameLogEntryDTO
 from bot.schemas.sync import RetentionPolicy, SnapshotInput
 from bot.services.local_stats_provider import LocalStatsProvider
 from bot.services.player_batch_validation import validate_daily_games
-from bot.services.postgame_refresh import PostGameRefreshScheduler
+from bot.live.postgame_refresh import PostGameRefreshScheduler
 from bot.services.snapshot_publication import SnapshotPublicationService
 from sqlalchemy import func, select
 from test_durable_sync_storage import storage as _storage

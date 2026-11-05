@@ -8,11 +8,11 @@ from bot.analytics.rules.all_star_history import (
     get_all_star_history_record,
     get_all_star_summary,
 )
-from bot.handlers.archive import (
+from bot.archive.handlers import (
     callback_archive_all_star,
     format_season_card_text,
 )
-from bot.keyboards.archive import ArchiveNavCallback
+from bot.archive.keyboards import ArchiveNavCallback
 from tests.conftest import create_mock_callback
 
 

@@ -2,14 +2,14 @@
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 
-from bot.keyboards.archive import (
+from bot.archive.keyboards import (
     ArchiveNavCallback,
     ArchivePlayoffsCallback,
     ArchiveRookieCallback,
     ArchiveDefensiveCallback,
     get_season_card_kb,
 )
-from bot.handlers.archive import (
+from bot.archive.handlers import (
     callback_archive_all_nba,
     callback_archive_all_rookie,
     callback_archive_all_defensive,

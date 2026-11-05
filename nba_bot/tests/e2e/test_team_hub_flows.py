@@ -4,8 +4,8 @@ import pytest
 
 from bot.database.models import Team
 from bot.database.repositories.team import TeamRepository
-from bot.handlers.player import handle_player_nav_callback, set_stats_provider
-from bot.handlers.team import (
+from bot.players.handlers import handle_player_nav_callback, set_stats_provider
+from bot.teams.handlers import (
     callback_conference_teams,
     callback_main_menu,
     callback_standings,
@@ -16,8 +16,8 @@ from bot.handlers.team import (
     cmd_teams_hub,
     set_team_stats_provider,
 )
-from bot.keyboards.player import PlayerNavCallback
-from bot.keyboards.team import TeamNavCallback
+from bot.players.keyboards import PlayerNavCallback
+from bot.teams.keyboards import TeamNavCallback
 from bot.services.base_stats_provider import BaseStatsProvider, StatsServiceUnavailableError
 from tests.conftest import MockStatsProvider, create_mock_callback, create_mock_message
 

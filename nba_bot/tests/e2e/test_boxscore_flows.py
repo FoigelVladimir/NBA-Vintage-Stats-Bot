@@ -2,17 +2,17 @@
 import pytest
 from unittest.mock import AsyncMock
 
-from bot.handlers.scoreboard import (
+from bot.live.handlers import (
     callback_scoreboard_box_score,
     callback_scoreboard_game_detail,
     set_scoreboard_stats_provider,
 )
-from bot.handlers import player as player_module
-from bot.keyboards.scoreboard import (
+import bot.players.handlers as player_module
+from bot.live.keyboards import (
     BoxScoreNavCallback,
     ScoreboardNavCallback,
 )
-from bot.keyboards.player import PlayerNavCallback
+from bot.players.keyboards import PlayerNavCallback
 from tests.conftest import MockStatsProvider, create_mock_callback, create_mock_message
 from bot.schemas.scoreboard import GameBoxScoreDTO, TeamBoxScoreDTO
 

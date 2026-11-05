@@ -96,7 +96,7 @@ class BackgroundSyncWorker:
                 async with self.session_factory() as session:
                     await SyncRepository(session).finish(job, error_code="unsupported_operation", max_attempts=1)
                 return True
-            from bot.services.live_request_window import live_request_allowed, final_recovery_allowed
+            from bot.live.request_window import live_request_allowed, final_recovery_allowed
 
             async with self.session_factory() as session:
                 repo = SyncRepository(session)
@@ -158,8 +158,8 @@ class BackgroundSyncWorker:
                 from bot.services.active_career_source import (
                     CareerAbsenceUnconfirmedError,
                 )
-                from bot.services.nba_web_boxscore import UnsynchronizedBoxScoreError
-                from bot.services.raw_boxscore import BoxScoreReferencePendingError
+                from bot.live.web_boxscore import UnsynchronizedBoxScoreError
+                from bot.live.boxscore_contract import BoxScoreReferencePendingError
                 if isinstance(exc, CareerAbsenceUnconfirmedError):
                     await SyncRepository(session).finish(job, error_code="career_absence_unconfirmed",
                         network_attempts=initial - budget.remaining,

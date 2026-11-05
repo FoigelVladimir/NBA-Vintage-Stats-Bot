@@ -5,7 +5,7 @@ import time
 import pytest
 from bot.services.local_stats_provider import LocalStatsProvider
 from bot.presentation.grid_formatter import format_playoffs_summary_view, format_all_star_summary_view
-from bot.handlers.team import format_standings_text
+from bot.teams.handlers import format_standings_text
 
 
 @pytest.mark.asyncio

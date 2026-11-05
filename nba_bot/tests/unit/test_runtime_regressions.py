@@ -10,7 +10,7 @@ from bot.schemas.scoreboard import (
     BoxScorePlayerItemDTO, GameBoxScoreDTO, GameScoreEntryDTO, GameStatus,
     ScoreboardDTO, TeamBoxScoreDTO,
 )
-from bot.services.live_daemon import LiveDaemon, LiveFSMState
+from bot.live.polling import LiveDaemon, LiveFSMState
 from bot.services.nba_api_adapter import NBAApiAdapter
 
 
@@ -94,7 +94,7 @@ async def test_postgame_uses_real_provider_methods_and_evicts_stale_slices(monke
     monkeypatch.setattr(provider, "get_game_box_score", AsyncMock(return_value=box))
     monkeypatch.setattr(provider, "get_career_stats", AsyncMock())
     monkeypatch.setattr(provider, "refresh_league_team_ratings", AsyncMock())
-    monkeypatch.setattr("bot.services.live_daemon.asyncio.sleep", AsyncMock())
+    monkeypatch.setattr("bot.live.polling.asyncio.sleep", AsyncMock())
     await provider.cache.set("stats:42:career_raw", {"stale": True})
     await provider.cache.set("stats:42:current_season", {"stale": True})
     await provider.cache.set("stats:420:career", {"other": True})
@@ -151,7 +151,7 @@ async def test_force_ratings_refresh_bypasses_cache_and_sqlite(monkeypatch):
 
 def test_ui_and_daemon_share_the_same_provider(monkeypatch):
     import main
-    from bot.services.player_search import PlayerSearchService
+    from bot.players.search import PlayerSearchService
     monkeypatch.setattr(main.live_daemon, "stats_provider", main.live_daemon.stats_provider)
     monkeypatch.setattr(main.dp, "workflow_data", dict(main.dp.workflow_data))
     provider = NBAApiAdapter()

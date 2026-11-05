@@ -1,11 +1,11 @@
 """Handlers package exposing all modular routers."""
-from bot.handlers.archive import router as archive_router
+from bot.archive.handlers import router as archive_router
 from bot.handlers.common import router as common_router
-from bot.handlers.compare import router as compare_router
-from bot.handlers.glossary import router as glossary_router
-from bot.handlers.player import router as player_router
-from bot.handlers.scoreboard import router as scoreboard_router
-from bot.handlers.team import router as team_router
+from bot.comparison.handlers import router as compare_router
+from bot.glossary.handlers import router as glossary_router
+from bot.players.handlers import router as player_router
+from bot.live.handlers import router as scoreboard_router
+from bot.teams.handlers import router as team_router
 
 __all__ = [
     "archive_router",

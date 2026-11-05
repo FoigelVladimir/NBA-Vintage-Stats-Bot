@@ -12,6 +12,7 @@ REQUIRED_FILES = (
     "nba_bot/.env.example",
     "nba_bot/requirements-runtime.txt",
     "nba_bot/scripts/check_runtime_health.py",
+    "nba_bot/scripts/import_player_missed_games.py",
     "nba_bot/scripts/backup_primary.py",
     "nba_bot/scripts/prune_sync_jobs.py",
     "nba_bot/data/sources/team-finance-thresholds.json",

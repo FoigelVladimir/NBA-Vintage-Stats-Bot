@@ -8,8 +8,8 @@ from bot.database.repositories.sync import SyncRepository
 from bot.schemas.operations import request_key
 from bot.schemas.sync import SnapshotInput
 from bot.services.base_stats_provider import StatsServiceUnavailableError
-from bot.services.live_daemon import LiveFSMState
-from bot.services.live_policy import (
+from bot.live.polling import LiveFSMState
+from bot.live.update_policy import (
     FINAL_CONFIRMATION_WINDOW,
     PREGAME_LEAD,
     tipoff_window_open,
@@ -20,7 +20,7 @@ class DurableLiveScheduler:
     def __init__(self, local, daemon):
         self.local, self.daemon = local, daemon
         self.next_delay = 5
-        from bot.services.postgame_refresh import PostGameRefreshScheduler
+        from bot.live.postgame_refresh import PostGameRefreshScheduler
 
         self.postgame = PostGameRefreshScheduler(local)
         from bot.services.coverage_schedule import DailyCoverageScheduler
@@ -193,7 +193,7 @@ class DurableLiveScheduler:
                     states.append(LiveFSMState.LIVE_ACTION)
                     await self._refresh("get_scoreboard", {"game_date": date})
                 if phase == "live" and snap:
-                    from bot.services.live_policy import configured_live_policy
+                    from bot.live.update_policy import configured_live_policy
 
                     due = (
                         due

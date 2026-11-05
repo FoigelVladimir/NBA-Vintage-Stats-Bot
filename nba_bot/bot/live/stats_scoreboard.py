@@ -6,32 +6,11 @@ import time
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 import requests
-from urllib.parse import urlsplit
 
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 
 logger = logging.getLogger(__name__)
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
-
-
-class CheckedStatsSession(requests.Session):
-    """The SDK normally hides HTTP failures behind a JSON error; preserve the status."""
-    def send(self, request: requests.PreparedRequest, **kwargs: object) -> requests.Response:
-        started = time.monotonic()
-        response = super().send(request, **kwargs)
-        endpoint = urlsplit(request.url or "").path.rsplit("/", 1)[-1]
-        logger.info("[STATS HTTP] endpoint=%s http=%s duration_ms=%d", endpoint,
-            response.status_code, (time.monotonic()-started)*1000)
-        response.raise_for_status()
-        return response
-
-
-def install_checked_stats_session() -> None:
-    from nba_api.stats.library.http import NBAStatsHTTP
-    if not isinstance(NBAStatsHTTP.get_session(), CheckedStatsSession):
-        session = CheckedStatsSession()
-        session.trust_env = False
-        NBAStatsHTTP.set_session(session)
 
 
 class StatsLiveClient:
@@ -89,7 +68,7 @@ class StatsBoard(BaseModel):
 
 
 def parse_stats_board(body: dict[str, JsonValue], requested_date: str) -> ScoreboardDTO:
-    from bot.services.nba_response_parsers import format_game_clock, _parse_cdn_periods
+    from bot.live.response_parsers import _parse_cdn_periods, format_game_clock
     board = StatsBoard.model_validate(body.get("scoreboard"))
     if board.gameDate[:10] != requested_date:
         raise ValueError("scoreboard date mismatch")

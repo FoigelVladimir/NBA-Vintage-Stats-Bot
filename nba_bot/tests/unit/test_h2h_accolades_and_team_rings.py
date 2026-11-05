@@ -3,9 +3,9 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 
 from bot.analytics.rules.championships_history import TEAM_CHAMPIONSHIPS, get_team_championships
-from bot.handlers.compare import handle_compare_mode_choice
-from bot.handlers.team import format_team_card_text
-from bot.keyboards.player import CompareNavCallback
+from bot.comparison.handlers import handle_compare_mode_choice
+from bot.teams.handlers import format_team_card_text
+from bot.comparison.keyboards import CompareNavCallback
 from bot.presentation.grid_formatter import (
     MAX_GRID_WIDTH,
     _format_accolade_pair,
@@ -108,7 +108,7 @@ def test_h2h_accolades_table_strict_30_chars(lebron_and_curry_dto: HeadToHeadCom
 @pytest.mark.asyncio
 async def test_h2h_season_mode_opens_independent_selector(monkeypatch):
     """Changing modes clears the prior FSM and preserves the selected pair."""
-    from bot.handlers import compare
+    import bot.comparison.handlers as compare
     selector = AsyncMock()
     monkeypatch.setattr(compare, 'show_compare_seasons', selector)
     callback = MagicMock()

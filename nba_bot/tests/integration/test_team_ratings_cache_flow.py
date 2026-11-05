@@ -23,7 +23,7 @@ from bot.presentation.grid_formatter import format_team_ratings_table
 from bot.schemas.team import TeamAdvancedStatsDTO
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.cache_service import CacheService, calculate_team_ratings_ttl
-from bot.services.live_daemon import LiveDaemon
+from bot.live.polling import LiveDaemon
 from bot.services.nba_api_adapter import NBAApiAdapter
 from bot.database.primary_history import rows
 

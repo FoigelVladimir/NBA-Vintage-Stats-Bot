@@ -1,10 +1,10 @@
 """General regressions for period reports, era messages, standings and navigation."""
 from bot.analytics.metric_availability import availability, MetricAvailability
-from bot.handlers.player import format_full_season_detail, season_report_pages
-from bot.handlers.team import format_team_stats_text
-from bot.keyboards.player import get_season_detail_kb, PlayerNavCallback
-from bot.keyboards.glossary import get_glossary_overview_kb
-from bot.keyboards.team import get_team_section_back_kb, TeamNavCallback
+from bot.players.handlers import format_full_season_detail, season_report_pages
+from bot.teams.handlers import format_team_stats_text
+from bot.players.keyboards import get_season_detail_kb, PlayerNavCallback
+from bot.glossary.keyboards import get_glossary_overview_kb
+from bot.teams.keyboards import get_team_section_back_kb, TeamNavCallback
 from bot.presentation.grid_formatter import format_standings_table
 from bot.schemas.stats import PlayerBioDTO, PlayerSeasonStatsDTO, PlayerAdvancedStatsDTO
 from bot.schemas.team import TeamAdvancedStatsDTO
@@ -81,7 +81,7 @@ async def test_season_glossary_return_retains_team_origin():
     from aiogram.fsm.context import FSMContext
     from aiogram.fsm.storage.memory import MemoryStorage
     from aiogram.fsm.storage.base import StorageKey
-    from bot.handlers import player as handler
+    import bot.players.handlers as handler
     from tests.conftest import MockStatsProvider, create_mock_callback, create_mock_message
     previous = handler.stats_provider
     handler.set_stats_provider(MockStatsProvider())

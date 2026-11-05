@@ -1,8 +1,8 @@
 """An empty fallback screen cannot stand in for available archive data under load."""
 import random
 
-from bot.keyboards.archive import ArchiveStandingsCallback
-from bot.keyboards.player import PlayerNavCallback
+from bot.archive.keyboards import ArchiveStandingsCallback
+from bot.players.keyboards import PlayerNavCallback
 from tests.load.scenarios import flows
 
 

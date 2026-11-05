@@ -5,11 +5,11 @@ from aiogram.fsm.context import FSMContext
 
 from bot.database.models import Player
 from bot.database.repositories.player import FORCED_RETIRED_PLAYER_IDS, PlayerRepository
-from bot.handlers.player import format_game_log
-from bot.keyboards.player import get_compare_candidates_kb
+from bot.players.handlers import format_game_log
+from bot.comparison.keyboards import get_compare_candidates_kb
 from bot.schemas.stats import PlayerBioDTO, GameLogEntryDTO
-from bot.services.player_search import PlayerSearchService
-from bot.handlers.compare import handle_second_player_input, ComparisonState
+from bot.players.search import PlayerSearchService
+from bot.comparison.handlers import handle_second_player_input, ComparisonState
 
 
 def test_chris_paul_and_veterans_in_forced_retired_ids():

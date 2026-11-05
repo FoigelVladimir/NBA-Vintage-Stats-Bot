@@ -126,7 +126,7 @@ class LiveDaemon:
                 else LiveFSMState.FINAL_BURST
             )
 
-        from bot.services.live_policy import PREGAME_LEAD
+        from bot.live.update_policy import PREGAME_LEAD
 
         if has_upcoming and soonest_upcoming_seconds <= PREGAME_LEAD.total_seconds():
             return LiveFSMState.PRE_GAME
@@ -137,7 +137,7 @@ class LiveDaemon:
         """Return poll interval in seconds for the given FSM state."""
         target = state or self.state
         if target == LiveFSMState.LIVE_ACTION:
-            from bot.services.live_policy import configured_live_policy
+            from bot.live.update_policy import configured_live_policy
             return configured_live_policy().scoreboard_seconds
         elif target == LiveFSMState.PRE_GAME:
             return 60

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from bot.database.models import SyncJob
-from bot.services.live_policy import CDN_OPERATIONS
+from bot.live.update_policy import CDN_OPERATIONS
 
 
 class LiveRefreshRouter:
@@ -14,7 +14,7 @@ class LiveRefreshRouter:
         from bot.schemas.operations import request_key
 
         key = request_key(operation, arguments)
-        from bot.services.live_request_window import live_request_allowed, final_recovery_allowed
+        from bot.live.request_window import live_request_allowed, final_recovery_allowed
 
         recovery = (operation.removesuffix("_fallback") == "get_game_box_score"
                     and await final_recovery_allowed(repository, arguments))
@@ -23,7 +23,7 @@ class LiveRefreshRouter:
         at = None
         canonical = operation.removesuffix("_fallback")
         if canonical in CDN_OPERATIONS:
-            from bot.services.live_policy import configured_live_policy
+            from bot.live.update_policy import configured_live_policy
             snapshot = await repository.latest(request_key(canonical, arguments))
             if snapshot is not None:
                 policy = configured_live_policy()

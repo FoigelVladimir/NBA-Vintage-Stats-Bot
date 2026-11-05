@@ -10,11 +10,11 @@ from types import SimpleNamespace
 import pytest
 from bot.domain.game_time import moscow_start, parse_eastern_start
 from bot.domain.operation_registry import build_operation_registry
-from bot.handlers.scoreboard import format_game_detail, render_live_view
+from bot.live.handlers import format_game_detail, render_live_view
 from bot.presentation.grid_formatter import format_scoreboard_view, visual_len
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.handler_services import HandlerServices
-from bot.services.live_screen_updates import LiveView
+from bot.live.screen_updates import LiveView
 
 
 def game(start=None, **changes):
@@ -127,7 +127,11 @@ def test_architecture_import_and_handler_boundaries():
                 "aiohttp",
             ),
         ),
-        ("database", ("bot.services", "bot.handlers")),
+        ("database", (
+            "bot.services", "bot.handlers", "bot.archive.handlers",
+            "bot.players.handlers", "bot.teams.handlers", "bot.live.handlers",
+            "bot.comparison.handlers", "bot.glossary.handlers",
+        )),
     ):
         for path in (root / folder).rglob("*.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -138,7 +142,9 @@ def test_architecture_import_and_handler_boundaries():
                     assert all(
                         not alias.name.startswith(forbidden) for alias in node.names
                     ), path
-    for path in (root / "handlers").glob("*.py"):
+    handler_paths = sorted((root / "handlers").glob("*.py"))
+    handler_paths.extend(sorted(root.glob("*/handlers.py")))
+    for path in handler_paths:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
@@ -157,7 +163,7 @@ def test_architecture_import_and_handler_boundaries():
 
 
 def test_pure_v2_parser_preserves_confirmed_starter_position():
-    from bot.services.nba_response_parsers import parse_v2_boxscore
+    from bot.live.response_parsers import parse_v2_boxscore
 
     raw = {
         "resultSets": [
@@ -193,8 +199,9 @@ def test_pure_v2_parser_preserves_confirmed_starter_position():
     assert [p.player_id for p in result.away_team.bench] == [10]
 
 
-def test_response_parsers_have_no_storage_or_network_dependencies():
-    path = Path(__file__).resolve().parents[2] / "bot/services/nba_response_parsers.py"
+@pytest.mark.parametrize("module", ["services/nba_response_parsers.py", "live/response_parsers.py"])
+def test_response_parsers_have_no_storage_or_network_dependencies(module):
+    path = Path(__file__).resolve().parents[2] / "bot" / module
     tree = ast.parse(path.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module:

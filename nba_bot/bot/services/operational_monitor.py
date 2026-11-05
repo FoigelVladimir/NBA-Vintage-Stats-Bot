@@ -29,7 +29,7 @@ def storage_health(database):
         else:
             latest, pauses = [], []
         oldest_pending = db.execute("SELECT min(created_at) FROM sync_jobs WHERE state='pending'").fetchone()[0]
-    from bot.domain.live_health import board_activity
+    from bot.live.health import board_activity
     protocols = {}
     for kind, fetched, fresh, phase, game_day, payload, version in latest:
         if kind == 'get_game_box_score' and version == 'stats-web-v3':
@@ -51,7 +51,7 @@ def storage_health(database):
         is_live = not closed_board and (phase == 'live' or bool(has_live)) and bool(
             game_day and game_day >= (now-timedelta(days=3)).date().isoformat())
         age = (now-stamp).total_seconds()
-        from bot.services.live_policy import configured_live_policy
+        from bot.live.update_policy import configured_live_policy
         policy = configured_live_policy()
         cadence = policy.scoreboard_seconds if kind == 'get_scoreboard' else policy.boxscore_seconds
         overdue = is_live and age > max(90,3*cadence)

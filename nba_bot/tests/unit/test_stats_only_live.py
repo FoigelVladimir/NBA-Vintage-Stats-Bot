@@ -9,7 +9,7 @@ import requests
 from bot.services.nba_api_adapter import NBAApiAdapter
 from bot.services.request_budget import PriorityRequestGate, RefreshBudget, refresh_budget
 from bot.services.source_policy import SourceBackpressure
-from bot.services.stats_live import parse_stats_board, StatsLiveClient
+from bot.live.stats_scoreboard import parse_stats_board, StatsLiveClient
 
 
 def board(status=2):

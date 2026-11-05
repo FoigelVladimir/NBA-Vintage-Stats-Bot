@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.team import TeamRepository
-from bot.services.player_search import PlayerSearchService
+from bot.players.search import PlayerSearchService
 from tests.conftest import SAMPLE_PLAYERS_DATA, SAMPLE_TEAMS_DATA
 
 

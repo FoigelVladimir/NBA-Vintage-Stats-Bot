@@ -1,5 +1,5 @@
 """Unit tests for PlayerSearchService fuzzy search logic and ranking."""
-from bot.services.player_search import PlayerSearchService
+from bot.players.search import PlayerSearchService
 from bot.schemas.player import PlayerSearchResult
 
 
@@ -69,7 +69,7 @@ def test_empty_service_search():
 
 
 def test_search_cache_preserves_ranking_isolation_and_catalog_reload(monkeypatch):
-    from bot.services import player_search
+    import bot.players.search as player_search
 
     players = [
         {"id": 201939, "full_name": "Stephen Curry", "first_name": "Stephen",
@@ -101,7 +101,7 @@ def test_search_cache_preserves_ranking_isolation_and_catalog_reload(monkeypatch
 
 
 def test_search_cache_is_bounded_and_evicted_queries_recompute(monkeypatch):
-    from bot.services import player_search
+    import bot.players.search as player_search
 
     search = PlayerSearchService([{"id": 1, "full_name": "One"}])
     calls = []

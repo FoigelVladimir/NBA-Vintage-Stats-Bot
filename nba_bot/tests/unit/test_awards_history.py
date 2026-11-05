@@ -6,7 +6,7 @@ from bot.analytics.rules.awards_history import (
     AWARDS_HISTORICAL_REGISTRY,
     get_season_awards,
 )
-from bot.handlers.archive import format_season_card_text
+from bot.archive.handlers import format_season_card_text
 from bot.schemas.archive import SeasonAwardsDTO
 
 

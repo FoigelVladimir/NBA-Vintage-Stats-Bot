@@ -3,8 +3,8 @@ import re
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
-from bot.handlers.team import callback_team_ratings, set_team_stats_provider
-from bot.keyboards.team import (
+from bot.teams.handlers import callback_team_ratings, set_team_stats_provider
+from bot.teams.keyboards import (
     TeamNavCallback,
     TeamRatingsCallback,
     get_team_ratings_kb,
@@ -303,7 +303,7 @@ async def test_team_ratings_preseason_status_2026_27():
     assert 'со старта регулярного' not in text
 
     # Handler verification
-    from bot.keyboards.team import get_team_ratings_preseason_kb
+    from bot.teams.keyboards import get_team_ratings_preseason_kb
     kb = get_team_ratings_preseason_kb(metric="ortg", previous="2025-26")
     all_buttons = [btn for row in kb.inline_keyboard for btn in row]
     history_btn = next((b for b in all_buttons if "Итоги сезона 2025-26" in b.text), None)
@@ -344,7 +344,7 @@ async def test_historical_team_ratings_1995_96():
 
 def test_archive_keyboard_and_callback():
     """Verify ArchiveRatingsCallback and get_archive_ratings_kb wiring."""
-    from bot.keyboards.archive import (
+    from bot.archive.keyboards import (
         ArchiveRatingsCallback,
         get_archive_ratings_kb,
         get_season_card_kb,
@@ -365,7 +365,7 @@ def test_archive_keyboard_and_callback():
     arch_buttons = [btn for row in arch_kb.inline_keyboard for btn in row]
     return_btn = next((b for b in arch_buttons if "В карточку сезона" in b.text), None)
     assert return_btn is not None
-    from bot.keyboards.archive import ArchiveNavCallback
+    from bot.archive.keyboards import ArchiveNavCallback
     nav_cb = ArchiveNavCallback.unpack(return_btn.callback_data)
     assert nav_cb.action == "season"
     assert nav_cb.season_id == "1995-96"
@@ -375,8 +375,8 @@ def test_archive_keyboard_and_callback():
 @pytest.mark.asyncio
 async def test_callback_archive_ratings_handler_execution():
     """Verify callback_archive_ratings handler renders historical ratings table with return button."""
-    from bot.handlers.archive import callback_archive_ratings
-    from bot.keyboards.archive import ArchiveRatingsCallback
+    from bot.archive.handlers import callback_archive_ratings
+    from bot.archive.keyboards import ArchiveRatingsCallback
 
     callback = MagicMock()
     callback.answer = AsyncMock()

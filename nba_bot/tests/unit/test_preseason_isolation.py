@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.models import HistoricalStanding
 from bot.database.repositories.standings_repository import StandingsRepository
-from bot.services.live_daemon import LiveDaemon
+from bot.live.polling import LiveDaemon
 from bot.services.nba_api_adapter import NBAApiAdapter
 
 

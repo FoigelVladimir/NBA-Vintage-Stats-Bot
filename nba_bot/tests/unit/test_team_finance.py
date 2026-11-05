@@ -184,7 +184,7 @@ async def test_live_totals_disagreement_blocks_verified_file(tmp_path,monkeypatc
 
 
 def test_player_contract_button_is_not_exposed():
-    from bot.keyboards.player import get_player_card_kb
+    from bot.players.keyboards import get_player_card_kb
     kb=get_player_card_kb(2544,True)
     assert all(':contract:' not in (b.callback_data or '') for row in kb.inline_keyboard for b in row)
 
@@ -193,8 +193,8 @@ def test_player_contract_button_is_not_exposed():
 async def test_rank_pagination_cap_order_and_mobile_width(monkeypatch):
     import re
     from html import unescape
-    from bot.handlers import team as handlers
-    from bot.keyboards.team import TeamNavCallback
+    import bot.teams.handlers as handlers
+    from bot.teams.keyboards import TeamNavCallback
     import bot.services.finance as finance
     from bot.presentation.grid_formatter import visual_len
     ledger=checked_team_ledger(complete_ledger(),datetime.now(timezone.utc))

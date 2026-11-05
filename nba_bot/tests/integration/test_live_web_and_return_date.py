@@ -9,13 +9,13 @@ import pytest
 from test_local_stats_provider import maker
 from test_stats_only_publication import box, save_board
 from bot.database.repositories.sync import SyncRepository
-from bot.handlers import scoreboard
-from bot.keyboards.scoreboard import BoxScoreNavCallback, ScoreboardNavCallback
+import bot.live.handlers as scoreboard
+from bot.live.keyboards import BoxScoreNavCallback, ScoreboardNavCallback
 from bot.schemas.sync import SnapshotInput
 from bot.services.cache_service import CacheService
 from bot.services.local_stats_provider import LocalStatsProvider
-from bot.services.nba_web_boxscore import parse_game_page
-from bot.services.raw_boxscore import BoxScoreResponseError
+from bot.live.web_boxscore import parse_game_page
+from bot.live.boxscore_contract import BoxScoreResponseError
 from bot.services.request_budget import RefreshBudget, refresh_budget
 from bot.services.source_observation import observe_response
 from bot.services.sync_sources import source_handlers
@@ -119,7 +119,7 @@ async def test_refresh_shows_pending_then_new_publication_and_live_pagination(ma
     from bot.schemas.scoreboard import BoxScorePlayerItemDTO
     from bot.services.local_stats_provider import request_key
     from bot.services.screen_data_status import append_data_status, screen_reads
-    from bot.services.live_screen_updates import LiveView
+    from bot.live.screen_updates import LiveView
     await save_board(maker)
     now = datetime.now(timezone.utc)
     gid = "0012600033"
@@ -257,7 +257,7 @@ async def test_page_can_drop_nonparticipant_but_not_playing_stats(maker, played)
 async def test_game_card_and_day_share_web_score_even_when_board_lags(maker, monkeypatch, board_newer):
     from datetime import timedelta
     from bot.services.local_stats_provider import request_key
-    from bot.services.live_screen_updates import LiveView
+    from bot.live.screen_updates import LiveView
     from bot.services.screen_data_status import screen_reads
     await save_board(maker, phase="scheduled")
     now = datetime.now(timezone.utc)
@@ -386,8 +386,8 @@ async def test_tipoff_checks_web_even_if_schedule_stays_scheduled(maker, until_s
     from bot.database.models import SyncJob
     from bot.schemas.scoreboard import GameScoreEntryDTO, ScoreboardDTO
     from bot.services.local_stats_provider import request_key
-    from bot.services.durable_live_scheduler import DurableLiveScheduler
-    from bot.services.live_daemon import LiveDaemon
+    from bot.live.scheduler import DurableLiveScheduler
+    from bot.live.polling import LiveDaemon
     now=datetime.now(timezone.utc)
     day=now.astimezone(ZoneInfo("America/New_York")).date().isoformat()
     start=None if until_start is None else now+timedelta(seconds=until_start)

@@ -122,7 +122,7 @@ def test_remaps_proof_hash_to_rebuilt_snapshot(merger,inputs):
 
 def test_merged_standings_keep_freshness_and_archive_explanations():
     from datetime import datetime, timezone
-    from bot.handlers.team import format_standings_text
+    from bot.teams.handlers import format_standings_text
     from bot.schemas.team import LeagueStandingsDTO, TeamStandingEntryDTO
     entry=TeamStandingEntryDTO(team_id=1610612738,team_name='Celtics',
                               abbreviation='BOS',conference='East')
@@ -174,9 +174,9 @@ async def test_membership_replaces_only_unplayed_standings(monkeypatch,wins):
 async def test_team_card_uses_only_current_results(monkeypatch,period):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
-    from bot.handlers import team as handler
+    import bot.teams.handlers as handler
     from bot.database.models import Team
-    from bot.keyboards.team import TeamNavCallback
+    from bot.teams.keyboards import TeamNavCallback
     from bot.schemas.team import LeagueStandingsDTO,TeamStandingEntryDTO
     from tests.conftest import create_mock_callback
     monkeypatch.setattr(handler,'current_season',lambda:'2026-27')

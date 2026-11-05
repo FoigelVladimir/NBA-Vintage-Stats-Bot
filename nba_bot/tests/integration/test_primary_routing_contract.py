@@ -115,8 +115,8 @@ async def test_season_navigation_derived_from_db_coverage_without_seeding(primar
 @pytest.mark.parametrize("section", ["standings", "draft", "all_nba", "all_star", "playoffs", "defensive", "rookie"])
 async def test_empty_archive_screens_keep_navigation(primary, monkeypatch, section):
     _, provider = primary
-    import bot.handlers.archive as screens
-    from bot.keyboards.archive import (
+    import bot.archive.handlers as screens
+    from bot.archive.keyboards import (
         ArchiveNavCallback, ArchiveStandingsCallback, ArchiveDraftCallback,
         ArchivePlayoffsCallback, ArchiveDefensiveCallback, ArchiveRookieCallback,
     )
@@ -140,8 +140,8 @@ async def test_empty_archive_screens_keep_navigation(primary, monkeypatch, secti
 
 
 def test_player_and_team_formatters_do_not_invent_missing_values():
-    from bot.handlers.player import format_career_view, format_season_detail, format_advanced_stats
-    from bot.handlers.team import format_team_card_text, format_standings_text
+    from bot.players.handlers import format_career_view, format_season_detail, format_advanced_stats
+    from bot.teams.handlers import format_team_card_text, format_standings_text
     from bot.schemas.stats import PlayerBioDTO
     bio = PlayerBioDTO(player_id=123, name="DB Player", photo_url="")
     assert "Подтверждённые данные пока недоступны" in format_career_view(bio, None)
@@ -157,7 +157,7 @@ def test_archived_game_log_preserves_unknown_metrics_and_skips_dnp(monkeypatch, 
     import sqlite3
     import bot.database.primary_history as history
     from bot.database import archive_read_repository
-    from bot.handlers.player import format_game_log
+    from bot.players.handlers import format_game_log
     from bot.schemas.stats import PlayerBioDTO
     row = dict(minutes_raw="30", game_date="2000-04-01", game_id="29900001",season_end_year=2000,
         raw_values_json=json.dumps({"playerteamCity": "DB", "playerteamName": "Club",

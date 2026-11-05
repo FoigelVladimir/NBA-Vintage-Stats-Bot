@@ -1,20 +1,20 @@
 """End-to-End (E2E) tests for historical honors: All-Defensive, All-Rookie, and EraGuard flows."""
 import pytest
 
-from bot.handlers.archive import (
+from bot.archive.handlers import (
     callback_archive_all_defensive,
     callback_archive_all_rookie,
     set_archive_stats_provider,
 )
-from bot.handlers.player import handle_player_nav_callback, set_stats_provider
-from bot.keyboards.archive import (
+from bot.players.handlers import handle_player_nav_callback, set_stats_provider
+from bot.archive.keyboards import (
     ArchiveDefensiveCallback,
     ArchiveNavCallback,
     ArchiveRookieCallback,
     get_archive_season_kb,
     get_season_card_kb,
 )
-from bot.keyboards.player import PlayerNavCallback
+from bot.players.keyboards import PlayerNavCallback
 from tests.conftest import (
     MockStatsProvider,
     create_mock_callback,

@@ -10,7 +10,7 @@ import asyncio
 import aiohttp
 from pydantic import JsonValue, TypeAdapter
 
-from bot.services.raw_boxscore import BoxScoreResponseError, RawBoxScoreClient
+from bot.live.boxscore_contract import BoxScoreResponseError, RawBoxScoreClient
 from bot.services.source_observation import observe_response, transport_evidence
 from bot.services.source_policy import SourceBackpressure, retry_after_seconds
 

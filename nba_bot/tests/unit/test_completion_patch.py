@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 from bot.database.career_dto import local_career_dto
 from bot.domain.metric_bands import derived_observation, metric_band, quartiles
-from bot.handlers.player import format_bio_summary, format_career_view
-from bot.presentation.season_sections import season_sections
+from bot.players.handlers import format_bio_summary, format_career_view
+from bot.players.season_report import season_sections
 from bot.schemas.stats import PlayerBioDTO, PlayerSeasonStatsDTO
 from bot.services.screen_data_status import append_data_status, screen_reads
 

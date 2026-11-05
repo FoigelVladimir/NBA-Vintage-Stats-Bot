@@ -38,8 +38,8 @@ def is_current() -> bool:
 
 
 def navigation(callback_data: Any, retry: bool = False) -> InlineKeyboardMarkup:
-    from bot.keyboards.player import PlayerNavCallback, get_back_to_card_kb
-    from bot.keyboards.team import get_team_section_back_kb, get_teams_hub_kb
+    from bot.players.keyboards import PlayerNavCallback, get_back_to_card_kb
+    from bot.teams.keyboards import get_team_section_back_kb, get_teams_hub_kb
     if isinstance(callback_data, PlayerNavCallback):
         kb = get_back_to_card_kb(callback_data.player_id, back_to=callback_data.back_to)
     elif getattr(callback_data, "team_id", 0):

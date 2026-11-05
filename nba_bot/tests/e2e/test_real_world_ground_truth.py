@@ -9,13 +9,13 @@ Validates:
 import pytest
 from unittest.mock import AsyncMock
 
-from bot.handlers.archive import (
+from bot.archive.handlers import (
     callback_all_star,
     set_archive_stats_provider,
 )
-from bot.handlers.player import handle_player_nav_callback, set_stats_provider
-from bot.keyboards.archive import ArchiveNavCallback
-from bot.keyboards.player import PlayerNavCallback
+from bot.players.handlers import handle_player_nav_callback, set_stats_provider
+from bot.archive.keyboards import ArchiveNavCallback
+from bot.players.keyboards import PlayerNavCallback
 from bot.presentation.grid_formatter import (
     format_pct_val,
     format_standings_grid,

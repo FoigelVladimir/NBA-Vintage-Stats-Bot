@@ -5,12 +5,12 @@ from pydantic import ValidationError
 
 from bot.analytics.rules.draft_history import get_historical_draft
 from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
-from bot.keyboards.archive import (
+from bot.archive.keyboards import (
     ArchiveDraftCallback,
     get_archive_draft_kb,
     get_season_card_kb,
 )
-from bot.keyboards.player import get_player_card_kb
+from bot.players.keyboards import get_player_card_kb
 from bot.presentation.grid_formatter import format_draft_page
 from bot.schemas.archive import DraftPickDTO, SeasonDraftDTO
 from bot.services.nba_api_adapter import NBAApiAdapter

@@ -13,7 +13,7 @@ from test_durable_sync_storage import storage
 from test_local_sync_pipeline import box
 from bot.database.models import SyncJob, DataSnapshot, Team
 from bot.database.repositories.sync import SyncRepository
-from bot.keyboards.scoreboard import BoxScoreNavCallback
+from bot.live.keyboards import BoxScoreNavCallback
 from bot.schemas.scoreboard import ScoreboardDTO, GameScoreEntryDTO
 from bot.schemas.sync import SnapshotInput
 from bot.services.background_sync import BackgroundSyncWorker
@@ -97,7 +97,7 @@ async def test_fallback_retry_deadline_survives_repeated_cdn_reads(storage):
 
 @pytest.mark.asyncio
 async def test_worker_to_local_box_handler_displays_one_honest_stale_notice(storage, monkeypatch):
-    from bot.handlers import scoreboard as handlers
+    import bot.live.handlers as handlers
 
     class BoxTransport:
         cache = CacheService()
@@ -145,7 +145,7 @@ async def test_worker_to_local_box_handler_displays_one_honest_stale_notice(stor
 
 @pytest.mark.asyncio
 async def test_scoreboard_live_header_uses_source_timestamp_not_render_time(storage, monkeypatch):
-    from bot.handlers import scoreboard as handlers
+    import bot.live.handlers as handlers
 
     args = {"game_date": "2026-10-07"}
     fetched_at = datetime(2026, 10, 8, 3, 21, tzinfo=timezone.utc)
@@ -193,7 +193,7 @@ def test_refresh_state_reports_real_work_and_backoff(state, expected):
 
 
 def test_raw_v3_fetch_preserves_nullable_payload_without_sdk_conversion(monkeypatch):
-    from bot.services import raw_boxscore
+    import bot.live.boxscore_contract as raw_boxscore
 
     body = {"boxScoreTraditional": {"gameId": "0012600001", "homeTeam": None}}
     send = Mock(return_value=SimpleNamespace(get_dict=Mock(return_value=body)))
@@ -210,7 +210,7 @@ def test_raw_v3_fetch_preserves_nullable_payload_without_sdk_conversion(monkeypa
 
 @pytest.mark.parametrize("failure", ["root", "identity", "empty_players", "null_active_stats"])
 def test_raw_v3_incomplete_payload_is_classified_before_publication(failure):
-    from bot.services.raw_boxscore import RawBoxScoreClient, BoxScoreResponseError
+    from bot.live.boxscore_contract import RawBoxScoreClient, BoxScoreResponseError
 
     def team(team_id):
         return {"teamId": team_id, "players": [{"personId": team_id, "statistics": {
@@ -231,7 +231,7 @@ def test_raw_v3_incomplete_payload_is_classified_before_publication(failure):
 
 
 def test_nullable_dnp_statistics_are_allowed_but_active_null_is_not():
-    from bot.services.raw_boxscore import RawBoxScoreClient
+    from bot.live.boxscore_contract import RawBoxScoreClient
 
     home = {"teamId": 1, "players": [{"personId": 1, "played": "0", "statistics": None}]}
     away = {"teamId": 2, "players": [{"personId": 2, "notPlayingReason": "Injury", "statistics": None}]}
@@ -241,7 +241,7 @@ def test_nullable_dnp_statistics_are_allowed_but_active_null_is_not():
 
 @pytest.mark.parametrize("seconds", [5, 10, 60])
 def test_live_polling_budget_can_be_configured_and_is_immutable(seconds):
-    from bot.services.live_policy import LivePollingPolicy
+    from bot.live.update_policy import LivePollingPolicy
 
     policy = LivePollingPolicy(scoreboard_seconds=seconds, boxscore_seconds=seconds)
     assert policy.scoreboard_seconds == seconds
@@ -251,14 +251,14 @@ def test_live_polling_budget_can_be_configured_and_is_immutable(seconds):
 
 @pytest.mark.parametrize("seconds", [0, 4, 61])
 def test_live_polling_budget_rejects_unbounded_frequency(seconds):
-    from bot.services.live_policy import LivePollingPolicy
+    from bot.live.update_policy import LivePollingPolicy
 
     with pytest.raises(ValueError):
         LivePollingPolicy(scoreboard_seconds=seconds)
 
 
 def test_preseason_zero_record_does_not_claim_meaningful_rank():
-    from bot.handlers.team import format_team_card_text
+    from bot.teams.handlers import format_team_card_text
 
     text = format_team_card_text("Golden State Warriors", "GSW", "west", "Pacific",
                                  rank=1, wins=0, losses=0, team_id=1610612744)
@@ -270,7 +270,7 @@ def test_preseason_zero_record_does_not_claim_meaningful_rank():
 @pytest.mark.asyncio
 async def test_reserved_cdn_lane_progresses_while_fallback_is_blocked(storage):
     """A slow Stats request must not occupy the reserved scoreboard worker."""
-    from bot.services.live_policy import CDN_OPERATIONS, FALLBACK_OPERATIONS
+    from bot.live.update_policy import CDN_OPERATIONS, FALLBACK_OPERATIONS
 
     entered = asyncio.Event()
     release = asyncio.Event()
@@ -313,7 +313,7 @@ async def test_reserved_cdn_lane_progresses_while_fallback_is_blocked(storage):
 
 def test_daemon_uses_configured_live_poll_budget(monkeypatch):
     from bot.config import config
-    from bot.services.live_daemon import LiveDaemon, LiveFSMState
+    from bot.live.polling import LiveDaemon, LiveFSMState
 
     monkeypatch.setattr(config, "live_scoreboard_seconds", 7)
     monkeypatch.setattr(config, "live_boxscore_seconds", 9)
@@ -370,7 +370,7 @@ async def test_empty_live_protocol_does_not_publish_a_fresh_success(storage):
 @pytest.mark.parametrize("field", ["points", "reboundsTotal", "assists", "minutes"])
 @pytest.mark.parametrize("missing", [False, True])
 def test_raw_v3_active_required_statistics_cannot_be_guessed(field, missing):
-    from bot.services.raw_boxscore import RawBoxScoreClient, BoxScoreResponseError
+    from bot.live.boxscore_contract import RawBoxScoreClient, BoxScoreResponseError
 
     stats = {"points": 2, "reboundsTotal": 1, "assists": 0, "minutes": "PT01M00S"}
     if missing:
@@ -472,7 +472,7 @@ async def test_existing_static_team_metadata_does_not_queue_network_work(storage
 
 @pytest.mark.asyncio
 async def test_live_screen_updates_share_render_and_skip_unchanged_messages():
-    from bot.services.live_screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
+    from bot.live.screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
 
     service = LiveScreenUpdates()
     bot = SimpleNamespace(edit_message_text=AsyncMock(), edit_message_caption=AsyncMock())
@@ -497,7 +497,7 @@ async def test_live_screen_updates_share_render_and_skip_unchanged_messages():
 
 @pytest.mark.asyncio
 async def test_live_screen_subscription_is_bounded_expires_and_stops_after_final():
-    from bot.services.live_screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
+    from bot.live.screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
 
     clock = [0.0]
     service = LiveScreenUpdates(capacity=2, ttl_seconds=180, clock=lambda: clock[0])
@@ -528,7 +528,7 @@ async def test_live_screen_subscription_is_bounded_expires_and_stops_after_final
 async def test_live_screen_flood_control_pauses_edits_until_retry_deadline():
     from aiogram.exceptions import TelegramRetryAfter
     from aiogram.methods import EditMessageText
-    from bot.services.live_screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
+    from bot.live.screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
 
     clock = [0.0]
     service = LiveScreenUpdates(clock=lambda: clock[0])
@@ -552,7 +552,7 @@ async def test_live_screen_flood_control_pauses_edits_until_retry_deadline():
 
 @pytest.mark.asyncio
 async def test_live_screen_navigation_cancels_pending_old_edit():
-    from bot.services.live_screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
+    from bot.live.screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
 
     service = LiveScreenUpdates()
     bot = SimpleNamespace(edit_message_text=AsyncMock(), edit_message_caption=AsyncMock())
@@ -574,7 +574,7 @@ async def test_live_screen_navigation_cancels_pending_old_edit():
 
 @pytest.mark.asyncio
 async def test_live_screen_caption_edit_and_status_footer_are_applied_once():
-    from bot.services.live_screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
+    from bot.live.screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
 
     service = LiveScreenUpdates()
     bot = SimpleNamespace(edit_message_text=AsyncMock(), edit_message_caption=AsyncMock())
@@ -600,7 +600,7 @@ async def test_live_screen_caption_edit_and_status_footer_are_applied_once():
 
 @pytest.mark.asyncio
 async def test_live_auto_edit_and_manual_navigation_share_message_lock():
-    from bot.services.live_screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
+    from bot.live.screen_updates import LiveScreenUpdates, LiveView, RenderedLiveView
 
     service = LiveScreenUpdates()
     entered = asyncio.Event()
@@ -641,8 +641,8 @@ async def test_live_auto_edit_and_manual_navigation_share_message_lock():
 @pytest.mark.asyncio
 async def test_live_auto_box_tracks_latest_worker_snapshot_and_finishes_subscription(storage, monkeypatch):
     """Closed E2E: source worker publication updates an already opened live message."""
-    from bot.handlers import scoreboard as handlers
-    from bot.services.live_screen_updates import LiveScreenUpdates, LiveView
+    import bot.live.handlers as handlers
+    from bot.live.screen_updates import LiveScreenUpdates, LiveView
 
     class UpdatingProtocolTransport:
         cache = CacheService()
@@ -701,7 +701,7 @@ async def test_live_auto_box_tracks_latest_worker_snapshot_and_finishes_subscrip
 
 @pytest.mark.parametrize("side", ["home", "away"])
 def test_selected_empty_team_is_explained_while_other_team_remains_visible(side):
-    from bot.handlers.scoreboard import render_box_view
+    from bot.live.handlers import render_box_view
 
     protocol = box()
     selected = protocol.home_team if side == "home" else protocol.away_team

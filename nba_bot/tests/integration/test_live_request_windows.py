@@ -11,8 +11,8 @@ from bot.schemas.operations import request_key
 from bot.schemas.scoreboard import GameScoreEntryDTO, ScoreboardDTO
 from bot.schemas.sync import SnapshotInput
 from bot.services.background_sync import BackgroundSyncWorker
-from bot.services.durable_live_scheduler import DurableLiveScheduler
-from bot.services.live_daemon import LiveDaemon
+from bot.live.scheduler import DurableLiveScheduler
+from bot.live.polling import LiveDaemon
 from bot.services.local_stats_provider import LocalStatsProvider
 from bot.services.source_policy import SourceBackpressure
 from sqlalchemy import select
@@ -371,7 +371,7 @@ async def test_missing_final_recovers_sparsely_then_closes(maker, clock):
 
 @pytest.mark.asyncio
 async def test_final_recovery_retry_is_five_minutes_and_not_sliding(maker, clock):
-    from bot.services.nba_web_boxscore import UnsynchronizedBoxScoreError
+    from bot.live.web_boxscore import UnsynchronizedBoxScoreError
     await publish_board(maker,clock[0],"final",age=600)
     scheduler = scheduler_for(maker)
     await scheduler.tick()

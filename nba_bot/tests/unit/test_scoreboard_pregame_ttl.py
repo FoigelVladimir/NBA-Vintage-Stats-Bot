@@ -3,11 +3,11 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 import pytest
 
-from bot.handlers.scoreboard import (
+from bot.live.handlers import (
     callback_scoreboard_nav,
     set_scoreboard_stats_provider,
 )
-from bot.keyboards.scoreboard import ScoreboardNavCallback
+from bot.live.keyboards import ScoreboardNavCallback
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.cache_service import CacheService, calculate_scoreboard_ttl
 
@@ -108,7 +108,7 @@ async def test_refresh_button_invalidates_cache_and_refetches_when_game_started(
 
     # Simulate now being 02:05 MSK (past 02:00 MSK tip-off)
     now_past_start = datetime(2026, 10, 3, 23, 5, tzinfo=timezone.utc)
-    with patch("bot.handlers.scoreboard.datetime") as mock_dt:
+    with patch("bot.live.handlers.datetime") as mock_dt:
         mock_dt.now.return_value = now_past_start
         mock_dt.side_effect = lambda *args, **kwargs: datetime(*args, **kwargs)
 

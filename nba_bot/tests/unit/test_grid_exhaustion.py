@@ -5,7 +5,7 @@ characters under any overtime (1OT-4OT) conditions, and Head-to-Head tables neve
 """
 import pytest
 
-from bot.handlers.player import format_game_log
+from bot.players.handlers import format_game_log
 from bot.presentation.grid_formatter import (
     MAX_GRID_WIDTH,
     format_game_log_header,

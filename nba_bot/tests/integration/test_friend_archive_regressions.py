@@ -5,7 +5,7 @@ import pytest
 from bot.database.archive_read_repository import get_archive_draft, get_player_on_off
 from bot.database.primary_history import season_awards
 from bot.database.session import get_database_file_path
-from bot.handlers.player import format_full_season_detail, season_report_pages
+from bot.players.handlers import format_full_season_detail, season_report_pages
 from bot.presentation.grid_formatter import (
     format_game_log_header,
     format_head_to_head_screen,

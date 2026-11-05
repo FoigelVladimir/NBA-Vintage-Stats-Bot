@@ -43,7 +43,7 @@ def get_glossary_overview_kb(
     # Contextual bottom navigation
     bottom_row: list[InlineKeyboardButton] = []
     if back_to.startswith('s.'):
-        from bot.keyboards.player import PlayerNavCallback
+        from bot.players.keyboards import PlayerNavCallback
         _,player,year,page=back_to.split('.')
         year=int(year)
         bottom_row.append(make_button(text='⬅️ К сезону игрока',callback_data=pack_callback(PlayerNavCallback,
@@ -51,7 +51,7 @@ def get_glossary_overview_kb(
     elif back_to.startswith('c.'):
         bottom_row.append(make_button(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
     elif back_player_id != 0:
-        from bot.keyboards.player import PlayerNavCallback
+        from bot.players.keyboards import PlayerNavCallback
         bottom_row.append(
             make_button(
                 text="⬅️ К статистике игрока",
@@ -96,7 +96,7 @@ def get_metric_detail_kb(
     if back_to.startswith('c.'):
         bottom_row.append(make_button(text='⬅️ К сравнению', callback_data='cmpback:'+back_to))
     elif back_player_id != 0:
-        from bot.keyboards.player import PlayerNavCallback
+        from bot.players.keyboards import PlayerNavCallback
         bottom_row.append(
             make_button(
                 text="⬅️ К статистике игрока",

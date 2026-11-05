@@ -4,12 +4,12 @@ from unittest.mock import AsyncMock, MagicMock
 from aiogram.exceptions import TelegramBadRequest
 import pytest
 
-from bot.handlers.scoreboard import (
+from bot.live.handlers import (
     callback_scoreboard_nav,
     cmd_scoreboard,
     set_scoreboard_stats_provider,
 )
-from bot.keyboards.scoreboard import ScoreboardNavCallback
+from bot.live.keyboards import ScoreboardNavCallback
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 

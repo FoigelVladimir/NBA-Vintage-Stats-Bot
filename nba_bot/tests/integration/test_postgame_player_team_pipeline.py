@@ -13,7 +13,7 @@ from bot.schemas.stats import GameLogEntryDTO
 from bot.schemas.sync import SnapshotInput
 from bot.schemas.team import TeamAdvancedStatsDTO
 from bot.services.local_stats_provider import LocalStatsProvider, current_season, request_key
-from bot.services.postgame_refresh import PostGameRefreshScheduler
+from bot.live.postgame_refresh import PostGameRefreshScheduler
 
 
 def make_batch(points=20):

@@ -7,7 +7,7 @@ import pytest
 
 from aiogram.exceptions import TelegramBadRequest
 
-from bot.handlers.scoreboard import format_scoreboard_view
+from bot.live.handlers import format_scoreboard_view
 from bot.presentation.grid_formatter import format_live_scoreboard_header
 from bot.schemas.scoreboard import (
     BoxScorePlayerItemDTO,
@@ -17,7 +17,7 @@ from bot.schemas.scoreboard import (
     ScoreboardDTO,
     TeamBoxScoreDTO,
 )
-from bot.services.live_daemon import LiveDaemon, LiveFSMState, TOP_50_STARS
+from bot.live.polling import LiveDaemon, LiveFSMState, TOP_50_STARS
 
 
 def _build_dummy_game(game_id: str, status: GameStatus) -> GameScoreEntryDTO:
@@ -226,8 +226,8 @@ def test_format_live_scoreboard_header_formatting():
 @pytest.mark.asyncio
 async def test_scoreboard_refresh_toast_when_message_not_modified():
     """Refreshing an unchanged scoreboard triggers '⚡️ Счет актуален (изменений нет)' toast."""
-    from bot.handlers.scoreboard import callback_scoreboard_nav, set_scoreboard_stats_provider
-    from bot.keyboards.scoreboard import ScoreboardNavCallback
+    from bot.live.handlers import callback_scoreboard_nav, set_scoreboard_stats_provider
+    from bot.live.keyboards import ScoreboardNavCallback
 
     callback = AsyncMock()
     callback.data = "sb:refresh:2025-10-22:0"

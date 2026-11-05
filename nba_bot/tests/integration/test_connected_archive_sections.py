@@ -8,8 +8,8 @@ from bot.database.repositories.season_roster import SeasonRosterRepository
 from bot.services.local_stats_provider import LocalStatsProvider
 from bot.database.primary_history import season_awards, team_identity
 from bot.presentation.grid_formatter import format_standings_grid, format_all_star_summary_view
-from bot.handlers.team import format_team_stats_text
-from bot.keyboards.team import TeamNavCallback, get_team_roster_kb
+from bot.teams.handlers import format_team_stats_text
+from bot.teams.keyboards import TeamNavCallback, get_team_roster_kb
 from bot.services.screen_data_status import screen_reads, note_read, append_data_status
 from tests.integration.test_primary_routing_contract import primary
 
@@ -199,10 +199,10 @@ async def test_current_team_card_reads_saved_standings_without_transport(primary
     from bot.database.repositories.sync import SyncRepository
     from bot.schemas.sync import SnapshotInput
     from bot.services.local_stats_provider import current_season,request_key
-    from bot.handlers.team import callback_team_card
+    from bot.teams.handlers import callback_team_card
     from tests.conftest import create_mock_callback
     maker,provider=primary
-    monkeypatch.setattr('bot.handlers.team.stats_provider',provider)
+    monkeypatch.setattr('bot.teams.handlers.stats_provider',provider)
     @asynccontextmanager
     async def local_session():
         async with maker() as session: yield session

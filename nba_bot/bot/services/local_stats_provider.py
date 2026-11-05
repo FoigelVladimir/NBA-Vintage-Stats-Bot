@@ -32,7 +32,7 @@ from bot.services.base_stats_provider import (
     BaseStatsProvider,
     StatsServiceUnavailableError,
 )
-from bot.services.live_refresh_router import LiveRefreshRouter
+from bot.live.refresh_queue import LiveRefreshRouter
 from bot.services.screen_data_status import note_read
 from bot.services.shared_reads import SharedReads, share_read
 

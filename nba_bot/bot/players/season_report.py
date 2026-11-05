@@ -1,10 +1,11 @@
 """Pure, typed season report sections: no storage or transport access."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from html import escape
 
 from bot.analytics.feature_extractor import FeatureExtractor
 from bot.domain.metric_bands import metric_band
+from bot.schemas.missed_games import MissedGamesCount
 from bot.schemas.stats import PlayerAdvancedStatsDTO, PlayerBioDTO, PlayerSeasonStatsDTO
 from bot.schemas.team import TeamSeasonAppearanceDTO
 
@@ -15,6 +16,17 @@ SECTION_TITLES = (
     "Влияние",
     "Команды и сезоны",
 )
+
+
+def missed_games_lines(counts: Mapping[str, MissedGamesCount]) -> list[str]:
+    lines = []
+    for phase, label in (("regular", "регулярка"), ("playoffs", "плей-офф")):
+        evidence = counts.get(phase)
+        value = "нет данных" if evidence is None else (
+            f"{evidence.count} (по {evidence.through:%d.%m.%Y})"
+        )
+        lines.append(f"• Пропущено матчей ({label}): <b>{value}</b>")
+    return lines
 
 
 def display_number(
@@ -38,6 +50,7 @@ def season_sections(
     advanced: PlayerAdvancedStatsDTO | None,
     rows: Sequence[TeamSeasonAppearanceDTO],
     period: str,
+    missed_games: Mapping[str, MissedGamesCount] | None = None,
 ) -> tuple[str, ...]:
     if advanced is not None and advanced.season not in (None, period):
         advanced = None
@@ -91,6 +104,7 @@ def season_sections(
 
     if season is not None:
         add(0, "Матчи (GP)", season.gp)
+        bodies[0].extend(missed_games_lines(missed_games or {}))
         for field, label in (
             ("min_per_game", "Минуты"),
             ("pts_per_game", "Очки"),
@@ -125,6 +139,7 @@ def season_sections(
             add(1, label, value if isinstance(value, (float, int)) else None)
         add(2, "Потери за матч", season.tov_per_game)
     else:
+        bodies[0].extend(missed_games_lines(missed_games or {}))
         bodies[0].append(
             "Подтверждённые полные показатели сезона отсутствуют. Участие по клубам доступно в разделе «Команды и сезоны»."
         )

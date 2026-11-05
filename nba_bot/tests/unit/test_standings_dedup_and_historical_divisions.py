@@ -2,8 +2,8 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bot.handlers.archive import callback_archive_standings
-from bot.keyboards.archive import ArchiveStandingsCallback, get_archive_standings_kb
+from bot.archive.handlers import callback_archive_standings
+from bot.archive.keyboards import ArchiveStandingsCallback, get_archive_standings_kb
 from bot.schemas.team import LeagueStandingsDTO, TeamStandingEntryDTO
 from bot.services.nba_api_adapter import NBAApiAdapter
 
@@ -252,7 +252,7 @@ async def test_archive_standings_callback_renumbers_and_passes_counts():
     ]
     mock_dto = LeagueStandingsDTO(season="1951-52", east=east_teams, west=west_teams)
 
-    with patch("bot.handlers.archive.stats_provider.get_standings", return_value=mock_dto):
+    with patch("bot.archive.handlers.stats_provider.get_standings", return_value=mock_dto):
         await callback_archive_standings(callback, cb_data)
 
     callback.message.edit_text.assert_called_once()
