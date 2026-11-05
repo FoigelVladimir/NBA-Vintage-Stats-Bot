@@ -7,6 +7,7 @@ from bot.analytics.feature_extractor import FeatureExtractor
 from bot.domain.metric_bands import metric_band
 from bot.schemas.stats import PlayerAdvancedStatsDTO, PlayerBioDTO, PlayerSeasonStatsDTO
 from bot.schemas.team import TeamSeasonAppearanceDTO
+from bot.schemas.missed_games import MissedGamesCount
 
 SECTION_TITLES = (
     "Основное",
@@ -38,6 +39,7 @@ def season_sections(
     advanced: PlayerAdvancedStatsDTO | None,
     rows: Sequence[TeamSeasonAppearanceDTO],
     period: str,
+    missed_games: MissedGamesCount | None = None,
 ) -> tuple[str, ...]:
     if advanced is not None and advanced.season not in (None, period):
         advanced = None
@@ -91,6 +93,11 @@ def season_sections(
 
     if season is not None:
         add(0, "Матчи (GP)", season.gp)
+        if missed_games is not None:
+            bodies[0].append(
+                f"• Пропущено матчей: <b>{missed_games.count}</b> "
+                f"(данные по {missed_games.through:%d.%m.%Y})"
+            )
         for field, label in (
             ("min_per_game", "Минуты"),
             ("pts_per_game", "Очки"),
@@ -128,6 +135,11 @@ def season_sections(
         bodies[0].append(
             "Подтверждённые полные показатели сезона отсутствуют. Участие по клубам доступно в разделе «Команды и сезоны»."
         )
+        if missed_games is not None:
+            bodies[0].append(
+                f"• Пропущено матчей: <b>{missed_games.count}</b> "
+                f"(данные по {missed_games.through:%d.%m.%Y})"
+            )
     for section, label, field, pct in (
         (1, "TS%", "true_shooting_pct", True),
         (1, "eFG%", "effective_fg_pct", True),
@@ -176,7 +188,23 @@ def season_sections(
     if rows and len({row.team_id for row in rows}) == len(rows) and all(row.points is not None for row in rows):
         bodies[4].append(f"Очки за перечисленные команды: {display_number(sum(row.points or 0 for row in rows))}.")
     if not rows:
-        bodies[4].append("Сведения о командах за этот сезон пока недоступны.")
+        splits = getattr(season, "splits", ()) if season is not None else ()
+        if splits:
+            for split in splits:
+                bodies[4].append(
+                    f"• {escape(split.team_abbreviation)}: {split.games_played} игр"
+                )
+        else:
+            teams = tuple(getattr(season, "traded_teams", ()) or ()) if season is not None else ()
+            abbreviation = getattr(season, "team_abbreviation", None) if season is not None else None
+            if teams:
+                bodies[4].append("• Команды сезона: " + ", ".join(escape(team) for team in teams))
+            elif abbreviation and abbreviation not in {"TOT", "NBA", "—"}:
+                gp = getattr(season, "gp", None)
+                games = f": {gp} игр" if gp is not None else ""
+                bodies[4].append(f"• {escape(abbreviation)}{games}")
+            else:
+                bodies[4].append("Сведения о командах за этот сезон пока недоступны.")
     bodies[4].append("Регулярный сезон. «—» означает, что показатель недоступен.")
     explanations = (
         "Показатели за матч, кроме GP — числа сыгранных матчей. Оценка относится к отдельному показателю, а не к игроку целиком; границы — 25-й и 75-й перцентили среди квалифицированных игроков этого сезона. Лига и позиция — сезонные ориентиры сравнения; средние за матч взвешены по GP, бросковые проценты — по попыткам, Advanced — по минутам; WS и VORP — среднее по игрокам.",
