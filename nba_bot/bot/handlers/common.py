@@ -95,6 +95,7 @@ async def handle_glossary_button(message: Message) -> None:
 async def handle_player_callback(
     callback: CallbackQuery,
     player_repo: Optional[PlayerRepository] = None,
+    session: AsyncSession | None = None,
     *,
     services: HandlerServices,
 ) -> None:
@@ -118,7 +119,7 @@ async def handle_player_callback(
     from bot.players.handlers import send_player_card
 
     await send_player_card(
-        callback.message, player_id=player_id, is_edit=False, services=services
+        callback.message, player_id=player_id, is_edit=False, services=services, session=session
     )
 
 

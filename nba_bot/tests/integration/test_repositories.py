@@ -77,3 +77,31 @@ async def test_search_service_integration_with_repository(test_session: AsyncSes
     # Execute search against freshly loaded repo data
     results = service.search("Curry", limit=5)
     assert results[0]["full_name"] == "Stephen Curry"
+
+
+@pytest.mark.asyncio
+async def test_search_keeps_only_confirmed_canonical_player(test_session):
+    from sqlalchemy import text
+    from bot.database.read_session import ShortReadSession
+
+    repo = PlayerRepository(test_session)
+    official = SAMPLE_PLAYERS_DATA[0]
+    await repo.bulk_upsert([
+        official,
+        {**official, "id": -101, "is_active": None},
+        {**official, "id": -102, "is_active": None},
+    ])
+    for statement in (
+        "CREATE TABLE archive_player_identity (bref_player_id TEXT, internal_id INTEGER, official_nba_id INTEGER)",
+        "CREATE TABLE archive_player_id_crosswalk (bref_player_id TEXT, nba_person_id INTEGER, mapping_status TEXT)",
+        "INSERT INTO archive_player_identity VALUES ('verified',-101,NULL), ('unverified',-102,NULL)",
+        f"INSERT INTO archive_player_id_crosswalk VALUES ('verified',{official['id']},'verified_biography_match'), "
+        f"('unverified',{official['id']},'unique_name_candidate')",
+    ):
+        await test_session.execute(text(statement))
+    await test_session.commit()
+    service = PlayerSearchService()
+    async with ShortReadSession(bind=test_session.bind) as reader:
+        await service.load_from_repository(PlayerRepository(reader))
+    assert {row["id"] for row in service.search(official["full_name"])} == {official["id"], -102}
+    assert await repo.get_by_id(-101) is not None

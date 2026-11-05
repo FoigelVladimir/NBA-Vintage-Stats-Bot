@@ -118,7 +118,7 @@ async def test_e2e_branch_3_seasons_list_and_detail():
 
 
 @pytest.mark.asyncio
-async def test_selected_season_shows_confirmed_zero_and_unknown_independently(seeded_session):
+async def test_missed_games_are_grouped_on_player_card_only(seeded_session):
     seeded_session.add_all([
         PlayerSeasonMissedGames(
             player_id=2544, season="2012-13", phase="regular",
@@ -130,15 +130,16 @@ async def test_selected_season_shows_confirmed_zero_and_unknown_independently(se
         ),
     ])
     await seeded_session.commit()
-    chat_msg = create_mock_message("placeholder")
+    message = create_mock_message("placeholder")
+    await player_module.send_player_card(message, player_id=2544, session=seeded_session)
+    text = message.answer.call_args.kwargs["text"]
+    assert "2012-13 · регулярка: 0 (по 17.04.2013) | плей-офф: нет данных" in text
+    assert "2013-14 · регулярка: нет данных | плей-офф: 4 (по 15.06.2014)" in text
+
     data = PlayerNavCallback(player_id=2544, action="season_detail", sub_key="2012-13")
-    callback = create_mock_callback(data.pack(), message=chat_msg)
-
+    callback = create_mock_callback(data.pack(), message=message)
     await player_module.handle_player_nav_callback(callback, data, session=seeded_session)
-
-    text = chat_msg.edit_text.call_args.kwargs["text"]
-    assert "Пропущено матчей (регулярка): <b>0 (по 17.04.2013)</b>" in text
-    assert "Пропущено матчей (плей-офф): <b>нет данных</b>" in text
+    assert "Пропущенные матчи" not in message.edit_text.call_args.kwargs["text"]
 
 
 @pytest.mark.asyncio

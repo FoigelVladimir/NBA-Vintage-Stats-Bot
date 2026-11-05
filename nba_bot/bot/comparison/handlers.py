@@ -1,4 +1,6 @@
 """Handler router for Head-to-Head player comparison flow and FSM state machine."""
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from aiogram import Router
 
 from bot.filters import InlineMagicFilter
@@ -281,6 +283,7 @@ async def handle_cancel_compare(
     callback: CallbackQuery,
     callback_data: CompareNavCallback,
     state: FSMContext,
+    session: AsyncSession | None = None,
     *,
     services: HandlerServices,
 ) -> None:
@@ -292,7 +295,7 @@ async def handle_cancel_compare(
     p1_id = callback_data.p1
     if callback.message and p1_id:
         await send_player_card(
-            callback.message, player_id=p1_id, is_edit=True, services=services
+            callback.message, player_id=p1_id, is_edit=True, services=services, session=session
         )
 
 
