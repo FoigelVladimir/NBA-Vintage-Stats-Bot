@@ -35,10 +35,9 @@ from bot.presentation.media_preview import (
     build_player_headshot_url,
     build_zero_payload_preview,
 )
-from bot.players.season_report import missed_games_lines, season_sections
+from bot.players.season_report import season_sections
 from bot.schemas.player import PlayerAccoladesDTO, PlayerHeaderDTO
 from bot.schemas.missed_games import MissedGamesCount
-from bot.schemas.operations import current_season
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -401,13 +400,10 @@ def format_career_view(
 
 def format_season_detail(
     bio: PlayerBioDTO, season: Optional[PlayerSeasonStatsDTO],
-    *, missed_games: dict[str, MissedGamesCount] | None = None,
 ) -> str:
     """Format detailed view for a single historical season."""
     if season is None:
         text = f"🗓 <b>Статистика сезона: {bio.name}</b>\n\nПодтверждённые данные пока недоступны."
-        if missed_games is not None:
-            text += "\n" + "\n".join(missed_games_lines(missed_games))
         return text
     team_lbl = format_traded_team_label(season.team_abbreviation, season.traded_teams)
     min_val = f"{season.min_per_game:.1f}" if season.min_per_game is not None else "—"
@@ -448,8 +444,6 @@ def format_season_detail(
         f"• 3-очковые (3PT%): <b>{fg3_str}</b>",
         f"• Штрафные (FT%): <b>{ft_str}</b>",
     ]
-    if missed_games is not None:
-        lines[2:2] = missed_games_lines(missed_games)
 
     if season.is_traded and season.splits:
         lines.append("")
@@ -904,6 +898,30 @@ async def safe_edit_content(
     await edit_screen(callback, text, reply_markup, link_preview_options)
 
 
+def append_missed_games(
+    text: str, counts: dict[str, dict[str, MissedGamesCount]], target_season: str | None
+) -> str:
+    seasons = set(counts)
+    if target_season and len(target_season) == 7 and target_season[:4].isdigit():
+        seasons.add(target_season)
+    heading = "\n\n<b>Пропущенные матчи по сезонам</b>"
+    rows = []
+    remaining = 3800 - len(text) - len(heading)
+    for season in sorted(seasons, reverse=True):
+        phases = counts.get(season, {})
+        parts = []
+        for phase, label in (("regular", "регулярка"), ("playoffs", "плей-офф")):
+            value = phases.get(phase)
+            display = f"{value.count} (по {value.through:%d.%m.%Y})" if value else "нет данных"
+            parts.append(f"{label}: {display}")
+        row = f"\n• {escape(season)} · " + " | ".join(parts)
+        if len(row) > remaining:
+            break
+        rows.append(row)
+        remaining -= len(row)
+    return text + heading + "".join(rows) if rows else text
+
+
 async def send_player_card(
     target_message,
     player_id: int,
@@ -911,6 +929,7 @@ async def send_player_card(
     back_to: str = "",
     *,
     services: HandlerServices,
+    session: AsyncSession | None = None,
 ) -> None:
     """Fetch player data and render primary card with zero-payload preview and back_to support."""
     async def bio_and_current():
@@ -926,9 +945,10 @@ async def send_player_card(
                     values[index] = None
         return bio, *values
 
-    card, career_stats, accolades = await parallel_reads(
+    card, career_stats, accolades, missed_games = await parallel_reads(
         bio_and_current(), services.players.get_career_stats(player_id),
-        services.analytics.read_career_accolades(player_id), return_exceptions=True)
+        services.analytics.read_career_accolades(player_id), read_missed_games(session, player_id),
+        return_exceptions=True)
     if isinstance(card, Exception):
         raise card
     bio, season_stats, adv_stats = card
@@ -965,6 +985,8 @@ async def send_player_card(
         adv_stats=adv_stats,
         accolades=accolades,
     )
+    if not isinstance(missed_games, Exception):
+        text = append_missed_games(text, missed_games, target_season)
     keyboard = get_player_card_kb(
         player_id=player_id,
         is_active=bio.is_active,
@@ -1013,6 +1035,7 @@ async def send_player_card(
 async def handle_legacy_player_select(
     callback: CallbackQuery,
     player_repo: Optional[PlayerRepository] = None,
+    session: AsyncSession | None = None,
     *,
     services: HandlerServices,
 ) -> None:
@@ -1026,7 +1049,7 @@ async def handle_legacy_player_select(
     await callback.answer()
     try:
         await send_player_card(
-            callback.message, player_id=player_id, is_edit=False, services=services
+            callback.message, player_id=player_id, is_edit=False, services=services, session=session
         )
     except StatsServiceUnavailableError as exc:
         await callback.message.answer(f"⚠️ {exc.user_friendly_message}")
@@ -1055,15 +1078,14 @@ async def handle_player_nav_callback(
                 is_edit=True,
                 back_to=back_to,
                 services=services,
+                session=session,
             )
 
         elif action == "current":
             bio, current_stats = await parallel_reads(
                 services.players.get_player_bio(player_id),
                 services.players.get_current_season_stats(player_id))
-            season_id = current_stats.season if current_stats is not None else current_season()
-            missed_games = await read_missed_games(session, player_id, season_id)
-            text = format_season_detail(bio, current_stats, missed_games=missed_games)
+            text = format_season_detail(bio, current_stats)
             await safe_edit_content(
                 callback, text, get_back_to_card_kb(player_id, back_to=back_to)
             )
@@ -1165,13 +1187,7 @@ async def handle_player_nav_callback(
                 advanced = None
             elif isinstance(advanced, Exception):
                 raise advanced
-            missed_games = (
-                await read_missed_games(session, player_id, season_id)
-                if callback_data.page <= 1 else None
-            )
-            pages = season_sections(
-                bio, season_detail, advanced, local_rows, season_id, missed_games
-            )
+            pages = season_sections(bio, season_detail, advanced, local_rows, season_id)
             page = max(1, min(callback_data.page, len(pages)))
             from bot.players.keyboards import get_season_detail_kb
 

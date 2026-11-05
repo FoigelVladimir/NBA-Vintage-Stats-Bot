@@ -1,6 +1,6 @@
 """Player repository for interacting with the players table."""
 from typing import Any, Final, Optional, Sequence
-from sqlalchemy import select, case, exists
+from sqlalchemy import select, case, exists, text
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
@@ -36,6 +36,31 @@ class PlayerRepository(BaseRepository[Player]):
             if p.id in FORCED_RETIRED_PLAYER_IDS:
                 set_committed_value(p, "is_active", False)
         return players
+
+    async def get_search_catalog(self) -> Sequence[Player]:
+        players = await self.get_all()
+        tables = await self.session.execute(text(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name IN "
+            "('archive_player_identity', 'archive_player_id_crosswalk')"
+        ))
+        if len(tables.all()) != 2:
+            return players
+
+        links = await self.session.execute(text("""
+            SELECT a.internal_id, c.nba_person_id
+            FROM archive_player_identity a
+            JOIN (
+                SELECT bref_player_id, nba_person_id,
+                       count(*) OVER (PARTITION BY nba_person_id) AS subjects
+                FROM archive_player_id_crosswalk
+                WHERE mapping_status='verified_biography_match' AND nba_person_id > 0
+            ) c USING (bref_player_id)
+            WHERE c.subjects=1 AND a.internal_id < 0
+              AND (a.official_nba_id IS NULL OR a.official_nba_id=c.nba_person_id)
+        """))
+        known = {player.id for player in players}
+        aliases = {alias for alias, official in links if official in known}
+        return [player for player in players if player.id not in aliases]
 
     async def get_active_players(self) -> Sequence[Player]:
         """Retrieve only currently active NBA players excluding forced retired veterans.

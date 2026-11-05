@@ -125,7 +125,7 @@ class PlayerSearchService:
             Number of players loaded into memory.
         """
         async with self._lock:
-            db_players = await repository.get_all()
+            db_players = await repository.get_search_catalog()
             self.set_players(db_players)
             return len(self._cached_records)
 
