@@ -5,6 +5,7 @@ from html import escape
 
 from bot.analytics.feature_extractor import FeatureExtractor
 from bot.domain.metric_bands import metric_band
+from bot.schemas.operations import current_season
 from bot.schemas.stats import PlayerAdvancedStatsDTO, PlayerBioDTO, PlayerSeasonStatsDTO
 from bot.schemas.team import TeamSeasonAppearanceDTO
 from bot.schemas.missed_games import MissedGamesCount
@@ -48,6 +49,11 @@ def season_sections(
     reference = advanced if advanced and advanced.benchmarks else season
     benchmarks = reference.benchmarks if reference else {}
     position = reference.season_position if reference else None
+    missed_line = None
+    if missed_games is not None:
+        missed_line = f"• Пропущено матчей: <b>{missed_games.count}</b>"
+        if period >= current_season():
+            missed_line += f" (данные по {missed_games.through:%d.%m.%Y})"
 
     def add(
         section: int,
@@ -93,11 +99,8 @@ def season_sections(
 
     if season is not None:
         add(0, "Матчи (GP)", season.gp)
-        if missed_games is not None:
-            bodies[0].append(
-                f"• Пропущено матчей: <b>{missed_games.count}</b> "
-                f"(данные по {missed_games.through:%d.%m.%Y})"
-            )
+        if missed_line is not None:
+            bodies[0].append(missed_line)
         for field, label in (
             ("min_per_game", "Минуты"),
             ("pts_per_game", "Очки"),
@@ -135,11 +138,8 @@ def season_sections(
         bodies[0].append(
             "Подтверждённые полные показатели сезона отсутствуют. Участие по клубам доступно в разделе «Команды и сезоны»."
         )
-        if missed_games is not None:
-            bodies[0].append(
-                f"• Пропущено матчей: <b>{missed_games.count}</b> "
-                f"(данные по {missed_games.through:%d.%m.%Y})"
-            )
+        if missed_line is not None:
+            bodies[0].append(missed_line)
     for section, label, field, pct in (
         (1, "TS%", "true_shooting_pct", True),
         (1, "eFG%", "effective_fg_pct", True),

@@ -38,6 +38,7 @@ from bot.presentation.media_preview import (
 from bot.players.season_report import season_sections
 from bot.schemas.player import PlayerAccoladesDTO, PlayerHeaderDTO
 from bot.schemas.missed_games import MissedGamesCount
+from bot.schemas.operations import current_season
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -49,6 +50,7 @@ from bot.schemas.stats import (
 from bot.services.parallel_reads import parallel_reads
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from bot.services.handler_services import HandlerServices
+from bot.services.screen_data_status import screen_reads
 
 logger = logging.getLogger(__name__)
 
@@ -910,6 +912,20 @@ async def safe_edit_content(
     await edit_screen(callback, text, reply_markup, link_preview_options)
 
 
+async def edit_season_report(
+    callback: CallbackQuery, text: str, reply_markup: InlineKeyboardMarkup, period: str
+) -> None:
+    if period >= current_season():
+        await safe_edit_content(callback, text, reply_markup)
+        return
+    # The Telegram middleware adds a freshness footer from these reads.
+    token = screen_reads.set(())
+    try:
+        await safe_edit_content(callback, text, reply_markup)
+    finally:
+        screen_reads.reset(token)
+
+
 def current_season_missed_games(
     counts: dict[str, dict[str, MissedGamesCount]], season: str | None
 ) -> MissedGamesCount | None:
@@ -1206,10 +1222,11 @@ async def handle_player_nav_callback(
             page = max(1, min(callback_data.page, len(pages)))
             from bot.players.keyboards import get_season_detail_kb
 
-            await safe_edit_content(
+            await edit_season_report(
                 callback,
                 pages[page - 1],
                 get_season_detail_kb(player_id, season_id, page, len(pages), back_to),
+                season_id,
             )
 
         elif action == "gamelog":
@@ -1274,8 +1291,11 @@ async def handle_player_nav_callback(
                 rows = (await SeasonRosterRepository(session).get_player_teams(
                     player_id, period, "Regular Season") if session else [])
                 pages = season_sections(bio, current_stats, adv, rows, period)
-                await safe_edit_content(callback, pages[3],
-                    get_season_detail_kb(player_id, period, 4, len(pages), back_to))
+                await edit_season_report(
+                    callback, pages[3],
+                    get_season_detail_kb(player_id, period, 4, len(pages), back_to),
+                    period,
+                )
             else:
                 text = format_advanced_stats(bio, adv, current_stats)
                 await safe_edit_content(callback, text, get_advanced_stats_kb(player_id, back_to=back_to))
