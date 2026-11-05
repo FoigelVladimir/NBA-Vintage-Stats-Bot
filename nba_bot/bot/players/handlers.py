@@ -85,6 +85,7 @@ def format_bio_summary(
     career_stats: Optional[PlayerCareerStatsDTO] = None,
     adv_stats: Optional[PlayerAdvancedStatsDTO] = None,
     accolades: PlayerAccoladesDTO | None = None,
+    missed_games: MissedGamesCount | None = None,
 ) -> str:
     """Format the primary overview card with integrated efficiency and impact metrics."""
     from bot.analytics.feature_extractor import FeatureExtractor
@@ -172,10 +173,14 @@ def format_bio_summary(
             season_stats.ft_pct, attempts=ft_attempts, allow_zero_without_attempts=False
         ).strip()
 
+        gp_line = f"• Игры (GP): <b>{season_stats.gp}</b>"
+        if missed_games is not None:
+            gp_line += f"  |  Пропущено: <b>{missed_games.count}</b>"
+        gp_line += f"  |  Минуты (MIN): <b>{min_val}</b>"
         lines.extend(
             [
                 season_header,
-                f"• Игры (GP): <b>{season_stats.gp}</b>  |  Минуты (MIN): <b>{min_val}</b>",
+                gp_line,
                 f"• Очки (PTS): <b>{season_stats.pts_per_game:.1f}</b>  |  Подборы: <b>{reb_val}</b>  |  Передачи: <b>{season_stats.ast_per_game:.1f}</b>",
                 f"• Перехваты (STL): <b>{stl_val}</b>  |  Блоки: <b>{blk_val}</b>",
                 f"• Броски: FG <b>{fg_str}</b>  |  3PT <b>{fg3_str}</b>  |  FT <b>{ft_str}</b>",
@@ -400,6 +405,7 @@ def format_career_view(
 
 def format_season_detail(
     bio: PlayerBioDTO, season: Optional[PlayerSeasonStatsDTO],
+    missed_games: MissedGamesCount | None = None,
 ) -> str:
     """Format detailed view for a single historical season."""
     if season is None:
@@ -425,10 +431,16 @@ def format_season_detail(
     pts_val = f"{season.pts_per_game:.1f}" if season.pts_per_game is not None else "—"
     ast_val = f"{season.ast_per_game:.1f}" if season.ast_per_game is not None else "—"
     gp_val = str(season.gp) if season.gp is not None else "—"
+    missed_val = (
+        f"{missed_games.count} (по {missed_games.through:%d.%m.%Y})"
+        if missed_games is not None
+        else None
+    )
 
     lines = [
         f"🗓 <b>Сезон {season.season}: {bio.name} ({team_lbl})</b>",
-        f"Матчей сыграно (GP): <b>{gp_val}</b>",
+        f"Матчей сыграно (GP): <b>{gp_val}</b>"
+        + (f"  |  Пропущено: <b>{missed_val}</b>" if missed_val else ""),
         "",
         "📈 <b>Средняя статистика за матч:</b>",
         f"• Очки (PTS): <b>{pts_val}</b>",
@@ -898,28 +910,13 @@ async def safe_edit_content(
     await edit_screen(callback, text, reply_markup, link_preview_options)
 
 
-def append_missed_games(
-    text: str, counts: dict[str, dict[str, MissedGamesCount]], target_season: str | None
-) -> str:
-    seasons = set(counts)
-    if target_season and len(target_season) == 7 and target_season[:4].isdigit():
-        seasons.add(target_season)
-    heading = "\n\n<b>Пропущенные матчи по сезонам</b>"
-    rows = []
-    remaining = 3800 - len(text) - len(heading)
-    for season in sorted(seasons, reverse=True):
-        phases = counts.get(season, {})
-        parts = []
-        for phase, label in (("regular", "регулярка"), ("playoffs", "плей-офф")):
-            value = phases.get(phase)
-            display = f"{value.count} (по {value.through:%d.%m.%Y})" if value else "нет данных"
-            parts.append(f"{label}: {display}")
-        row = f"\n• {escape(season)} · " + " | ".join(parts)
-        if len(row) > remaining:
-            break
-        rows.append(row)
-        remaining -= len(row)
-    return text + heading + "".join(rows) if rows else text
+def current_season_missed_games(
+    counts: dict[str, dict[str, MissedGamesCount]], season: str | None
+) -> MissedGamesCount | None:
+    """Return only reviewed regular-season absences for the requested season."""
+    if season is None:
+        return None
+    return counts.get(season, {}).get("regular")
 
 
 async def send_player_card(
@@ -978,15 +975,19 @@ async def send_player_card(
 
     if not is_current():
         return
+    reviewed_current_count = (
+        current_season_missed_games(missed_games, target_season)
+        if not isinstance(missed_games, Exception) and bio.is_active
+        else None
+    )
     text = format_bio_summary(
         bio,
         season_stats=season_stats,
         career_stats=career_stats,
         adv_stats=adv_stats,
         accolades=accolades,
+        missed_games=reviewed_current_count,
     )
-    if not isinstance(missed_games, Exception):
-        text = append_missed_games(text, missed_games, target_season)
     keyboard = get_player_card_kb(
         player_id=player_id,
         is_active=bio.is_active,
@@ -1085,7 +1086,13 @@ async def handle_player_nav_callback(
             bio, current_stats = await parallel_reads(
                 services.players.get_player_bio(player_id),
                 services.players.get_current_season_stats(player_id))
-            text = format_season_detail(bio, current_stats)
+            counts = await read_missed_games(session, player_id)
+            count = (
+                current_season_missed_games(counts, current_stats.season)
+                if current_stats is not None and not isinstance(counts, Exception)
+                else None
+            )
+            text = format_season_detail(bio, current_stats, count)
             await safe_edit_content(
                 callback, text, get_back_to_card_kb(player_id, back_to=back_to)
             )
@@ -1174,9 +1181,10 @@ async def handle_player_nav_callback(
                 if session
                 else []
             )
-            season_detail, advanced = await parallel_reads(
+            season_detail, advanced, missed_counts = await parallel_reads(
                 services.players.get_season_detail(player_id, season_id),
                 services.players.get_advanced_stats(player_id, season=season_id),
+                read_missed_games(session, player_id),
                 return_exceptions=True,
             )
             if isinstance(season_detail, StatsServiceUnavailableError):
@@ -1187,7 +1195,14 @@ async def handle_player_nav_callback(
                 advanced = None
             elif isinstance(advanced, Exception):
                 raise advanced
-            pages = season_sections(bio, season_detail, advanced, local_rows, season_id)
+            missed_count = (
+                current_season_missed_games(missed_counts, season_id)
+                if not isinstance(missed_counts, Exception)
+                else None
+            )
+            pages = season_sections(
+                bio, season_detail, advanced, local_rows, season_id, missed_count
+            )
             page = max(1, min(callback_data.page, len(pages)))
             from bot.players.keyboards import get_season_detail_kb
 
