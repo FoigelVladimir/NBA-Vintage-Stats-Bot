@@ -11,12 +11,12 @@ from bot.schemas.scoreboard import GameBoxScoreDTO, TeamBoxScoreDTO, BoxScorePla
 from bot.schemas.sync import SnapshotInput
 from bot.services.background_sync import BackgroundSyncWorker
 from bot.services.cache_service import CacheService
-from bot.services.durable_live_scheduler import DurableLiveScheduler
-from bot.services.live_daemon import LiveDaemon
+from bot.live.scheduler import DurableLiveScheduler
+from bot.live.polling import LiveDaemon
 from bot.services.local_stats_provider import LocalStatsProvider, request_key
 from bot.services.source_observation import observe_response
 from bot.services.sync_sources import source_handlers, validate_box
-from bot.keyboards.scoreboard import get_box_score_kb, BoxScoreNavCallback
+from bot.live.keyboards import get_box_score_kb, BoxScoreNavCallback
 from bot.presentation.grid_formatter import format_box_score_page
 from bot.services.screen_data_status import append_data_status, screen_reads
 import time

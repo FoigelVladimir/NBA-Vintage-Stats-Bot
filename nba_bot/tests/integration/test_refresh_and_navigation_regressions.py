@@ -40,7 +40,7 @@ async def test_team_projection_keeps_original_observation_and_never_fetches(make
 
 
 def test_team_back_links_to_all_and_original_payroll_page():
-    from bot.keyboards.team import TeamNavCallback, get_team_card_kb
+    from bot.teams.keyboards import TeamNavCallback, get_team_card_kb
     kb=get_team_card_kb(1610612738,conference="East",origin_page=3)
     callbacks=[TeamNavCallback.unpack(b.callback_data) for row in kb.inline_keyboard for b in row]
     assert next(c for c in callbacks if c.action=="conf").conference=="All"
@@ -48,7 +48,7 @@ def test_team_back_links_to_all_and_original_payroll_page():
 
 
 def test_box_origin_date_survives_pages_refresh_and_legacy_buttons():
-    from bot.keyboards.scoreboard import (
+    from bot.live.keyboards import (
         BoxScoreNavCallback,
         ScoreboardNavCallback,
         get_box_score_kb,
@@ -139,7 +139,8 @@ async def test_removed_commands_do_not_reach_handlers_search_or_network(text):
     from aiogram import Bot
     from aiogram.dispatcher.event.bases import UNHANDLED
     from aiogram.types import Chat, Message, User
-    from bot.handlers import common, team
+    import bot.teams.handlers as team
+    from bot.handlers import common
 
     bot = Bot(token='123456789:AA_PLACEHOLDER_NO_POLL')
     bot.me = AsyncMock(return_value=SimpleNamespace(username='fixture_bot'))

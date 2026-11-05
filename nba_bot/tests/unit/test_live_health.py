@@ -1,5 +1,5 @@
 import pytest
-from bot.domain.live_health import board_activity
+from bot.live.health import board_activity
 
 
 def game(status="live", gid="1"):

@@ -2,8 +2,8 @@
 import pytest
 from unittest.mock import AsyncMock
 
-from bot.handlers import player as player_module
-from bot.handlers import team as team_module
+import bot.players.handlers as player_module
+import bot.teams.handlers as team_module
 from bot.keyboards import PlayerNavCallback, TeamNavCallback
 from bot.presentation.grid_formatter import MAX_GRID_WIDTH
 from tests.conftest import MockStatsProvider, create_mock_callback, create_mock_message

@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 from bot.database.session import get_database_file_path
 from bot.services.local_stats_provider import LocalStatsProvider
-from bot.handlers.team import format_team_stats_text
+from bot.teams.handlers import format_team_stats_text
 
 
 @pytest.mark.asyncio

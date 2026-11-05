@@ -4,8 +4,8 @@ import pytest
 
 from bot.analytics.rules.playoffs_history import build_playoffs_summary
 from tests.fixtures.seed_archive_data import HISTORICAL_SEASONS
-from bot.handlers.archive import callback_archive_playoffs
-from bot.keyboards.archive import (
+from bot.archive.handlers import callback_archive_playoffs
+from bot.archive.keyboards import (
     ArchivePlayoffsCallback,
     get_archive_playoffs_kb,
 )
@@ -128,7 +128,7 @@ async def test_callback_archive_playoffs_preserves_all_stages(season_id: str):
     callback.message = AsyncMock()
     callback.message.photo = None
 
-    with patch("bot.handlers.archive.stats_provider.get_playoffs_summary", new_callable=AsyncMock) as mock_get:
+    with patch("bot.archive.handlers.stats_provider.get_playoffs_summary", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = summary
 
         cb_data = ArchivePlayoffsCallback(

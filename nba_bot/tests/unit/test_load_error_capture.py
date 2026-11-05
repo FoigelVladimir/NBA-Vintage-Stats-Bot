@@ -16,5 +16,5 @@ from tests.load.application import is_screen_error
     (logging.INFO, "TimeoutError diagnostic counter", False),
 ])
 def test_optional_database_errors_are_counted_without_hiding_legitimate_data_gaps(level, message, expected):
-    record = logging.LogRecord("bot.handlers.player", level, __file__, 1, message, (), None)
+    record = logging.LogRecord("bot.players.handlers", level, __file__, 1, message, (), None)
     assert is_screen_error(record) is expected

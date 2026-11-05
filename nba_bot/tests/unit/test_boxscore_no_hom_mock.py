@@ -2,11 +2,11 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
-from bot.handlers.scoreboard import (
+from bot.live.handlers import (
     callback_scoreboard_box_score,
     set_scoreboard_stats_provider,
 )
-from bot.keyboards.scoreboard import BoxScoreNavCallback
+from bot.live.keyboards import BoxScoreNavCallback
 from bot.presentation.grid_formatter import format_box_score_page
 from bot.schemas.scoreboard import (
     BoxScorePlayerItemDTO,

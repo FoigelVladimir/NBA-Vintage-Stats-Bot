@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from bot.config import BASE_DIR
-from bot.handlers.player import format_bio_summary, format_player_card_text
+from bot.players.handlers import format_bio_summary, format_player_card_text
 from bot.schemas.stats import PlayerBioDTO
 from bot.services.nba_api_adapter import NBAApiAdapter, TEAM_ID_TO_ABBR
 

@@ -11,20 +11,20 @@ import inspect
 from bot.services.handler_services import HandlerServices
 from bot.services.local_stats_provider import LocalStatsProvider
 from bot.services.official_analytics_service import OfficialAnalyticsService
-from bot.services.player_search import PlayerSearchService
+from bot.players.search import PlayerSearchService
 
 
 def install() -> list[object]:
     modules = [
-        importlib.import_module("bot.handlers." + name)
+        importlib.import_module(name)
         for name in (
-            "common",
-            "player",
-            "team",
-            "archive",
-            "scoreboard",
-            "compare",
-            "glossary",
+            "bot.handlers.common",
+            "bot.players.handlers",
+            "bot.teams.handlers",
+            "bot.archive.handlers",
+            "bot.live.handlers",
+            "bot.comparison.handlers",
+            "bot.glossary.handlers",
         )
     ]
     for module in modules:
@@ -81,7 +81,7 @@ def install() -> list[object]:
                 if "services" in parameters and "services" not in kwargs:
                     source = (
                         __module._stats_provider
-                        if __module.__name__.endswith("compare")
+                        if __module.__name__ == "bot.comparison.handlers"
                         else __module.stats_provider
                     )
                     search = (

@@ -1,6 +1,6 @@
 """Unit tests for player career accolades aggregation and presentation (Sprint 7.2)."""
 import pytest
-from bot.handlers.player import format_bio_summary, format_player_accolades_block
+from bot.players.handlers import format_bio_summary, format_player_accolades_block
 from bot.schemas.player import PlayerAccoladesDTO
 from bot.schemas.stats import PlayerBioDTO
 from bot.services.official_analytics_service import OfficialAnalyticsService

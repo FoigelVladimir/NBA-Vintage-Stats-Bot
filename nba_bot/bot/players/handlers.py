@@ -11,6 +11,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, LinkPreviewOptions
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bot.database.repositories.missed_games import read_missed_games
 from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.season_roster import SeasonRosterRepository
 from bot.domain.metric_bands import metric_band
@@ -34,7 +35,10 @@ from bot.presentation.media_preview import (
     build_player_headshot_url,
     build_zero_payload_preview,
 )
+from bot.players.season_report import missed_games_lines, season_sections
 from bot.schemas.player import PlayerAccoladesDTO, PlayerHeaderDTO
+from bot.schemas.missed_games import MissedGamesCount
+from bot.schemas.operations import current_season
 from bot.schemas.stats import (
     GameLogEntryDTO,
     PlayerAdvancedStatsDTO,
@@ -396,11 +400,15 @@ def format_career_view(
 
 
 def format_season_detail(
-    bio: PlayerBioDTO, season: Optional[PlayerSeasonStatsDTO]
+    bio: PlayerBioDTO, season: Optional[PlayerSeasonStatsDTO],
+    *, missed_games: dict[str, MissedGamesCount] | None = None,
 ) -> str:
     """Format detailed view for a single historical season."""
     if season is None:
-        return f"🗓 <b>Статистика сезона: {bio.name}</b>\n\nПодтверждённые данные пока недоступны."
+        text = f"🗓 <b>Статистика сезона: {bio.name}</b>\n\nПодтверждённые данные пока недоступны."
+        if missed_games is not None:
+            text += "\n" + "\n".join(missed_games_lines(missed_games))
+        return text
     team_lbl = format_traded_team_label(season.team_abbreviation, season.traded_teams)
     min_val = f"{season.min_per_game:.1f}" if season.min_per_game is not None else "—"
     reb_val = f"{season.reb_per_game:.1f}" if season.reb_per_game is not None else "—"
@@ -440,6 +448,8 @@ def format_season_detail(
         f"• 3-очковые (3PT%): <b>{fg3_str}</b>",
         f"• Штрафные (FT%): <b>{ft_str}</b>",
     ]
+    if missed_games is not None:
+        lines[2:2] = missed_games_lines(missed_games)
 
     if season.is_traded and season.splits:
         lines.append("")
@@ -1051,7 +1061,9 @@ async def handle_player_nav_callback(
             bio, current_stats = await parallel_reads(
                 services.players.get_player_bio(player_id),
                 services.players.get_current_season_stats(player_id))
-            text = format_season_detail(bio, current_stats)
+            season_id = current_stats.season if current_stats is not None else current_season()
+            missed_games = await read_missed_games(session, player_id, season_id)
+            text = format_season_detail(bio, current_stats, missed_games=missed_games)
             await safe_edit_content(
                 callback, text, get_back_to_card_kb(player_id, back_to=back_to)
             )
@@ -1153,11 +1165,15 @@ async def handle_player_nav_callback(
                 advanced = None
             elif isinstance(advanced, Exception):
                 raise advanced
-            from bot.presentation.season_sections import season_sections
-
-            pages = season_sections(bio, season_detail, advanced, local_rows, season_id)
+            missed_games = (
+                await read_missed_games(session, player_id, season_id)
+                if callback_data.page <= 1 else None
+            )
+            pages = season_sections(
+                bio, season_detail, advanced, local_rows, season_id, missed_games
+            )
             page = max(1, min(callback_data.page, len(pages)))
-            from bot.keyboards.player import get_season_detail_kb
+            from bot.players.keyboards import get_season_detail_kb
 
             await safe_edit_content(
                 callback,
@@ -1223,8 +1239,7 @@ async def handle_player_nav_callback(
                     adv = None
             period = (current_stats.season if current_stats else (adv.season if adv else None)) or requested_season or None
             if period:
-                from bot.keyboards.player import get_season_detail_kb
-                from bot.presentation.season_sections import season_sections
+                from bot.players.keyboards import get_season_detail_kb
                 rows = (await SeasonRosterRepository(session).get_player_teams(
                     player_id, period, "Regular Season") if session else [])
                 pages = season_sections(bio, current_stats, adv, rows, period)
@@ -1235,8 +1250,8 @@ async def handle_player_nav_callback(
                 await safe_edit_content(callback, text, get_advanced_stats_kb(player_id, back_to=back_to))
 
         elif action == "glossary":
-            from bot.handlers.glossary import format_glossary_hub
-            from bot.keyboards.glossary import get_glossary_overview_kb
+            from bot.glossary.handlers import format_glossary_hub
+            from bot.glossary.keyboards import get_glossary_overview_kb
 
             text = format_glossary_hub()
             kb = get_glossary_overview_kb(back_player_id=player_id, back_to=back_to)

@@ -25,7 +25,7 @@ def validate_box(box: GameBoxScoreDTO) -> None:
     if box.status in ("live", "final") and not (
         box.home_team.all_players or box.away_team.all_players
     ):
-        from bot.services.raw_boxscore import IncompleteBoxScoreError
+        from bot.live.boxscore_contract import IncompleteBoxScoreError
 
         raise IncompleteBoxScoreError(
             "Player statistics are unavailable for a started game"
@@ -178,12 +178,12 @@ async def align_box_with_scoreboard(
                 retry_failed=True,
                 respect_retry_at=True,
             )
-        from bot.services.raw_boxscore import BoxScoreReferencePendingError
+        from bot.live.boxscore_contract import BoxScoreReferencePendingError
 
         raise BoxScoreReferencePendingError("boxscore phase reference is stale")
     if source_date_verified and value.status != game["status"]:
         from bot.database.repositories.sync import SyncRepository
-        from bot.services.raw_boxscore import BoxScoreReferencePendingError
+        from bot.live.boxscore_contract import BoxScoreReferencePendingError
 
         async with session_factory() as session:
             day = stored.payload["value"]["date_str"]

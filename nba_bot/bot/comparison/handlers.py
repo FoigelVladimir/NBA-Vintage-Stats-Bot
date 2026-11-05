@@ -18,9 +18,9 @@ from aiogram.types import (
 )
 
 from bot.database.repositories.player import PlayerRepository
-from bot.keyboards.player import (
+from bot.players.keyboards import PlayerNavCallback
+from bot.comparison.keyboards import (
     CompareNavCallback,
-    PlayerNavCallback,
     get_compare_cancel_kb,
     get_compare_candidates_kb,
     get_compare_mode_kb,
@@ -287,7 +287,7 @@ async def handle_cancel_compare(
     """Cancel comparison flow and return to primary player card."""
     await callback.answer()
     await state.clear()
-    from bot.handlers.player import send_player_card
+    from bot.players.handlers import send_player_card
 
     p1_id = callback_data.p1
     if callback.message and p1_id:
@@ -419,17 +419,17 @@ async def handle_second_player_input(
     ):
         await state.clear()
         if query == "🏀 Команды" or query == "/teams":
-            from bot.handlers.team import cmd_teams_hub
+            from bot.teams.handlers import cmd_teams_hub
 
             await cmd_teams_hub(message)
             return
         elif query in ("📦 Архив сезонов", "📜 Архив сезонов") or query == "/archive":
-            from bot.handlers.archive import cmd_archive_menu
+            from bot.archive.handlers import cmd_archive_menu
 
             await cmd_archive_menu(message)
             return
         elif query == "📅 Матчи дня" or query == "/games":
-            from bot.handlers.scoreboard import cmd_scoreboard
+            from bot.live.handlers import cmd_scoreboard
 
             await cmd_scoreboard(message, services=services)
             return
@@ -437,7 +437,7 @@ async def handle_second_player_input(
             query in ("📚 База знаний / Глоссарий", "💡 Справка по статам", "Глоссарий")
             or query == "/glossary"
         ):
-            from bot.handlers.glossary import handle_glossary_command
+            from bot.glossary.handlers import handle_glossary_command
 
             await handle_glossary_command(message)
             return
@@ -447,7 +447,7 @@ async def handle_second_player_input(
             )
             return
         elif query.startswith("⭐ Мой клуб"):
-            from bot.handlers.team import cmd_my_favorite_team
+            from bot.teams.handlers import cmd_my_favorite_team
 
             await cmd_my_favorite_team(
                 message,

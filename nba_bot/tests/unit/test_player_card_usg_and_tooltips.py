@@ -1,13 +1,13 @@
 """Unit tests for Sprint 6.6 USG% and Accessible Metrics Tooltips in Player Cards."""
 import pytest
 
-from bot.handlers.player import (
+from bot.players.handlers import (
     METRICS_TOOLTIPS_BLOCK,
     format_advanced_stats,
     format_bio_summary,
     format_player_card_text,
 )
-from bot.keyboards.player import PlayerNavCallback, get_advanced_stats_kb, get_player_card_kb
+from bot.players.keyboards import PlayerNavCallback, get_advanced_stats_kb, get_player_card_kb
 from bot.presentation.grid_formatter import format_pct_val
 from bot.schemas.stats import (
     PlayerAdvancedStatsDTO,

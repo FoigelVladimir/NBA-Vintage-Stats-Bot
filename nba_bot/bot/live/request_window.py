@@ -5,7 +5,7 @@ from typing import Any
 
 from bot.database.repositories.sync import SyncRepository
 from bot.schemas.operations import request_key
-from bot.services.live_policy import FINAL_CONFIRMATION_WINDOW, tipoff_window_open
+from bot.live.update_policy import FINAL_CONFIRMATION_WINDOW, tipoff_window_open
 
 
 async def live_request_allowed(

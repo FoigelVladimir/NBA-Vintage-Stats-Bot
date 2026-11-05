@@ -287,7 +287,7 @@ def get_team_roster_kb(
     origin_page: int = 0,
 ) -> InlineKeyboardMarkup:
     """Build roster keyboard with player buttons leading to PlayerNavCallback with back_to context."""
-    from bot.keyboards.player import PlayerNavCallback
+    from bot.players.keyboards import PlayerNavCallback
 
     total_players = len(players)
     total_pages = max(1, (total_players + page_size - 1) // page_size)

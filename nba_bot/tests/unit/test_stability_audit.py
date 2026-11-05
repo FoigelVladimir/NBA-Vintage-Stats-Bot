@@ -37,7 +37,7 @@ async def test_roster_requests_correct_season_and_expires_active_cache(monkeypat
 
 
 def test_missing_historical_standings_do_not_claim_preseason():
-    from bot.handlers.team import format_standings_text
+    from bot.teams.handlers import format_standings_text
     from bot.schemas.team import LeagueStandingsDTO
     text = format_standings_text("East", LeagueStandingsDTO(season="2016-17"))
     assert "2016-17" in text
@@ -50,7 +50,7 @@ async def test_startup_with_empty_database_initializes_archive_and_stops_writer(
     from bot.database import session as database
     from bot.database.repositories.archive import ArchiveRepository
     from bot.database.writer import AsyncDatabaseWriter
-    from bot.services.player_search import PlayerSearchService
+    from bot.players.search import PlayerSearchService
 
     writer = AsyncDatabaseWriter(test_session_maker)
 

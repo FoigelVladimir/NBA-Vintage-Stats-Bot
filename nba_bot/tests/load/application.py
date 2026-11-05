@@ -52,11 +52,11 @@ async def _serve(run_dir: Path) -> None:
     )
     from bot.middlewares.data_status import DataStatusMiddleware
     from bot.middlewares.db import DatabaseSessionMiddleware
-    from bot.middlewares.live_view import LiveViewMiddleware
+    from bot.live.screen_middleware import LiveViewMiddleware
     from bot.middlewares.throttling import ThrottlingMiddleware
     from bot.schemas.operations import RESULT_TYPES, request_key
     from bot.schemas.sync import SnapshotInput
-    from bot.services.player_search import PlayerSearchService
+    from bot.players.search import PlayerSearchService
     from bot.services.source_policy import SourceBackpressure
     from pydantic import TypeAdapter
     from sqlalchemy import select

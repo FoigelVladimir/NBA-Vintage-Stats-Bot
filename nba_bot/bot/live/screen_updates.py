@@ -140,7 +140,7 @@ class LiveScreenUpdates:
             self._task = asyncio.create_task(self._run())
 
     async def _run(self) -> None:
-        from bot.services.live_policy import configured_live_policy
+        from bot.live.update_policy import configured_live_policy
         while True:
             await asyncio.sleep(min(configured_live_policy().scoreboard_seconds,
                                     configured_live_policy().boxscore_seconds))

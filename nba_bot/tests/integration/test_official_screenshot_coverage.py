@@ -2,9 +2,9 @@
 import pytest
 from bot.database.primary_history import rows, season_awards
 from bot.services.local_stats_provider import LocalStatsProvider
-from bot.keyboards.archive import get_archive_standings_kb, get_archive_playoffs_kb
+from bot.archive.keyboards import get_archive_standings_kb, get_archive_playoffs_kb
 from bot.presentation.grid_formatter import format_playoffs_summary_view
-from bot.handlers.team import format_standings_text
+from bot.teams.handlers import format_standings_text
 
 
 @pytest.mark.asyncio

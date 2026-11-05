@@ -119,7 +119,8 @@ def test_diverse_cohort_is_source_matched_and_uses_existing_unique_ids(tmp_path)
 
 
 def test_diverse_flows_keep_retired_navigation_and_selected_period():
-    from bot.keyboards.player import PlayerNavCallback, CompareNavCallback
+    from bot.players.keyboards import PlayerNavCallback
+    from bot.comparison.keyboards import CompareNavCallback
     cohort = [{'player_id': 7, 'season': '1946-47', 'is_active': False},
               {'player_id': 8, 'season': '1984-85', 'is_active': False}]
     seen = set()

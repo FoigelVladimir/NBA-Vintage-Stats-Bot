@@ -11,7 +11,7 @@ from bot.schemas.providers import (
     TeamReader,
 )
 from bot.services.official_analytics_service import OfficialAnalyticsService
-from bot.services.player_search import PlayerSearchService
+from bot.players.search import PlayerSearchService
 
 
 @dataclass(frozen=True)

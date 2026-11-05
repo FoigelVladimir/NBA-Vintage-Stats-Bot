@@ -2,8 +2,8 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from bot.handlers import player as player_module
-from bot.handlers.player import send_player_card
+import bot.players.handlers as player_module
+from bot.players.handlers import send_player_card
 from bot.presentation.media_preview import (
     ZERO_WIDTH_SPACE,
     build_player_headshot_url,

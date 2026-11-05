@@ -149,12 +149,12 @@ def get_player_card_kb(
 
     # Row 5: Navigation Back / Main Menu
     if back_to.startswith("pay_"):
-        from bot.keyboards.team import TeamNavCallback
+        from bot.teams.keyboards import TeamNavCallback
         _, team_id, page = back_to.split("_")
         back_btn = make_button(text="⬅️ В платежку команды", callback_data=pack_callback(TeamNavCallback,
             action="payroll", team_id=int(team_id), page=int(page)))
     elif back_to.startswith("tc"):
-        from bot.keyboards.team import TeamNavCallback
+        from bot.teams.keyboards import TeamNavCallback
         context = back_to[2:].split(".")
         team_id = int(context[0], 16)
         year = int(context[2])
@@ -163,7 +163,7 @@ def get_player_card_kb(
             action="season_players" if context[1] == "s" else "roster", team_id=team_id,
             season=season, page=int(context[3]), origin_page=int(context[4])))
     elif back_to.startswith("troster_") or back_to.startswith("team_roster:"):
-        from bot.keyboards.team import TeamNavCallback
+        from bot.teams.keyboards import TeamNavCallback
         clean_back = back_to.replace(":", "_").replace("team_roster_", "troster_")
         parts = clean_back.split("_")
         team_id = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
@@ -179,7 +179,7 @@ def get_player_card_kb(
             ),
         )
     elif back_to.startswith("allnba_") or back_to.startswith("all_nba"):
-        from bot.keyboards.archive import ArchiveNavCallback
+        from bot.archive.keyboards import ArchiveNavCallback
         clean = back_to.replace("all_nba:", "allnba_")
         parts = clean.split("_")
         if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
@@ -200,7 +200,7 @@ def get_player_card_kb(
             ),
         )
     elif back_to.startswith("allstar_") or back_to.startswith("all_star"):
-        from bot.keyboards.archive import ArchiveNavCallback
+        from bot.archive.keyboards import ArchiveNavCallback
         clean = back_to.replace("all_star:", "allstar_")
         parts = clean.split("_")
         if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
@@ -221,7 +221,7 @@ def get_player_card_kb(
             ),
         )
     elif back_to.startswith("allrookie_") or back_to.startswith("all_rookie"):
-        from bot.keyboards.archive import ArchiveRookieCallback
+        from bot.archive.keyboards import ArchiveRookieCallback
         clean = back_to.replace("all_rookie:", "allrookie_").replace("all_rookie_", "allrookie_")
         parts = clean.split("_")
         if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
@@ -241,7 +241,7 @@ def get_player_card_kb(
             ),
         )
     elif back_to.startswith("alldef_") or back_to.startswith("all_defensive") or back_to.startswith("alldefensive_"):
-        from bot.keyboards.archive import ArchiveDefensiveCallback
+        from bot.archive.keyboards import ArchiveDefensiveCallback
         clean = back_to.replace("all_defensive:", "alldef_").replace("all_defensive_", "alldef_").replace("alldefensive_", "alldef_")
         parts = clean.split("_")
         if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
@@ -261,7 +261,7 @@ def get_player_card_kb(
             ),
         )
     elif back_to.startswith("ar"):
-        from bot.keyboards.archive import ArchiveRosterCallback
+        from bot.archive.keyboards import ArchiveRosterCallback
         parts = back_to[2:].split(".")
         team_id, year, roster_page = int(parts[0], 16), int(parts[1]), int(parts[2])
         period = f"{year}-{(year + 1) % 100:02d}"
@@ -269,7 +269,7 @@ def get_player_card_kb(
             callback_data=pack_callback(ArchiveRosterCallback, team_id=team_id, season_id=period,
                 decade=_resolve_decade_from_season(period), page=roster_page))
     elif back_to.startswith("hist_roster_") or back_to.startswith("hist_roster:"):
-        from bot.keyboards.archive import ArchiveRosterCallback
+        from bot.archive.keyboards import ArchiveRosterCallback
         clean_back = back_to.replace("hist_roster:", "hist_roster_")
         parts = clean_back.split("_")
         team_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
@@ -292,7 +292,7 @@ def get_player_card_kb(
             ),
         )
     elif back_to.startswith("boxscore_"):
-        from bot.keyboards.scoreboard import BoxScoreNavCallback
+        from bot.live.keyboards import BoxScoreNavCallback
         parts = back_to.split("_")
         bs_game_id = parts[1] if len(parts) > 1 else ""
         bs_side = parts[2] if len(parts) > 2 else "home"
@@ -306,7 +306,7 @@ def get_player_card_kb(
             ),
         )
     elif back_to.startswith("draft_"):
-        from bot.keyboards.archive import ArchiveDraftCallback
+        from bot.archive.keyboards import ArchiveDraftCallback
         parts = back_to.split("_")
         if len(parts) >= 5 and parts[1].isdigit() and parts[2].isdigit():
             season_id = f"{parts[1]}-{parts[2]}"
@@ -554,140 +554,6 @@ def get_gamelog_kb(
     )
 
 
-class CompareNavCallback(CallbackData, prefix="cmp"):
-    """Typed callback payload for Head-to-Head comparison flows."""
-    action: str  # "start", "pick", "retry", "cancel", "career", "season"
-    p1: int
-    p2: int = 0
-    mode: str = "career"
-
-
-def get_compare_cancel_kb(player1_id: int) -> InlineKeyboardMarkup:
-    """Build cancel button keyboard for comparison FSM input prompt."""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                make_button(
-                    text="❌ Отмена",
-                    callback_data=pack_callback(CompareNavCallback, action="cancel", p1=player1_id),
-                )
-            ]
-        ]
-    )
-
-
-def get_compare_candidates_kb(player1_id: int, candidates: Sequence[Any]) -> InlineKeyboardMarkup:
-    """Build selection keyboard when search returns multiple second player candidates."""
-    rows: list[list[InlineKeyboardButton]] = []
-    for c in candidates[:5]:
-        if isinstance(c, dict):
-            c_id = int(c.get("id") or 0)
-            name = str(c.get("full_name") or "Player")
-            is_active = c.get("is_active")
-        else:
-            c_id = int(getattr(c, "id", getattr(c, "player_id", 0)))
-            name = str(getattr(c, "full_name", getattr(c, "name", "Player")))
-            is_active = getattr(c, "is_active", None)
-
-        badge = "🟡" if is_active is None else "🟢" if is_active else "⚪️"
-        btn_text = f"{badge} {name}"
-        rows.append([
-            make_button(
-                text=btn_text,
-                callback_data=pack_callback(CompareNavCallback, action="pick", p1=player1_id, p2=c_id),
-            )
-        ])
-    rows.append([
-        make_button(
-            text="❌ Отмена",
-            callback_data=pack_callback(CompareNavCallback, action="cancel", p1=player1_id),
-        )
-    ])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def get_compare_mode_kb(player1_id: int, player2_id: int) -> InlineKeyboardMarkup:
-    """Build mode selection keyboard after confirming second player."""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                make_button(
-                    text="🏆 За всю карьеру",
-                    callback_data=pack_callback(CompareNavCallback,
-                        action="career", p1=player1_id, p2=player2_id, mode="career"
-                    ),
-                ),
-                make_button(
-                    text="🗓 По сезонам",
-                    callback_data=pack_callback(CompareNavCallback,
-                        action="season", p1=player1_id, p2=player2_id, mode="season"
-                    ),
-                ),
-            ],
-            [
-                make_button(
-                    text="❌ Отмена",
-                    callback_data=pack_callback(CompareNavCallback, action="cancel", p1=player1_id),
-                )
-            ],
-        ]
-    )
-
-
-def get_compare_screen_kb(
-    player1_id: int,
-    player2_id: int,
-    current_mode: str = "career",
-    season1: str | None = None,
-    season2: str | None = None,
-) -> InlineKeyboardMarkup:
-    """Build action buttons below the Head-to-Head comparison screen."""
-    if current_mode == "career":
-        mode_btn = make_button(
-            text="🗓 Сравнить по сезонам",
-            callback_data=pack_callback(CompareNavCallback,
-                action="season", p1=player1_id, p2=player2_id, mode="season"
-            ),
-        )
-    else:
-        mode_btn = make_button(
-            text="🏆 Сравнить за всю карьеру",
-            callback_data=pack_callback(CompareNavCallback,
-                action="career", p1=player1_id, p2=player2_id, mode="career"
-            ),
-        )
-
-    from bot.keyboards.glossary import GlossaryNavCallback
-    from bot.presentation.compare_context import pack_context
-    context = pack_context(player1_id, player2_id, current_mode, season1, season2)
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [mode_btn],
-            [make_button(text="💡 Что означают метрики?",
-                callback_data=pack_callback(GlossaryNavCallback, action='list', back_to=context))],
-            [
-                make_button(
-                    text="🔄 Сменить второго игрока",
-                    callback_data=pack_callback(CompareNavCallback, action="retry", p1=player1_id, p2=player2_id),
-                )
-            ],
-            [
-                make_button(
-                    text="⬅️ Назад в карточку первого игрока",
-                    callback_data=pack_callback(PlayerNavCallback, player_id=player1_id, action="card"),
-                )
-            ],
-            [
-                make_button(
-                    text="🏠 Главное меню",
-                    callback_data=pack_callback(PlayerNavCallback, player_id=player1_id, action="menu"),
-                )
-            ],
-        ]
-    )
-
-
-
 def get_season_detail_kb(player_id, season, page=1, total_pages=1, back_to=""):
     rows=[]
     if total_pages > 1:
@@ -697,7 +563,7 @@ def get_season_detail_kb(player_id, season, page=1, total_pages=1, back_to=""):
                 controls.append(make_button(text=label,callback_data=pack_callback(PlayerNavCallback,
                     player_id=player_id,action="season_detail",sub_key=season,page=target,back_to=back_to)))
         rows.append(controls)
-    from bot.presentation.season_sections import SECTION_TITLES
+    from bot.players.season_report import SECTION_TITLES
     if total_pages == 5:
         for target, title in enumerate(SECTION_TITLES, 1):
             rows.append([make_button(

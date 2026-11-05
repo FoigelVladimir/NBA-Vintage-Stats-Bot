@@ -2,7 +2,7 @@
 from unittest.mock import AsyncMock, patch
 import pytest
 
-from bot.handlers.team import format_team_stats_text
+from bot.teams.handlers import format_team_stats_text
 from bot.schemas.team import LeagueStandingsDTO, TeamAdvancedStatsDTO, TeamStandingEntryDTO
 from bot.services.nba_api_adapter import NBAApiAdapter
 

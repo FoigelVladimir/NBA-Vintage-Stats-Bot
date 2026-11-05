@@ -25,8 +25,8 @@ async def test_archive_io_does_not_block_other_screens(screen, monkeypatch):
     message = SimpleNamespace(photo=[], edit_text=AsyncMock(), answer=AsyncMock(),
                               chat=SimpleNamespace(id=910071), message_id=10)
     if screen == "archive":
-        from bot.handlers import archive
-        from bot.keyboards.archive import ArchiveNavCallback
+        import bot.archive.handlers as archive
+        from bot.archive.keyboards import ArchiveNavCallback
 
         def team_id(name):
             blocking_read()
@@ -52,7 +52,7 @@ async def test_archive_io_does_not_block_other_screens(screen, monkeypatch):
         expected = "rendered archive"
         output = message.edit_text
     elif screen == "comparison":
-        from bot.handlers import compare
+        import bot.comparison.handlers as compare
         from bot.schemas.compare import HeadToHeadCompareDTO, PlayerCompareItemDTO
 
         def render(payload):
@@ -71,8 +71,8 @@ async def test_archive_io_does_not_block_other_screens(screen, monkeypatch):
         expected = "rendered comparison"
         output = message.answer
     else:
-        from bot.handlers import team
-        from bot.keyboards.team import TeamNavCallback
+        import bot.teams.handlers as team
+        from bot.teams.keyboards import TeamNavCallback
         from bot.services import finance
 
         def render(**kwargs):

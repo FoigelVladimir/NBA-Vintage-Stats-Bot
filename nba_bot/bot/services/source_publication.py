@@ -78,7 +78,7 @@ async def build_source_observation(
                 for team in (value.home_team, value.away_team)
             )
         ):
-            from bot.services.nba_web_boxscore import UnsynchronizedBoxScoreError
+            from bot.live.web_boxscore import UnsynchronizedBoxScoreError
 
             # Only numeric public game fields; never raw response/URL/headers.
             for team in (value.home_team, value.away_team):
@@ -97,7 +97,7 @@ async def build_source_observation(
                 "NBA page team score and player totals disagree"
             )
         phase = value.status
-        from bot.services.live_policy import configured_live_policy
+        from bot.live.update_policy import configured_live_policy
 
         ttl = (
             configured_live_policy().boxscore_seconds
@@ -120,7 +120,7 @@ async def build_source_observation(
             coverage = "complete"
         elif value.games and schedule_source == "nba_stats":
             coverage = "complete"
-        from bot.services.live_daemon import LiveDaemon
+        from bot.live.polling import LiveDaemon
 
         ttl = LiveDaemon().get_poll_interval(LiveDaemon().compute_next_state(value))
     elif base_operation == "get_team_metadata":

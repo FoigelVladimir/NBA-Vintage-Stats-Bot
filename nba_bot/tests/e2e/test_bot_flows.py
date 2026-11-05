@@ -1,7 +1,7 @@
 """End-to-End (E2E) tests simulating user interactions with the Telegram bot."""
 import pytest
 from aiogram.types import InlineKeyboardMarkup, ReplyKeyboardMarkup
-from bot.handlers import player as player_module
+import bot.players.handlers as player_module
 from bot.handlers.common import (
     handle_archive_button,
     handle_cmd_start,

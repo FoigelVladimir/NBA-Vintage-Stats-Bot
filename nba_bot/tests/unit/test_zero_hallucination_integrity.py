@@ -39,7 +39,7 @@ from bot.database.repositories.player import PlayerRepository
 from bot.database.repositories.playoffs_repository import PlayoffsRepository
 from bot.database.repositories.standings_repository import StandingsRepository
 from bot.database.session import get_session
-from bot.keyboards.archive import (
+from bot.archive.keyboards import (
     get_archive_playoffs_kb,
     get_archive_standings_kb,
     get_season_card_kb,

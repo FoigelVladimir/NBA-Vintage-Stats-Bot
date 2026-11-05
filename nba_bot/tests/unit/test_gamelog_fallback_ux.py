@@ -2,7 +2,7 @@
 import pytest
 from unittest.mock import AsyncMock, Mock, patch
 
-from bot.handlers.player import format_game_log
+from bot.players.handlers import format_game_log
 from bot.schemas.stats import GameLogEntryDTO, PlayerBioDTO
 from bot.services.nba_api_adapter import NBAApiAdapter
 

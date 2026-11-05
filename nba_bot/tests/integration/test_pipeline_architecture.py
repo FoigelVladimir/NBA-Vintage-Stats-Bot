@@ -24,9 +24,9 @@ from bot.schemas.scoreboard import (
 )
 from bot.schemas.sync import SnapshotInput
 from bot.schemas.team import LeagueStandingsDTO, TeamStandingEntryDTO
-from bot.services.durable_live_scheduler import DurableLiveScheduler
-from bot.services.live_cdn import fetch_json as http_fetch_json
-from bot.services.live_daemon import LiveDaemon, LiveFSMState
+from bot.live.scheduler import DurableLiveScheduler
+from bot.live.cdn_client import fetch_json as http_fetch_json
+from bot.live.polling import LiveDaemon, LiveFSMState
 from bot.services.local_stats_provider import LocalStatsProvider, request_key
 from bot.services.refresh_cooldown import RefreshCooldown
 from bot.services.sync_sources import observed_fields, validate_standings_snapshot

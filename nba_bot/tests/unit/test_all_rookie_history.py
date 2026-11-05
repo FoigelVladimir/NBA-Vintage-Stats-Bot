@@ -6,12 +6,12 @@ from bot.analytics.rules.all_rookie_history import (
     ALL_ROOKIE_HISTORICAL_REGISTRY,
     get_all_rookie_team,
 )
-from bot.keyboards.archive import (
+from bot.archive.keyboards import (
     ArchiveNavCallback,
     ArchiveRookieCallback,
     get_all_rookie_kb,
 )
-from bot.keyboards.player import PlayerNavCallback
+from bot.players.keyboards import PlayerNavCallback
 from bot.schemas.archive import AllRookieTeamDTO, AllStarPlayerPerformanceDTO
 from tests.fixtures.archive_contract import honor_periods, assert_saved_honor_identity
 

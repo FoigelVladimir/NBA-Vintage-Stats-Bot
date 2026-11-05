@@ -1,13 +1,13 @@
 """End-to-End (E2E) tests for the updated '💡 Справка по статам' button and glossary hub navigation."""
 import pytest
 
-from bot.handlers.glossary import (
+from bot.glossary.handlers import (
     format_glossary_hub,
     handle_glossary_callback,
     handle_glossary_command,
 )
 from bot.keyboards.common import get_main_keyboard
-from bot.keyboards.glossary import GlossaryNavCallback
+from bot.glossary.keyboards import GlossaryNavCallback
 from tests.conftest import create_mock_callback, create_mock_message
 
 

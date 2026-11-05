@@ -1,9 +1,12 @@
 """End-to-End (E2E) tests for the 5-branch player card interactive navigation."""
+from datetime import date
+
 import pytest
 from aiogram.types import InlineKeyboardMarkup
 from unittest.mock import AsyncMock
 
-from bot.handlers import player as player_module
+import bot.players.handlers as player_module
+from bot.database.models import PlayerSeasonMissedGames
 from bot.keyboards import PlayerNavCallback
 from bot.services.base_stats_provider import StatsServiceUnavailableError
 from tests.conftest import (
@@ -112,6 +115,30 @@ async def test_e2e_branch_3_seasons_list_and_detail():
     detail_text = chat_msg.edit_text.call_args.kwargs["text"]
     assert "Сезон 2012-13" in detail_text
     assert "Очки: <b>26</b>" in detail_text
+
+
+@pytest.mark.asyncio
+async def test_selected_season_shows_confirmed_zero_and_unknown_independently(seeded_session):
+    seeded_session.add_all([
+        PlayerSeasonMissedGames(
+            player_id=2544, season="2012-13", phase="regular",
+            through=date(2013, 4, 17), missed_games=0, evidence={},
+        ),
+        PlayerSeasonMissedGames(
+            player_id=2544, season="2013-14", phase="playoffs",
+            through=date(2014, 6, 15), missed_games=4, evidence={},
+        ),
+    ])
+    await seeded_session.commit()
+    chat_msg = create_mock_message("placeholder")
+    data = PlayerNavCallback(player_id=2544, action="season_detail", sub_key="2012-13")
+    callback = create_mock_callback(data.pack(), message=chat_msg)
+
+    await player_module.handle_player_nav_callback(callback, data, session=seeded_session)
+
+    text = chat_msg.edit_text.call_args.kwargs["text"]
+    assert "Пропущено матчей (регулярка): <b>0 (по 17.04.2013)</b>" in text
+    assert "Пропущено матчей (плей-офф): <b>нет данных</b>" in text
 
 
 @pytest.mark.asyncio

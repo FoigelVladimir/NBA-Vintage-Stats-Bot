@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.services.background_sync import BackgroundSyncWorker
-from bot.services.durable_live_scheduler import DurableLiveScheduler
-from bot.services.live_daemon import LiveDaemon
-from bot.services.live_policy import FALLBACK_OPERATIONS
+from bot.live.scheduler import DurableLiveScheduler
+from bot.live.polling import LiveDaemon
+from bot.live.update_policy import FALLBACK_OPERATIONS
 from bot.services.local_stats_provider import LocalStatsProvider
 from bot.services.nba_api_adapter import NBAApiAdapter
 from bot.services.sync_sources import source_handlers

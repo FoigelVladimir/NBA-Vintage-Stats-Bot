@@ -3,14 +3,14 @@ import pytest
 from unittest.mock import AsyncMock
 
 from bot.analytics.glossary import get_metric_explanation
-from bot.handlers.archive import callback_arch_global_menu
+from bot.archive.handlers import callback_arch_global_menu
 from bot.handlers.common import handle_callback_main_menu
-from bot.handlers.glossary import (
+from bot.glossary.handlers import (
     handle_glossary_callback,
     handle_glossary_raw_callback,
 )
-from bot.keyboards.glossary import GlossaryNavCallback, get_glossary_overview_kb
-from bot.keyboards.scoreboard import get_scoreboard_kb
+from bot.glossary.keyboards import GlossaryNavCallback, get_glossary_overview_kb
+from bot.live.keyboards import get_scoreboard_kb
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus, ScoreboardDTO
 from tests.conftest import create_mock_callback, create_mock_message
 
@@ -224,8 +224,8 @@ async def test_player_card_menu_preserves_favorite_team_button():
     """Verify navigating back to main menu from player card preserves ⭐ Мой клуб (BOS)."""
     from bot.database.repositories.user_preference_repository import UserPreferenceRepository
     from bot.schemas.user_preference import UserPreferenceDTO
-    from bot.handlers.player import handle_player_nav_callback
-    from bot.keyboards.player import PlayerNavCallback
+    from bot.players.handlers import handle_player_nav_callback
+    from bot.players.keyboards import PlayerNavCallback
 
     user_id = 3001
     UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(
@@ -256,7 +256,7 @@ async def test_teams_hub_menu_preserves_favorite_team_button():
     """Verify navigating back to main menu from teams hub preserves ⭐ Мой клуб (BOS)."""
     from bot.database.repositories.user_preference_repository import UserPreferenceRepository
     from bot.schemas.user_preference import UserPreferenceDTO
-    from bot.handlers.team import callback_main_menu
+    from bot.teams.handlers import callback_main_menu
 
     user_id = 3002
     UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(
@@ -308,7 +308,7 @@ async def test_compare_flow_exit_preserves_favorite_team_button():
     """Verify exiting compare player 2 input via 'Главное меню' preserves ⭐ Мой клуб (BOS)."""
     from bot.database.repositories.user_preference_repository import UserPreferenceRepository
     from bot.schemas.user_preference import UserPreferenceDTO
-    from bot.handlers.compare import handle_second_player_input
+    from bot.comparison.handlers import handle_second_player_input
 
     user_id = 3004
     UserPreferenceRepository._cache[user_id] = UserPreferenceDTO(

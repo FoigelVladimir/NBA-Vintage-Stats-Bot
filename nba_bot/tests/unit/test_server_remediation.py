@@ -163,8 +163,8 @@ async def test_expired_callback_does_not_mask_other_api_errors(
 
 @pytest.mark.asyncio
 async def test_scoreboard_ack_precedes_slow_read():
-    from bot.handlers.scoreboard import callback_scoreboard_nav
-    from bot.keyboards.scoreboard import ScoreboardNavCallback
+    from bot.live.handlers import callback_scoreboard_nav
+    from bot.live.keyboards import ScoreboardNavCallback
     from bot.schemas.scoreboard import ScoreboardDTO
 
     callback = SimpleNamespace(
@@ -221,8 +221,8 @@ async def test_saturated_pending_reads_preserve_copy_and_evidence():
 @pytest.mark.parametrize("remaining", [4, -4])
 async def test_idle_scheduler_wakes_for_empty_board_expiry(monkeypatch, remaining):
     from bot.schemas.scoreboard import ScoreboardDTO
-    from bot.services import durable_live_scheduler as module
-    from bot.services.live_daemon import LiveDaemon, LiveFSMState
+    import bot.live.scheduler as module
+    from bot.live.polling import LiveDaemon, LiveFSMState
 
     now = datetime(2026, 10, 20, 12, tzinfo=timezone.utc)
 

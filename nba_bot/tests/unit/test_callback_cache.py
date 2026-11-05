@@ -3,9 +3,9 @@ from pydantic import ConfigDict, PrivateAttr, ValidationError
 from aiogram.filters.callback_data import CallbackData
 
 from bot.keyboards.callback_cache import CachedCallbackData, _packed, _parsed, pack_callback
-from bot.keyboards.player import PlayerNavCallback, get_player_card_kb
-from bot.keyboards.team import TeamNavCallback
-from bot.keyboards.scoreboard import BoxScoreNavCallback
+from bot.players.keyboards import PlayerNavCallback, get_player_card_kb
+from bot.teams.keyboards import TeamNavCallback
+from bot.live.keyboards import BoxScoreNavCallback
 
 
 def test_packed_values_keep_class_arguments_alias_and_validation():

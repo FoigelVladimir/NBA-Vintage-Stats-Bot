@@ -6,11 +6,13 @@ from unittest.mock import AsyncMock
 import pytest
 
 from bot.analytics.feature_extractor import FeatureExtractor
-from bot.handlers.player import format_advanced_stats, format_career_view, handle_player_nav_callback
-from bot.handlers.team import callback_team_roster
-from bot.handlers import player, team, screen_request as requests
-from bot.keyboards.player import PlayerNavCallback
-from bot.keyboards.team import TeamNavCallback
+from bot.players.handlers import format_advanced_stats, format_career_view, handle_player_nav_callback
+from bot.teams.handlers import callback_team_roster
+import bot.players.handlers as player
+import bot.teams.handlers as team
+from bot.handlers import screen_request as requests
+from bot.players.keyboards import PlayerNavCallback
+from bot.teams.keyboards import TeamNavCallback
 from bot.schemas.stats import PlayerAdvancedStatsDTO, PlayerBioDTO, PlayerCareerStatsDTO, PlayerSeasonStatsDTO
 from bot.schemas.team import TeamRosterDTO
 from bot.services.nba_api_adapter import NBAApiAdapter

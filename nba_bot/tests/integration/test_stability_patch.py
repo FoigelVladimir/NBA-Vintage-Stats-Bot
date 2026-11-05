@@ -89,7 +89,7 @@ async def test_empty_career_never_erases_existing_regular_games(storage):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation,seconds", [("get_scoreboard", 30), ("get_game_box_score", 60)])
 async def test_manual_refreshes_share_one_job_and_obey_live_cadence(storage, operation, seconds):
-    from bot.services.live_refresh_router import LiveRefreshRouter
+    from bot.live.refresh_queue import LiveRefreshRouter
     stamp = datetime.now(timezone.utc)
     args = {"game_date": "2026-10-21"} if operation == "get_scoreboard" else {"game_id": "0012600001"}
     async with storage() as session:
@@ -442,7 +442,7 @@ async def test_fifteen_live_games_finish_while_stats_lane_is_blocked(storage):
             args = {"game_id": f"00226{number:05d}"}
             await repo.enqueue(request_key("get_game_box_score", args), "get_game_box_score", args, priority=90)
     from bot.services.application_services import build_application_services
-    from bot.services.live_daemon import LiveDaemon
+    from bot.live.polling import LiveDaemon
     worker = build_application_services(adapter, LiveDaemon(), storage).worker
     worker.handlers = {"get_player_bio": slow_stats, "get_scoreboard": slow_stats, "get_game_box_score": live}
     blocked = asyncio.gather(worker.run_once("0"), worker.run_once("2"))

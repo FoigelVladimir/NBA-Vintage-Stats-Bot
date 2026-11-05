@@ -4,8 +4,8 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from pydantic import ValidationError
 
 from bot.keyboards.markup_cache import make_button, cache_markup, _button_template
-from bot.keyboards.player import get_player_card_kb, get_back_to_card_kb
-from bot.keyboards.team import get_team_section_back_kb
+from bot.players.keyboards import get_player_card_kb, get_back_to_card_kb
+from bot.teams.keyboards import get_team_section_back_kb
 
 
 def test_button_models_fields_and_bot_context_are_independent():

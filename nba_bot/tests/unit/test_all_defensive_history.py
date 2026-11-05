@@ -6,12 +6,12 @@ from bot.analytics.rules.all_defensive_history import (
     ALL_DEFENSIVE_HISTORICAL_REGISTRY,
     get_all_defensive_team,
 )
-from bot.keyboards.archive import (
+from bot.archive.keyboards import (
     ArchiveDefensiveCallback,
     ArchiveNavCallback,
     get_all_defensive_kb,
 )
-from bot.keyboards.player import PlayerNavCallback
+from bot.players.keyboards import PlayerNavCallback
 from bot.schemas.archive import AllDefensiveTeamDTO, AllStarPlayerPerformanceDTO
 from tests.fixtures.archive_contract import honor_periods, assert_saved_honor_identity
 

@@ -3,7 +3,7 @@ import pytest
 from bot.analytics.rules.playoffs_history import build_playoffs_summary
 from bot.presentation.playoff_stage import describe_stage, stage_title
 from bot.presentation.grid_formatter import format_playoffs_summary_view
-from bot.keyboards.archive import get_archive_playoffs_kb, ArchivePlayoffsCallback
+from bot.archive.keyboards import get_archive_playoffs_kb, ArchivePlayoffsCallback
 
 
 @pytest.mark.parametrize("raw,key", [

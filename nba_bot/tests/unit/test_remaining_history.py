@@ -135,7 +135,7 @@ def test_jersey_is_specific_to_team_season_and_conflicts_remain_unknown(tmp_path
 
 
 def test_partial_rating_never_displays_fake_zero_or_league_rank():
-    from bot.presentation.formatters.team import format_team_ratings_table
+    from bot.teams.formatters import format_team_ratings_table
     from bot.schemas.team import TeamAdvancedStatsDTO
     teams = [TeamAdvancedStatsDTO(team_id=1,team_name='Known',team_abbreviation='AAA',ortg=100),
              TeamAdvancedStatsDTO(team_id=-2,team_name='Unknown',team_abbreviation='BBB')]
@@ -143,6 +143,6 @@ def test_partial_rating_never_displays_fake_zero_or_league_rank():
     assert '#1' not in rendered and '#2' not in rendered
     assert '0.0' not in rendered.replace('100.0','')
     assert 'при неполном покрытии' in rendered
-    from bot.handlers.team import format_team_stats_text
+    from bot.teams.handlers import format_team_stats_text
     screen = format_team_stats_text('Unknown', teams[1], '1948-49')
     assert 'None' not in screen and '0.0' not in screen and 'не подтверждён' in screen

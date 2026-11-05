@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from bot.handlers import player
-from bot.keyboards.player import PlayerNavCallback
+import bot.players.handlers as player
+from bot.players.keyboards import PlayerNavCallback
 from bot.schemas.stats import PlayerAdvancedStatsDTO, PlayerBioDTO, PlayerSeasonStatsDTO
 
 

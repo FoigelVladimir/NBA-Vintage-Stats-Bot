@@ -9,7 +9,7 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
 from bot.analytics.glossary import get_metric_explanation
-from bot.keyboards.glossary import (
+from bot.glossary.keyboards import (
     GlossaryNavCallback,
     get_glossary_overview_kb,
     get_metric_detail_kb,
@@ -166,8 +166,8 @@ async def handle_glossary_raw_callback(callback: CallbackQuery) -> None:
 async def handle_compare_glossary_return(
     callback: CallbackQuery, *, services: HandlerServices
 ) -> None:
-    from bot.handlers.compare import render_and_send_comparison
-    from bot.presentation.compare_context import unpack_context
+    from bot.comparison.handlers import render_and_send_comparison
+    from bot.comparison.navigation_context import unpack_context
 
     try:
         context = unpack_context((callback.data or "").split(":", 1)[1])

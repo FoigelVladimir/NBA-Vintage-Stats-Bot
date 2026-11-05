@@ -6,7 +6,7 @@ scheduled game omission, and full format_game_detail integration.
 import re
 import pytest
 
-from bot.handlers.scoreboard import format_game_detail
+from bot.live.handlers import format_game_detail
 from bot.presentation.grid_formatter import format_game_linescore_table
 from bot.schemas.scoreboard import GameScoreEntryDTO, GameStatus
 

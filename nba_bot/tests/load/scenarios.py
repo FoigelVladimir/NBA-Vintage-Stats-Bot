@@ -5,10 +5,11 @@ from datetime import datetime, timezone
 
 from aiogram import Bot
 from aiogram.types import Update
-from bot.keyboards.archive import ArchiveNavCallback, ArchiveStandingsCallback
-from bot.keyboards.player import CompareNavCallback, PlayerNavCallback
-from bot.keyboards.scoreboard import BoxScoreNavCallback, ScoreboardNavCallback
-from bot.keyboards.team import TeamNavCallback
+from bot.archive.keyboards import ArchiveNavCallback, ArchiveStandingsCallback
+from bot.players.keyboards import PlayerNavCallback
+from bot.comparison.keyboards import CompareNavCallback
+from bot.live.keyboards import BoxScoreNavCallback, ScoreboardNavCallback
+from bot.teams.keyboards import TeamNavCallback
 
 
 @dataclass(frozen=True)

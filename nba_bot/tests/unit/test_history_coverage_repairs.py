@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from bot.database.archive_identity import internal_id, resolve_archive_player_id
 from bot.database.archive_read_repository import get_player_career_stats
-from bot.handlers.player import format_career_view
+from bot.players.handlers import format_career_view
 from bot.schemas.stats import PlayerCareerStatsDTO
 from bot.services.active_career_source import (
     CareerAbsenceUnconfirmedError,
@@ -148,7 +148,7 @@ def test_legacy_career_snapshot_still_validates():
 
 
 def test_contract_screen_and_formatter_removed():
-    import bot.handlers.player as player
+    import bot.players.handlers as player
     import bot.services.finance as finance
     assert not hasattr(finance, "contract_text")
     assert 'callback_data.action == "contract"' not in Path(player.__file__).read_text(encoding="utf-8")
@@ -173,7 +173,7 @@ async def test_removed_action_answers_without_accessing_providers():
     import inspect
     from unittest.mock import AsyncMock
 
-    import bot.handlers.player as player
+    import bot.players.handlers as player
     callback = SimpleNamespace(answer=AsyncMock())
     data = SimpleNamespace(player_id=123, action="contract", back_to="menu")
     await inspect.unwrap(player.handle_player_nav_callback)(callback, data, services=SimpleNamespace())

@@ -1,17 +1,17 @@
 """End-to-End (E2E) tests for NBA Draft History Hub, Player Accolades, and 3-team All-Star flows (Sprint 7.2)."""
 import pytest
 
-from bot.handlers.archive import (
+from bot.archive.handlers import (
     callback_archive_all_star,
     callback_archive_draft,
     set_archive_stats_provider,
 )
-from bot.handlers.player import handle_player_nav_callback, set_stats_provider
-from bot.keyboards.archive import (
+from bot.players.handlers import handle_player_nav_callback, set_stats_provider
+from bot.archive.keyboards import (
     ArchiveDraftCallback,
     ArchiveNavCallback,
 )
-from bot.keyboards.player import PlayerNavCallback
+from bot.players.keyboards import PlayerNavCallback
 from tests.conftest import (
     MockStatsProvider,
     create_mock_callback,

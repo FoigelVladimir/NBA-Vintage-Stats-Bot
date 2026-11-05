@@ -8,7 +8,7 @@ from bot.database.models import SeasonArchive
 from bot.database.repositories.archive import ArchiveRepository
 from bot.database.repositories.season_roster import SeasonRosterRepository
 from bot.schemas.team import TeamSeasonAppearanceDTO
-from bot.handlers.archive import (
+from bot.archive.handlers import (
     callback_all_nba,
     callback_all_star,
     callback_archive_decade,
@@ -21,14 +21,14 @@ from bot.handlers.archive import (
     cmd_archive_menu,
     set_archive_stats_provider,
 )
-from bot.handlers.player import handle_player_nav_callback, set_stats_provider
-from bot.keyboards.archive import (
+from bot.players.handlers import handle_player_nav_callback, set_stats_provider
+from bot.archive.keyboards import (
     ArchiveNavCallback,
     ArchivePlayoffsCallback,
     ArchiveRosterCallback,
     ArchiveStandingsCallback,
 )
-from bot.keyboards.player import PlayerNavCallback
+from bot.players.keyboards import PlayerNavCallback
 from tests.conftest import (
     MockStatsProvider,
     SAMPLE_SEASONS_DATA,

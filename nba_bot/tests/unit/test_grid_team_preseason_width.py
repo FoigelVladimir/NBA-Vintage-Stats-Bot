@@ -1,7 +1,7 @@
 """Unit tests verifying strict 28-character monospace geometry of team preseason metrics grid."""
 import pytest
 
-from bot.handlers.team import format_team_stats_text
+from bot.teams.handlers import format_team_stats_text
 from bot.presentation.grid_formatter import format_team_preseason_metrics_stub
 from bot.schemas.team import TeamAdvancedStatsDTO
 

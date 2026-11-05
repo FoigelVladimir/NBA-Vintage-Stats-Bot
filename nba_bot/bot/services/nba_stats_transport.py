@@ -4,7 +4,8 @@ import logging
 import random
 import time
 from collections.abc import Callable
-from typing import ParamSpec, Protocol, TypeVar
+from typing import Final, ParamSpec, Protocol, TypeVar
+from urllib.parse import urlsplit
 import requests
 from bot.services.request_budget import PriorityRequestGate
 from bot.services.base_stats_provider import StatsServiceUnavailableError
@@ -12,6 +13,42 @@ logger = logging.getLogger(__name__)
 
 P = ParamSpec("P")
 T = TypeVar("T")
+
+
+NBA_HEADERS: Final[dict[str, str]] = {
+    "Host": "stats.nba.com",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.5",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Referer": "https://www.nba.com/",
+    "Origin": "https://www.nba.com",
+    "Connection": "keep-alive",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-site",
+}
+
+
+
+class CheckedStatsSession(requests.Session):
+    """The SDK normally hides HTTP failures behind a JSON error; preserve the status."""
+    def send(self, request: requests.PreparedRequest, **kwargs: object) -> requests.Response:
+        started = time.monotonic()
+        response = super().send(request, **kwargs)
+        endpoint = urlsplit(request.url or "").path.rsplit("/", 1)[-1]
+        logger.info("[STATS HTTP] endpoint=%s http=%s duration_ms=%d", endpoint,
+            response.status_code, (time.monotonic()-started)*1000)
+        response.raise_for_status()
+        return response
+
+
+def install_checked_stats_session() -> None:
+    from nba_api.stats.library.http import NBAStatsHTTP
+    if not isinstance(NBAStatsHTTP.get_session(), CheckedStatsSession):
+        session = CheckedStatsSession()
+        session.trust_env = False
+        NBAStatsHTTP.set_session(session)
 
 
 class Breaker(Protocol):

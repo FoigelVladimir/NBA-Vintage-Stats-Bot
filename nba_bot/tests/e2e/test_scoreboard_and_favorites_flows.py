@@ -5,20 +5,20 @@ import pytest
 from bot.database.models import Team
 from bot.database.repositories.team import TeamRepository
 from bot.database.repositories.user_preference_repository import UserPreferenceRepository
-from bot.handlers.scoreboard import (
+from bot.live.handlers import (
     callback_scoreboard_game_detail,
     callback_scoreboard_nav,
     callback_scoreboard_team_jump,
     cmd_scoreboard,
     set_scoreboard_stats_provider,
 )
-from bot.handlers.team import (
+from bot.teams.handlers import (
     callback_toggle_favorite,
     cmd_my_favorite_team,
     set_team_stats_provider,
 )
-from bot.keyboards.scoreboard import ScoreboardNavCallback, ScoreboardTeamChoiceCallback
-from bot.keyboards.team import TeamNavCallback
+from bot.live.keyboards import ScoreboardNavCallback, ScoreboardTeamChoiceCallback
+from bot.teams.keyboards import TeamNavCallback
 from tests.conftest import MockStatsProvider, create_mock_callback, create_mock_message
 
 

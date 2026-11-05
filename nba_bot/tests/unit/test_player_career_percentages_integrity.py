@@ -9,7 +9,7 @@ import sqlite3
 from typing import Any
 
 from bot.config import BASE_DIR
-from bot.handlers.player import format_player_card_text
+from bot.players.handlers import format_player_card_text
 from bot.presentation.grid_formatter import format_pct_val
 from bot.schemas.stats import PlayerBioDTO, PlayerCareerStatsDTO
 
