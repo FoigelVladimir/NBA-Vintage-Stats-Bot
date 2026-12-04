@@ -23,6 +23,7 @@ nba_bot/data/staging/
 *.db-shm
 *.db-wal
 *.sqlite
+/nba_bot/data/nba.sqlite.gz
 *.sqlite3
 *.sqlite-wal
 *.sqlite-shm

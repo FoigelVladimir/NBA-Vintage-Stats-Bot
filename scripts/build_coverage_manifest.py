@@ -1,4 +1,4 @@
-"""Inventory locally stored seasons without certifying their source or writing SQLite."""
+"""Inventory locally stored seasons. The legacy compressed snapshot is optional."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -77,22 +77,35 @@ def main() -> None:
                 },
             }
 
-    with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as target:
-        staged = Path(target.name)
-        with gzip.open(COMPRESSED, "rb") as source:
-            shutil.copyfileobj(source, target)
-    try:
-        with closing(sqlite3.connect(staged.as_uri() + "?mode=ro", uri=True)) as source_db:
-            compressed_counts = {
-                table: int(source_db.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
-                for table in ("player", "game_history", "standings", "playoffs_history")
-            }
-            game_seasons = counts_by_season(source_db, "game_history", "season")
-            payload_players = int(source_db.execute(
-                "SELECT count(*) FROM player WHERE career_payload IS NOT NULL AND length(career_payload)>2"
-            ).fetchone()[0])
-    finally:
-        staged.unlink()
+    legacy_archive = None
+    if COMPRESSED.is_file():
+        with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as target:
+            staged = Path(target.name)
+            with gzip.open(COMPRESSED, "rb") as source:
+                shutil.copyfileobj(source, target)
+        try:
+            with closing(sqlite3.connect(staged.as_uri() + "?mode=ro", uri=True)) as source_db:
+                compressed_counts = {
+                    table: int(source_db.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
+                    for table in ("player", "game_history", "standings", "playoffs_history")
+                }
+                game_seasons = counts_by_season(source_db, "game_history", "season")
+                payload_players = int(source_db.execute(
+                    "SELECT count(*) FROM player WHERE career_payload IS NOT NULL AND length(career_payload)>2"
+                ).fetchone()[0])
+        finally:
+            staged.unlink()
+
+        legacy_archive = {
+            "path": str(COMPRESSED.relative_to(ROOT)),
+            "sha256": hashlib.sha256(COMPRESSED.read_bytes()).hexdigest(),
+            "row_counts": compressed_counts,
+            "game_history_seasons": game_seasons,
+            "players_with_payload": payload_players,
+            "source_verified": False,
+            "import_approved": False,
+            "reason": "Season mapping and row authenticity require independent verification before import.",
+        }
 
     nbadb_inventory = None
     if NBADB.exists() and NBADB.stat().st_size == 2_349_588_480:
@@ -173,21 +186,12 @@ def main() -> None:
             }
             for season, observed in sorted(seasons.items())
         },
-        "bundled_nba_sqlite_gz": {
-            "path": str(COMPRESSED.relative_to(ROOT)),
-            "sha256": hashlib.sha256(COMPRESSED.read_bytes()).hexdigest(),
-            "row_counts": compressed_counts,
-            "game_history_seasons": game_seasons,
-            "players_with_payload": payload_players,
-            "source_verified": False,
-            "import_approved": False,
-            "reason": "Season mapping and row authenticity require independent verification before import.",
-        },
+        "bundled_nba_sqlite_gz": legacy_archive,
         "nbadb_v238": nbadb_inventory,
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Manifest: {len(seasons)} seasons; {len(season_tables)} participant/snapshot tables; bundled game seasons={len(game_seasons)}")
+    print(f"Manifest: {len(seasons)} seasons; {len(season_tables)} participant/snapshot tables")
 
 
 if __name__ == "__main__":
